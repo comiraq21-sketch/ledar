@@ -1,0 +1,23 @@
+# Environment & Secrets (NEVER commit)
+.env
+backend/.env
+frontend/.env
+frontend/.env.local
+
+# Backups & Local DB
+backups/
+*.sql
+*.sql.gz
+.pgdata/
+*.log
+
+# Python / Django
+backend/.venv/
+backend/**/__pycache__/
+*.py[cod]
+backend/staticfiles/
+backend/media/
+
+# Node / Frontend
+frontend/node_modules/
+frontend/dist/

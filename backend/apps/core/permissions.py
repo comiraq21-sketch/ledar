@@ -1,0 +1,120 @@
+from rest_framework.permissions import BasePermission
+
+
+# Role -> allowed permission keys
+ROLE_PERMISSIONS = {
+    "OWNER": {
+        "company.view",
+        "company.manage",
+        "exchange_rate.view",
+        "exchange_rate.manage",
+        "branch.view",
+        "branch.manage",
+        "user.view",
+        "user.manage",
+        "audit.view",
+        "module.dashboard",
+        "module.sales",
+        "module.purchases",
+        "module.inventory",
+        "module.contacts",
+        "module.accounts",
+        "module.cash_banks",
+        "module.reports",
+        "module.settings",
+    },
+    "MANAGER": {
+        "company.view",
+        "exchange_rate.view",
+        "exchange_rate.manage",
+        "branch.view",
+        "branch.manage",
+        "user.view",
+        "user.manage",
+        "audit.view",
+        "module.dashboard",
+        "module.sales",
+        "module.purchases",
+        "module.inventory",
+        "module.contacts",
+        "module.accounts",
+        "module.cash_banks",
+        "module.reports",
+        "module.settings",
+    },
+    "ACCOUNTANT": {
+        "company.view",
+        "exchange_rate.view",
+        "exchange_rate.manage",
+        "branch.view",
+        "audit.view",
+        "module.dashboard",
+        "module.sales",
+        "module.purchases",
+        "module.contacts",
+        "module.accounts",
+        "module.cash_banks",
+        "module.reports",
+        "module.settings",
+    },
+    "CASHIER": {
+        "company.view",
+        "exchange_rate.view",
+        "branch.view",
+        "module.dashboard",
+        "module.sales",
+        "module.contacts",
+        "module.cash_banks",
+    },
+    "WAREHOUSE_KEEPER": {
+        "company.view",
+        "branch.view",
+        "module.dashboard",
+        "module.purchases",
+        "module.inventory",
+        "module.contacts",
+    },
+    "VIEWER": {
+        "company.view",
+        "exchange_rate.view",
+        "branch.view",
+        "module.dashboard",
+        "module.sales",
+        "module.purchases",
+        "module.inventory",
+        "module.contacts",
+        "module.accounts",
+        "module.cash_banks",
+        "module.reports",
+    },
+}
+
+
+def get_role_permissions(role: str) -> set[str]:
+    return set(ROLE_PERMISSIONS.get(role, set()))
+
+
+def membership_has_permission(membership, perm_key: str) -> bool:
+    if membership is None or not membership.is_active:
+        return False
+    return perm_key in ROLE_PERMISSIONS.get(membership.role, set())
+
+
+class HasActiveTenantContext(BasePermission):
+    def has_permission(self, request, view):
+        return bool(
+            request.user
+            and request.user.is_authenticated
+            and getattr(request, "tenant_company", None) is not None
+            and getattr(request, "tenant_membership", None) is not None
+        )
+
+
+def require_tenant_permission(perm_key: str):
+    class _TenantPermission(HasActiveTenantContext):
+        def has_permission(self, request, view):
+            if not super().has_permission(request, view):
+                return False
+            return membership_has_permission(request.tenant_membership, perm_key)
+
+    return _TenantPermission

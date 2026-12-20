@@ -1,0 +1,33 @@
+{
+    email {$LETSENCRYPT_EMAIL}
+}
+
+{$STAGING_DOMAIN} {
+    encode zstd gzip
+
+    header {
+        Strict-Transport-Security "max-age=31536000; includeSubDomains"
+        X-Content-Type-Options "nosniff"
+        X-Frame-Options "DENY"
+        Referrer-Policy "strict-origin-when-cross-origin"
+        -Server
+    }
+
+    # Block Django Admin and API documentation paths from public access
+    @blocked path /admin /admin/* /docs /docs/* /redoc /redoc/* /swagger /swagger/* /schema /schema/*
+    respond @blocked 404
+
+    # Backend API and static assets
+    @backend path /api/* /static/*
+    handle @backend {
+        reverse_proxy backend:8000 {
+            header_up X-Forwarded-Proto {scheme}
+            header_up X-Forwarded-Host {host}
+        }
+    }
+
+    # Production React static build served by Nginx
+    handle {
+        reverse_proxy frontend:80
+    }
+}

@@ -1,0 +1,339 @@
+import React, { useCallback, useEffect, useState } from 'react';
+import {
+  BarChart3,
+  BookOpen,
+  Building2,
+  Landmark,
+  LayoutDashboard,
+  LogOut,
+  Menu,
+  Package,
+  Settings,
+  ShoppingBag,
+  ShoppingCart,
+  Users,
+  X,
+} from 'lucide-react';
+import { useAuth } from '../context/AuthContext';
+import { useI18n } from '../i18n/I18nContext';
+import { BrandLogo } from './BrandLogo';
+import { LanguageSwitcher } from './LanguageSwitcher';
+import { UnsavedChangesModal } from './UnsavedChangesModal';
+import { DashboardView } from '../views/DashboardView';
+import { UnderDevelopmentView } from '../views/UnderDevelopmentView';
+import { SettingsView } from '../views/SettingsView';
+
+export type ModuleKey =
+  | 'dashboard'
+  | 'sales'
+  | 'purchases'
+  | 'inventory'
+  | 'contacts'
+  | 'accounts'
+  | 'cash_banks'
+  | 'reports'
+  | 'settings';
+
+interface NavSection {
+  key: ModuleKey;
+  permission: string;
+  icon: React.ReactNode;
+}
+
+const NAV_SECTIONS: NavSection[] = [
+  { key: 'dashboard', permission: 'module.dashboard', icon: <LayoutDashboard size={18} /> },
+  { key: 'sales', permission: 'module.sales', icon: <ShoppingCart size={18} /> },
+  { key: 'purchases', permission: 'module.purchases', icon: <ShoppingBag size={18} /> },
+  { key: 'inventory', permission: 'module.inventory', icon: <Package size={18} /> },
+  { key: 'contacts', permission: 'module.contacts', icon: <Users size={18} /> },
+  { key: 'accounts', permission: 'module.accounts', icon: <BookOpen size={18} /> },
+  { key: 'cash_banks', permission: 'module.cash_banks', icon: <Landmark size={18} /> },
+  { key: 'reports', permission: 'module.reports', icon: <BarChart3 size={18} /> },
+  { key: 'settings', permission: 'module.settings', icon: <Settings size={18} /> },
+];
+
+export const AppShell: React.FC = () => {
+  const { t } = useI18n();
+  const { session, hasPermission, switchBranch, selectCompany, logout } = useAuth();
+
+  const [isMobile, setIsMobile] = useState<boolean>(() => window.innerWidth < 768);
+  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+
+  // Desktop internal tabs state
+  const [openTabs, setOpenTabs] = useState<ModuleKey[]>(['dashboard']);
+  const [activeTab, setActiveTab] = useState<ModuleKey>('dashboard');
+  const [dirtyTabs, setDirtyTabs] = useState<Record<string, boolean>>({});
+  const [pendingCloseTab, setPendingCloseTab] = useState<ModuleKey | null>(null);
+
+  useEffect(() => {
+    const mq = window.matchMedia('(max-width: 767px)');
+    const handler = (e: MediaQueryListEvent) => setIsMobile(e.matches);
+    setIsMobile(mq.matches);
+    mq.addEventListener('change', handler);
+    return () => mq.removeEventListener('change', handler);
+  }, []);
+
+  const visibleSections = NAV_SECTIONS.filter((sec) => hasPermission(sec.permission));
+
+  const openModule = useCallback((key: ModuleKey) => {
+    setOpenTabs((prev) => (prev.includes(key) ? prev : [...prev, key]));
+    setActiveTab(key);
+    setMobileMenuOpen(false);
+  }, []);
+
+  const performCloseTab = useCallback((key: ModuleKey) => {
+    setDirtyTabs((prev) => {
+      const next = { ...prev };
+      delete next[key];
+      return next;
+    });
+    setOpenTabs((prev) => {
+      const next = prev.filter((item) => item !== key);
+      if (next.length === 0) {
+        setActiveTab('dashboard');
+        return ['dashboard'];
+      }
+      if (activeTab === key) {
+        const closedIdx = prev.indexOf(key);
+        const fallback = next[Math.max(0, closedIdx - 1)] ?? next[0];
+        setActiveTab(fallback);
+      }
+      return next;
+    });
+  }, [activeTab]);
+
+  const requestCloseTab = useCallback(
+    (key: ModuleKey) => {
+      if (dirtyTabs[key]) {
+        setPendingCloseTab(key);
+        return;
+      }
+      performCloseTab(key);
+    },
+    [dirtyTabs, performCloseTab]
+  );
+
+  const handleSettingsDirtyChange = useCallback((dirty: boolean) => {
+    setDirtyTabs((prev) => {
+      if (Boolean(prev.settings) === dirty) return prev;
+      return { ...prev, settings: dirty };
+    });
+  }, []);
+
+  const availableBranches = session?.available_branches ?? [];
+  const availableCompanies = session?.available_companies ?? [];
+  const canSwitchBranch = availableBranches.length > 1 && session?.branch_scope === 'ALL_BRANCHES';
+  const canSwitchCompany = availableCompanies.length > 1;
+
+  const renderView = (key: ModuleKey) => {
+    if (key === 'dashboard') {
+      return <DashboardView />;
+    }
+    if (key === 'settings') {
+      if (!hasPermission('module.settings')) {
+        return <div className="card alert alert-error">{t('common.accessDenied')}</div>;
+      }
+      return <SettingsView onDirtyChange={handleSettingsDirtyChange} />;
+    }
+    return <UnderDevelopmentView sectionKey={key} />;
+  };
+
+  return (
+    <div className="app-shell">
+      <div
+        className={`sidebar-backdrop ${mobileMenuOpen ? 'mobile-open' : ''}`}
+        onClick={() => setMobileMenuOpen(false)}
+      />
+
+      <aside className={`sidebar ${mobileMenuOpen ? 'mobile-open' : ''}`} aria-label={t('nav.menu')}>
+        <div className="sidebar-brand">
+          <BrandLogo className="sidebar-logo" />
+          {isMobile && (
+            <button
+              type="button"
+              className="btn btn-ghost btn-sm"
+              onClick={() => setMobileMenuOpen(false)}
+              aria-label={t('nav.closeMenu')}
+            >
+              <X size={18} />
+            </button>
+          )}
+        </div>
+
+        <nav className="sidebar-nav">
+          {visibleSections.map((sec) => (
+            <button
+              key={sec.key}
+              type="button"
+              className={`nav-item ${activeTab === sec.key ? 'active' : ''}`}
+              onClick={() => openModule(sec.key)}
+              data-testid={`nav-${sec.key}`}
+            >
+              {sec.icon}
+              <span>{t(`nav.${sec.key}`)}</span>
+            </button>
+          ))}
+        </nav>
+
+        <div className="sidebar-footer">
+          {t('brand.name')} — {t('common.version')} {session?.app_version ?? '0.1.0'}
+        </div>
+      </aside>
+
+      <div className="shell-main">
+        <header className="topbar">
+          <div className="topbar-start">
+            <button
+              type="button"
+              className="mobile-menu-btn"
+              onClick={() => setMobileMenuOpen(true)}
+              aria-label={t('nav.menu')}
+              data-testid="mobile-menu-btn"
+            >
+              <Menu size={20} />
+            </button>
+
+            <div className="context-pill">
+              <Building2 size={15} color="var(--ledar-navy)" />
+              <span className="context-label">{t('topbar.company')}:</span>
+              {canSwitchCompany ? (
+                <select
+                  className="branch-select"
+                  aria-label={t('topbar.switchCompany')}
+                  value={session?.active_company?.id ?? ''}
+                  onChange={(e) => void selectCompany(e.target.value)}
+                >
+                  {availableCompanies.map((c) => (
+                    <option key={c.id} value={c.id}>
+                      {c.name}
+                    </option>
+                  ))}
+                </select>
+              ) : (
+                <span className="context-value" data-testid="topbar-company">
+                  {session?.active_company?.name}
+                </span>
+              )}
+            </div>
+
+            <div className="context-pill">
+              <span className="context-label">{t('topbar.branch')}:</span>
+              {canSwitchBranch ? (
+                <select
+                  className="branch-select"
+                  aria-label={t('topbar.switchBranch')}
+                  value={session?.active_branch?.id ?? ''}
+                  onChange={(e) => void switchBranch(e.target.value)}
+                  data-testid="branch-switcher"
+                >
+                  {availableBranches.map((b) => (
+                    <option key={b.id} value={b.id}>
+                      {b.name}
+                    </option>
+                  ))}
+                </select>
+              ) : (
+                <span
+                  className="context-value"
+                  title={t('topbar.singleBranchNotice')}
+                  data-testid="topbar-branch-static"
+                >
+                  {session?.active_branch?.name}
+                </span>
+              )}
+            </div>
+          </div>
+
+          <div className="topbar-end">
+            <LanguageSwitcher />
+
+            <div className="user-chip">
+              <span style={{ fontWeight: 600, color: 'var(--ledar-navy)' }}>
+                {session?.user?.full_name}
+              </span>
+              {session?.role && <span className="role-badge">{t(`roles.${session.role}`)}</span>}
+            </div>
+
+            <button
+              type="button"
+              className="btn btn-secondary btn-sm"
+              onClick={() => void logout()}
+              data-testid="logout-btn"
+            >
+              <LogOut size={15} />
+              <span>{t('topbar.logout')}</span>
+            </button>
+          </div>
+        </header>
+
+        {/* Desktop-only internal Tabs bar (hidden & unrendered on mobile) */}
+        {!isMobile && (
+          <div className="tabs-bar" role="tablist" data-testid="desktop-tabs-bar">
+            {openTabs.map((tabKey) => {
+              const isActive = activeTab === tabKey;
+              const isTabDirty = Boolean(dirtyTabs[tabKey]);
+              return (
+                <div
+                  key={tabKey}
+                  role="tab"
+                  aria-selected={isActive}
+                  className={`tab-item ${isActive ? 'active' : ''}`}
+                  onClick={() => setActiveTab(tabKey)}
+                  data-testid={`tab-${tabKey}`}
+                >
+                  <span>{t(`nav.${tabKey}`)}</span>
+                  {isTabDirty && (
+                    <span
+                      className="tab-dirty-dot"
+                      title={t('tabs.unsavedIndicator')}
+                      aria-label={t('tabs.unsavedIndicator')}
+                    />
+                  )}
+                  {tabKey !== 'dashboard' && (
+                    <button
+                      type="button"
+                      className="tab-close"
+                      aria-label={t('tabs.close')}
+                      data-testid={`close-tab-${tabKey}`}
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        requestCloseTab(tabKey);
+                      }}
+                    >
+                      <X size={14} />
+                    </button>
+                  )}
+                </div>
+              );
+            })}
+          </div>
+        )}
+
+        <main className="content-area">
+          {isMobile
+            ? renderView(activeTab)
+            : openTabs.map((tabKey) => (
+                <div
+                  key={tabKey}
+                  style={{ display: tabKey === activeTab ? 'block' : 'none' }}
+                >
+                  {renderView(tabKey)}
+                </div>
+              ))}
+        </main>
+      </div>
+
+      {pendingCloseTab && (
+        <UnsavedChangesModal
+          tabLabel={t(`nav.${pendingCloseTab}`)}
+          onCancel={() => setPendingCloseTab(null)}
+          onDiscard={() => {
+            const target = pendingCloseTab;
+            setPendingCloseTab(null);
+            performCloseTab(target);
+          }}
+        />
+      )}
+    </div>
+  );
+};

@@ -1,0 +1,62 @@
+:root {
+  --ledar-navy: #0b2241;
+  --ledar-navy-hover: #13315c;
+  --ledar-navy-soft: #eef2f7;
+  --ledar-teal: #0b7a8a;
+  --ledar-teal-hover: #096674;
+  --ledar-teal-soft: #e6f4f6;
+  --ledar-gold: #c99a3b;
+  --ledar-gold-soft: #fbf5e6;
+
+  --bg-canvas: #f5f7fa;
+  --bg-surface: #ffffff;
+  --bg-subtle: #f8fafc;
+  --border-color: #e2e8f0;
+  --border-strong: #cbd5e1;
+
+  --text-primary: #0f172a;
+  --text-secondary: #475569;
+  --text-muted: #64748b;
+
+  --danger: #b91c1c;
+  --danger-bg: #fef2f2;
+  --danger-border: #fecaca;
+  --success: #0f766e;
+  --success-bg: #f0fdfa;
+  --success-border: #99f6e4;
+
+  --radius-sm: 6px;
+  --radius-md: 10px;
+  --radius-lg: 14px;
+
+  --shadow-sm: 0 1px 2px rgba(11, 34, 65, 0.05);
+  --shadow-md: 0 8px 24px rgba(11, 34, 65, 0.08);
+  --shadow-lg: 0 18px 40px rgba(11, 34, 65, 0.14);
+
+  --sidebar-width: 256px;
+  --topbar-height: 60px;
+
+  --font-sans: 'IBM Plex Sans Arabic', 'Inter', system-ui, -apple-system, 'Segoe UI', sans-serif;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body,
+#root {
+  height: 100%;
+  margin: 0;
+  padding: 0;
+  font-family: var(--font-sans);
+  background-color: var(--bg-canvas);
+  color: var(--text-primary);
+  -webkit-font-smoothing: antialiased;
+}
+
+button,
+input,
+select {
+  font-family: inherit;
+}

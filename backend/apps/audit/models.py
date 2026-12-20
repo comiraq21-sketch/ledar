@@ -1,0 +1,65 @@
+import uuid
+from django.conf import settings
+from django.db import models
+from apps.core.models import TenantManager
+
+
+class AuditLog(models.Model):
+    class Action(models.TextChoices):
+        LOGIN_SUCCESS = "LOGIN_SUCCESS", "Login Success"
+        LOGIN_FAILED = "LOGIN_FAILED", "Login Failed"
+        LOGIN_LOCKED = "LOGIN_LOCKED", "Login Locked"
+        LOGOUT = "LOGOUT", "Logout"
+        COMPANY_CREATED = "COMPANY_CREATED", "Company Created"
+        COMPANY_UPDATED = "COMPANY_UPDATED", "Company Updated"
+        EXCHANGE_RATE_UPDATED = "EXCHANGE_RATE_UPDATED", "Exchange Rate Updated"
+        BRANCH_CREATED = "BRANCH_CREATED", "Branch Created"
+        BRANCH_UPDATED = "BRANCH_UPDATED", "Branch Updated"
+        USER_CREATED = "USER_CREATED", "User Created"
+        USER_UPDATED = "USER_UPDATED", "User Updated"
+        MEMBERSHIP_CREATED = "MEMBERSHIP_CREATED", "Membership Created"
+        MEMBERSHIP_UPDATED = "MEMBERSHIP_UPDATED", "Membership Updated"
+        COMPANY_SWITCHED = "COMPANY_SWITCHED", "Company Switched"
+        BRANCH_SWITCHED = "BRANCH_SWITCHED", "Branch Switched"
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    company = models.ForeignKey(
+        "tenants.Company",
+        on_delete=models.PROTECT,
+        null=True,
+        blank=True,
+        related_name="audit_logs",
+        db_index=True,
+    )
+    branch = models.ForeignKey(
+        "tenants.Branch",
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="audit_logs",
+    )
+    actor = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="audit_logs",
+    )
+    action = models.CharField(max_length=40, choices=Action.choices, db_index=True)
+    target_type = models.CharField(max_length=64, blank=True, default="")
+    target_id = models.CharField(max_length=64, blank=True, default="")
+    metadata = models.JSONField(default=dict, blank=True)
+    ip_address = models.GenericIPAddressField(null=True, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True, db_index=True)
+
+    objects = TenantManager()
+
+    class Meta:
+        ordering = ["-created_at"]
+        indexes = [
+            models.Index(fields=["company", "-created_at"]),
+            models.Index(fields=["company", "action", "-created_at"]),
+        ]
+
+    def __str__(self):
+        return f"{self.action} ({self.created_at})"

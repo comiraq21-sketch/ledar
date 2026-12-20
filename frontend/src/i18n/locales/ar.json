@@ -1,0 +1,166 @@
+{
+  "brand": {
+    "name": "LEDAR | ليدار",
+    "subtitle": "نظام المحاسبة السحابي"
+  },
+  "languages": {
+    "ar": "العربية",
+    "en": "English",
+    "ckb": "کوردی سۆرانی",
+    "label": "اللغة"
+  },
+  "login": {
+    "title": "تسجيل الدخول",
+    "subtitle": "أدخل بريدك الإلكتروني وكلمة المرور للوصول إلى حسابك",
+    "email": "البريد الإلكتروني",
+    "emailPlaceholder": "name@company.com",
+    "password": "كلمة المرور",
+    "passwordPlaceholder": "••••••••",
+    "showPassword": "إظهار كلمة المرور",
+    "hidePassword": "إخفاء كلمة المرور",
+    "rememberMe": "تذكّرني",
+    "submit": "دخول",
+    "submitting": "جارٍ التحقق...",
+    "errors": {
+      "INVALID_CREDENTIALS": "البريد الإلكتروني أو كلمة المرور غير صحيحة.",
+      "ACCOUNT_LOCKED": "تم قفل الحساب مؤقتاً بسبب محاولات دخول فاشلة متكررة. حاول مجدداً بعد {{minutes}} دقيقة.",
+      "NO_ACTIVE_COMPANY": "لا توجد شركة نشطة مرتبطة بهذا الحساب.",
+      "NETWORK_ERROR": "تعذّر الاتصال بالخادم. يرجى المحاولة مجدداً.",
+      "GENERIC": "تعذّر إتمام تسجيل الدخول. يرجى المحاولة مجدداً."
+    }
+  },
+  "companySelector": {
+    "title": "اختر الشركة",
+    "subtitle": "حسابك مرتبط بأكثر من شركة. اختر الشركة التي تريد العمل عليها.",
+    "enter": "دخول إلى الشركة",
+    "logout": "تسجيل الخروج"
+  },
+  "nav": {
+    "dashboard": "لوحة التحكم",
+    "sales": "المبيعات",
+    "purchases": "المشتريات",
+    "inventory": "المخزون",
+    "contacts": "العملاء والموردون",
+    "accounts": "الحسابات",
+    "cash_banks": "الصندوق والبنوك",
+    "reports": "التقارير",
+    "settings": "الإعدادات",
+    "menu": "القائمة",
+    "closeMenu": "إغلاق القائمة"
+  },
+  "topbar": {
+    "company": "الشركة",
+    "branch": "الفرع",
+    "switchBranch": "تبديل الفرع",
+    "switchCompany": "تبديل الشركة",
+    "logout": "تسجيل الخروج",
+    "singleBranchNotice": "نطاقك مقتصر على هذا الفرع فقط"
+  },
+  "tabs": {
+    "close": "إغلاق التبويب",
+    "unsavedIndicator": "غير محفوظ",
+    "unsavedTitle": "تغييرات غير محفوظة",
+    "unsavedMessage": "يحتوي تبويب «{{tab}}» على تعديلات غير محفوظة. هل تريد إغلاقه وتجاهل التغييرات؟",
+    "keepEditing": "متابعة التعديل",
+    "discardAndClose": "تجاهل وإغلاق"
+  },
+  "dashboard": {
+    "welcome": "مرحباً، {{name}}",
+    "subtitle": "أنت تعمل الآن ضمن سياق الشركة والفرع المحددين أدناه.",
+    "currentCompany": "الشركة الحالية",
+    "currentBranch": "الفرع الحالي",
+    "yourRole": "الصلاحية والدور",
+    "branchScope": "نطاق الفروع",
+    "baseCurrency": "العملة الأساسية"
+  },
+  "underDevelopment": {
+    "badge": "قيد التطوير",
+    "title": "قسم «{{section}}» قيد التطوير",
+    "description": "تم تأسيس هذا القسم ضمن هيكل نظام LEDAR | ليدار، وسيتم تفعيل وظائفه المحاسبية في المراحل القادمة."
+  },
+  "roles": {
+    "OWNER": "مالك الشركة",
+    "MANAGER": "مدير",
+    "ACCOUNTANT": "محاسب",
+    "CASHIER": "كاشير",
+    "WAREHOUSE_KEEPER": "أمين مخزن",
+    "VIEWER": "مشاهد فقط"
+  },
+  "scopes": {
+    "ALL_BRANCHES": "كل الفروع",
+    "SINGLE_BRANCH": "فرع واحد"
+  },
+  "settings": {
+    "title": "الإعدادات",
+    "tabs": {
+      "company": "الشركة وسعر الصرف",
+      "branches": "الفروع",
+      "users": "المستخدمون والصلاحيات",
+      "audit": "سجل التدقيق"
+    },
+    "companySection": {
+      "title": "بيانات الشركة والعملات",
+      "name": "اسم الشركة",
+      "code": "رمز الشركة",
+      "baseCurrency": "العملة الأساسية",
+      "secondaryCurrency": "العملة الثانوية",
+      "saveCompany": "حفظ اسم الشركة",
+      "saved": "تم الحفظ بنجاح.",
+      "unsavedHint": "لديك تعديلات غير محفوظة في هذه الصفحة."
+    },
+    "exchangeRate": {
+      "title": "سعر الصرف (USD مقابل IQD)",
+      "currentRate": "السعر الحالي",
+      "rateLabel": "سعر الصرف (1 USD = ؟ IQD)",
+      "dateLabel": "تاريخ السريان",
+      "saveRate": "تسجيل سعر الصرف",
+      "history": "سجل أسعار الصرف",
+      "noRates": "لا يوجد سعر صرف مسجّل بعد.",
+      "invalidDecimal": "يرجى إدخال رقم عشري موجب صحيح."
+    },
+    "branchesSection": {
+      "title": "فروع الشركة",
+      "addBranch": "إضافة فرع جديد",
+      "name": "اسم الفرع",
+      "code": "رمز الفرع",
+      "status": "الحالة",
+      "active": "نشط",
+      "inactive": "معطّل",
+      "save": "إضافة الفرع",
+      "toggleActive": "تفعيل",
+      "toggleInactive": "تعطيل",
+      "noPermission": "ليس لديك صلاحية إدارة الفروع."
+    },
+    "usersSection": {
+      "title": "مستخدمو الشركة والصلاحيات",
+      "addUser": "إضافة مستخدم",
+      "fullName": "الاسم الكامل",
+      "email": "البريد الإلكتروني",
+      "password": "كلمة المرور",
+      "role": "الدور",
+      "scope": "نطاق الفروع",
+      "assignedBranch": "الفرع المخصص",
+      "status": "الحالة",
+      "save": "إنشاء المستخدم",
+      "noPermission": "ليس لديك صلاحية عرض أو إدارة المستخدمين."
+    },
+    "auditSection": {
+      "title": "سجل التدقيق",
+      "time": "الوقت",
+      "actor": "المستخدم",
+      "action": "الإجراء",
+      "branch": "الفرع",
+      "target": "العنصر",
+      "empty": "لا توجد سجلات تدقيق بعد.",
+      "noPermission": "ليس لديك صلاحية عرض سجل التدقيق."
+    }
+  },
+  "common": {
+    "loading": "جارٍ التحميل...",
+    "accessDenied": "ليس لديك صلاحية للوصول إلى هذا القسم.",
+    "error": "حدث خطأ أثناء تنفيذ العملية.",
+    "cancel": "إلغاء",
+    "save": "حفظ",
+    "version": "الإصدار"
+  }
+}

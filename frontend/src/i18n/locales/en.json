@@ -1,0 +1,166 @@
+{
+  "brand": {
+    "name": "LEDAR | ليدار",
+    "subtitle": "Cloud Accounting System"
+  },
+  "languages": {
+    "ar": "العربية",
+    "en": "English",
+    "ckb": "کوردی سۆرانی",
+    "label": "Language"
+  },
+  "login": {
+    "title": "Sign In",
+    "subtitle": "Enter your email and password to access your account",
+    "email": "Email Address",
+    "emailPlaceholder": "name@company.com",
+    "password": "Password",
+    "passwordPlaceholder": "••••••••",
+    "showPassword": "Show password",
+    "hidePassword": "Hide password",
+    "rememberMe": "Remember me",
+    "submit": "Sign In",
+    "submitting": "Signing in...",
+    "errors": {
+      "INVALID_CREDENTIALS": "Invalid email address or password.",
+      "ACCOUNT_LOCKED": "Account is temporarily locked after repeated failed attempts. Try again in {{minutes}} minute(s).",
+      "NO_ACTIVE_COMPANY": "No active company is assigned to this account.",
+      "NETWORK_ERROR": "Unable to reach the server. Please try again.",
+      "GENERIC": "Unable to sign in. Please try again."
+    }
+  },
+  "companySelector": {
+    "title": "Select Company",
+    "subtitle": "Your account belongs to multiple companies. Choose the company you want to work in.",
+    "enter": "Enter Company",
+    "logout": "Sign Out"
+  },
+  "nav": {
+    "dashboard": "Dashboard",
+    "sales": "Sales",
+    "purchases": "Purchases",
+    "inventory": "Inventory",
+    "contacts": "Customers & Suppliers",
+    "accounts": "Accounts",
+    "cash_banks": "Cash & Banks",
+    "reports": "Reports",
+    "settings": "Settings",
+    "menu": "Menu",
+    "closeMenu": "Close Menu"
+  },
+  "topbar": {
+    "company": "Company",
+    "branch": "Branch",
+    "switchBranch": "Switch Branch",
+    "switchCompany": "Switch Company",
+    "logout": "Sign Out",
+    "singleBranchNotice": "Your access is scoped to this branch only"
+  },
+  "tabs": {
+    "close": "Close tab",
+    "unsavedIndicator": "Unsaved",
+    "unsavedTitle": "Unsaved Changes",
+    "unsavedMessage": "The tab \"{{tab}}\" has unsaved changes. Do you want to close it and discard your changes?",
+    "keepEditing": "Keep Editing",
+    "discardAndClose": "Discard & Close"
+  },
+  "dashboard": {
+    "welcome": "Welcome, {{name}}",
+    "subtitle": "You are currently working within the company and branch context shown below.",
+    "currentCompany": "Current Company",
+    "currentBranch": "Current Branch",
+    "yourRole": "Role & Permissions",
+    "branchScope": "Branch Scope",
+    "baseCurrency": "Base Currency"
+  },
+  "underDevelopment": {
+    "badge": "Under Development",
+    "title": "\"{{section}}\" is Under Development",
+    "description": "This module is part of the LEDAR | ليدار system shell and will be activated in upcoming phases."
+  },
+  "roles": {
+    "OWNER": "Company Owner",
+    "MANAGER": "Manager",
+    "ACCOUNTANT": "Accountant",
+    "CASHIER": "Cashier",
+    "WAREHOUSE_KEEPER": "Warehouse Keeper",
+    "VIEWER": "Viewer Only"
+  },
+  "scopes": {
+    "ALL_BRANCHES": "All Branches",
+    "SINGLE_BRANCH": "Single Branch"
+  },
+  "settings": {
+    "title": "Settings",
+    "tabs": {
+      "company": "Company & Exchange Rate",
+      "branches": "Branches",
+      "users": "Users & Permissions",
+      "audit": "Audit Log"
+    },
+    "companySection": {
+      "title": "Company Profile & Currencies",
+      "name": "Company Name",
+      "code": "Company Code",
+      "baseCurrency": "Base Currency",
+      "secondaryCurrency": "Secondary Currency",
+      "saveCompany": "Save Company Name",
+      "saved": "Saved successfully.",
+      "unsavedHint": "You have unsaved changes on this page."
+    },
+    "exchangeRate": {
+      "title": "Exchange Rate (USD to IQD)",
+      "currentRate": "Current Rate",
+      "rateLabel": "Exchange Rate (1 USD = ? IQD)",
+      "dateLabel": "Effective Date",
+      "saveRate": "Record Exchange Rate",
+      "history": "Exchange Rate History",
+      "noRates": "No exchange rate recorded yet.",
+      "invalidDecimal": "Please enter a valid positive decimal number."
+    },
+    "branchesSection": {
+      "title": "Company Branches",
+      "addBranch": "Add New Branch",
+      "name": "Branch Name",
+      "code": "Branch Code",
+      "status": "Status",
+      "active": "Active",
+      "inactive": "Inactive",
+      "save": "Add Branch",
+      "toggleActive": "Activate",
+      "toggleInactive": "Deactivate",
+      "noPermission": "You do not have permission to manage branches."
+    },
+    "usersSection": {
+      "title": "Company Users & Permissions",
+      "addUser": "Add User",
+      "fullName": "Full Name",
+      "email": "Email Address",
+      "password": "Password",
+      "role": "Role",
+      "scope": "Branch Scope",
+      "assignedBranch": "Assigned Branch",
+      "status": "Status",
+      "save": "Create User",
+      "noPermission": "You do not have permission to view or manage users."
+    },
+    "auditSection": {
+      "title": "Audit Log",
+      "time": "Timestamp",
+      "actor": "User",
+      "action": "Action",
+      "branch": "Branch",
+      "target": "Target",
+      "empty": "No audit logs recorded yet.",
+      "noPermission": "You do not have permission to view the audit log."
+    }
+  },
+  "common": {
+    "loading": "Loading...",
+    "accessDenied": "You do not have permission to access this section.",
+    "error": "An error occurred while processing the request.",
+    "cancel": "Cancel",
+    "save": "Save",
+    "version": "Version"
+  }
+}
