@@ -578,6 +578,13 @@
     }
   },
   "purchases": {
+    "common": {
+      "iqd": "د.ع",
+      "usd": "دولار",
+      "search": "بحث",
+      "dateFrom": "من تاريخ",
+      "dateTo": "إلى تاريخ"
+    },
     "invoices": {
       "title": "فواتير المشتريات",
       "newInvoice": "فاتورة شراء جديدة",

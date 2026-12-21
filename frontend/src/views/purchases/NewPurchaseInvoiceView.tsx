@@ -281,8 +281,8 @@ export const NewPurchaseInvoiceView: React.FC<NewPurchaseInvoiceViewProps> = ({
               value={currency}
               onChange={(e) => setCurrency(e.target.value as 'IQD' | 'USD')}
             >
-              <option value="IQD">{t('currency.IQD')}</option>
-              <option value="USD">{t('currency.USD')}</option>
+              <option value="IQD">{t('purchases.common.iqd')}</option>
+              <option value="USD">{t('purchases.common.usd')}</option>
             </select>
           </div>
           {currency === 'USD' ? (
@@ -353,7 +353,7 @@ export const NewPurchaseInvoiceView: React.FC<NewPurchaseInvoiceViewProps> = ({
                             </div>
                             <div className="scb-opt-meta">
                               <span>{t('inventory.totalQty')}: <strong dir="ltr">{formatDecimalString(p.available_quantity, true)}</strong></span>
-                              <span dir="ltr">{t('purchases.invoices.lastCost')}: {formatDecimalString(p.last_purchase_cost_iqd, true)} {t('currency.IQD')}</span>
+                              <span dir="ltr">{t('purchases.invoices.lastCost')}: {formatDecimalString(p.last_purchase_cost_iqd, true)} {t('purchases.common.iqd')}</span>
                             </div>
                           </div>
                         )}

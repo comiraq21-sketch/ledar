@@ -578,6 +578,13 @@
     }
   },
   "purchases": {
+    "common": {
+      "iqd": "د.ع",
+      "usd": "دۆلار",
+      "search": "گەڕان",
+      "dateFrom": "لە بەرواری",
+      "dateTo": "تا بەرواری"
+    },
     "invoices": {
       "title": "پسوولەکانی کڕین",
       "newInvoice": "پسوولەی کڕینی نوێ",

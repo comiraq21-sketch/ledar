@@ -1970,6 +1970,9 @@
 }
 
 @media (max-width: 767px) {
+  .form-grid {
+    grid-template-columns: 1fr !important;
+  }
   .mobile-menu-btn {
     display: inline-flex;
     align-items: center;

@@ -578,6 +578,13 @@
     }
   },
   "purchases": {
+    "common": {
+      "iqd": "IQD",
+      "usd": "USD",
+      "search": "Search",
+      "dateFrom": "From Date",
+      "dateTo": "To Date"
+    },
     "invoices": {
       "title": "Purchase Invoices",
       "newInvoice": "New Purchase Invoice",

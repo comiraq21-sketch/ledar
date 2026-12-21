@@ -110,7 +110,7 @@ export const PurchaseInvoicesListView: React.FC<PurchaseInvoicesListViewProps> =
             <div>
               <div className="kpi-label">{t('purchases.invoices.kpiTotal')}</div>
               <div className="kpi-value" dir="ltr">
-                {formatDecimalString(data?.summary.total_iqd ?? '0', true)} {t('currency.IQD')}
+                {formatDecimalString(data?.summary.total_iqd ?? '0', true)} {t('purchases.common.iqd')}
               </div>
             </div>
             <div className="kpi-icon-box" style={{ background: '#d97706', color: '#ffffff' }}>
@@ -123,7 +123,7 @@ export const PurchaseInvoicesListView: React.FC<PurchaseInvoicesListViewProps> =
             <div>
               <div className="kpi-label">{t('purchases.invoices.kpiPaid')}</div>
               <div className="kpi-value" dir="ltr">
-                {formatDecimalString(data?.summary.paid_iqd ?? '0', true)} {t('currency.IQD')}
+                {formatDecimalString(data?.summary.paid_iqd ?? '0', true)} {t('purchases.common.iqd')}
               </div>
             </div>
             <div className="kpi-icon-box" style={{ background: '#059669', color: '#ffffff' }}>
@@ -136,7 +136,7 @@ export const PurchaseInvoicesListView: React.FC<PurchaseInvoicesListViewProps> =
             <div>
               <div className="kpi-label">{t('purchases.invoices.kpiRemaining')}</div>
               <div className="kpi-value" dir="ltr" style={{ color: '#dc2626' }}>
-                {formatDecimalString(data?.summary.remaining_iqd ?? '0', true)} {t('currency.IQD')}
+                {formatDecimalString(data?.summary.remaining_iqd ?? '0', true)} {t('purchases.common.iqd')}
               </div>
             </div>
             <div className="kpi-icon-box" style={{ background: '#dc2626', color: '#ffffff' }}>
@@ -150,7 +150,7 @@ export const PurchaseInvoicesListView: React.FC<PurchaseInvoicesListViewProps> =
       <div className="ref-card ref-card-pad" style={{ marginBottom: 18 }}>
         <div className="form-grid" style={{ gridTemplateColumns: '2fr 1fr 1fr 1fr', alignItems: 'end' }}>
           <div className="field" style={{ marginBottom: 0 }}>
-            <label>{t('common.search')}</label>
+            <label>{t('purchases.common.search')}</label>
             <div style={{ position: 'relative' }}>
               <Search size={15} style={{ position: 'absolute', insetInlineStart: 10, top: '50%', transform: 'translateY(-50%)', color: '#64748b' }} />
               <input
@@ -175,11 +175,11 @@ export const PurchaseInvoicesListView: React.FC<PurchaseInvoicesListViewProps> =
             </select>
           </div>
           <div className="field" style={{ marginBottom: 0 }}>
-            <label>{t('accounting.dailyJournal.dateFrom')}</label>
+            <label>{t('purchases.common.dateFrom')}</label>
             <input type="date" className="input" value={dateFrom} onChange={(e) => setDateFrom(e.target.value)} />
           </div>
           <div className="field" style={{ marginBottom: 0 }}>
-            <label>{t('accounting.dailyJournal.dateTo')}</label>
+            <label>{t('purchases.common.dateTo')}</label>
             <input type="date" className="input" value={dateTo} onChange={(e) => setDateTo(e.target.value)} />
           </div>
         </div>
