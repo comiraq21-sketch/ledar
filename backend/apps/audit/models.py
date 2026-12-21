@@ -48,6 +48,10 @@ class AuditLog(models.Model):
         PURCHASE_CANCELLED = "PURCHASE_CANCELLED", "Purchase Invoice Cancelled"
         PURCHASE_RETURN_POSTED = "PURCHASE_RETURN_POSTED", "Purchase Return Posted"
         SUPPLIER_PAYMENT_POSTED = "SUPPLIER_PAYMENT_POSTED", "Supplier Payment Posted"
+        CONTACT_CREATED = "CONTACT_CREATED", "Contact Created"
+        CONTACT_UPDATED = "CONTACT_UPDATED", "Contact Updated"
+        CONTACT_DEACTIVATED = "CONTACT_DEACTIVATED", "Contact Deactivated"
+        CONTACT_OPENING_POSTED = "CONTACT_OPENING_POSTED", "Contact Opening Balance Posted"
 
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
     company = models.ForeignKey(

@@ -1,0 +1,314 @@
+import React, { useCallback, useEffect, useState } from 'react';
+import { ExternalLink, MessageCircle, Printer } from 'lucide-react';
+import { ApiError, apiRequest } from '../../api/client';
+import type { ContactItem, ContactStatementLine, ContactStatementResponse } from '../../api/types';
+import { RowActions } from '../../components/RowActions';
+import { SearchCombobox } from '../../components/SearchCombobox';
+import { TableToolbarActions } from '../../components/TableToolbarActions';
+import { useAuth } from '../../context/AuthContext';
+import { useI18n } from '../../i18n/I18nContext';
+import { exportTableToExcel, printTableReport } from '../../utils/tableExport';
+import { formatDecimalString } from '../accounting/formatters';
+
+interface AccountStatementViewProps {
+  initialContactId?: string;
+  onOpenDocument?: (linkType: 'invoice' | 'pinvoice' | 'entry', docId: string, docNumber: string) => void;
+}
+
+export const AccountStatementView: React.FC<AccountStatementViewProps> = ({
+  initialContactId,
+  onOpenDocument,
+}) => {
+  const { t, dir } = useI18n();
+  const { session } = useAuth();
+
+  const [contacts, setContacts] = useState<ContactItem[]>([]);
+  const [selectedId, setSelectedId] = useState(initialContactId ?? '');
+  const [dateFrom, setDateFrom] = useState('');
+  const [dateTo, setDateTo] = useState('');
+  const [statement, setStatement] = useState<ContactStatementResponse | null>(null);
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    apiRequest<{ contacts: ContactItem[] }>('/api/v1/contacts/')
+      .then((res) => {
+        setContacts(res.contacts);
+        if (!selectedId && res.contacts.length > 0) {
+          setSelectedId(initialContactId || res.contacts[0].id);
+        }
+      })
+      .catch(() => setContacts([]));
+  }, [initialContactId, selectedId]);
+
+  const loadStatement = useCallback(async () => {
+    if (!selectedId) return;
+    setLoading(true);
+    setError(null);
+    try {
+      const qs = new URLSearchParams();
+      if (dateFrom) qs.set('date_from', dateFrom);
+      if (dateTo) qs.set('date_to', dateTo);
+      const qstr = qs.toString();
+      setStatement(
+        await apiRequest<ContactStatementResponse>(
+          `/api/v1/contacts/${selectedId}/statement/${qstr ? `?${qstr}` : ''}`
+        )
+      );
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : t('common.error'));
+    } finally {
+      setLoading(false);
+    }
+  }, [selectedId, dateFrom, dateTo, t]);
+
+  useEffect(() => {
+    void loadStatement();
+  }, [loadStatement, session?.active_branch?.id]);
+
+  const selectedObj = contacts.find((c) => c.id === selectedId) ?? null;
+
+  const handleExport = (mode: 'excel' | 'print') => {
+    if (!statement) return;
+    const headers = [
+      t('contacts.statement.date'),
+      t('contacts.statement.docNumber'),
+      t('contacts.statement.type'),
+      t('contacts.statement.description'),
+      t('contacts.statement.debit'),
+      t('contacts.statement.credit'),
+      t('contacts.statement.runningBalance'),
+    ];
+    const rows = statement.lines.map((l) => [
+      l.date,
+      l.doc_number,
+      t(`contacts.statement.types.${l.doc_type}`) || l.doc_type,
+      l.description,
+      l.debit_iqd,
+      l.credit_iqd,
+      l.running_balance_iqd,
+    ]);
+    if (mode === 'excel') {
+      exportTableToExcel(`statement-${statement.contact.code}.csv`, headers, rows);
+    } else {
+      printTableReport(
+        `${t('contacts.statement.title')} — ${statement.contact.name} (${statement.contact.code})`,
+        session?.active_company?.name ?? t('brand.name'),
+        headers,
+        rows,
+        dir
+      );
+    }
+  };
+
+  const shareWhatsApp = () => {
+    if (!statement) return;
+    const msg = t('contacts.statement.whatsappText', {
+      name: statement.contact.name,
+      company: session?.active_company?.name ?? t('brand.name'),
+      balance: formatDecimalString(statement.closing_balance_iqd, true),
+    });
+    window.open(`https://wa.me/?text=${encodeURIComponent(msg)}`, '_blank', 'noopener,noreferrer');
+  };
+
+  const openLineDoc = (l: ContactStatementLine) => {
+    onOpenDocument?.(l.link_type, l.doc_id, l.doc_number);
+  };
+
+  return (
+    <div data-testid="contact-statement-view">
+      <div className="ref-page-header">
+        <div>
+          <h1 className="ref-page-title">{t('contacts.statement.title')}</h1>
+          {statement && (
+            <p className="card-subtitle" style={{ marginTop: 4 }}>
+              {statement.contact.name} ({statement.contact.code}) {statement.contact.phone ? `• ${statement.contact.phone}` : ''}
+            </p>
+          )}
+        </div>
+        <div className="ref-toolbar">
+          {statement && (
+            <>
+              <TableToolbarActions
+                onExportExcel={() => handleExport('excel')}
+                onPrintPdf={() => handleExport('print')}
+                testIdPrefix="statement"
+              />
+              <button
+                type="button"
+                className="btn-ref-outline"
+                style={{ color: '#059669', borderColor: '#10b981' }}
+                onClick={shareWhatsApp}
+                data-testid="statement-whatsapp-btn"
+              >
+                <MessageCircle size={15} />
+                <span>{t('tableActions.whatsapp')}</span>
+              </button>
+            </>
+          )}
+        </div>
+      </div>
+
+      {/* Contact Search & Date Filters */}
+      <div className="ref-card ref-card-pad" style={{ marginBottom: 18 }}>
+        <div className="form-grid" style={{ gridTemplateColumns: '2fr 1fr 1fr', alignItems: 'end' }}>
+          <div className="field" style={{ marginBottom: 0 }}>
+            <label>{t('contacts.name')}</label>
+            <SearchCombobox<ContactItem>
+              items={contacts}
+              selectedText={selectedObj ? `${selectedObj.code} — ${selectedObj.name}` : ''}
+              onSelect={(c) => setSelectedId(c.id)}
+              onClear={() => setSelectedId('')}
+              filterFn={(c, q) =>
+                c.name.toLowerCase().includes(q) ||
+                c.code.toLowerCase().includes(q) ||
+                c.phone.toLowerCase().includes(q)
+              }
+              getKey={(c) => c.id}
+              renderOption={(c) => (
+                <div className="scb-opt">
+                  <div className="scb-opt-top">
+                    <span className="scb-opt-title">{c.name}</span>
+                    <span className="scb-opt-code" dir="ltr">{c.code}</span>
+                  </div>
+                  <div className="scb-opt-meta">
+                    <span>{c.contact_type === 'CUSTOMER' ? t('contacts.debts.customer') : t('contacts.debts.supplier')}</span>
+                    <span dir="ltr" style={{ fontWeight: 700, color: '#0d9488' }}>
+                      {formatDecimalString(c.balance_iqd, true)} {t('common.iqdShort')}
+                    </span>
+                  </div>
+                </div>
+              )}
+              placeholder={t('contacts.statement.selectContact')}
+              emptyText={t('sales.search.noResults')}
+              testId="statement-contact-search"
+            />
+          </div>
+          <div className="field" style={{ marginBottom: 0 }}>
+            <label>{t('purchases.common.dateFrom')}</label>
+            <input type="date" className="input" dir="ltr" value={dateFrom} onChange={(e) => setDateFrom(e.target.value)} />
+          </div>
+          <div className="field" style={{ marginBottom: 0 }}>
+            <label>{t('purchases.common.dateTo')}</label>
+            <input type="date" className="input" dir="ltr" value={dateTo} onChange={(e) => setDateTo(e.target.value)} />
+          </div>
+        </div>
+      </div>
+
+      {error && <div className="alert alert-error" style={{ marginBottom: 14 }}>{error}</div>}
+
+      {/* Summary KPI Cards */}
+      {statement && (
+        <div className="kpi-grid-4">
+          <div className="kpi-card">
+            <div>
+              <div className="kpi-label">{t('contacts.statement.opening')}</div>
+              <div className="kpi-value" dir="ltr">
+                {formatDecimalString(statement.opening_balance_iqd, true)} {t('common.iqdShort')}
+              </div>
+            </div>
+          </div>
+          <div className="kpi-card">
+            <div>
+              <div className="kpi-label">{t('contacts.statement.totalDebit')}</div>
+              <div className="kpi-value" dir="ltr" style={{ color: '#059669' }}>
+                {formatDecimalString(statement.total_debit_iqd, true)} {t('common.iqdShort')}
+              </div>
+            </div>
+          </div>
+          <div className="kpi-card">
+            <div>
+              <div className="kpi-label">{t('contacts.statement.totalCredit')}</div>
+              <div className="kpi-value" dir="ltr" style={{ color: '#d97706' }}>
+                {formatDecimalString(statement.total_credit_iqd, true)} {t('common.iqdShort')}
+              </div>
+            </div>
+          </div>
+          <div className="kpi-card">
+            <div>
+              <div className="kpi-label">{t('contacts.statement.closing')}</div>
+              <div className="kpi-value" dir="ltr" style={{ color: '#0b2142' }} data-testid="statement-closing-balance">
+                {formatDecimalString(statement.closing_balance_iqd, true)} {t('common.iqdShort')}
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Statement Ledger Table */}
+      <div className="ref-card">
+        <div className="table-wrap" style={{ marginTop: 0 }}>
+          <table className="navy-table">
+            <thead>
+              <tr>
+                <th className="col-hide-sm">{t('contacts.statement.date')}</th>
+                <th>{t('contacts.statement.docNumber')}</th>
+                <th className="col-hide-sm">{t('contacts.statement.type')}</th>
+                <th className="col-hide-md">{t('contacts.statement.description')}</th>
+                <th>{t('contacts.statement.debit')}</th>
+                <th>{t('contacts.statement.credit')}</th>
+                <th>{t('contacts.statement.runningBalance')}</th>
+                <th className="col-actions">{t('tableActions.column')}</th>
+              </tr>
+            </thead>
+            <tbody>
+              {loading ? (
+                <tr><td colSpan={8} style={{ textAlign: 'center', padding: 24 }}>{t('common.loading')}</td></tr>
+              ) : !statement || statement.lines.length === 0 ? (
+                <tr><td colSpan={8} style={{ textAlign: 'center', padding: 24, color: '#64748b' }}>{t('common.noData')}</td></tr>
+              ) : (
+                statement.lines.map((l, idx) => (
+                  <tr
+                    key={`${l.doc_number}-${idx}`}
+                    className="clickable-row"
+                    onClick={() => openLineDoc(l)}
+                    data-testid={`statement-line-${idx}`}
+                  >
+                    <td dir="ltr" className="col-hide-sm">{l.date}</td>
+                    <td><span className="pill-doc" dir="ltr">{l.doc_number}</span></td>
+                    <td className="col-hide-sm">
+                      <span className="pill-badge pill-blue">
+                        {t(`contacts.statement.types.${l.doc_type}`) || l.doc_type}
+                      </span>
+                    </td>
+                    <td className="col-hide-md">{l.description}</td>
+                    <td dir="ltr" className="num-cell" style={{ color: '#059669' }}>
+                      {Number(l.debit_iqd) > 0 ? formatDecimalString(l.debit_iqd, true) : '—'}
+                    </td>
+                    <td dir="ltr" className="num-cell" style={{ color: '#d97706' }}>
+                      {Number(l.credit_iqd) > 0 ? formatDecimalString(l.credit_iqd, true) : '—'}
+                    </td>
+                    <td dir="ltr" className="num-cell" style={{ fontWeight: 800, color: '#0b2142' }}>
+                      {formatDecimalString(l.running_balance_iqd, true)}
+                    </td>
+                    <td className="col-actions">
+                      <RowActions
+                        rowTestId={`stmt-${idx}`}
+                        actions={[
+                          {
+                            key: 'open',
+                            label: t('contacts.statement.openDoc'),
+                            icon: <ExternalLink size={14} />,
+                            tone: 'navy',
+                            onClick: () => openLineDoc(l),
+                          },
+                          {
+                            key: 'print',
+                            label: t('tableActions.printPdf'),
+                            icon: <Printer size={14} />,
+                            tone: 'blue',
+                            onClick: () => handleExport('print'),
+                          },
+                        ]}
+                      />
+                    </td>
+                  </tr>
+                ))
+              )}
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+  );
+};

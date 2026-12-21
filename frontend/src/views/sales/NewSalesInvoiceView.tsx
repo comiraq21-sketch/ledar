@@ -198,6 +198,34 @@ export const NewSalesInvoiceView: React.FC<NewSalesInvoiceViewProps> = ({
     }
   };
 
+  const selectedCustomerObj = useMemo(() => {
+    const clean = customerName.trim().toLowerCase();
+    if (!clean) return null;
+    return (catalog?.customers ?? []).find((c) => c.name.trim().toLowerCase() === clean) ?? null;
+  }, [catalog, customerName]);
+
+  const creditGuardError = useMemo(() => {
+    if (!selectedCustomerObj) return null;
+    const remNum = Number(remainingStr);
+    if (!Number.isFinite(remNum) || remNum <= 0) return null;
+    if (!selectedCustomerObj.is_active) {
+      return t('contacts.guards.customerInactive');
+    }
+    if (selectedCustomerObj.credit_limit_iqd !== null) {
+      const rateNum = currency === 'USD' ? Number(exchangeRate) || 1310 : 1;
+      const newCreditIqd = remNum * rateNum;
+      const curBal = Number(selectedCustomerObj.balance_iqd) || 0;
+      const limit = Number(selectedCustomerObj.credit_limit_iqd);
+      if (curBal + newCreditIqd > limit) {
+        return t('contacts.guards.creditLimitExceeded', {
+          limit: formatDecimalString(selectedCustomerObj.credit_limit_iqd, true),
+          current: formatDecimalString(selectedCustomerObj.balance_iqd, true),
+        });
+      }
+    }
+    return null;
+  }, [selectedCustomerObj, remainingStr, currency, exchangeRate, t]);
+
   if (!canManage) {
     return <div className="ref-card ref-card-pad alert alert-error">{t('common.accessDenied')}</div>;
   }
@@ -225,7 +253,7 @@ export const NewSalesInvoiceView: React.FC<NewSalesInvoiceViewProps> = ({
           <button
             type="button"
             className="btn-ref-teal"
-            disabled={submitting || hasOverStock || filledLines.length === 0}
+            disabled={submitting || hasOverStock || Boolean(creditGuardError) || filledLines.length === 0}
             onClick={() => void handleSubmit(true)}
             data-testid="post-invoice-btn"
           >
@@ -239,6 +267,11 @@ export const NewSalesInvoiceView: React.FC<NewSalesInvoiceViewProps> = ({
       {hasOverStock && (
         <div className="alert alert-error" style={{ marginBottom: 14 }} data-testid="sale-overstock-error">
           {t('sales.invoices.exceedsStock')}
+        </div>
+      )}
+      {creditGuardError && (
+        <div className="alert alert-error" style={{ marginBottom: 14 }} data-testid="sale-credit-guard-error">
+          {creditGuardError}
         </div>
       )}
 

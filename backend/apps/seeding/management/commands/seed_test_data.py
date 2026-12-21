@@ -27,6 +27,8 @@ from apps.purchases.services import (
     PurchaseReturnService,
     SupplierPaymentService,
 )
+from apps.contacts.models import Contact
+from apps.contacts.services import ContactService
 from apps.audit.services import AuditService
 from apps.tenants.models import Branch, Company, CompanyMembership, Currency, ExchangeRate
 
@@ -578,6 +580,61 @@ class Command(BaseCommand):
                 amount="1000000.00",
                 notes="TEST - سند دفع نقدي لشركة الرافدين للتجارة",
                 reference_key="TEST-PUR-PAY-1",
+                actor=owner_user,
+                active_branch=baghdad,
+            )
+
+        # Phase 06: Contacts TEST seed data (existing customer 250k, existing supplier 2M, new opening customer 100k)
+        Contact.objects.get_or_create(
+            company=company,
+            contact_type=Contact.ContactType.CUSTOMER,
+            name="TEST - أسواق الرافدين",
+            defaults={
+                "code": "CUS-0001",
+                "phone": "07701234567",
+                "address": "بغداد — الكرادة",
+                "credit_limit_iqd": Decimal("500000.00"),
+                "notes": "TEST - عميل الجملة والمفرد",
+                "is_active": True,
+                "created_by": owner_user,
+            },
+        )
+        Contact.objects.get_or_create(
+            company=company,
+            contact_type=Contact.ContactType.SUPPLIER,
+            name="TEST - شركة الرافدين للتجارة",
+            defaults={
+                "code": "SUP-0001",
+                "phone": "07809876543",
+                "address": "بغداد — جميلة",
+                "notes": "TEST - المورد الرئيسي للأجهزة",
+                "is_active": True,
+                "created_by": owner_user,
+            },
+        )
+        opening_cust, _ = Contact.objects.get_or_create(
+            company=company,
+            contact_type=Contact.ContactType.CUSTOMER,
+            name="TEST - محلات دجلة",
+            defaults={
+                "code": "CUS-0002",
+                "phone": "07712223344",
+                "address": "بغداد — المنصور",
+                "credit_limit_iqd": Decimal("300000.00"),
+                "notes": "TEST - عميل برصيد افتتاحي 100,000",
+                "is_active": True,
+                "created_by": owner_user,
+            },
+        )
+        if opening_cust.opening_journal_entry_id is None:
+            ContactService.post_opening_balance(
+                company=company,
+                membership=owner_membership,
+                contact_id=opening_cust.id,
+                amount="100000.00",
+                entry_date=today,
+                currency=Currency.IQD,
+                notes="TEST - رصيد افتتاحي لمحلات دجلة",
                 actor=owner_user,
                 active_branch=baghdad,
             )

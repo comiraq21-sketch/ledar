@@ -127,11 +127,28 @@ class SalesCatalogService:
         )
         qty_map = {r["product_id"]: (r["q_in"] or ZERO_QTY) - (r["q_out"] or ZERO_QTY) for r in agg}
         latest_rate = ExchangeRateService.get_latest_rate(company=company)
+        from apps.contacts.models import Contact
+        from apps.contacts.services import ContactLedgerService
+        contacts_list = []
+        for c in Contact.objects.for_company(company).filter(contact_type=Contact.ContactType.CUSTOMER).order_by("name"):
+            bal_iqd, _ = ContactLedgerService.get_contact_balance(company=company, membership=membership, contact=c)
+            contacts_list.append(
+                {
+                    "id": str(c.id),
+                    "code": c.code,
+                    "name": c.name,
+                    "phone": c.phone,
+                    "is_active": c.is_active,
+                    "credit_limit_iqd": str(c.credit_limit_iqd) if c.credit_limit_iqd is not None else None,
+                    "balance_iqd": str(bal_iqd),
+                }
+            )
 
         return {
             "branch": {"id": str(branch.id), "name": branch.name},
             "warehouse": {"id": str(wh.id), "name": wh.name, "code": wh.code},
             "latest_usd_rate": str(latest_rate.rate) if latest_rate else "1310.000000",
+            "customers": contacts_list,
             "products": [
                 {
                     "id": str(p.id),
@@ -308,6 +325,36 @@ class SalesInvoiceService:
 
         remaining = (total_amount - paid).quantize(TWO_PLACES, rounding=ROUND_HALF_UP)
         clean_customer = (customer_name or "").strip() or "عميل نقدي"
+
+        # Phase 06: Server-side enforcement of Customer Credit Limit & Active status on credit sales
+        if remaining > ZERO:
+            from apps.contacts.models import Contact
+            from apps.contacts.services import ContactLedgerService
+
+            cust_contact = (
+                Contact.objects.for_company(company)
+                .filter(contact_type=Contact.ContactType.CUSTOMER, name__iexact=clean_customer)
+                .first()
+            )
+            if cust_contact is not None:
+                if not cust_contact.is_active:
+                    raise ValidationServiceError(
+                        code="CUSTOMER_INACTIVE",
+                        message=f"Cannot sell on credit to inactive customer '{cust_contact.name}'.",
+                    )
+                if cust_contact.credit_limit_iqd is not None:
+                    cur_bal_iqd, _ = ContactLedgerService.get_contact_balance(
+                        company=company, membership=membership, contact=cust_contact
+                    )
+                    new_credit_iqd = (remaining * rate).quantize(TWO_PLACES, rounding=ROUND_HALF_UP)
+                    if cur_bal_iqd + new_credit_iqd > cust_contact.credit_limit_iqd:
+                        raise ValidationServiceError(
+                            code="CREDIT_LIMIT_EXCEEDED",
+                            message=(
+                                f"Credit sale ({new_credit_iqd} IQD) exceeds customer credit limit "
+                                f"({cust_contact.credit_limit_iqd} IQD). Current balance: {cur_bal_iqd} IQD."
+                            ),
+                        )
         prefix = f"{'POS' if is_pos else 'INV'}-{invoice_date.year}-"
         inv_number = _next_seq(model_cls=SalesInvoice, company=company, field_name="invoice_number", prefix=prefix)
 

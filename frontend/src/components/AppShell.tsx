@@ -49,6 +49,9 @@ import { PurchaseInvoicesListView } from '../views/purchases/PurchaseInvoicesLis
 import { NewPurchaseInvoiceView } from '../views/purchases/NewPurchaseInvoiceView';
 import { PurchaseInvoiceDetailView } from '../views/purchases/PurchaseInvoiceDetailView';
 import { PurchaseReturnsView, SupplierPaymentsView } from '../views/purchases/PurchasesSubViews';
+import { ContactsListView } from '../views/contacts/ContactsListView';
+import { AccountStatementView } from '../views/contacts/AccountStatementView';
+import { DebtsOverviewView } from '../views/contacts/DebtsOverviewView';
 import { PosCashierView } from '../views/sales/PosCashierView';
 import {
   CustomerReceiptsView,
@@ -579,6 +582,56 @@ export const AppShell: React.FC = () => {
           invoiceId={invId}
           onBack={() => performCloseTab(id)}
           onOpenJournalEntry={(jeId, label) => openEntryDetailTab(jeId, label)}
+        />
+      );
+    }
+
+    // Contacts views (Phase 06)
+    const openContactDocument = (linkType: 'invoice' | 'pinvoice' | 'entry', docId: string, docNum: string) => {
+      if (linkType === 'invoice') {
+        openTab({ id: `invoice:${docId}`, parentModule: 'sales', customLabel: docNum });
+      } else if (linkType === 'pinvoice') {
+        openTab({ id: `pinvoice:${docId}`, parentModule: 'purchases', customLabel: docNum });
+      } else {
+        openEntryDetailTab(docId, docNum);
+      }
+    };
+    if (id === 'contacts.customers') {
+      return (
+        <ContactsListView
+          contactType="CUSTOMER"
+          onOpenStatement={(cid, cname) =>
+            openTab({ id: `statement:${cid}`, parentModule: 'contacts', customLabel: `${t('contacts.viewStatement')} — ${cname}` })
+          }
+          onOpenJournalEntry={(jeId, label) => openEntryDetailTab(jeId, label)}
+        />
+      );
+    }
+    if (id === 'contacts.suppliers') {
+      return (
+        <ContactsListView
+          contactType="SUPPLIER"
+          onOpenStatement={(cid, cname) =>
+            openTab({ id: `statement:${cid}`, parentModule: 'contacts', customLabel: `${t('contacts.viewStatement')} — ${cname}` })
+          }
+          onOpenJournalEntry={(jeId, label) => openEntryDetailTab(jeId, label)}
+        />
+      );
+    }
+    if (id === 'contacts.statements') {
+      return <AccountStatementView onOpenDocument={openContactDocument} />;
+    }
+    if (id.startsWith('statement:')) {
+      const cid = id.slice('statement:'.length);
+      return <AccountStatementView initialContactId={cid} onOpenDocument={openContactDocument} />;
+    }
+    if (id === 'contacts.debts') {
+      return (
+        <DebtsOverviewView
+          onOpenStatement={(cid, cname) =>
+            openTab({ id: `statement:${cid}`, parentModule: 'contacts', customLabel: `${t('contacts.viewStatement')} — ${cname}` })
+          }
+          onOpenDocument={openContactDocument}
         />
       );
     }

@@ -336,6 +336,15 @@ export interface SalesCatalogResponse {
   branch: { id: string; name: string };
   warehouse: { id: string; name: string; code: string };
   latest_usd_rate: string;
+  customers?: Array<{
+    id: string;
+    code: string;
+    name: string;
+    phone: string;
+    is_active: boolean;
+    credit_limit_iqd: string | null;
+    balance_iqd: string;
+  }>;
   products: SellableProductItem[];
 }
 
@@ -451,6 +460,85 @@ export interface CustomerReceiptItem {
   journal_entry_id?: string | null;
   journal_entry_number: string | null;
   created_by_name: string;
+}
+
+export interface ContactItem {
+  id: string;
+  contact_type: 'CUSTOMER' | 'SUPPLIER';
+  code: string;
+  name: string;
+  phone: string;
+  address: string;
+  credit_limit_iqd: string | null;
+  notes: string;
+  is_active: boolean;
+  has_opening_balance: boolean;
+  opening_journal_entry_id: string | null;
+  opening_journal_entry_number: string | null;
+  balance_iqd: string;
+  balance_usd: string;
+}
+
+export interface ContactStatementLine {
+  date: string;
+  doc_type: string;
+  doc_id: string;
+  doc_number: string;
+  description: string;
+  currency: 'IQD' | 'USD';
+  debit_iqd: string;
+  credit_iqd: string;
+  running_balance_iqd: string;
+  settlement_note: string;
+  link_type: 'invoice' | 'pinvoice' | 'entry';
+}
+
+export interface ContactStatementResponse {
+  contact: {
+    id: string;
+    code: string;
+    name: string;
+    contact_type: 'CUSTOMER' | 'SUPPLIER';
+    phone: string;
+    address: string;
+    credit_limit_iqd: string | null;
+    is_active: boolean;
+  };
+  opening_balance_iqd: string;
+  total_debit_iqd: string;
+  total_credit_iqd: string;
+  closing_balance_iqd: string;
+  closing_balance_usd: string;
+  lines: ContactStatementLine[];
+}
+
+export interface DebtRowItem {
+  contact_id: string;
+  contact_type: 'CUSTOMER' | 'SUPPLIER';
+  code: string;
+  name: string;
+  phone: string;
+  balance_iqd: string;
+  balance_usd: string;
+  oldest_doc_id: string | null;
+  oldest_doc_number: string | null;
+  oldest_doc_date: string;
+  due_date: string;
+  is_overdue: boolean;
+  days_overdue: number;
+  link_type: 'invoice' | 'pinvoice' | 'entry';
+}
+
+export interface DebtsOverviewResponse {
+  summary: {
+    receivables_iqd: string;
+    receivables_usd: string;
+    payables_iqd: string;
+    payables_usd: string;
+    overdue_count: number;
+    total_count: number;
+  };
+  debts: DebtRowItem[];
 }
 
 export interface PurchaseCatalogProduct {
@@ -570,6 +658,85 @@ export interface PurchaseReturnItem {
   created_by_name: string;
 }
 
+export interface ContactItem {
+  id: string;
+  contact_type: 'CUSTOMER' | 'SUPPLIER';
+  code: string;
+  name: string;
+  phone: string;
+  address: string;
+  credit_limit_iqd: string | null;
+  notes: string;
+  is_active: boolean;
+  has_opening_balance: boolean;
+  opening_journal_entry_id: string | null;
+  opening_journal_entry_number: string | null;
+  balance_iqd: string;
+  balance_usd: string;
+}
+
+export interface ContactStatementLine {
+  date: string;
+  doc_type: string;
+  doc_id: string;
+  doc_number: string;
+  description: string;
+  currency: 'IQD' | 'USD';
+  debit_iqd: string;
+  credit_iqd: string;
+  running_balance_iqd: string;
+  settlement_note: string;
+  link_type: 'invoice' | 'pinvoice' | 'entry';
+}
+
+export interface ContactStatementResponse {
+  contact: {
+    id: string;
+    code: string;
+    name: string;
+    contact_type: 'CUSTOMER' | 'SUPPLIER';
+    phone: string;
+    address: string;
+    credit_limit_iqd: string | null;
+    is_active: boolean;
+  };
+  opening_balance_iqd: string;
+  total_debit_iqd: string;
+  total_credit_iqd: string;
+  closing_balance_iqd: string;
+  closing_balance_usd: string;
+  lines: ContactStatementLine[];
+}
+
+export interface DebtRowItem {
+  contact_id: string;
+  contact_type: 'CUSTOMER' | 'SUPPLIER';
+  code: string;
+  name: string;
+  phone: string;
+  balance_iqd: string;
+  balance_usd: string;
+  oldest_doc_id: string | null;
+  oldest_doc_number: string | null;
+  oldest_doc_date: string;
+  due_date: string;
+  is_overdue: boolean;
+  days_overdue: number;
+  link_type: 'invoice' | 'pinvoice' | 'entry';
+}
+
+export interface DebtsOverviewResponse {
+  summary: {
+    receivables_iqd: string;
+    receivables_usd: string;
+    payables_iqd: string;
+    payables_usd: string;
+    overdue_count: number;
+    total_count: number;
+  };
+  debts: DebtRowItem[];
+}
+
 export interface SupplierPaymentItem {
   id: string;
   payment_number: string;
@@ -586,4 +753,83 @@ export interface SupplierPaymentItem {
   journal_entry_id?: string | null;
   journal_entry_number: string | null;
   created_by_name: string;
+}
+
+export interface ContactItem {
+  id: string;
+  contact_type: 'CUSTOMER' | 'SUPPLIER';
+  code: string;
+  name: string;
+  phone: string;
+  address: string;
+  credit_limit_iqd: string | null;
+  notes: string;
+  is_active: boolean;
+  has_opening_balance: boolean;
+  opening_journal_entry_id: string | null;
+  opening_journal_entry_number: string | null;
+  balance_iqd: string;
+  balance_usd: string;
+}
+
+export interface ContactStatementLine {
+  date: string;
+  doc_type: string;
+  doc_id: string;
+  doc_number: string;
+  description: string;
+  currency: 'IQD' | 'USD';
+  debit_iqd: string;
+  credit_iqd: string;
+  running_balance_iqd: string;
+  settlement_note: string;
+  link_type: 'invoice' | 'pinvoice' | 'entry';
+}
+
+export interface ContactStatementResponse {
+  contact: {
+    id: string;
+    code: string;
+    name: string;
+    contact_type: 'CUSTOMER' | 'SUPPLIER';
+    phone: string;
+    address: string;
+    credit_limit_iqd: string | null;
+    is_active: boolean;
+  };
+  opening_balance_iqd: string;
+  total_debit_iqd: string;
+  total_credit_iqd: string;
+  closing_balance_iqd: string;
+  closing_balance_usd: string;
+  lines: ContactStatementLine[];
+}
+
+export interface DebtRowItem {
+  contact_id: string;
+  contact_type: 'CUSTOMER' | 'SUPPLIER';
+  code: string;
+  name: string;
+  phone: string;
+  balance_iqd: string;
+  balance_usd: string;
+  oldest_doc_id: string | null;
+  oldest_doc_number: string | null;
+  oldest_doc_date: string;
+  due_date: string;
+  is_overdue: boolean;
+  days_overdue: number;
+  link_type: 'invoice' | 'pinvoice' | 'entry';
+}
+
+export interface DebtsOverviewResponse {
+  summary: {
+    receivables_iqd: string;
+    receivables_usd: string;
+    payables_iqd: string;
+    payables_usd: string;
+    overdue_count: number;
+    total_count: number;
+  };
+  debts: DebtRowItem[];
 }
