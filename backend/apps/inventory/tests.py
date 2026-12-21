@@ -239,7 +239,7 @@ class LedarInventoryPhase03TestSuite(TestCase):
         from django.core.files.uploadedfile import SimpleUploadedFile
         from PIL import Image
 
-        self._login("owner@inva.test")
+        self._login("owner@inv.test")
 
         # 1. Invalid file rejected
         bad_file = SimpleUploadedFile("notes.txt", b"not an image", content_type="text/plain")
@@ -260,7 +260,7 @@ class LedarInventoryPhase03TestSuite(TestCase):
         self.assertEqual(r_get["Content-Type"], "image/webp")
 
         # 4. Cashier can view product image (for POS) but cannot upload/delete
-        self._login("cashier@inva.test")
+        self._login("cashier@inv.test")
         self.assertEqual(self.client.get(f"/api/v1/inventory/products/{self.fridge.id}/image/").status_code, 200)
         self.assertEqual(self.client.delete(f"/api/v1/inventory/products/{self.fridge.id}/image/").status_code, 403)
 
@@ -269,7 +269,7 @@ class LedarInventoryPhase03TestSuite(TestCase):
         self.assertEqual(self.client.get(f"/api/v1/inventory/products/{self.fridge.id}/image/").status_code, 404)
 
         # 6. Owner deletes image -> 404 on subsequent GET
-        self._login("owner@inva.test")
+        self._login("owner@inv.test")
         r_del = self.client.delete(f"/api/v1/inventory/products/{self.fridge.id}/image/")
         self.assertEqual(r_del.status_code, 200)
         self.assertIsNone(r_del.data["image_url"])
