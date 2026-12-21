@@ -266,6 +266,7 @@ export interface ProductItem {
   reorder_level: string;
   track_expiry: boolean;
   track_serial: boolean;
+  image_url?: string | null;
   is_active: boolean;
   average_cost_iqd: string;
   total_quantity: string;
@@ -328,6 +329,7 @@ export interface SellableProductItem {
   retail_price_usd: string | null;
   wholesale_price_usd: string | null;
   available_quantity: string;
+  image_url?: string | null;
 }
 
 export interface SalesCatalogResponse {
@@ -459,6 +461,7 @@ export interface PurchaseCatalogProduct {
   available_quantity: string;
   average_cost_iqd: string;
   last_purchase_cost_iqd: string;
+  image_url?: string | null;
 }
 
 export interface PurchaseCatalogResponse {
@@ -475,6 +478,7 @@ export interface PurchaseInvoiceLineItem {
   product_id: string;
   product_code: string;
   product_name: string;
+  product_image_url?: string | null;
   unit_name: string;
   quantity: string;
   returned_quantity: string;

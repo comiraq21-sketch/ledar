@@ -91,3 +91,40 @@ export async function apiRequest<T>(
 
   return data as T;
 }
+
+export async function apiUpload<T>(path: string, formData: FormData): Promise<T> {
+  const headers: Record<string, string> = {
+    Accept: 'application/json',
+  };
+  const csrf = await ensureCsrfToken();
+  if (csrf) {
+    headers['X-CSRFToken'] = csrf;
+  }
+
+  let response: Response;
+  try {
+    response = await fetch(path, {
+      method: 'POST',
+      credentials: 'include',
+      headers,
+      body: formData,
+    });
+  } catch {
+    throw new ApiError(0, 'NETWORK_ERROR', 'Network error');
+  }
+
+  let data: Record<string, unknown> | null = null;
+  try {
+    data = (await response.json()) as Record<string, unknown>;
+  } catch {
+    data = null;
+  }
+
+  if (!response.ok) {
+    const code = typeof data?.code === 'string' ? data.code : 'API_ERROR';
+    const message = typeof data?.message === 'string' ? data.message : 'Upload failed';
+    throw new ApiError(response.status, code, message);
+  }
+
+  return data as T;
+}

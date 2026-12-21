@@ -577,6 +577,16 @@
       "invalidQty": "Quantity must be greater than zero and not exceed available stock ({{max}})."
     }
   },
+  "productImage": {
+    "label": "Product Image",
+    "dropHint": "Drag & drop an image here or click to browse (JPG, PNG, WebP)",
+    "choose": "Choose Image",
+    "replace": "Replace Image",
+    "remove": "Remove Image",
+    "invalidFile": "Please choose a valid JPG, PNG, or WebP image under 8 MB.",
+    "editProduct": "Edit Product",
+    "saveChanges": "Save Changes"
+  },
   "purchases": {
     "common": {
       "iqd": "IQD",

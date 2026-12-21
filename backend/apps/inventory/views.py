@@ -1,10 +1,12 @@
 from datetime import date
+from django.http import HttpResponse
 from rest_framework import status
+from rest_framework.parsers import FormParser, MultiPartParser
 from rest_framework.response import Response
 from rest_framework.views import APIView
-from apps.core.exceptions import ValidationServiceError
-from apps.core.permissions import require_tenant_permission
-from apps.inventory.models import UnitOfMeasure
+from apps.core.exceptions import NotFoundServiceError, ValidationServiceError
+from apps.core.permissions import require_any_tenant_permission, require_tenant_permission
+from apps.inventory.models import Product, UnitOfMeasure
 from apps.inventory.serializers import (
     CategoryCreateSerializer,
     CategorySerializer,
@@ -155,6 +157,62 @@ class ProductDetailView(APIView):
             request=request,
         )
         return Response(status=status.HTTP_204_NO_CONTENT)
+
+
+class ProductImageView(APIView):
+    parser_classes = [MultiPartParser, FormParser]
+
+    def get_permissions(self):
+        if self.request.method == "GET":
+            return [
+                require_any_tenant_permission(
+                    "inventory.view",
+                    "sales.view",
+                    "sales.view_quantities_only",
+                    "purchases.view",
+                )()
+            ]
+        return [require_tenant_permission("inventory.manage")()]
+
+    def get(self, request, product_id):
+        product = (
+            Product.objects.for_company(request.tenant_company)
+            .filter(id=product_id)
+            .only("id", "image_data", "image_content_type", "image_updated_at")
+            .first()
+        )
+        if product is None or not product.image_data:
+            raise NotFoundServiceError(code="IMAGE_NOT_FOUND", message="Product image not found.")
+        resp = HttpResponse(bytes(product.image_data), content_type=product.image_content_type or "image/webp")
+        resp["Cache-Control"] = "private, max-age=3600"
+        return resp
+
+    def post(self, request, product_id):
+        uploaded = request.FILES.get("image")
+        if uploaded is None:
+            raise ValidationServiceError(code="IMAGE_REQUIRED", message="Image file is required.")
+        raw = uploaded.read()
+        product = ProductService.set_product_image(
+            company=request.tenant_company,
+            membership=request.tenant_membership,
+            product_id=product_id,
+            raw_bytes=raw,
+            actor=request.user,
+            active_branch=request.tenant_branch,
+            request=request,
+        )
+        return Response({"id": str(product.id), "image_url": product.image_url})
+
+    def delete(self, request, product_id):
+        product = ProductService.delete_product_image(
+            company=request.tenant_company,
+            membership=request.tenant_membership,
+            product_id=product_id,
+            actor=request.user,
+            active_branch=request.tenant_branch,
+            request=request,
+        )
+        return Response({"id": str(product.id), "image_url": product.image_url})
 
 
 class OpeningStockView(APIView):

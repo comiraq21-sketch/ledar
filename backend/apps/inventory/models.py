@@ -73,7 +73,16 @@ class Product(TenantModel):
     reorder_level = models.DecimalField(max_digits=18, decimal_places=3, default=Decimal("0.000"))
     track_expiry = models.BooleanField(default=False)
     track_serial = models.BooleanField(default=False)
+    image_data = models.BinaryField(null=True, blank=True, editable=False)
+    image_content_type = models.CharField(max_length=40, blank=True, default="")
+    image_updated_at = models.DateTimeField(null=True, blank=True)
     is_active = models.BooleanField(default=True)
+
+    @property
+    def image_url(self) -> str | None:
+        if not self.image_data or not self.image_updated_at:
+            return None
+        return f"/api/v1/inventory/products/{self.id}/image/?v={int(self.image_updated_at.timestamp())}"
 
     class Meta:
         ordering = ["code"]

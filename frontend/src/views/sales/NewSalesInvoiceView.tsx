@@ -3,6 +3,7 @@ import { CheckCircle2, Save, Trash2 } from 'lucide-react';
 import { ApiError, apiRequest } from '../../api/client';
 import type { SalesCatalogResponse, SalesInvoiceItem, SellableProductItem } from '../../api/types';
 import { SearchCombobox } from '../../components/SearchCombobox';
+import { ProductThumbnail } from '../../components/ProductThumbnail';
 import { useAuth } from '../../context/AuthContext';
 import { useI18n } from '../../i18n/I18nContext';
 import {
@@ -341,23 +342,26 @@ export const NewSalesInvoiceView: React.FC<NewSalesInvoiceViewProps> = ({
                         }
                         getKey={(prod) => prod.id}
                         renderOption={(prod) => (
-                          <div>
-                            <div className="combo-row-main">
-                              <span>{prod.name}</span>
-                              <span dir="ltr" style={{ color: '#0d9488' }}>
-                                {formatDecimalString(
-                                  priceTier === 'WHOLESALE' ? prod.wholesale_price_iqd : prod.retail_price_iqd,
-                                  true
-                                )}{' '}
-                                {t('common.iqdShort')}
-                              </span>
-                            </div>
-                            <div className="combo-row-sub">
-                              <span dir="ltr">{prod.code}</span>
-                              <span>
-                                {t('sales.invoices.available')}:{' '}
-                                <strong dir="ltr">{formatDecimalString(prod.available_quantity, true)}</strong>
-                              </span>
+                          <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+                            <ProductThumbnail src={prod.image_url} name={prod.name} size="xs" />
+                            <div style={{ flex: 1, minWidth: 0 }}>
+                              <div className="combo-row-main">
+                                <span>{prod.name}</span>
+                                <span dir="ltr" style={{ color: '#0d9488' }}>
+                                  {formatDecimalString(
+                                    priceTier === 'WHOLESALE' ? prod.wholesale_price_iqd : prod.retail_price_iqd,
+                                    true
+                                  )}{' '}
+                                  {t('common.iqdShort')}
+                                </span>
+                              </div>
+                              <div className="combo-row-sub">
+                                <span dir="ltr">{prod.code}</span>
+                                <span>
+                                  {t('sales.invoices.available')}:{' '}
+                                  <strong dir="ltr">{formatDecimalString(prod.available_quantity, true)}</strong>
+                                </span>
+                              </div>
                             </div>
                           </div>
                         )}

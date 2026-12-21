@@ -3,6 +3,7 @@ import { CheckCircle2, Minus, Plus, Save, Trash2 } from 'lucide-react';
 import { ApiError, apiRequest } from '../../api/client';
 import type { PurchaseCatalogResponse, PurchaseInvoiceDetail } from '../../api/types';
 import { SearchCombobox } from '../../components/SearchCombobox';
+import { ProductThumbnail } from '../../components/ProductThumbnail';
 import { useAuth } from '../../context/AuthContext';
 import { useI18n } from '../../i18n/I18nContext';
 import { formatDecimalString } from '../accounting/formatters';
@@ -346,14 +347,17 @@ export const NewPurchaseInvoiceView: React.FC<NewPurchaseInvoiceViewProps> = ({
                         }
                         getKey={(p) => p.id}
                         renderOption={(p) => (
-                          <div className="scb-opt">
-                            <div className="scb-opt-top">
-                              <span className="scb-opt-title">{p.name}</span>
-                              <span className="scb-opt-code" dir="ltr">{p.code}</span>
-                            </div>
-                            <div className="scb-opt-meta">
-                              <span>{t('inventory.totalQty')}: <strong dir="ltr">{formatDecimalString(p.available_quantity, true)}</strong></span>
-                              <span dir="ltr">{t('purchases.invoices.lastCost')}: {formatDecimalString(p.last_purchase_cost_iqd, true)} {t('purchases.common.iqd')}</span>
+                          <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+                            <ProductThumbnail src={p.image_url} name={p.name} size="xs" />
+                            <div className="scb-opt" style={{ flex: 1, minWidth: 0 }}>
+                              <div className="scb-opt-top">
+                                <span className="scb-opt-title">{p.name}</span>
+                                <span className="scb-opt-code" dir="ltr">{p.code}</span>
+                              </div>
+                              <div className="scb-opt-meta">
+                                <span>{t('inventory.totalQty')}: <strong dir="ltr">{formatDecimalString(p.available_quantity, true)}</strong></span>
+                                <span dir="ltr">{t('purchases.invoices.lastCost')}: {formatDecimalString(p.last_purchase_cost_iqd, true)} {t('purchases.common.iqd')}</span>
+                              </div>
                             </div>
                           </div>
                         )}

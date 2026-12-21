@@ -3,19 +3,22 @@ import {
   AlertTriangle,
   ArrowLeftRight,
   Boxes,
-  Package,
+  Pencil,
   Plus,
   Search,
   Warehouse,
 } from 'lucide-react';
-import { ApiError, apiRequest } from '../../api/client';
+import { ApiError, apiRequest, apiUpload } from '../../api/client';
 import type {
   CategoryItem,
   LowStockAlertItem,
+  ProductItem,
   ProductsListResponse,
   UnitOfMeasureItem,
   WarehouseStatsItem,
 } from '../../api/types';
+import { ProductImageUploader } from '../../components/ProductImageUploader';
+import { ProductThumbnail } from '../../components/ProductThumbnail';
 import { useAuth } from '../../context/AuthContext';
 import { useI18n } from '../../i18n/I18nContext';
 import { formatDecimalString } from '../accounting/formatters';
@@ -44,8 +47,9 @@ export const ProductsMainView: React.FC<ProductsMainViewProps> = ({
   const [categoryFilter, setCategoryFilter] = useState('');
   const [warehouseFilter, setWarehouseFilter] = useState('');
 
-  // Add Product modal state
+  // Add / Edit Product modal state
   const [modalOpen, setModalOpen] = useState(false);
+  const [editingProduct, setEditingProduct] = useState<ProductItem | null>(null);
   const [code, setCode] = useState('');
   const [name, setName] = useState('');
   const [nameEn, setNameEn] = useState('');
@@ -59,8 +63,57 @@ export const ProductsMainView: React.FC<ProductsMainViewProps> = ({
   const [reorderLevel, setReorderLevel] = useState('5');
   const [trackExpiry, setTrackExpiry] = useState(false);
   const [trackSerial, setTrackSerial] = useState(false);
+  const [imageFile, setImageFile] = useState<File | null>(null);
+  const [imagePreviewUrl, setImagePreviewUrl] = useState<string | null>(null);
+  const [imageRemoved, setImageRemoved] = useState(false);
+  const [imageError, setImageError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const [modalError, setModalError] = useState<string | null>(null);
+
+  const openAddModal = () => {
+    setEditingProduct(null);
+    setCode('');
+    setName('');
+    setNameEn('');
+    setNameCkb('');
+    setCategoryId('');
+    setBarcode('');
+    setRetailIqd('');
+    setWholesaleIqd('');
+    setRetailUsd('');
+    setReorderLevel('5');
+    setTrackExpiry(false);
+    setTrackSerial(false);
+    setImageFile(null);
+    setImagePreviewUrl(null);
+    setImageRemoved(false);
+    setImageError(null);
+    setModalError(null);
+    setModalOpen(true);
+  };
+
+  const openEditModal = (p: ProductItem) => {
+    setEditingProduct(p);
+    setCode(p.code);
+    setName(p.name);
+    setNameEn(p.name_en || '');
+    setNameCkb(p.name_ckb || '');
+    setCategoryId(p.category_id || '');
+    setBarcode(p.barcode || '');
+    setBaseUnitId(p.base_unit_id);
+    setRetailIqd(p.retail_price_iqd);
+    setWholesaleIqd(p.wholesale_price_iqd);
+    setRetailUsd(p.retail_price_usd || '');
+    setReorderLevel(p.reorder_level);
+    setTrackExpiry(p.track_expiry);
+    setTrackSerial(p.track_serial);
+    setImageFile(null);
+    setImagePreviewUrl(null);
+    setImageRemoved(false);
+    setImageError(null);
+    setModalError(null);
+    setModalOpen(true);
+  };
 
   const loadAll = useCallback(async () => {
     setLoading(true);
@@ -96,38 +149,57 @@ export const ProductsMainView: React.FC<ProductsMainViewProps> = ({
     void loadAll();
   }, [loadAll, session?.active_company?.id, session?.active_branch?.id]);
 
-  const handleCreateProduct = async (e: React.FormEvent) => {
+  const handleSaveProduct = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (imageError) return;
     setSaving(true);
     setModalError(null);
     try {
-      await apiRequest('/api/v1/inventory/products/', {
-        method: 'POST',
-        body: {
-          code: code.trim(),
-          name: name.trim(),
-          name_en: nameEn.trim(),
-          name_ckb: nameCkb.trim(),
-          category_id: categoryId || null,
-          barcode: barcode.trim() || null,
-          base_unit_id: baseUnitId,
-          retail_price_iqd: retailIqd.trim() || '0',
-          wholesale_price_iqd: wholesaleIqd.trim() || '0',
-          retail_price_usd: retailUsd.trim() || null,
-          reorder_level: reorderLevel.trim() || '0',
-          track_expiry: trackExpiry,
-          track_serial: trackSerial,
-        },
-      });
+      let targetProductId: string;
+      if (editingProduct) {
+        await apiRequest(`/api/v1/inventory/products/${editingProduct.id}/`, {
+          method: 'PATCH',
+          body: {
+            name: name.trim(),
+            name_en: nameEn.trim(),
+            name_ckb: nameCkb.trim(),
+            retail_price_iqd: retailIqd.trim() || '0',
+            wholesale_price_iqd: wholesaleIqd.trim() || '0',
+            reorder_level: reorderLevel.trim() || '0',
+          },
+        });
+        targetProductId = editingProduct.id;
+      } else {
+        const created = await apiRequest<{ id: string }>('/api/v1/inventory/products/', {
+          method: 'POST',
+          body: {
+            code: code.trim(),
+            name: name.trim(),
+            name_en: nameEn.trim(),
+            name_ckb: nameCkb.trim(),
+            category_id: categoryId || null,
+            barcode: barcode.trim() || null,
+            base_unit_id: baseUnitId,
+            retail_price_iqd: retailIqd.trim() || '0',
+            wholesale_price_iqd: wholesaleIqd.trim() || '0',
+            retail_price_usd: retailUsd.trim() || null,
+            reorder_level: reorderLevel.trim() || '0',
+            track_expiry: trackExpiry,
+            track_serial: trackSerial,
+          },
+        });
+        targetProductId = created.id;
+      }
+
+      if (imageFile) {
+        const fd = new FormData();
+        fd.append('image', imageFile);
+        await apiUpload(`/api/v1/inventory/products/${targetProductId}/image/`, fd);
+      } else if (editingProduct && imageRemoved && editingProduct.image_url) {
+        await apiRequest(`/api/v1/inventory/products/${targetProductId}/image/`, { method: 'DELETE' });
+      }
+
       setModalOpen(false);
-      setCode('');
-      setName('');
-      setNameEn('');
-      setNameCkb('');
-      setBarcode('');
-      setRetailIqd('');
-      setWholesaleIqd('');
-      setRetailUsd('');
       await loadAll();
     } catch (err) {
       setModalError(err instanceof ApiError ? err.message : t('common.error'));
@@ -164,10 +236,7 @@ export const ProductsMainView: React.FC<ProductsMainViewProps> = ({
               <button
                 type="button"
                 className="btn-ref-teal"
-                onClick={() => {
-                  setModalError(null);
-                  setModalOpen(true);
-                }}
+                onClick={openAddModal}
                 data-testid="inv-add-product-btn"
               >
                 <Plus size={16} />
@@ -301,6 +370,7 @@ export const ProductsMainView: React.FC<ProductsMainViewProps> = ({
                 <th>{t('inventory.retailIqd')}</th>
                 <th>{t('inventory.stockValue')}</th>
                 <th>{t('inventory.status')}</th>
+                {canManage && <th style={{ width: 54 }} />}
               </tr>
             </thead>
             <tbody>
@@ -330,8 +400,13 @@ export const ProductsMainView: React.FC<ProductsMainViewProps> = ({
                         <span className="pill-doc">{p.code}</span>
                       </td>
                       <td>
-                        <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                          <Package size={15} color="#0d9488" />
+                        <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+                          <ProductThumbnail
+                            src={p.image_url}
+                            name={p.name}
+                            size="sm"
+                            testId={`product-thumb-${p.code}`}
+                          />
                           <div>
                             <div style={{ fontWeight: 700, color: '#0b2142' }}>{p.name}</div>
                             {p.barcode && (
@@ -375,6 +450,19 @@ export const ProductsMainView: React.FC<ProductsMainViewProps> = ({
                           {t(`inventory.statuses.${p.stock_status}`)}
                         </span>
                       </td>
+                      {canManage && (
+                        <td>
+                          <button
+                            type="button"
+                            className="icon-btn"
+                            title={t('productImage.editProduct')}
+                            onClick={() => openEditModal(p)}
+                            data-testid={`edit-product-${p.code}`}
+                          >
+                            <Pencil size={14} />
+                          </button>
+                        </td>
+                      )}
                     </tr>
                   );
                 })
@@ -384,12 +472,12 @@ export const ProductsMainView: React.FC<ProductsMainViewProps> = ({
         </div>
       </div>
 
-      {/* Add Product Modal */}
+      {/* Add / Edit Product Modal */}
       {modalOpen && (
-        <div className="modal-backdrop" role="dialog" aria-modal="true">
-          <div className="modal-card" style={{ maxWidth: 560, maxHeight: '90vh', overflowY: 'auto' }}>
+        <div className="modal-backdrop" role="dialog" aria-modal="true" data-testid="product-modal">
+          <div className="modal-card" style={{ maxWidth: 580, maxHeight: '90vh', overflowY: 'auto' }}>
             <h2 className="card-title" style={{ marginBottom: 14 }}>
-              {t('inventory.addProduct')}
+              {editingProduct ? t('productImage.editProduct') : t('inventory.addProduct')}
             </h2>
 
             {modalError && (
@@ -398,11 +486,30 @@ export const ProductsMainView: React.FC<ProductsMainViewProps> = ({
               </div>
             )}
 
-            <form onSubmit={handleCreateProduct} className="auth-form">
+            <form onSubmit={handleSaveProduct} className="auth-form">
+              <ProductImageUploader
+                productName={name}
+                currentImageUrl={editingProduct?.image_url}
+                previewUrl={imagePreviewUrl}
+                removed={imageRemoved}
+                onSelectFile={(file, url) => {
+                  setImageFile(file);
+                  setImagePreviewUrl(url);
+                  setImageRemoved(false);
+                }}
+                onRemove={() => {
+                  setImageFile(null);
+                  setImagePreviewUrl(null);
+                  setImageRemoved(true);
+                }}
+                error={imageError}
+                onError={setImageError}
+              />
+
               <div className="form-grid">
                 <div className="field">
                   <label className="field-label">{t('inventory.code')}</label>
-                  <input className="input" dir="ltr" value={code} onChange={(e) => setCode(e.target.value)} required />
+                  <input className="input" dir="ltr" value={code} onChange={(e) => setCode(e.target.value)} disabled={Boolean(editingProduct)} required />
                 </div>
                 <div className="field">
                   <label className="field-label">{t('inventory.barcode')}</label>

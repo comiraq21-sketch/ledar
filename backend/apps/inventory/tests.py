@@ -233,3 +233,44 @@ class LedarInventoryPhase03TestSuite(TestCase):
         self._login("owner@invb.test")
         self.assertEqual(len(self.client.get("/api/v1/inventory/products/").data["products"]), 0)
         self.assertEqual(self.client.delete(f"/api/v1/inventory/products/{self.fridge.id}/").status_code, 404)
+
+    def test_product_image_upload_validation_and_tenant_isolation(self):
+        from io import BytesIO
+        from django.core.files.uploadedfile import SimpleUploadedFile
+        from PIL import Image
+
+        self._login("owner@inva.test")
+
+        # 1. Invalid file rejected
+        bad_file = SimpleUploadedFile("notes.txt", b"not an image", content_type="text/plain")
+        r_bad = self.client.post(f"/api/v1/inventory/products/{self.fridge.id}/image/", {"image": bad_file}, format="multipart")
+        self.assertEqual(r_bad.status_code, 400)
+
+        # 2. Valid PNG uploaded -> auto-compressed to WebP & returned
+        buf = BytesIO()
+        Image.new("RGB", (900, 900), color=(11, 33, 66)).save(buf, format="PNG")
+        good_file = SimpleUploadedFile("fridge.png", buf.getvalue(), content_type="image/png")
+        r_ok = self.client.post(f"/api/v1/inventory/products/{self.fridge.id}/image/", {"image": good_file}, format="multipart")
+        self.assertEqual(r_ok.status_code, 200)
+        self.assertTrue(r_ok.data["image_url"].startswith(f"/api/v1/inventory/products/{self.fridge.id}/image/"))
+
+        # 3. GET returns image/webp
+        r_get = self.client.get(f"/api/v1/inventory/products/{self.fridge.id}/image/")
+        self.assertEqual(r_get.status_code, 200)
+        self.assertEqual(r_get["Content-Type"], "image/webp")
+
+        # 4. Cashier can view product image (for POS) but cannot upload/delete
+        self._login("cashier@inva.test")
+        self.assertEqual(self.client.get(f"/api/v1/inventory/products/{self.fridge.id}/image/").status_code, 200)
+        self.assertEqual(self.client.delete(f"/api/v1/inventory/products/{self.fridge.id}/image/").status_code, 403)
+
+        # 5. Company B cannot access Company A's product image (404 tenant isolation)
+        self._login("owner@invb.test")
+        self.assertEqual(self.client.get(f"/api/v1/inventory/products/{self.fridge.id}/image/").status_code, 404)
+
+        # 6. Owner deletes image -> 404 on subsequent GET
+        self._login("owner@inva.test")
+        r_del = self.client.delete(f"/api/v1/inventory/products/{self.fridge.id}/image/")
+        self.assertEqual(r_del.status_code, 200)
+        self.assertIsNone(r_del.data["image_url"])
+        self.assertEqual(self.client.get(f"/api/v1/inventory/products/{self.fridge.id}/image/").status_code, 404)

@@ -416,6 +416,7 @@ class ProductService:
                     "reorder_level": str(p.reorder_level),
                     "track_expiry": p.track_expiry,
                     "track_serial": p.track_serial,
+                    "image_url": p.image_url,
                     "is_active": p.is_active,
                     "average_cost_iqd": str(avg_cost),
                     "last_purchase_cost_iqd": str(last_purchase_costs.get(p.id, avg_cost)),
@@ -604,6 +605,106 @@ class ProductService:
             metadata={"deleted": True, "code": code},
             request=request,
         )
+
+    @staticmethod
+    def _process_image_bytes(raw_bytes: bytes) -> tuple[bytes, str]:
+        from io import BytesIO
+        from PIL import Image, ImageOps, UnidentifiedImageError
+
+        max_bytes = 8 * 1024 * 1024  # 8 MB raw limit
+        if not raw_bytes or len(raw_bytes) > max_bytes:
+            raise ValidationServiceError(
+                code="INVALID_IMAGE_SIZE",
+                message="Image file must be non-empty and under 8 MB.",
+            )
+        try:
+            with Image.open(BytesIO(raw_bytes)) as img:
+                fmt = (img.format or "").upper()
+                if fmt not in ("JPEG", "JPG", "PNG", "WEBP"):
+                    raise ValidationServiceError(
+                        code="INVALID_IMAGE_FORMAT",
+                        message="Only JPG, PNG, and WebP images are supported.",
+                    )
+                img = ImageOps.exif_transpose(img)
+                if img.mode not in ("RGB", "RGBA"):
+                    img = img.convert("RGBA" if "A" in img.getbands() else "RGB")
+                img.thumbnail((600, 600), Image.Resampling.LANCZOS)
+                out = BytesIO()
+                img.save(out, format="WEBP", quality=82, method=4)
+                return out.getvalue(), "image/webp"
+        except ValidationServiceError:
+            raise
+        except (UnidentifiedImageError, OSError, ValueError) as exc:
+            raise ValidationServiceError(
+                code="INVALID_IMAGE_FILE",
+                message="Uploaded file is not a valid JPG, PNG, or WebP image.",
+            ) from exc
+
+    @staticmethod
+    @transaction.atomic
+    def set_product_image(
+        *,
+        company: Company,
+        membership: CompanyMembership,
+        product_id,
+        raw_bytes: bytes,
+        actor,
+        active_branch=None,
+        request=None,
+    ) -> Product:
+        if not membership_has_permission(membership, "inventory.manage"):
+            raise PermissionDeniedError(message="Not allowed to update product images.")
+        product = Product.objects.for_company(company).filter(id=product_id).first()
+        if product is None:
+            raise NotFoundServiceError(code="PRODUCT_NOT_FOUND", message="Product not found.")
+        processed, ctype = ProductService._process_image_bytes(raw_bytes)
+        product.image_data = processed
+        product.image_content_type = ctype
+        product.image_updated_at = timezone.now()
+        product.save(update_fields=["image_data", "image_content_type", "image_updated_at", "updated_at"])
+        AuditService.log(
+            action=AuditLog.Action.PRODUCT_UPDATED,
+            actor=actor,
+            company=company,
+            branch=active_branch,
+            target_type="Product",
+            target_id=product.id,
+            metadata={"code": product.code, "image_updated": True, "size_bytes": len(processed)},
+            request=request,
+        )
+        return product
+
+    @staticmethod
+    @transaction.atomic
+    def delete_product_image(
+        *,
+        company: Company,
+        membership: CompanyMembership,
+        product_id,
+        actor,
+        active_branch=None,
+        request=None,
+    ) -> Product:
+        if not membership_has_permission(membership, "inventory.manage"):
+            raise PermissionDeniedError(message="Not allowed to update product images.")
+        product = Product.objects.for_company(company).filter(id=product_id).first()
+        if product is None:
+            raise NotFoundServiceError(code="PRODUCT_NOT_FOUND", message="Product not found.")
+        product.image_data = None
+        product.image_content_type = ""
+        product.image_updated_at = None
+        product.save(update_fields=["image_data", "image_content_type", "image_updated_at", "updated_at"])
+        AuditService.log(
+            action=AuditLog.Action.PRODUCT_UPDATED,
+            actor=actor,
+            company=company,
+            branch=active_branch,
+            target_type="Product",
+            target_id=product.id,
+            metadata={"code": product.code, "image_deleted": True},
+            request=request,
+        )
+        return product
 
 
 class InventoryMovementService:

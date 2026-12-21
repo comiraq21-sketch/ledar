@@ -1,6 +1,7 @@
 import os
 from datetime import date
 from decimal import Decimal
+from pathlib import Path
 from django.core.management.base import BaseCommand, CommandError
 from django.db import transaction
 from apps.accounts.models import User
@@ -11,6 +12,7 @@ from apps.inventory.models import Category, InventoryDocument, Product, UnitOfMe
 from apps.inventory.services import (
     InventoryMovementService,
     InventorySetupService,
+    ProductService,
     WarehouseService,
 )
 from apps.sales.models import CustomerReceipt, PriceTier, SalesInvoice, SalesReturn
@@ -382,7 +384,19 @@ class Command(BaseCommand):
             },
         )
 
-        if not InventoryDocument.objects.for_company(company).filter(reference_key="TEST-INV-OPN-BGW").exists():
+        # Phase 05.1: Seed product images for TEST Fridge & TV (without altering quantities/prices)
+        assets_dir = Path(__file__).resolve().parents[2] / "assets"
+        for prod, fname in [(fridge, "test_fridge.jpg"), (tv, "test_tv.jpg")]:
+            img_path = assets_dir / fname
+            if not prod.image_data and img_path.exists():
+                ProductService.set_product_image(
+                    company=company,
+                    membership=owner_membership,
+                    product_id=prod.id,
+                    raw_bytes=img_path.read_bytes(),
+                    actor=owner_user,
+                    active_branch=baghdad,
+                )
             InventoryMovementService.post_opening_stock(
                 company=company,
                 membership=owner_membership,

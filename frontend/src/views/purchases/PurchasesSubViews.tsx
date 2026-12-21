@@ -8,6 +8,7 @@ import type {
   SupplierPaymentItem,
 } from '../../api/types';
 import { SearchCombobox } from '../../components/SearchCombobox';
+import { ProductThumbnail } from '../../components/ProductThumbnail';
 import { useAuth } from '../../context/AuthContext';
 import { useI18n } from '../../i18n/I18nContext';
 import { formatDecimalString } from '../accounting/formatters';
@@ -254,14 +255,17 @@ export const PurchaseReturnsView: React.FC = () => {
                             }
                             getKey={(l) => l.id}
                             renderOption={(l) => (
-                              <div className="scb-opt">
-                                <div className="scb-opt-top">
-                                  <span className="scb-opt-title">{l.product_name}</span>
-                                  <span className="scb-opt-code" dir="ltr">{l.product_code}</span>
-                                </div>
-                                <div className="scb-opt-meta">
-                                  <span>{t('purchases.returns.returnableQty')}: <strong dir="ltr">{formatDecimalString(l.returnable_quantity, true)}</strong></span>
-                                  <span dir="ltr">{formatDecimalString(l.unit_cost, true)} {selectedDetail.currency}</span>
+                              <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+                                <ProductThumbnail src={l.product_image_url} name={l.product_name} size="xs" />
+                                <div className="scb-opt" style={{ flex: 1, minWidth: 0 }}>
+                                  <div className="scb-opt-top">
+                                    <span className="scb-opt-title">{l.product_name}</span>
+                                    <span className="scb-opt-code" dir="ltr">{l.product_code}</span>
+                                  </div>
+                                  <div className="scb-opt-meta">
+                                    <span>{t('purchases.returns.returnableQty')}: <strong dir="ltr">{formatDecimalString(l.returnable_quantity, true)}</strong></span>
+                                    <span dir="ltr">{formatDecimalString(l.unit_cost, true)} {selectedDetail.currency}</span>
+                                  </div>
                                 </div>
                               </div>
                             )}

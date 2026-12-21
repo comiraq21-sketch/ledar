@@ -163,6 +163,7 @@ class PurchaseCatalogService:
                     "available_quantity": str(qty_map.get(p.id, ZERO_QTY).quantize(THREE_PLACES)),
                     "average_cost_iqd": str(avg_costs.get(p.id, ZERO)),
                     "last_purchase_cost_iqd": str(last_costs.get(p.id, avg_costs.get(p.id, ZERO))),
+                    "image_url": p.image_url,
                 }
                 for p in products
             ],
@@ -307,6 +308,7 @@ class PurchaseInvoiceService:
                     "product_id": str(ln.product_id),
                     "product_code": ln.product.code,
                     "product_name": ln.product.name,
+                    "product_image_url": ln.product.image_url,
                     "unit_name": ln.product.base_unit.name,
                     "quantity": str(ln.quantity),
                     "returned_quantity": str(returned_qty.quantize(THREE_PLACES)),

@@ -145,6 +145,7 @@ class SalesCatalogService:
                     "retail_price_usd": str(p.retail_price_usd) if p.retail_price_usd is not None else None,
                     "wholesale_price_usd": str(p.wholesale_price_usd) if p.wholesale_price_usd is not None else None,
                     "available_quantity": str(qty_map.get(p.id, ZERO_QTY).quantize(THREE_PLACES)),
+                    "image_url": p.image_url,
                 }
                 for p in products
             ],

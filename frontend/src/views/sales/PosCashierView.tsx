@@ -1,7 +1,8 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import { Minus, Package, Plus, Printer, Search, ShoppingCart, Trash2 } from 'lucide-react';
+import { Minus, Plus, Printer, Search, ShoppingCart, Trash2 } from 'lucide-react';
 import { ApiError, apiRequest } from '../../api/client';
 import type { SalesCatalogResponse, SalesInvoiceItem, SellableProductItem } from '../../api/types';
+import { ProductThumbnail } from '../../components/ProductThumbnail';
 import { useAuth } from '../../context/AuthContext';
 import { useI18n } from '../../i18n/I18nContext';
 import {
@@ -196,11 +197,17 @@ export const PosCashierView: React.FC = () => {
                   onClick={() => addToCart(p)}
                   data-testid={`pos-product-${p.code}`}
                 >
-                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                    <span className="kpi-icon-box kpi-icon-green" style={{ width: 34, height: 34, borderRadius: 9 }}>
-                      <Package size={16} />
-                    </span>
-                    <span className={`pill-badge ${availNum > 0 ? 'pill-green' : 'pill-red'}`} style={{ fontSize: 11 }}>
+                  <div style={{ position: 'relative', width: '100%', marginBottom: 6 }}>
+                    <ProductThumbnail
+                      src={p.image_url}
+                      name={p.name}
+                      size="pos"
+                      testId={`pos-thumb-${p.code}`}
+                    />
+                    <span
+                      className={`pill-badge ${availNum > 0 ? 'pill-green' : 'pill-red'}`}
+                      style={{ position: 'absolute', top: 8, insetInlineEnd: 8, fontSize: 11, boxShadow: '0 2px 6px rgba(11,33,66,0.18)' }}
+                    >
                       {formatDecimalString(p.available_quantity, true)}
                     </span>
                   </div>
