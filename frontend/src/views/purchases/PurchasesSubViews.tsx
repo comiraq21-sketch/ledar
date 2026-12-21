@@ -1,0 +1,637 @@
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import { CheckCircle2, Minus, Plus, RotateCcw, Trash2 } from 'lucide-react';
+import { ApiError, apiRequest } from '../../api/client';
+import type {
+  PurchaseInvoiceDetail,
+  PurchaseInvoiceSummary,
+  PurchaseReturnItem,
+  SupplierPaymentItem,
+} from '../../api/types';
+import { SearchCombobox } from '../../components/SearchCombobox';
+import { useAuth } from '../../context/AuthContext';
+import { useI18n } from '../../i18n/I18nContext';
+import { formatDecimalString } from '../accounting/formatters';
+
+interface ReturnDraftLine {
+  key: string;
+  invoice_line_id: string;
+  quantity: string;
+}
+
+function makeReturnRow(idx: number): ReturnDraftLine {
+  return {
+    key: `prl-${Date.now()}-${idx}-${Math.random().toString(36).slice(2, 6)}`,
+    invoice_line_id: '',
+    quantity: '1',
+  };
+}
+
+// ==========================================
+// 1. Purchase Returns View
+// ==========================================
+export const PurchaseReturnsView: React.FC = () => {
+  const { t } = useI18n();
+  const { hasPermission } = useAuth();
+  const canReturn = hasPermission('purchases.return');
+
+  const [returns, setReturns] = useState<PurchaseReturnItem[]>([]);
+  const [invoices, setInvoices] = useState<PurchaseInvoiceSummary[]>([]);
+  const [selectedInvoiceId, setSelectedInvoiceId] = useState('');
+  const [selectedDetail, setSelectedDetail] = useState<PurchaseInvoiceDetail | null>(null);
+  const [draftLines, setDraftLines] = useState<ReturnDraftLine[]>([makeReturnRow(0)]);
+  const [settlementType, setSettlementType] = useState<'CASH' | 'AP_DEBIT'>('CASH');
+  const [notes, setNotes] = useState('');
+  const [loading, setLoading] = useState(true);
+  const [submitting, setSubmitting] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [success, setSuccess] = useState<string | null>(null);
+
+  const loadData = useCallback(async () => {
+    setLoading(true);
+    try {
+      const [retRes, invRes] = await Promise.all([
+        apiRequest<{ returns: PurchaseReturnItem[] }>('/api/v1/purchases/returns/'),
+        apiRequest<{ invoices: PurchaseInvoiceSummary[] }>('/api/v1/purchases/invoices/'),
+      ]);
+      setReturns(retRes.returns);
+      setInvoices(invRes.invoices.filter((i) => i.status === 'POSTED' || i.status === 'PARTIALLY_RETURNED'));
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : t('common.error'));
+    } finally {
+      setLoading(false);
+    }
+  }, [t]);
+
+  useEffect(() => {
+    void loadData();
+  }, [loadData]);
+
+  useEffect(() => {
+    if (!selectedInvoiceId) {
+      setSelectedDetail(null);
+      setDraftLines([makeReturnRow(0)]);
+      return;
+    }
+    let active = true;
+    apiRequest<PurchaseInvoiceDetail>(`/api/v1/purchases/invoices/${selectedInvoiceId}/`)
+      .then((d) => {
+        if (!active) return;
+        setSelectedDetail(d);
+        setDraftLines([makeReturnRow(0)]);
+      })
+      .catch(() => {
+        if (active) setSelectedDetail(null);
+      });
+    return () => {
+      active = false;
+    };
+  }, [selectedInvoiceId]);
+
+  const selectedInvoiceObj = useMemo(
+    () => invoices.find((i) => i.id === selectedInvoiceId) ?? null,
+    [invoices, selectedInvoiceId]
+  );
+
+  const returnableLines = useMemo(
+    () => (selectedDetail?.lines ?? []).filter((l) => Number(l.returnable_quantity) > 0),
+    [selectedDetail]
+  );
+
+  const linesById = useMemo(() => {
+    const m: Record<string, PurchaseInvoiceDetail['lines'][number]> = {};
+    for (const l of selectedDetail?.lines ?? []) m[l.id] = l;
+    return m;
+  }, [selectedDetail]);
+
+  const updateRow = (key: string, patch: Partial<ReturnDraftLine>) => {
+    setDraftLines((prev) => {
+      const next = prev.map((r) => (r.key === key ? { ...r, ...patch } : r));
+      const last = next[next.length - 1];
+      if (last && last.invoice_line_id) {
+        return [...next, makeReturnRow(next.length)];
+      }
+      return next;
+    });
+  };
+
+  const removeRow = (key: string) => {
+    setDraftLines((prev) => {
+      const next = prev.filter((r) => r.key !== key);
+      if (next.length === 0 || next[next.length - 1].invoice_line_id) {
+        return [...next, makeReturnRow(next.length)];
+      }
+      return next;
+    });
+  };
+
+  const filledRows = useMemo(
+    () => draftLines.filter((r) => Boolean(r.invoice_line_id) && Number(r.quantity) > 0),
+    [draftLines]
+  );
+
+  const handleSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!selectedInvoiceId || filledRows.length === 0) return;
+    setSubmitting(true);
+    setError(null);
+    setSuccess(null);
+    try {
+      await apiRequest('/api/v1/purchases/returns/', {
+        method: 'POST',
+        body: JSON.stringify({
+          invoice_id: selectedInvoiceId,
+          settlement_type: settlementType,
+          notes: notes.trim(),
+          lines: filledRows.map((r) => ({ invoice_line_id: r.invoice_line_id, quantity: r.quantity })),
+        }),
+      });
+      setSuccess(t('purchases.returns.success'));
+      setSelectedInvoiceId('');
+      setSelectedDetail(null);
+      setDraftLines([makeReturnRow(0)]);
+      setNotes('');
+      await loadData();
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : t('common.error'));
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  return (
+    <div data-testid="purchase-returns-view">
+      <div className="ref-page-header">
+        <div>
+          <h1 className="ref-page-title">{t('purchases.returns.title')}</h1>
+        </div>
+      </div>
+
+      {error && <div className="alert alert-error" style={{ marginBottom: 14 }}>{error}</div>}
+      {success && <div className="alert alert-success" style={{ marginBottom: 14 }}>{success}</div>}
+
+      {canReturn && (
+        <form className="ref-card ref-card-pad" style={{ marginBottom: 18 }} onSubmit={(e) => void handleSubmit(e)}>
+          <div className="form-grid" style={{ gridTemplateColumns: '2fr 1fr 1fr' }}>
+            <div className="field">
+              <label>{t('purchases.returns.originalInvoice')} *</label>
+              <SearchCombobox<PurchaseInvoiceSummary>
+                items={invoices}
+                selectedText={selectedInvoiceObj ? `${selectedInvoiceObj.invoice_number} — ${selectedInvoiceObj.supplier_name}` : ''}
+                onSelect={(inv) => setSelectedInvoiceId(inv.id)}
+                onClear={() => setSelectedInvoiceId('')}
+                filterFn={(inv, q) =>
+                  inv.invoice_number.toLowerCase().includes(q) ||
+                  inv.supplier_name.toLowerCase().includes(q) ||
+                  inv.supplier_invoice_number.toLowerCase().includes(q)
+                }
+                getKey={(inv) => inv.id}
+                renderOption={(inv) => (
+                  <div className="scb-opt">
+                    <div className="scb-opt-top">
+                      <span className="scb-opt-title" dir="ltr">{inv.invoice_number}</span>
+                      <span>{inv.supplier_name}</span>
+                    </div>
+                    <div className="scb-opt-meta">
+                      <span dir="ltr">{inv.invoice_date}</span>
+                      <span dir="ltr">{t('purchases.invoices.total')}: {formatDecimalString(inv.total_amount, true)}</span>
+                      <span dir="ltr" style={{ color: '#dc2626', fontWeight: 700 }}>
+                        {t('purchases.invoices.remaining')}: {formatDecimalString(inv.remaining_amount, true)} {inv.currency}
+                      </span>
+                    </div>
+                  </div>
+                )}
+                placeholder={t('purchases.search.invoicePlaceholder')}
+                emptyText={t('sales.search.noResults')}
+                testId="purchase-return-invoice-search"
+              />
+            </div>
+            <div className="field">
+              <label>{t('purchases.returns.settlement')}</label>
+              <select
+                className="select"
+                value={settlementType}
+                onChange={(e) => setSettlementType(e.target.value as 'CASH' | 'AP_DEBIT')}
+              >
+                <option value="CASH">{t('purchases.returns.settlementCash')}</option>
+                <option value="AP_DEBIT">{t('purchases.returns.settlementAp')}</option>
+              </select>
+            </div>
+            <div className="field">
+              <label>{t('accounting.entry.description')}</label>
+              <input className="input" value={notes} onChange={(e) => setNotes(e.target.value)} />
+            </div>
+          </div>
+
+          {selectedDetail && (
+            <div className="table-wrap" style={{ marginTop: 12 }}>
+              <table className="navy-table">
+                <thead>
+                  <tr>
+                    <th style={{ minWidth: 260 }}>{t('inventory.name')}</th>
+                    <th>{t('purchases.returns.returnableQty')}</th>
+                    <th style={{ width: 165 }}>{t('purchases.returns.returnQty')}</th>
+                    <th>{t('purchases.invoices.unitCost')}</th>
+                    <th style={{ width: 48 }} />
+                  </tr>
+                </thead>
+                <tbody>
+                  {draftLines.map((row, idx) => {
+                    const invLine = linesById[row.invoice_line_id];
+                    const isBlank = !row.invoice_line_id && idx === draftLines.length - 1;
+                    const maxAllowed = invLine
+                      ? Math.min(Number(invLine.returnable_quantity), Number(invLine.available_in_warehouse))
+                      : 0;
+                    return (
+                      <tr key={row.key} data-testid={`purchase-return-row-${idx}`}>
+                        <td>
+                          <SearchCombobox<PurchaseInvoiceDetail['lines'][number]>
+                            items={returnableLines}
+                            selectedText={invLine ? `${invLine.product_name} (${invLine.product_code})` : ''}
+                            onSelect={(l) => updateRow(row.key, { invoice_line_id: l.id, quantity: '1' })}
+                            onClear={() => updateRow(row.key, { invoice_line_id: '' })}
+                            filterFn={(l, q) =>
+                              l.product_name.toLowerCase().includes(q) || l.product_code.toLowerCase().includes(q)
+                            }
+                            getKey={(l) => l.id}
+                            renderOption={(l) => (
+                              <div className="scb-opt">
+                                <div className="scb-opt-top">
+                                  <span className="scb-opt-title">{l.product_name}</span>
+                                  <span className="scb-opt-code" dir="ltr">{l.product_code}</span>
+                                </div>
+                                <div className="scb-opt-meta">
+                                  <span>{t('purchases.returns.returnableQty')}: <strong dir="ltr">{formatDecimalString(l.returnable_quantity, true)}</strong></span>
+                                  <span dir="ltr">{formatDecimalString(l.unit_cost, true)} {selectedDetail.currency}</span>
+                                </div>
+                              </div>
+                            )}
+                            placeholder={t('purchases.search.productPlaceholder')}
+                            emptyText={t('sales.search.noResults')}
+                            testId={`purchase-return-product-${idx}`}
+                          />
+                        </td>
+                        <td dir="ltr" className="num-cell">
+                          {invLine ? formatDecimalString(invLine.returnable_quantity, true) : '—'}
+                        </td>
+                        <td>
+                          <div style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
+                            <button
+                              type="button"
+                              className="btn-ref-outline"
+                              style={{ padding: '4px 6px', minWidth: 28 }}
+                              disabled={!invLine}
+                              onClick={() => updateRow(row.key, { quantity: String(Math.max(1, Number(row.quantity) - 1)) })}
+                            >
+                              <Minus size={12} />
+                            </button>
+                            <input
+                              type="number"
+                              step="any"
+                              min="0"
+                              max={maxAllowed || undefined}
+                              className="input"
+                              dir="ltr"
+                              style={{ textAlign: 'center', padding: '6px 6px' }}
+                              disabled={!invLine}
+                              value={row.quantity}
+                              onChange={(e) => updateRow(row.key, { quantity: e.target.value })}
+                              data-testid={`purchase-return-qty-${idx}`}
+                            />
+                            <button
+                              type="button"
+                              className="btn-ref-outline"
+                              style={{ padding: '4px 6px', minWidth: 28 }}
+                              disabled={!invLine}
+                              onClick={() => updateRow(row.key, { quantity: String(Number(row.quantity) + 1) })}
+                            >
+                              <Plus size={12} />
+                            </button>
+                          </div>
+                        </td>
+                        <td dir="ltr" className="num-cell">
+                          {invLine ? formatDecimalString(invLine.unit_cost, true) : '—'}
+                        </td>
+                        <td>
+                          {!isBlank && (
+                            <button
+                              type="button"
+                              className="btn btn-ghost btn-sm"
+                              style={{ color: '#dc2626' }}
+                              onClick={() => removeRow(row.key)}
+                            >
+                              <Trash2 size={15} />
+                            </button>
+                          )}
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+          )}
+
+          <div style={{ marginTop: 14, display: 'flex', justifyContent: 'flex-end' }}>
+            <button
+              type="submit"
+              className="btn-ref-teal"
+              disabled={submitting || !selectedInvoiceId || filledRows.length === 0}
+              data-testid="submit-purchase-return-btn"
+            >
+              <RotateCcw size={15} />
+              <span>{t('purchases.returns.submit')}</span>
+            </button>
+          </div>
+        </form>
+      )}
+
+      {/* Returns History Table */}
+      <div className="ref-card">
+        <div className="table-wrap" style={{ marginTop: 0 }}>
+          <table className="navy-table">
+            <thead>
+              <tr>
+                <th>{t('purchases.returns.number')}</th>
+                <th>{t('purchases.invoices.date')}</th>
+                <th>{t('purchases.returns.originalInvoice')}</th>
+                <th>{t('purchases.invoices.supplier')}</th>
+                <th>{t('purchases.returns.settlement')}</th>
+                <th>{t('purchases.invoices.total')}</th>
+                <th>{t('inventory.movements.journalEntry')}</th>
+              </tr>
+            </thead>
+            <tbody>
+              {loading ? (
+                <tr><td colSpan={7} style={{ textAlign: 'center', padding: 20 }}>{t('common.loading')}</td></tr>
+              ) : returns.length === 0 ? (
+                <tr><td colSpan={7} style={{ textAlign: 'center', padding: 20, color: 'var(--ledar-muted)' }}>{t('common.noData')}</td></tr>
+              ) : (
+                returns.map((r) => (
+                  <tr key={r.id}>
+                    <td><span className="pill-doc" dir="ltr">{r.return_number}</span></td>
+                    <td dir="ltr">{r.return_date}</td>
+                    <td dir="ltr">{r.invoice_number}</td>
+                    <td style={{ fontWeight: 700, color: '#0b2142' }}>{r.supplier_name}</td>
+                    <td>
+                      <span className={`pill-badge ${r.settlement_type === 'CASH' ? 'pill-green' : 'pill-blue'}`}>
+                        {r.settlement_type === 'CASH'
+                          ? t('purchases.returns.settlementCash')
+                          : t('purchases.returns.settlementAp')}
+                      </span>
+                    </td>
+                    <td dir="ltr" className="num-cell" style={{ fontWeight: 700 }}>
+                      {formatDecimalString(r.total_amount, true)} {r.currency}
+                    </td>
+                    <td>
+                      {r.journal_entry_number ? (
+                        <span className="pill-badge pill-green" dir="ltr">{r.journal_entry_number}</span>
+                      ) : (
+                        '—'
+                      )}
+                    </td>
+                  </tr>
+                ))
+              )}
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+  );
+};
+
+// ==========================================
+// 2. Supplier Payments View
+// ==========================================
+export const SupplierPaymentsView: React.FC = () => {
+  const { t } = useI18n();
+  const { hasPermission } = useAuth();
+  const canPay = hasPermission('purchases.payment');
+
+  const [payments, setPayments] = useState<SupplierPaymentItem[]>([]);
+  const [invoices, setInvoices] = useState<PurchaseInvoiceSummary[]>([]);
+  const [supplierFilter, setSupplierFilter] = useState('');
+  const [invoiceId, setInvoiceId] = useState('');
+  const [amount, setAmount] = useState('');
+  const [notes, setNotes] = useState('');
+  const [loading, setLoading] = useState(true);
+  const [submitting, setSubmitting] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [success, setSuccess] = useState<string | null>(null);
+
+  const loadData = useCallback(async () => {
+    setLoading(true);
+    try {
+      const [payRes, invRes] = await Promise.all([
+        apiRequest<{ payments: SupplierPaymentItem[] }>('/api/v1/purchases/payments/'),
+        apiRequest<{ invoices: PurchaseInvoiceSummary[] }>('/api/v1/purchases/invoices/'),
+      ]);
+      setPayments(payRes.payments);
+      setInvoices(invRes.invoices.filter((i) => Number(i.remaining_amount) > 0 && i.status !== 'CANCELLED' && i.status !== 'DRAFT'));
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : t('common.error'));
+    } finally {
+      setLoading(false);
+    }
+  }, [t]);
+
+  useEffect(() => {
+    void loadData();
+  }, [loadData]);
+
+  const supplierNames = useMemo(
+    () => Array.from(new Set([...invoices.map((i) => i.supplier_name), ...payments.map((p) => p.supplier_name)])).sort(),
+    [invoices, payments]
+  );
+
+  const filteredInvoices = useMemo(() => {
+    if (!supplierFilter.trim()) return invoices;
+    const q = supplierFilter.trim().toLowerCase();
+    return invoices.filter((i) => i.supplier_name.toLowerCase().includes(q));
+  }, [invoices, supplierFilter]);
+
+  const selectedPaymentInvoice = useMemo(
+    () => invoices.find((i) => i.id === invoiceId) ?? null,
+    [invoices, invoiceId]
+  );
+
+  const handleSelectInvoice = (id: string) => {
+    setInvoiceId(id);
+    const found = invoices.find((i) => i.id === id);
+    if (found) {
+      setSupplierFilter(found.supplier_name);
+    }
+  };
+
+  const handleSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!amount || (!invoiceId && !supplierFilter.trim())) return;
+    setSubmitting(true);
+    setError(null);
+    setSuccess(null);
+    try {
+      await apiRequest('/api/v1/purchases/payments/', {
+        method: 'POST',
+        body: JSON.stringify({
+          invoice_id: invoiceId || null,
+          supplier_name: supplierFilter.trim(),
+          amount,
+          notes: notes.trim(),
+        }),
+      });
+      setSuccess(t('purchases.payments.success'));
+      setInvoiceId('');
+      setAmount('');
+      setNotes('');
+      await loadData();
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : t('common.error'));
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  return (
+    <div data-testid="supplier-payments-view">
+      <div className="ref-page-header">
+        <div>
+          <h1 className="ref-page-title">{t('purchases.payments.title')}</h1>
+        </div>
+      </div>
+
+      {error && <div className="alert alert-error" style={{ marginBottom: 14 }}>{error}</div>}
+      {success && <div className="alert alert-success" style={{ marginBottom: 14 }}>{success}</div>}
+
+      {canPay && (
+        <form className="ref-card ref-card-pad" style={{ marginBottom: 18 }} onSubmit={(e) => void handleSubmit(e)}>
+          <div className="form-grid" style={{ gridTemplateColumns: '1.3fr 1.5fr 1fr 1.2fr' }}>
+            <div className="field">
+              <label>{t('purchases.invoices.supplier')}</label>
+              <SearchCombobox<string>
+                items={supplierNames}
+                selectedText={supplierFilter}
+                onSelect={(val) => setSupplierFilter(val)}
+                onFreeTextChange={(txt) => setSupplierFilter(txt)}
+                onClear={() => {
+                  setSupplierFilter('');
+                  setInvoiceId('');
+                }}
+                filterFn={(item, q) => item.toLowerCase().includes(q)}
+                getKey={(item) => item}
+                renderOption={(item) => <div className="scb-opt-title">{item}</div>}
+                placeholder={t('purchases.search.supplierPlaceholder')}
+                emptyText={t('sales.search.noResults')}
+                testId="payment-supplier-search"
+              />
+            </div>
+            <div className="field">
+              <label>{t('purchases.returns.originalInvoice')}</label>
+              <SearchCombobox<PurchaseInvoiceSummary>
+                items={filteredInvoices}
+                selectedText={selectedPaymentInvoice ? `${selectedPaymentInvoice.invoice_number} — ${selectedPaymentInvoice.supplier_name}` : ''}
+                onSelect={(inv) => handleSelectInvoice(inv.id)}
+                onClear={() => setInvoiceId('')}
+                filterFn={(inv, q) =>
+                  inv.invoice_number.toLowerCase().includes(q) ||
+                  inv.supplier_name.toLowerCase().includes(q) ||
+                  inv.supplier_invoice_number.toLowerCase().includes(q)
+                }
+                getKey={(inv) => inv.id}
+                renderOption={(inv) => (
+                  <div className="scb-opt">
+                    <div className="scb-opt-top">
+                      <span className="scb-opt-title" dir="ltr">{inv.invoice_number}</span>
+                      <span>{inv.supplier_name}</span>
+                    </div>
+                    <div className="scb-opt-meta">
+                      <span dir="ltr">{inv.invoice_date}</span>
+                      <span dir="ltr" style={{ color: '#dc2626', fontWeight: 700 }}>
+                        {t('purchases.invoices.remaining')}: {formatDecimalString(inv.remaining_amount, true)} {inv.currency}
+                      </span>
+                    </div>
+                  </div>
+                )}
+                placeholder={t('purchases.search.invoicePlaceholder')}
+                emptyText={t('sales.search.noResults')}
+                testId="payment-invoice-search"
+              />
+            </div>
+            <div className="field">
+              <label>{t('purchases.payments.amount')} *</label>
+              <input
+                type="number"
+                step="any"
+                min="0"
+                className="input"
+                dir="ltr"
+                value={amount}
+                onChange={(e) => setAmount(e.target.value)}
+                data-testid="payment-amount-input"
+              />
+            </div>
+            <div className="field">
+              <label>{t('accounting.entry.description')}</label>
+              <input className="input" value={notes} onChange={(e) => setNotes(e.target.value)} />
+            </div>
+          </div>
+
+          <div style={{ marginTop: 12, display: 'flex', justifyContent: 'flex-end' }}>
+            <button
+              type="submit"
+              className="btn-ref-teal"
+              disabled={submitting || !amount || (!invoiceId && !supplierFilter.trim())}
+              data-testid="submit-supplier-payment-btn"
+            >
+              <CheckCircle2 size={15} />
+              <span>{t('purchases.payments.submit')}</span>
+            </button>
+          </div>
+        </form>
+      )}
+
+      {/* Payments Table */}
+      <div className="ref-card">
+        <div className="table-wrap" style={{ marginTop: 0 }}>
+          <table className="navy-table">
+            <thead>
+              <tr>
+                <th>{t('purchases.payments.number')}</th>
+                <th>{t('purchases.invoices.date')}</th>
+                <th>{t('purchases.returns.originalInvoice')}</th>
+                <th>{t('purchases.invoices.supplier')}</th>
+                <th>{t('purchases.payments.amount')}</th>
+                <th>{t('inventory.movements.journalEntry')}</th>
+              </tr>
+            </thead>
+            <tbody>
+              {loading ? (
+                <tr><td colSpan={6} style={{ textAlign: 'center', padding: 20 }}>{t('common.loading')}</td></tr>
+              ) : payments.length === 0 ? (
+                <tr><td colSpan={6} style={{ textAlign: 'center', padding: 20, color: 'var(--ledar-muted)' }}>{t('common.noData')}</td></tr>
+              ) : (
+                payments.map((p) => (
+                  <tr key={p.id}>
+                    <td><span className="pill-doc" dir="ltr">{p.payment_number}</span></td>
+                    <td dir="ltr">{p.payment_date}</td>
+                    <td dir="ltr">{p.invoice_number ?? '—'}</td>
+                    <td style={{ fontWeight: 700, color: '#0b2142' }}>{p.supplier_name}</td>
+                    <td dir="ltr" className="num-cell" style={{ color: '#059669', fontWeight: 700 }}>
+                      {formatDecimalString(p.amount, true)} {p.currency}
+                    </td>
+                    <td>
+                      {p.journal_entry_number ? (
+                        <span className="pill-badge pill-green" dir="ltr">{p.journal_entry_number}</span>
+                      ) : (
+                        '—'
+                      )}
+                    </td>
+                  </tr>
+                ))
+              )}
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+  );
+};

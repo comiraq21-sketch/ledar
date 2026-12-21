@@ -108,7 +108,7 @@ class WarehouseService:
         wh_ids = [w.id for w in warehouses]
 
         # Compute net quantity & weighted-avg value per warehouse from StockMovement
-        avg_cost_map = InventoryAnalyticsService.compute_weighted_average_costs(company=company)
+        exact_cost_map = InventoryAnalyticsService.compute_exact_weighted_average_costs(company=company)
         agg = (
             StockMovement.objects.for_company(company)
             .filter(warehouse_id__in=wh_ids)
@@ -124,7 +124,7 @@ class WarehouseService:
             qty_by_wh[wid] = qty_by_wh.get(wid, ZERO_QTY) + net
             if net > ZERO_QTY:
                 sku_by_wh[wid] = sku_by_wh.get(wid, 0) + 1
-                unit_cost = avg_cost_map.get(row["product_id"], ZERO)
+                unit_cost = exact_cost_map.get(row["product_id"], ZERO)
                 val_by_wh[wid] = val_by_wh.get(wid, ZERO) + (net * unit_cost).quantize(TWO_PLACES, rounding=ROUND_HALF_UP)
 
         return [
@@ -197,22 +197,65 @@ class WarehouseService:
 
 class InventoryAnalyticsService:
     @staticmethod
-    def compute_weighted_average_costs(*, company: Company) -> dict:
-        """Weighted average cost per product across all inbound stock movements in the company."""
-        in_types = [StockMovement.MovementType.OPENING_IN, StockMovement.MovementType.ADJUSTMENT_IN]
-        agg = (
+    def compute_exact_weighted_average_costs(*, company: Company) -> dict:
+        """Exact unrounded weighted average cost per product derived from net stock value / net stock qty."""
+        movements = (
             StockMovement.objects.for_company(company)
-            .filter(movement_type__in=in_types, quantity_in__gt=ZERO_QTY)
-            .values("product_id")
-            .annotate(total_qty=Sum("quantity_in"), total_val=Sum("total_cost_iqd"))
+            .values("product_id", "quantity_in", "quantity_out", "total_cost_iqd", "unit_cost_iqd", "movement_type")
+            .order_by("created_at")
         )
+        qty_by_prod: dict = {}
+        val_by_prod: dict = {}
+        last_in_cost: dict = {}
+        for m in movements:
+            pid = m["product_id"]
+            qin = m["quantity_in"] or ZERO_QTY
+            qout = m["quantity_out"] or ZERO_QTY
+            tcost = m["total_cost_iqd"] or ZERO
+            qty_by_prod[pid] = qty_by_prod.get(pid, ZERO_QTY) + qin - qout
+            if qin > ZERO_QTY:
+                val_by_prod[pid] = val_by_prod.get(pid, ZERO) + tcost
+                if m["movement_type"] in (
+                    StockMovement.MovementType.PURCHASE_IN,
+                    StockMovement.MovementType.OPENING_IN,
+                    StockMovement.MovementType.ADJUSTMENT_IN,
+                ):
+                    last_in_cost[pid] = m["unit_cost_iqd"] or ZERO
+            if qout > ZERO_QTY:
+                val_by_prod[pid] = val_by_prod.get(pid, ZERO) - tcost
+
         costs = {}
-        for row in agg:
-            qty = row["total_qty"] or ZERO_QTY
-            val = row["total_val"] or ZERO
-            if qty > ZERO_QTY:
-                costs[row["product_id"]] = (val / qty).quantize(TWO_PLACES, rounding=ROUND_HALF_UP)
+        for pid, net_qty in qty_by_prod.items():
+            net_val = val_by_prod.get(pid, ZERO)
+            if net_qty > ZERO_QTY and net_val >= ZERO:
+                costs[pid] = net_val / net_qty
+            elif pid in last_in_cost:
+                costs[pid] = last_in_cost[pid]
         return costs
+
+    @staticmethod
+    def compute_weighted_average_costs(*, company: Company) -> dict:
+        """Weighted average cost per product rounded to 2 decimal places for display and unit costing."""
+        exact = InventoryAnalyticsService.compute_exact_weighted_average_costs(company=company)
+        return {
+            pid: cost.quantize(TWO_PLACES, rounding=ROUND_HALF_UP)
+            for pid, cost in exact.items()
+        }
+
+    @staticmethod
+    def compute_last_purchase_costs(*, company: Company) -> dict:
+        """Last purchase unit cost (IQD) per product, falling back to weighted average cost."""
+        avg_costs = InventoryAnalyticsService.compute_weighted_average_costs(company=company)
+        result = dict(avg_costs)
+        qs = (
+            StockMovement.objects.for_company(company)
+            .filter(movement_type=StockMovement.MovementType.PURCHASE_IN, quantity_in__gt=ZERO_QTY)
+            .order_by("movement_date", "created_at")
+            .values("product_id", "unit_cost_iqd")
+        )
+        for row in qs:
+            result[row["product_id"]] = (row["unit_cost_iqd"] or ZERO).quantize(TWO_PLACES, rounding=ROUND_HALF_UP)
+        return result
 
     @staticmethod
     def get_warehouse_product_qty(*, company: Company, warehouse_id, product_id) -> Decimal:
@@ -304,7 +347,9 @@ class ProductService:
             )
 
         products = list(qs.order_by("code"))
-        avg_costs = InventoryAnalyticsService.compute_weighted_average_costs(company=company)
+        exact_costs = InventoryAnalyticsService.compute_exact_weighted_average_costs(company=company)
+        avg_costs = {pid: c.quantize(TWO_PLACES, rounding=ROUND_HALF_UP) for pid, c in exact_costs.items()}
+        last_purchase_costs = InventoryAnalyticsService.compute_last_purchase_costs(company=company)
 
         agg = (
             StockMovement.objects.for_company(company)
@@ -338,7 +383,8 @@ class ProductService:
                 )
 
             avg_cost = avg_costs.get(p.id, ZERO)
-            stock_value = (total_qty * avg_cost).quantize(TWO_PLACES, rounding=ROUND_HALF_UP)
+            exact_cost = exact_costs.get(p.id, ZERO)
+            stock_value = (total_qty * exact_cost).quantize(TWO_PLACES, rounding=ROUND_HALF_UP)
             total_inventory_value += stock_value
 
             if total_qty <= ZERO_QTY:
@@ -372,6 +418,7 @@ class ProductService:
                     "track_serial": p.track_serial,
                     "is_active": p.is_active,
                     "average_cost_iqd": str(avg_cost),
+                    "last_purchase_cost_iqd": str(last_purchase_costs.get(p.id, avg_cost)),
                     "total_quantity": str(total_qty.quantize(THREE_PLACES)),
                     "total_value_iqd": str(stock_value),
                     "stock_status": stock_status,
@@ -569,6 +616,9 @@ class InventoryMovementService:
             InventoryDocument.DocType.SALE: "SAL",
             InventoryDocument.DocType.SALE_RETURN: "SRT",
             InventoryDocument.DocType.SALE_CANCEL: "SCL",
+            InventoryDocument.DocType.PURCHASE: "PUR",
+            InventoryDocument.DocType.PURCHASE_RETURN: "PRT",
+            InventoryDocument.DocType.PURCHASE_CANCEL: "PCL",
         }
         prefix = f"{prefix_map[doc_type]}-{doc_date.year}-"
         last = (

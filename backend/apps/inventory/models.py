@@ -124,6 +124,9 @@ class InventoryDocument(TenantModel):
         SALE = "SALE", "Sales Dispatch"
         SALE_RETURN = "SALE_RETURN", "Sales Return"
         SALE_CANCEL = "SALE_CANCEL", "Sales Cancellation"
+        PURCHASE = "PURCHASE", "Purchase Receipt"
+        PURCHASE_RETURN = "PURCHASE_RETURN", "Purchase Return"
+        PURCHASE_CANCEL = "PURCHASE_CANCEL", "Purchase Cancellation"
 
     class Status(models.TextChoices):
         DRAFT = "DRAFT", "Draft"
@@ -188,6 +191,9 @@ class StockMovement(TenantModel):
         SALE_OUT = "SALE_OUT", "Sale Out"
         SALE_RETURN_IN = "SALE_RETURN_IN", "Sale Return In"
         SALE_CANCEL_IN = "SALE_CANCEL_IN", "Sale Cancel In"
+        PURCHASE_IN = "PURCHASE_IN", "Purchase In"
+        PURCHASE_RETURN_OUT = "PURCHASE_RETURN_OUT", "Purchase Return Out"
+        PURCHASE_CANCEL_OUT = "PURCHASE_CANCEL_OUT", "Purchase Cancel Out"
 
     document = models.ForeignKey(
         InventoryDocument,

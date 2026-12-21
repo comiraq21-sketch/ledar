@@ -1,0 +1,1224 @@
+from datetime import date
+from decimal import Decimal, ROUND_HALF_UP
+from django.db import transaction
+from django.db.models import Q, Sum
+from django.utils import timezone
+from apps.accounting.models import Account, JournalEntry, JournalLine
+from apps.accounting.services import ChartOfAccountsService, JournalEntryService
+from apps.audit.models import AuditLog
+from apps.audit.services import AuditService
+from apps.core.exceptions import (
+    NotFoundServiceError,
+    PermissionDeniedError,
+    ValidationServiceError,
+)
+from apps.core.money import to_decimal, validate_positive_decimal
+from apps.core.permissions import membership_has_permission
+from apps.inventory.models import InventoryDocument, Product, StockMovement, Warehouse
+from apps.inventory.services import (
+    InventoryAnalyticsService,
+    InventoryMovementService,
+    WarehouseService,
+)
+from apps.purchases.models import (
+    PurchaseInvoice,
+    PurchaseInvoiceLine,
+    PurchaseReturn,
+    PurchaseReturnLine,
+    SupplierPayment,
+)
+from apps.tenants.models import Branch, Company, CompanyMembership, Currency
+from apps.tenants.services import ExchangeRateService
+
+TWO_PLACES = Decimal("0.01")
+THREE_PLACES = Decimal("0.001")
+ZERO = Decimal("0.00")
+ZERO_QTY = Decimal("0.000")
+
+
+def _resolve_branch_and_warehouse(
+    *,
+    company: Company,
+    membership: CompanyMembership,
+    branch_id=None,
+    warehouse_id=None,
+    fallback_branch=None,
+) -> tuple[Branch, Warehouse]:
+    if membership.branch_scope == CompanyMembership.BranchScope.SINGLE_BRANCH:
+        if branch_id and str(branch_id) != str(membership.assigned_branch_id):
+            raise PermissionDeniedError(message="Not allowed to purchase for another branch.")
+        branch = membership.assigned_branch
+        if not branch or not branch.is_active:
+            raise ValidationServiceError(code="INVALID_BRANCH", message="Assigned branch is inactive.")
+    else:
+        target_bid = branch_id or (fallback_branch.id if fallback_branch else None)
+        branch = Branch.objects.for_company(company).filter(id=target_bid, is_active=True).first()
+        if branch is None:
+            raise ValidationServiceError(code="INVALID_BRANCH", message="Valid active branch is required.")
+
+    if warehouse_id:
+        wh = Warehouse.objects.for_company(company).filter(id=warehouse_id, branch=branch, is_active=True).first()
+        if wh is None:
+            raise PermissionDeniedError(message="Warehouse does not belong to the selected branch.")
+    else:
+        wh = WarehouseService.ensure_default_warehouse_for_branch(company=company, branch=branch)
+    return branch, wh
+
+
+def _resolve_rate(*, company: Company, currency: str, raw_rate=None) -> Decimal:
+    if currency == Currency.IQD:
+        return Decimal("1.000000")
+    if raw_rate not in (None, ""):
+        try:
+            return validate_positive_decimal(raw_rate)
+        except ValueError as exc:
+            raise ValidationServiceError(code=str(exc), message="Exchange rate must be positive Decimal.") from exc
+    latest = ExchangeRateService.get_latest_rate(company=company)
+    if latest is None:
+        raise ValidationServiceError(code="EXCHANGE_RATE_REQUIRED", message="Exchange rate is required for USD.")
+    return latest.rate
+
+
+def _next_seq(*, model_cls, company: Company, field_name: str, prefix: str) -> str:
+    last = (
+        model_cls.objects.select_for_update(of=("self",))
+        .for_company(company)
+        .filter(**{f"{field_name}__startswith": prefix})
+        .order_by(f"-{field_name}")
+        .first()
+    )
+    seq = 1
+    if last:
+        try:
+            seq = int(getattr(last, field_name).split("-")[-1]) + 1
+        except ValueError:
+            seq = model_cls.objects.for_company(company).filter(**{f"{field_name}__startswith": prefix}).count() + 1
+    return f"{prefix}{seq:04d}"
+
+
+class PurchaseCatalogService:
+    @staticmethod
+    def get_catalog(
+        *,
+        company: Company,
+        membership: CompanyMembership,
+        active_branch=None,
+        search: str | None = None,
+    ) -> dict:
+        if not membership_has_permission(membership, "purchases.view"):
+            raise PermissionDeniedError(message="Not allowed to access purchases catalog.")
+
+        branch, wh = _resolve_branch_and_warehouse(
+            company=company, membership=membership, fallback_branch=active_branch
+        )
+        qs = Product.objects.for_company(company).filter(is_active=True).select_related("category", "base_unit")
+        if search:
+            term = search.strip()
+            qs = qs.filter(
+                Q(code__icontains=term)
+                | Q(name__icontains=term)
+                | Q(name_en__icontains=term)
+                | Q(name_ckb__icontains=term)
+                | Q(barcode__icontains=term)
+            )
+        products = list(qs.order_by("code"))
+        agg = (
+            StockMovement.objects.for_company(company)
+            .filter(warehouse=wh)
+            .values("product_id")
+            .annotate(q_in=Sum("quantity_in"), q_out=Sum("quantity_out"))
+        )
+        qty_map = {r["product_id"]: (r["q_in"] or ZERO_QTY) - (r["q_out"] or ZERO_QTY) for r in agg}
+        avg_costs = InventoryAnalyticsService.compute_weighted_average_costs(company=company)
+        last_costs = InventoryAnalyticsService.compute_last_purchase_costs(company=company)
+        latest_rate = ExchangeRateService.get_latest_rate(company=company)
+
+        inv_suppliers = list(
+            PurchaseInvoice.objects.for_company(company)
+            .exclude(supplier_name="")
+            .values_list("supplier_name", flat=True)
+            .distinct()
+        )
+        pay_suppliers = list(
+            SupplierPayment.objects.for_company(company)
+            .exclude(supplier_name="")
+            .values_list("supplier_name", flat=True)
+            .distinct()
+        )
+        suppliers = sorted(set(inv_suppliers + pay_suppliers))
+
+        return {
+            "branch": {"id": str(branch.id), "name": branch.name},
+            "warehouse": {"id": str(wh.id), "name": wh.name, "code": wh.code},
+            "latest_usd_rate": str(latest_rate.rate) if latest_rate else "1310.000000",
+            "suppliers": suppliers,
+            "products": [
+                {
+                    "id": str(p.id),
+                    "code": p.code,
+                    "name": p.name,
+                    "barcode": p.barcode,
+                    "category_name": p.category.name if p.category else None,
+                    "unit_name": p.base_unit.name,
+                    "available_quantity": str(qty_map.get(p.id, ZERO_QTY).quantize(THREE_PLACES)),
+                    "average_cost_iqd": str(avg_costs.get(p.id, ZERO)),
+                    "last_purchase_cost_iqd": str(last_costs.get(p.id, avg_costs.get(p.id, ZERO))),
+                }
+                for p in products
+            ],
+        }
+
+
+class PurchaseInvoiceService:
+    @staticmethod
+    def _base_qs(*, company: Company, membership: CompanyMembership):
+        qs = (
+            PurchaseInvoice.objects.for_company(company)
+            .select_related(
+                "branch",
+                "warehouse",
+                "journal_entry",
+                "inventory_document",
+                "created_by",
+                "posted_by",
+            )
+            .prefetch_related("lines__product__base_unit")
+        )
+        if membership.branch_scope == CompanyMembership.BranchScope.SINGLE_BRANCH:
+            qs = qs.filter(branch_id=membership.assigned_branch_id)
+        return qs
+
+    @staticmethod
+    def _serialize_summary(inv: PurchaseInvoice) -> dict:
+        return {
+            "id": str(inv.id),
+            "invoice_number": inv.invoice_number,
+            "supplier_invoice_number": inv.supplier_invoice_number,
+            "invoice_date": inv.invoice_date.isoformat(),
+            "branch_id": str(inv.branch_id),
+            "branch_name": inv.branch.name,
+            "warehouse_id": str(inv.warehouse_id),
+            "warehouse_name": inv.warehouse.name,
+            "supplier_name": inv.supplier_name,
+            "currency": inv.currency,
+            "exchange_rate": str(inv.exchange_rate),
+            "subtotal": str(inv.subtotal),
+            "discount_amount": str(inv.discount_amount),
+            "total_amount": str(inv.total_amount),
+            "paid_amount": str(inv.paid_amount),
+            "remaining_amount": str(inv.remaining_amount),
+            "status": inv.status,
+            "notes": inv.notes,
+            "journal_entry_id": str(inv.journal_entry_id) if inv.journal_entry_id else None,
+            "journal_entry_number": inv.journal_entry.entry_number if inv.journal_entry else None,
+            "inventory_document_number": inv.inventory_document.document_number if inv.inventory_document else None,
+            "created_by_name": inv.created_by.full_name,
+            "posted_by_name": inv.posted_by.full_name if inv.posted_by else None,
+            "posted_at": inv.posted_at.isoformat() if inv.posted_at else None,
+            "lines_count": inv.lines.count(),
+        }
+
+    @staticmethod
+    def list_invoices(
+        *,
+        company: Company,
+        membership: CompanyMembership,
+        branch_id=None,
+        status: str | None = None,
+        search: str | None = None,
+        date_from: str | None = None,
+        date_to: str | None = None,
+    ) -> dict:
+        if not membership_has_permission(membership, "purchases.view"):
+            raise PermissionDeniedError(message="Not allowed to view purchase invoices.")
+
+        qs = PurchaseInvoiceService._base_qs(company=company, membership=membership)
+        if branch_id and membership.branch_scope == CompanyMembership.BranchScope.ALL_BRANCHES:
+            qs = qs.filter(branch_id=branch_id)
+        if status:
+            qs = qs.filter(status=status)
+        if date_from:
+            qs = qs.filter(invoice_date__gte=date_from)
+        if date_to:
+            qs = qs.filter(invoice_date__lte=date_to)
+        if search:
+            term = search.strip()
+            qs = qs.filter(
+                Q(invoice_number__icontains=term)
+                | Q(supplier_invoice_number__icontains=term)
+                | Q(supplier_name__icontains=term)
+                | Q(notes__icontains=term)
+            )
+
+        invoices = list(qs.order_by("-invoice_date", "-created_at"))
+        total_iqd = ZERO
+        paid_iqd = ZERO
+        remaining_iqd = ZERO
+        total_usd = ZERO
+        for inv in invoices:
+            if inv.status == PurchaseInvoice.Status.CANCELLED:
+                continue
+            if inv.currency == Currency.USD:
+                total_usd += inv.total_amount
+            rate = inv.exchange_rate if inv.currency == Currency.USD else Decimal("1")
+            total_iqd += (inv.total_amount * rate).quantize(TWO_PLACES, rounding=ROUND_HALF_UP)
+            paid_iqd += (inv.paid_amount * rate).quantize(TWO_PLACES, rounding=ROUND_HALF_UP)
+            remaining_iqd += (inv.remaining_amount * rate).quantize(TWO_PLACES, rounding=ROUND_HALF_UP)
+
+        return {
+            "summary": {
+                "count": len(invoices),
+                "total_iqd": str(total_iqd.quantize(TWO_PLACES)),
+                "paid_iqd": str(paid_iqd.quantize(TWO_PLACES)),
+                "remaining_iqd": str(remaining_iqd.quantize(TWO_PLACES)),
+                "total_usd": str(total_usd.quantize(TWO_PLACES)),
+            },
+            "invoices": [PurchaseInvoiceService._serialize_summary(inv) for inv in invoices],
+        }
+
+    @staticmethod
+    def get_invoice_detail(*, company: Company, membership: CompanyMembership, invoice_id) -> dict:
+        if not membership_has_permission(membership, "purchases.view"):
+            raise PermissionDeniedError(message="Not allowed to view purchase invoices.")
+
+        inv = PurchaseInvoiceService._base_qs(company=company, membership=membership).filter(id=invoice_id).first()
+        if inv is None:
+            raise NotFoundServiceError(code="PURCHASE_INVOICE_NOT_FOUND", message="Purchase invoice not found.")
+
+        ret_agg = (
+            PurchaseReturnLine.objects.for_company(company)
+            .filter(invoice_line__invoice=inv)
+            .values("invoice_line_id")
+            .annotate(ret_qty=Sum("quantity"))
+        )
+        ret_map = {r["invoice_line_id"]: r["ret_qty"] or ZERO_QTY for r in ret_agg}
+
+        lines_data = []
+        for ln in inv.lines.all():
+            returned_qty = ret_map.get(ln.id, ZERO_QTY)
+            returnable_qty = max(ZERO_QTY, ln.quantity - returned_qty)
+            avail_wh = InventoryAnalyticsService.get_warehouse_product_qty(
+                company=company, warehouse_id=inv.warehouse_id, product_id=ln.product_id
+            )
+            lines_data.append(
+                {
+                    "id": str(ln.id),
+                    "line_order": ln.line_order,
+                    "product_id": str(ln.product_id),
+                    "product_code": ln.product.code,
+                    "product_name": ln.product.name,
+                    "unit_name": ln.product.base_unit.name,
+                    "quantity": str(ln.quantity),
+                    "returned_quantity": str(returned_qty.quantize(THREE_PLACES)),
+                    "returnable_quantity": str(returnable_qty.quantize(THREE_PLACES)),
+                    "available_in_warehouse": str(avail_wh.quantize(THREE_PLACES)),
+                    "unit_cost": str(ln.unit_cost),
+                    "line_discount": str(ln.line_discount),
+                    "line_total": str(ln.line_total),
+                    "unit_cost_iqd": str(ln.unit_cost_iqd),
+                    "total_cost_iqd": str(ln.total_cost_iqd),
+                }
+            )
+
+        movements = []
+        if inv.inventory_document_id:
+            for mv in StockMovement.objects.for_company(company).filter(document_id=inv.inventory_document_id).select_related("product", "warehouse"):
+                movements.append(
+                    {
+                        "id": str(mv.id),
+                        "movement_type": mv.movement_type,
+                        "product_code": mv.product.code,
+                        "product_name": mv.product.name,
+                        "warehouse_name": mv.warehouse.name,
+                        "quantity_in": str(mv.quantity_in),
+                        "quantity_out": str(mv.quantity_out),
+                        "unit_cost_iqd": str(mv.unit_cost_iqd),
+                        "total_cost_iqd": str(mv.total_cost_iqd),
+                    }
+                )
+
+        returns_list = [
+            {
+                "id": str(r.id),
+                "return_number": r.return_number,
+                "return_date": r.return_date.isoformat(),
+                "settlement_type": r.settlement_type,
+                "total_amount": str(r.total_amount),
+                "journal_entry_number": r.journal_entry.entry_number if r.journal_entry else None,
+            }
+            for r in inv.returns.select_related("journal_entry").all()
+        ]
+        payments_list = [
+            {
+                "id": str(p.id),
+                "payment_number": p.payment_number,
+                "payment_date": p.payment_date.isoformat(),
+                "amount": str(p.amount),
+                "currency": p.currency,
+                "journal_entry_number": p.journal_entry.entry_number if p.journal_entry else None,
+            }
+            for p in inv.payments.select_related("journal_entry").all()
+        ]
+
+        data = PurchaseInvoiceService._serialize_summary(inv)
+        data["lines"] = lines_data
+        data["movements"] = movements
+        data["returns"] = returns_list
+        data["payments"] = payments_list
+        return data
+
+    @staticmethod
+    @transaction.atomic
+    def create_invoice(
+        *,
+        company: Company,
+        membership: CompanyMembership,
+        invoice_date: date,
+        supplier_name: str,
+        lines: list[dict],
+        branch_id=None,
+        warehouse_id=None,
+        supplier_invoice_number: str = "",
+        currency: str = Currency.IQD,
+        exchange_rate=None,
+        discount_amount="0.00",
+        paid_amount="0.00",
+        auto_post: bool = True,
+        notes: str = "",
+        reference_key: str = "",
+        actor,
+        active_branch=None,
+        request=None,
+    ) -> PurchaseInvoice:
+        if not membership_has_permission(membership, "purchases.manage"):
+            raise PermissionDeniedError(message="Not allowed to create purchase invoices.")
+        if not lines:
+            raise ValidationServiceError(code="EMPTY_LINES", message="At least one product line is required.")
+        clean_supplier = (supplier_name or "").strip()
+        if not clean_supplier:
+            raise ValidationServiceError(code="SUPPLIER_REQUIRED", message="Supplier name is required.")
+        if currency not in (Currency.IQD, Currency.USD):
+            raise ValidationServiceError(code="INVALID_CURRENCY", message="Currency must be IQD or USD.")
+
+        branch, wh = _resolve_branch_and_warehouse(
+            company=company,
+            membership=membership,
+            branch_id=branch_id,
+            warehouse_id=warehouse_id,
+            fallback_branch=active_branch,
+        )
+        rate = _resolve_rate(company=company, currency=currency, raw_rate=exchange_rate)
+
+        try:
+            inv_discount = to_decimal(discount_amount or "0").quantize(TWO_PLACES, rounding=ROUND_HALF_UP)
+            paid = to_decimal(paid_amount or "0").quantize(TWO_PLACES, rounding=ROUND_HALF_UP)
+        except ValueError as exc:
+            raise ValidationServiceError(code=str(exc), message="Discount and paid amounts must be Decimal.") from exc
+
+        if inv_discount < ZERO or paid < ZERO:
+            raise ValidationServiceError(code="NEGATIVE_AMOUNT", message="Discount and paid amounts cannot be negative.")
+
+        prepared_lines = []
+        subtotal = ZERO
+        for idx, raw in enumerate(lines, start=1):
+            prod = Product.objects.for_company(company).filter(id=raw.get("product_id"), is_active=True).first()
+            if prod is None:
+                raise ValidationServiceError(code="PRODUCT_NOT_FOUND", message=f"Active product not found on line {idx}.")
+            try:
+                qty = validate_positive_decimal(raw.get("quantity")).quantize(THREE_PLACES)
+                unit_cost = validate_positive_decimal(raw.get("unit_cost")).quantize(TWO_PLACES, rounding=ROUND_HALF_UP)
+                l_disc = to_decimal(raw.get("line_discount", "0") or "0").quantize(TWO_PLACES, rounding=ROUND_HALF_UP)
+            except ValueError as exc:
+                raise ValidationServiceError(code=str(exc), message=f"Invalid numeric value on line {idx}.") from exc
+
+            if l_disc < ZERO:
+                raise ValidationServiceError(code="NEGATIVE_DISCOUNT", message=f"Line discount cannot be negative on line {idx}.")
+            gross = (qty * unit_cost).quantize(TWO_PLACES, rounding=ROUND_HALF_UP)
+            if l_disc > gross:
+                raise ValidationServiceError(code="DISCOUNT_EXCEEDS_LINE", message=f"Line discount exceeds line total on line {idx}.")
+            l_total = (gross - l_disc).quantize(TWO_PLACES, rounding=ROUND_HALF_UP)
+            subtotal += l_total
+            prepared_lines.append((idx, prod, qty, unit_cost, l_disc, l_total))
+
+        if inv_discount > subtotal:
+            raise ValidationServiceError(code="DISCOUNT_EXCEEDS_SUBTOTAL", message="Invoice discount exceeds subtotal.")
+        total_amount = (subtotal - inv_discount).quantize(TWO_PLACES, rounding=ROUND_HALF_UP)
+        if total_amount <= ZERO:
+            raise ValidationServiceError(code="INVALID_TOTAL", message="Invoice total must be greater than zero.")
+        if paid > total_amount:
+            raise ValidationServiceError(code="PAID_EXCEEDS_TOTAL", message="Paid amount cannot exceed invoice total.")
+        remaining = (total_amount - paid).quantize(TWO_PLACES, rounding=ROUND_HALF_UP)
+
+        inv_number = _next_seq(
+            model_cls=PurchaseInvoice,
+            company=company,
+            field_name="invoice_number",
+            prefix=f"PINV-{invoice_date.year}-",
+        )
+        inv = PurchaseInvoice.objects.create(
+            company=company,
+            branch=branch,
+            warehouse=wh,
+            invoice_number=inv_number,
+            supplier_invoice_number=(supplier_invoice_number or "").strip(),
+            invoice_date=invoice_date,
+            supplier_name=clean_supplier,
+            currency=currency,
+            exchange_rate=rate,
+            subtotal=subtotal,
+            discount_amount=inv_discount,
+            total_amount=total_amount,
+            paid_amount=paid,
+            remaining_amount=remaining,
+            status=PurchaseInvoice.Status.DRAFT,
+            notes=(notes or "").strip(),
+            reference_key=(reference_key or "").strip(),
+            created_by=actor,
+        )
+
+        # Compute IQD landed cost per line (distributing invoice discount proportionally if any)
+        total_iqd_target = (total_amount * rate).quantize(TWO_PLACES, rounding=ROUND_HALF_UP)
+        accumulated_iqd = ZERO
+        line_objs = []
+        for i, (idx, prod, qty, unit_cost, l_disc, l_total) in enumerate(prepared_lines):
+            if i == len(prepared_lines) - 1:
+                line_total_iqd = (total_iqd_target - accumulated_iqd).quantize(TWO_PLACES, rounding=ROUND_HALF_UP)
+            else:
+                share = (l_total / subtotal) if subtotal > ZERO else ZERO
+                net_line_curr = l_total - (inv_discount * share)
+                line_total_iqd = (net_line_curr * rate).quantize(TWO_PLACES, rounding=ROUND_HALF_UP)
+                accumulated_iqd += line_total_iqd
+            u_cost_iqd = (line_total_iqd / qty).quantize(TWO_PLACES, rounding=ROUND_HALF_UP)
+            line_objs.append(
+                PurchaseInvoiceLine(
+                    company=company,
+                    invoice=inv,
+                    line_order=idx,
+                    product=prod,
+                    quantity=qty,
+                    unit_cost=unit_cost,
+                    line_discount=l_disc,
+                    line_total=l_total,
+                    unit_cost_iqd=u_cost_iqd,
+                    total_cost_iqd=line_total_iqd,
+                )
+            )
+        PurchaseInvoiceLine.objects.bulk_create(line_objs)
+
+        AuditService.log(
+            action=AuditLog.Action.PURCHASE_CREATED,
+            actor=actor,
+            company=company,
+            branch=branch,
+            target_type="PurchaseInvoice",
+            target_id=inv.id,
+            metadata={"invoice_number": inv.invoice_number, "supplier": inv.supplier_name, "total": str(inv.total_amount)},
+            request=request,
+        )
+
+        if auto_post:
+            inv = PurchaseInvoiceService._post_invoice_locked(inv=inv, actor=actor, request=request)
+        return inv
+
+    @staticmethod
+    def _post_invoice_locked(*, inv: PurchaseInvoice, actor, request=None) -> PurchaseInvoice:
+        if inv.status != PurchaseInvoice.Status.DRAFT:
+            raise ValidationServiceError(code="INVALID_STATUS", message="Only draft purchase invoices can be posted.")
+
+        company = inv.company
+        ChartOfAccountsService.ensure_default_chart(company=company, actor=actor)
+        inv_acc = Account.objects.for_company(company).get(system_code="INVENTORY")
+        cash_acc = Account.objects.for_company(company).get(system_code="CASH")
+        ap_acc = Account.objects.for_company(company).get(system_code="AP")
+
+        lines = list(inv.lines.select_related("product").all())
+        if not lines:
+            raise ValidationServiceError(code="EMPTY_LINES", message="Cannot post an invoice without lines.")
+
+        # 1. Create InventoryDocument + PURCHASE_IN movements
+        doc_num = InventoryMovementService._next_doc_number(
+            company=company, doc_type=InventoryDocument.DocType.PURCHASE, doc_date=inv.invoice_date
+        )
+        now = timezone.now()
+        inv_doc = InventoryDocument.objects.create(
+            company=company,
+            branch=inv.branch,
+            document_number=doc_num,
+            doc_type=InventoryDocument.DocType.PURCHASE,
+            doc_date=inv.invoice_date,
+            warehouse=inv.warehouse,
+            status=InventoryDocument.Status.POSTED,
+            notes=f"فاتورة شراء {inv.invoice_number} — {inv.supplier_name}",
+            reference_key=inv.invoice_number,
+            created_by=actor,
+            approved_by=actor,
+            approved_at=now,
+        )
+        StockMovement.objects.bulk_create(
+            [
+                StockMovement(
+                    company=company,
+                    document=inv_doc,
+                    branch=inv.branch,
+                    warehouse=inv.warehouse,
+                    product=ln.product,
+                    movement_type=StockMovement.MovementType.PURCHASE_IN,
+                    movement_date=inv.invoice_date,
+                    quantity_in=ln.quantity,
+                    quantity_out=ZERO_QTY,
+                    unit_cost_iqd=ln.unit_cost_iqd,
+                    total_cost_iqd=ln.total_cost_iqd,
+                    created_by=actor,
+                )
+                for ln in lines
+            ]
+        )
+
+        # 2. Create balanced Journal Entry: Debit Inventory, Credit Cash (paid), Credit AP (remaining)
+        je_lines = [
+            {
+                "account_id": str(inv_acc.id),
+                "party_type": JournalLine.PartyType.NONE,
+                "party_name": "",
+                "movement_type": JournalLine.MovementType.PURCHASE,
+                "debit": str(inv.total_amount),
+                "credit": "0.00",
+                "description": f"إدخال مخزون فاتورة شراء {inv.invoice_number}",
+            }
+        ]
+        if inv.paid_amount > ZERO:
+            je_lines.append(
+                {
+                    "account_id": str(cash_acc.id),
+                    "party_type": JournalLine.PartyType.NONE,
+                    "party_name": "",
+                    "movement_type": JournalLine.MovementType.PAYMENT,
+                    "debit": "0.00",
+                    "credit": str(inv.paid_amount),
+                    "description": f"دفعة نقدية فاتورة شراء {inv.invoice_number}",
+                }
+            )
+        if inv.remaining_amount > ZERO:
+            je_lines.append(
+                {
+                    "account_id": str(ap_acc.id),
+                    "party_type": JournalLine.PartyType.SUPPLIER,
+                    "party_name": inv.supplier_name,
+                    "movement_type": JournalLine.MovementType.PURCHASE,
+                    "debit": "0.00",
+                    "credit": str(inv.remaining_amount),
+                    "description": f"ذمة مورد فاتورة شراء {inv.invoice_number}",
+                }
+            )
+
+        je = JournalEntryService.create_system_entry(
+            company=company,
+            branch=inv.branch,
+            entry_date=inv.invoice_date,
+            currency=inv.currency,
+            exchange_rate=inv.exchange_rate,
+            entry_type=JournalEntry.EntryType.MANUAL,
+            description=inv.notes or f"فاتورة شراء {inv.invoice_number} — {inv.supplier_name}",
+            source_module="PURCHASE_INVOICE",
+            source_reference=inv.invoice_number,
+            lines=je_lines,
+            actor=actor,
+            request=request,
+        )
+        inv_doc.journal_entry = je
+        inv_doc.save(update_fields=["journal_entry", "updated_at"])
+
+        inv.status = PurchaseInvoice.Status.POSTED
+        inv.journal_entry = je
+        inv.inventory_document = inv_doc
+        inv.posted_by = actor
+        inv.posted_at = now
+        inv.save(update_fields=["status", "journal_entry", "inventory_document", "posted_by", "posted_at", "updated_at"])
+
+        AuditService.log(
+            action=AuditLog.Action.PURCHASE_POSTED,
+            actor=actor,
+            company=company,
+            branch=inv.branch,
+            target_type="PurchaseInvoice",
+            target_id=inv.id,
+            metadata={
+                "invoice_number": inv.invoice_number,
+                "journal_entry": je.entry_number,
+                "inventory_document": inv_doc.document_number,
+                "total": str(inv.total_amount),
+            },
+            request=request,
+        )
+        return inv
+
+    @staticmethod
+    @transaction.atomic
+    def post_invoice(*, company: Company, membership: CompanyMembership, invoice_id, actor, request=None) -> PurchaseInvoice:
+        if not membership_has_permission(membership, "purchases.manage"):
+            raise PermissionDeniedError(message="Not allowed to post purchase invoices.")
+        inv = PurchaseInvoiceService._base_qs(company=company, membership=membership).select_for_update(of=("self",)).filter(id=invoice_id).first()
+        if inv is None:
+            raise NotFoundServiceError(code="PURCHASE_INVOICE_NOT_FOUND", message="Purchase invoice not found.")
+        return PurchaseInvoiceService._post_invoice_locked(inv=inv, actor=actor, request=request)
+
+    @staticmethod
+    @transaction.atomic
+    def delete_or_reject_invoice(*, company: Company, membership: CompanyMembership, invoice_id) -> None:
+        if not membership_has_permission(membership, "purchases.manage"):
+            raise PermissionDeniedError(message="Not allowed to delete purchase invoices.")
+        inv = PurchaseInvoiceService._base_qs(company=company, membership=membership).filter(id=invoice_id).first()
+        if inv is None:
+            raise NotFoundServiceError(code="PURCHASE_INVOICE_NOT_FOUND", message="Purchase invoice not found.")
+        if inv.status != PurchaseInvoice.Status.DRAFT:
+            raise ValidationServiceError(
+                code="POSTED_INVOICE_IMMUTABLE",
+                message="Posted purchase invoices cannot be modified or deleted; cancel or create a purchase return instead.",
+            )
+        inv.delete()
+
+    @staticmethod
+    @transaction.atomic
+    def cancel_invoice(*, company: Company, membership: CompanyMembership, invoice_id, actor, request=None) -> PurchaseInvoice:
+        if not membership_has_permission(membership, "purchases.cancel"):
+            raise PermissionDeniedError(message="Not allowed to cancel purchase invoices.")
+        inv = PurchaseInvoiceService._base_qs(company=company, membership=membership).select_for_update(of=("self",)).filter(id=invoice_id).first()
+        if inv is None:
+            raise NotFoundServiceError(code="PURCHASE_INVOICE_NOT_FOUND", message="Purchase invoice not found.")
+        if inv.status != PurchaseInvoice.Status.POSTED:
+            raise ValidationServiceError(code="CANNOT_CANCEL", message="Only posted purchase invoices without returns can be cancelled.")
+        if inv.returns.exists() or inv.payments.exists():
+            raise ValidationServiceError(
+                code="HAS_RELATED_DOCS",
+                message="Cannot cancel a purchase invoice that already has returns or payments.",
+            )
+
+        lines = list(inv.lines.select_related("product").all())
+        # Verify stock is still available in warehouse before cancelling
+        for ln in lines:
+            avail = InventoryAnalyticsService.get_warehouse_product_qty(
+                company=company, warehouse_id=inv.warehouse_id, product_id=ln.product_id
+            )
+            if ln.quantity > avail:
+                raise ValidationServiceError(
+                    code="INSUFFICIENT_STOCK_FOR_CANCEL",
+                    message=f"Cannot cancel purchase invoice: stock for {ln.product.code} is {avail}, required {ln.quantity}.",
+                )
+
+        # Reverse journal entry
+        if inv.journal_entry_id and inv.journal_entry.status == JournalEntry.Status.POSTED:
+            JournalEntryService.reverse_entry(
+                company=company,
+                membership=membership,
+                entry_id=inv.journal_entry_id,
+                reversal_date=date.today(),
+                description=f"إلغاء فاتورة شراء {inv.invoice_number}",
+                actor=actor,
+                active_branch=inv.branch,
+                request=request,
+            )
+
+        # Remove purchased stock from warehouse
+        doc_num = InventoryMovementService._next_doc_number(
+            company=company, doc_type=InventoryDocument.DocType.PURCHASE_CANCEL, doc_date=date.today()
+        )
+        now = timezone.now()
+        cancel_doc = InventoryDocument.objects.create(
+            company=company,
+            branch=inv.branch,
+            document_number=doc_num,
+            doc_type=InventoryDocument.DocType.PURCHASE_CANCEL,
+            doc_date=date.today(),
+            warehouse=inv.warehouse,
+            status=InventoryDocument.Status.POSTED,
+            notes=f"إلغاء فاتورة شراء {inv.invoice_number}",
+            reference_key=inv.invoice_number,
+            created_by=actor,
+            approved_by=actor,
+            approved_at=now,
+        )
+        StockMovement.objects.bulk_create(
+            [
+                StockMovement(
+                    company=company,
+                    document=cancel_doc,
+                    branch=inv.branch,
+                    warehouse=inv.warehouse,
+                    product=ln.product,
+                    movement_type=StockMovement.MovementType.PURCHASE_CANCEL_OUT,
+                    movement_date=date.today(),
+                    quantity_in=ZERO_QTY,
+                    quantity_out=ln.quantity,
+                    unit_cost_iqd=ln.unit_cost_iqd,
+                    total_cost_iqd=ln.total_cost_iqd,
+                    created_by=actor,
+                )
+                for ln in lines
+            ]
+        )
+
+        inv.status = PurchaseInvoice.Status.CANCELLED
+        inv.remaining_amount = ZERO
+        inv.save(update_fields=["status", "remaining_amount", "updated_at"])
+
+        AuditService.log(
+            action=AuditLog.Action.PURCHASE_CANCELLED,
+            actor=actor,
+            company=company,
+            branch=inv.branch,
+            target_type="PurchaseInvoice",
+            target_id=inv.id,
+            metadata={"invoice_number": inv.invoice_number, "cancel_doc": cancel_doc.document_number},
+            request=request,
+        )
+        return inv
+
+
+class PurchaseReturnService:
+    @staticmethod
+    def list_returns(*, company: Company, membership: CompanyMembership) -> list[dict]:
+        if not membership_has_permission(membership, "purchases.view"):
+            raise PermissionDeniedError(message="Not allowed to view purchase returns.")
+        qs = PurchaseReturn.objects.for_company(company).select_related("branch", "warehouse", "invoice", "journal_entry", "created_by")
+        if membership.branch_scope == CompanyMembership.BranchScope.SINGLE_BRANCH:
+            qs = qs.filter(branch_id=membership.assigned_branch_id)
+        return [
+            {
+                "id": str(r.id),
+                "return_number": r.return_number,
+                "return_date": r.return_date.isoformat(),
+                "invoice_id": str(r.invoice_id),
+                "invoice_number": r.invoice.invoice_number,
+                "supplier_name": r.invoice.supplier_name,
+                "currency": r.invoice.currency,
+                "branch_name": r.branch.name,
+                "warehouse_name": r.warehouse.name,
+                "settlement_type": r.settlement_type,
+                "total_amount": str(r.total_amount),
+                "notes": r.notes,
+                "journal_entry_number": r.journal_entry.entry_number if r.journal_entry else None,
+                "created_by_name": r.created_by.full_name,
+            }
+            for r in qs.order_by("-return_date", "-created_at")
+        ]
+
+    @staticmethod
+    @transaction.atomic
+    def create_return(
+        *,
+        company: Company,
+        membership: CompanyMembership,
+        invoice_id,
+        return_date: date,
+        lines: list[dict],
+        settlement_type: str = PurchaseReturn.SettlementType.CASH,
+        notes: str = "",
+        reference_key: str = "",
+        actor,
+        request=None,
+    ) -> PurchaseReturn:
+        if not membership_has_permission(membership, "purchases.return"):
+            raise PermissionDeniedError(message="Not allowed to create purchase returns.")
+        if not lines:
+            raise ValidationServiceError(code="EMPTY_LINES", message="At least one return line is required.")
+        if settlement_type not in (PurchaseReturn.SettlementType.CASH, PurchaseReturn.SettlementType.AP_DEBIT):
+            raise ValidationServiceError(code="INVALID_SETTLEMENT", message="Invalid settlement type.")
+
+        inv = PurchaseInvoiceService._base_qs(company=company, membership=membership).select_for_update(of=("self",)).filter(id=invoice_id).first()
+        if inv is None:
+            raise NotFoundServiceError(code="PURCHASE_INVOICE_NOT_FOUND", message="Purchase invoice not found.")
+        if inv.status not in (PurchaseInvoice.Status.POSTED, PurchaseInvoice.Status.PARTIALLY_RETURNED):
+            raise ValidationServiceError(code="INVALID_INVOICE_STATUS", message="Returns are only allowed on posted purchase invoices.")
+
+        inv_lines_by_id = {str(ln.id): ln for ln in inv.lines.select_related("product").all()}
+        inv_lines_by_prod = {str(ln.product_id): ln for ln in inv.lines.select_related("product").all()}
+
+        ret_agg = (
+            PurchaseReturnLine.objects.for_company(company)
+            .filter(invoice_line__invoice=inv)
+            .values("invoice_line_id")
+            .annotate(ret_qty=Sum("quantity"))
+        )
+        prev_ret_map = {str(r["invoice_line_id"]): r["ret_qty"] or ZERO_QTY for r in ret_agg}
+
+        prepared = []
+        total_return = ZERO
+        total_return_iqd = ZERO
+        seen_line_ids = set()
+
+        for idx, raw in enumerate(lines, start=1):
+            il_id = str(raw.get("invoice_line_id") or "")
+            prod_id = str(raw.get("product_id") or "")
+            inv_ln = inv_lines_by_id.get(il_id) or inv_lines_by_prod.get(prod_id)
+            if inv_ln is None:
+                raise ValidationServiceError(code="INVALID_LINE", message=f"Line {idx} does not belong to this purchase invoice.")
+            if str(inv_ln.id) in seen_line_ids:
+                raise ValidationServiceError(code="DUPLICATE_LINE", message=f"Duplicate product on return line {idx}.")
+            seen_line_ids.add(str(inv_ln.id))
+
+            try:
+                qty = validate_positive_decimal(raw.get("quantity")).quantize(THREE_PLACES)
+            except ValueError as exc:
+                raise ValidationServiceError(code=str(exc), message=f"Return quantity must be positive on line {idx}.") from exc
+
+            already_ret = prev_ret_map.get(str(inv_ln.id), ZERO_QTY)
+            max_returnable = inv_ln.quantity - already_ret
+            if qty > max_returnable:
+                raise ValidationServiceError(
+                    code="RETURN_EXCEEDS_PURCHASED",
+                    message=f"Return quantity ({qty}) exceeds returnable quantity ({max_returnable}) for {inv_ln.product.code}.",
+                )
+
+            avail = InventoryAnalyticsService.get_warehouse_product_qty(
+                company=company, warehouse_id=inv.warehouse_id, product_id=inv_ln.product_id
+            )
+            if qty > avail:
+                raise ValidationServiceError(
+                    code="RETURN_EXCEEDS_STOCK",
+                    message=f"Return quantity ({qty}) exceeds available warehouse stock ({avail}) for {inv_ln.product.code}.",
+                )
+
+            net_unit_curr = (inv_ln.line_total / inv_ln.quantity).quantize(TWO_PLACES, rounding=ROUND_HALF_UP)
+            l_total = (qty * net_unit_curr).quantize(TWO_PLACES, rounding=ROUND_HALF_UP)
+            u_cost_iqd = inv_ln.unit_cost_iqd
+            l_cost_iqd = (qty * u_cost_iqd).quantize(TWO_PLACES, rounding=ROUND_HALF_UP)
+            total_return += l_total
+            total_return_iqd += l_cost_iqd
+            prepared.append((inv_ln, qty, net_unit_curr, l_total, u_cost_iqd, l_cost_iqd))
+
+        if settlement_type == PurchaseReturn.SettlementType.AP_DEBIT and total_return > inv.remaining_amount:
+            raise ValidationServiceError(
+                code="RETURN_EXCEEDS_REMAINING",
+                message="AP deduction return exceeds remaining payable on the invoice.",
+            )
+
+        ChartOfAccountsService.ensure_default_chart(company=company, actor=actor)
+        inv_acc = Account.objects.for_company(company).get(system_code="INVENTORY")
+        cash_acc = Account.objects.for_company(company).get(system_code="CASH")
+        ap_acc = Account.objects.for_company(company).get(system_code="AP")
+
+        ret_number = _next_seq(
+            model_cls=PurchaseReturn,
+            company=company,
+            field_name="return_number",
+            prefix=f"PRET-{return_date.year}-",
+        )
+        doc_num = InventoryMovementService._next_doc_number(
+            company=company, doc_type=InventoryDocument.DocType.PURCHASE_RETURN, doc_date=return_date
+        )
+        now = timezone.now()
+        inv_doc = InventoryDocument.objects.create(
+            company=company,
+            branch=inv.branch,
+            document_number=doc_num,
+            doc_type=InventoryDocument.DocType.PURCHASE_RETURN,
+            doc_date=return_date,
+            warehouse=inv.warehouse,
+            status=InventoryDocument.Status.POSTED,
+            notes=f"مرتجع مشتريات {ret_number} للفاتورة {inv.invoice_number}",
+            reference_key=ret_number,
+            created_by=actor,
+            approved_by=actor,
+            approved_at=now,
+        )
+        StockMovement.objects.bulk_create(
+            [
+                StockMovement(
+                    company=company,
+                    document=inv_doc,
+                    branch=inv.branch,
+                    warehouse=inv.warehouse,
+                    product=inv_ln.product,
+                    movement_type=StockMovement.MovementType.PURCHASE_RETURN_OUT,
+                    movement_date=return_date,
+                    quantity_in=ZERO_QTY,
+                    quantity_out=qty,
+                    unit_cost_iqd=u_cost_iqd,
+                    total_cost_iqd=l_cost_iqd,
+                    created_by=actor,
+                )
+                for inv_ln, qty, _, _, u_cost_iqd, l_cost_iqd in prepared
+            ]
+        )
+
+        debit_line = (
+            {
+                "account_id": str(cash_acc.id),
+                "party_type": JournalLine.PartyType.NONE,
+                "party_name": "",
+                "movement_type": JournalLine.MovementType.RECEIPT,
+                "debit": str(total_return),
+                "credit": "0.00",
+                "description": f"استرداد نقدي لمرتجع مشتريات {ret_number}",
+            }
+            if settlement_type == PurchaseReturn.SettlementType.CASH
+            else {
+                "account_id": str(ap_acc.id),
+                "party_type": JournalLine.PartyType.SUPPLIER,
+                "party_name": inv.supplier_name,
+                "movement_type": JournalLine.MovementType.PURCHASE,
+                "debit": str(total_return),
+                "credit": "0.00",
+                "description": f"خصم من ذمة المورد لمرتجع مشتريات {ret_number}",
+            }
+        )
+        je = JournalEntryService.create_system_entry(
+            company=company,
+            branch=inv.branch,
+            entry_date=return_date,
+            currency=inv.currency,
+            exchange_rate=inv.exchange_rate,
+            entry_type=JournalEntry.EntryType.MANUAL,
+            description=notes or f"مرتجع مشتريات {ret_number} — {inv.invoice_number}",
+            source_module="PURCHASE_RETURN",
+            source_reference=ret_number,
+            lines=[
+                debit_line,
+                {
+                    "account_id": str(inv_acc.id),
+                    "party_type": JournalLine.PartyType.NONE,
+                    "party_name": "",
+                    "movement_type": JournalLine.MovementType.PURCHASE,
+                    "debit": "0.00",
+                    "credit": str(total_return),
+                    "description": f"إخراج مخزون مرتجع مشتريات {ret_number}",
+                },
+            ],
+            actor=actor,
+            request=request,
+        )
+        inv_doc.journal_entry = je
+        inv_doc.save(update_fields=["journal_entry", "updated_at"])
+
+        pret = PurchaseReturn.objects.create(
+            company=company,
+            branch=inv.branch,
+            warehouse=inv.warehouse,
+            return_number=ret_number,
+            return_date=return_date,
+            invoice=inv,
+            settlement_type=settlement_type,
+            total_amount=total_return,
+            notes=(notes or "").strip(),
+            reference_key=(reference_key or "").strip(),
+            journal_entry=je,
+            inventory_document=inv_doc,
+            created_by=actor,
+        )
+        PurchaseReturnLine.objects.bulk_create(
+            [
+                PurchaseReturnLine(
+                    company=company,
+                    purchase_return=pret,
+                    invoice_line=inv_ln,
+                    product=inv_ln.product,
+                    quantity=qty,
+                    unit_cost=net_unit_curr,
+                    line_total=l_total,
+                    unit_cost_iqd=u_cost_iqd,
+                    total_cost_iqd=l_cost_iqd,
+                )
+                for inv_ln, qty, net_unit_curr, l_total, u_cost_iqd, l_cost_iqd in prepared
+            ]
+        )
+
+        # Update invoice status & remaining_amount (CASH refund does NOT change remaining payable)
+        if settlement_type == PurchaseReturn.SettlementType.AP_DEBIT:
+            inv.remaining_amount = (inv.remaining_amount - total_return).quantize(TWO_PLACES, rounding=ROUND_HALF_UP)
+
+        all_returned = True
+        for ln in inv.lines.all():
+            new_ret = prev_ret_map.get(str(ln.id), ZERO_QTY)
+            for p_ln, p_qty, *_ in prepared:
+                if p_ln.id == ln.id:
+                    new_ret += p_qty
+            if new_ret < ln.quantity:
+                all_returned = False
+                break
+        inv.status = PurchaseInvoice.Status.RETURNED if all_returned else PurchaseInvoice.Status.PARTIALLY_RETURNED
+        inv.save(update_fields=["status", "remaining_amount", "updated_at"])
+
+        AuditService.log(
+            action=AuditLog.Action.PURCHASE_RETURN_POSTED,
+            actor=actor,
+            company=company,
+            branch=inv.branch,
+            target_type="PurchaseReturn",
+            target_id=pret.id,
+            metadata={
+                "return_number": pret.return_number,
+                "invoice_number": inv.invoice_number,
+                "settlement_type": settlement_type,
+                "total_amount": str(total_return),
+            },
+            request=request,
+        )
+        return pret
+
+
+class SupplierPaymentService:
+    @staticmethod
+    def list_payments(*, company: Company, membership: CompanyMembership) -> list[dict]:
+        if not membership_has_permission(membership, "purchases.view"):
+            raise PermissionDeniedError(message="Not allowed to view supplier payments.")
+        qs = SupplierPayment.objects.for_company(company).select_related("branch", "invoice", "journal_entry", "created_by")
+        if membership.branch_scope == CompanyMembership.BranchScope.SINGLE_BRANCH:
+            qs = qs.filter(branch_id=membership.assigned_branch_id)
+        return [
+            {
+                "id": str(p.id),
+                "payment_number": p.payment_number,
+                "payment_date": p.payment_date.isoformat(),
+                "branch_name": p.branch.name,
+                "invoice_id": str(p.invoice_id) if p.invoice_id else None,
+                "invoice_number": p.invoice.invoice_number if p.invoice else None,
+                "supplier_name": p.supplier_name,
+                "currency": p.currency,
+                "exchange_rate": str(p.exchange_rate),
+                "amount": str(p.amount),
+                "amount_iqd": str(p.amount_iqd),
+                "notes": p.notes,
+                "journal_entry_number": p.journal_entry.entry_number if p.journal_entry else None,
+                "created_by_name": p.created_by.full_name,
+            }
+            for p in qs.order_by("-payment_date", "-created_at")
+        ]
+
+    @staticmethod
+    @transaction.atomic
+    def create_payment(
+        *,
+        company: Company,
+        membership: CompanyMembership,
+        payment_date: date,
+        amount,
+        invoice_id=None,
+        supplier_name: str = "",
+        branch_id=None,
+        currency: str = Currency.IQD,
+        exchange_rate=None,
+        notes: str = "",
+        reference_key: str = "",
+        actor,
+        active_branch=None,
+        request=None,
+    ) -> SupplierPayment:
+        if not membership_has_permission(membership, "purchases.payment"):
+            raise PermissionDeniedError(message="Not allowed to record supplier payments.")
+        try:
+            amt = validate_positive_decimal(amount).quantize(TWO_PLACES, rounding=ROUND_HALF_UP)
+        except ValueError as exc:
+            raise ValidationServiceError(code=str(exc), message="Payment amount must be a positive Decimal.") from exc
+
+        inv = None
+        if invoice_id:
+            inv = PurchaseInvoiceService._base_qs(company=company, membership=membership).select_for_update(of=("self",)).filter(id=invoice_id).first()
+            if inv is None:
+                raise NotFoundServiceError(code="PURCHASE_INVOICE_NOT_FOUND", message="Purchase invoice not found.")
+            if inv.status not in (
+                PurchaseInvoice.Status.POSTED,
+                PurchaseInvoice.Status.PARTIALLY_RETURNED,
+                PurchaseInvoice.Status.RETURNED,
+            ):
+                raise ValidationServiceError(code="INVALID_INVOICE_STATUS", message="Payments are only allowed on posted purchase invoices.")
+            if amt > inv.remaining_amount:
+                raise ValidationServiceError(
+                    code="PAYMENT_EXCEEDS_REMAINING",
+                    message=f"Payment amount ({amt}) exceeds remaining payable ({inv.remaining_amount}).",
+                )
+            branch = inv.branch
+            clean_supplier = inv.supplier_name
+            currency = inv.currency
+            rate = inv.exchange_rate
+        else:
+            clean_supplier = (supplier_name or "").strip()
+            if not clean_supplier:
+                raise ValidationServiceError(code="SUPPLIER_REQUIRED", message="Supplier name or purchase invoice is required.")
+            branch, _ = _resolve_branch_and_warehouse(
+                company=company, membership=membership, branch_id=branch_id, fallback_branch=active_branch
+            )
+            rate = _resolve_rate(company=company, currency=currency, raw_rate=exchange_rate)
+
+        amt_iqd = (amt * rate).quantize(TWO_PLACES, rounding=ROUND_HALF_UP)
+        ChartOfAccountsService.ensure_default_chart(company=company, actor=actor)
+        ap_acc = Account.objects.for_company(company).get(system_code="AP")
+        cash_acc = Account.objects.for_company(company).get(system_code="CASH")
+
+        pay_number = _next_seq(
+            model_cls=SupplierPayment,
+            company=company,
+            field_name="payment_number",
+            prefix=f"PAY-{payment_date.year}-",
+        )
+        je = JournalEntryService.create_system_entry(
+            company=company,
+            branch=branch,
+            entry_date=payment_date,
+            currency=currency,
+            exchange_rate=rate,
+            entry_type=JournalEntry.EntryType.MANUAL,
+            description=notes or f"سند دفع مورد {pay_number} — {clean_supplier}",
+            source_module="SUPPLIER_PAYMENT",
+            source_reference=pay_number,
+            lines=[
+                {
+                    "account_id": str(ap_acc.id),
+                    "party_type": JournalLine.PartyType.SUPPLIER,
+                    "party_name": clean_supplier,
+                    "movement_type": JournalLine.MovementType.PAYMENT,
+                    "debit": str(amt),
+                    "credit": "0.00",
+                    "description": f"سداد ذمة مورد {pay_number}",
+                },
+                {
+                    "account_id": str(cash_acc.id),
+                    "party_type": JournalLine.PartyType.NONE,
+                    "party_name": "",
+                    "movement_type": JournalLine.MovementType.PAYMENT,
+                    "debit": "0.00",
+                    "credit": str(amt),
+                    "description": f"دفع نقدي للمورد {clean_supplier}",
+                },
+            ],
+            actor=actor,
+            request=request,
+        )
+
+        payment = SupplierPayment.objects.create(
+            company=company,
+            branch=branch,
+            payment_number=pay_number,
+            payment_date=payment_date,
+            invoice=inv,
+            supplier_name=clean_supplier,
+            currency=currency,
+            exchange_rate=rate,
+            amount=amt,
+            amount_iqd=amt_iqd,
+            notes=(notes or "").strip(),
+            reference_key=(reference_key or "").strip(),
+            journal_entry=je,
+            created_by=actor,
+        )
+
+        if inv is not None:
+            inv.paid_amount = (inv.paid_amount + amt).quantize(TWO_PLACES, rounding=ROUND_HALF_UP)
+            inv.remaining_amount = (inv.remaining_amount - amt).quantize(TWO_PLACES, rounding=ROUND_HALF_UP)
+            inv.save(update_fields=["paid_amount", "remaining_amount", "updated_at"])
+
+        AuditService.log(
+            action=AuditLog.Action.SUPPLIER_PAYMENT_POSTED,
+            actor=actor,
+            company=company,
+            branch=branch,
+            target_type="SupplierPayment",
+            target_id=payment.id,
+            metadata={
+                "payment_number": payment.payment_number,
+                "supplier_name": clean_supplier,
+                "invoice_number": inv.invoice_number if inv else None,
+                "amount": str(amt),
+            },
+            request=request,
+        )
+        return payment

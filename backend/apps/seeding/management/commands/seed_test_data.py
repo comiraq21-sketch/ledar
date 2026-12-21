@@ -19,6 +19,12 @@ from apps.sales.services import (
     SalesInvoiceService,
     SalesReturnService,
 )
+from apps.purchases.models import PurchaseInvoice, PurchaseReturn, SupplierPayment
+from apps.purchases.services import (
+    PurchaseInvoiceService,
+    PurchaseReturnService,
+    SupplierPaymentService,
+)
 from apps.audit.services import AuditService
 from apps.tenants.models import Branch, Company, CompanyMembership, Currency, ExchangeRate
 
@@ -503,6 +509,59 @@ class Command(BaseCommand):
                 amount="150000.00",
                 notes="TEST - سند قبض دفعة من أسواق الرافدين",
                 reference_key="TEST-SALE-RCV-1",
+                actor=owner_user,
+                active_branch=baghdad,
+            )
+
+        # Phase 05: Purchases TEST seed data (Purchase Invoice, Purchase Return, Supplier Payment)
+        pinv1 = PurchaseInvoice.objects.for_company(company).filter(reference_key="TEST-PUR-INV-1").first()
+        if pinv1 is None:
+            pinv1 = PurchaseInvoiceService.create_invoice(
+                company=company,
+                membership=owner_membership,
+                invoice_date=today,
+                branch_id=baghdad.id,
+                warehouse_id=wh_bgw.id,
+                supplier_name="TEST - شركة الرافدين للتجارة",
+                supplier_invoice_number="SUP-2026-101",
+                currency=Currency.IQD,
+                discount_amount="0.00",
+                paid_amount="2050000.00",
+                auto_post=True,
+                notes="TEST - فاتورة شراء بغداد من شركة الرافدين للتجارة",
+                reference_key="TEST-PUR-INV-1",
+                lines=[
+                    {"product_id": str(fridge.id), "quantity": "5", "unit_cost": "720000.00", "line_discount": "0"},
+                    {"product_id": str(tv.id), "quantity": "10", "unit_cost": "145000.00", "line_discount": "0"},
+                ],
+                actor=owner_user,
+                active_branch=baghdad,
+            )
+
+        if not PurchaseReturn.objects.for_company(company).filter(reference_key="TEST-PUR-RET-1").exists():
+            tv_pline = pinv1.lines.filter(product=tv).first()
+            if tv_pline:
+                PurchaseReturnService.create_return(
+                    company=company,
+                    membership=owner_membership,
+                    invoice_id=pinv1.id,
+                    return_date=today,
+                    settlement_type=PurchaseReturn.SettlementType.CASH,
+                    notes="TEST - مرتجع تلفزيونين نقداً من فاتورة الشراء الأولى",
+                    reference_key="TEST-PUR-RET-1",
+                    lines=[{"invoice_line_id": str(tv_pline.id), "quantity": "2"}],
+                    actor=owner_user,
+                )
+
+        if not SupplierPayment.objects.for_company(company).filter(reference_key="TEST-PUR-PAY-1").exists():
+            SupplierPaymentService.create_payment(
+                company=company,
+                membership=owner_membership,
+                payment_date=today,
+                invoice_id=pinv1.id,
+                amount="1000000.00",
+                notes="TEST - سند دفع نقدي لشركة الرافدين للتجارة",
+                reference_key="TEST-PUR-PAY-1",
                 actor=owner_user,
                 active_branch=baghdad,
             )

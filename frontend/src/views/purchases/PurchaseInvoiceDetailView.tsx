@@ -1,0 +1,298 @@
+import React, { useCallback, useEffect, useState } from 'react';
+import { ArrowLeft, Calendar, CheckCircle2, Coins, FileText, MapPin, RotateCcw, Truck } from 'lucide-react';
+import { ApiError, apiRequest } from '../../api/client';
+import type { PurchaseInvoiceDetail } from '../../api/types';
+import { useAuth } from '../../context/AuthContext';
+import { useI18n } from '../../i18n/I18nContext';
+import { formatDecimalString } from '../accounting/formatters';
+
+interface PurchaseInvoiceDetailViewProps {
+  invoiceId: string;
+  onBack: () => void;
+  onOpenJournalEntry?: (entryId: string, label?: string) => void;
+}
+
+export const PurchaseInvoiceDetailView: React.FC<PurchaseInvoiceDetailViewProps> = ({
+  invoiceId,
+  onBack,
+  onOpenJournalEntry,
+}) => {
+  const { t } = useI18n();
+  const { hasPermission } = useAuth();
+  const canPost = hasPermission('purchases.manage');
+  const canCancel = hasPermission('purchases.cancel');
+
+  const [invoice, setInvoice] = useState<PurchaseInvoiceDetail | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  const loadInvoice = useCallback(async () => {
+    setLoading(true);
+    setError(null);
+    try {
+      setInvoice(await apiRequest<PurchaseInvoiceDetail>(`/api/v1/purchases/invoices/${invoiceId}/`));
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : t('common.error'));
+    } finally {
+      setLoading(false);
+    }
+  }, [invoiceId, t]);
+
+  useEffect(() => {
+    void loadInvoice();
+  }, [loadInvoice]);
+
+  const handlePost = async () => {
+    if (!invoice) return;
+    setBusy(true);
+    setError(null);
+    try {
+      setInvoice(await apiRequest<PurchaseInvoiceDetail>(`/api/v1/purchases/invoices/${invoice.id}/post/`, { method: 'POST' }));
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : t('common.error'));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleCancel = async () => {
+    if (!invoice || !window.confirm(t('purchases.invoices.confirmCancel'))) return;
+    setBusy(true);
+    setError(null);
+    try {
+      setInvoice(await apiRequest<PurchaseInvoiceDetail>(`/api/v1/purchases/invoices/${invoice.id}/cancel/`, { method: 'POST' }));
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : t('common.error'));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  if (loading) return <div className="ref-card ref-card-pad">{t('common.loading')}</div>;
+  if (!invoice) return <div className="ref-card ref-card-pad alert alert-error">{error ?? t('common.error')}</div>;
+
+  const statusCls =
+    invoice.status === 'POSTED'
+      ? 'pill-green'
+      : invoice.status === 'DRAFT'
+      ? 'pill-amber'
+      : invoice.status === 'PARTIALLY_RETURNED'
+      ? 'pill-blue'
+      : 'pill-red';
+
+  return (
+    <div data-testid="purchase-invoice-detail-view">
+      <div className="ref-page-header">
+        <div>
+          <div className="ref-page-title-row">
+            <h1 className="ref-page-title">
+              {t('purchases.invoices.title')} <span dir="ltr">{invoice.invoice_number}</span>
+            </h1>
+            <span className={`pill-badge ${statusCls}`}>
+              {t(`purchases.invoices.statuses.${invoice.status}`)}
+            </span>
+          </div>
+        </div>
+
+        <div className="ref-toolbar">
+          <button type="button" className="btn-ref-outline" onClick={onBack}>
+            <ArrowLeft size={15} />
+            <span>{t('common.back')}</span>
+          </button>
+
+          {canPost && invoice.status === 'DRAFT' && (
+            <button type="button" className="btn-ref-teal" disabled={busy} onClick={() => void handlePost()}>
+              <CheckCircle2 size={15} />
+              <span>{t('purchases.invoices.postInvoice')}</span>
+            </button>
+          )}
+
+          {canCancel && invoice.status === 'POSTED' && (
+            <button type="button" className="btn-ref-outline" disabled={busy} onClick={() => void handleCancel()}>
+              <RotateCcw size={15} />
+              <span>{t('purchases.invoices.cancelInvoice')}</span>
+            </button>
+          )}
+        </div>
+      </div>
+
+      {error && <div className="alert alert-error" style={{ marginBottom: 14 }}>{error}</div>}
+
+      {/* Metadata Card */}
+      <div className="ref-card" style={{ marginBottom: 18 }}>
+        <div className="meta-strip">
+          <div>
+            <div className="meta-item-label"><Truck size={13} color="#d97706" /> {t('purchases.invoices.supplier')}</div>
+            <div className="meta-item-value">{invoice.supplier_name}</div>
+          </div>
+          {invoice.supplier_invoice_number && (
+            <div>
+              <div className="meta-item-label"><FileText size={13} color="#d97706" /> {t('purchases.invoices.supplierInvoiceNumber')}</div>
+              <div className="meta-item-value" dir="ltr">{invoice.supplier_invoice_number}</div>
+            </div>
+          )}
+          <div>
+            <div className="meta-item-label"><MapPin size={13} color="#0d9488" /> {t('purchases.invoices.branch')}</div>
+            <div className="meta-item-value">{invoice.branch_name} ({invoice.warehouse_name})</div>
+          </div>
+          <div>
+            <div className="meta-item-label"><Calendar size={13} color="#0d9488" /> {t('purchases.invoices.date')}</div>
+            <div className="meta-item-value" dir="ltr">{invoice.invoice_date}</div>
+          </div>
+          <div>
+            <div className="meta-item-label"><Coins size={13} color="#0d9488" /> {t('accounting.entry.currency')}</div>
+            <div className="meta-item-value" dir="ltr">{invoice.currency}</div>
+          </div>
+          {invoice.journal_entry_number && (
+            <div>
+              <div className="meta-item-label">{t('inventory.movements.journalEntry')}</div>
+              <div className="meta-item-value">
+                <button
+                  type="button"
+                  className="pill-doc"
+                  style={{ border: 'none', cursor: 'pointer' }}
+                  onClick={() =>
+                    invoice.journal_entry_id &&
+                    onOpenJournalEntry?.(invoice.journal_entry_id, invoice.journal_entry_number ?? undefined)
+                  }
+                >
+                  {invoice.journal_entry_number}
+                </button>
+              </div>
+            </div>
+          )}
+        </div>
+      </div>
+
+      {/* Lines Table */}
+      <div className="ref-card" style={{ marginBottom: 18 }}>
+        <div className="table-wrap" style={{ marginTop: 0 }}>
+          <table className="navy-table">
+            <thead>
+              <tr>
+                <th>#</th>
+                <th>{t('inventory.code')}</th>
+                <th>{t('inventory.name')}</th>
+                <th>{t('sales.invoices.qty')}</th>
+                <th>{t('purchases.invoices.unitCost')}</th>
+                <th>{t('purchases.invoices.lineDiscount')}</th>
+                <th>{t('purchases.invoices.lineTotal')}</th>
+              </tr>
+            </thead>
+            <tbody>
+              {invoice.lines.map((l, idx) => (
+                <tr key={l.id}>
+                  <td>{idx + 1}</td>
+                  <td><span className="pill-doc" dir="ltr">{l.product_code}</span></td>
+                  <td style={{ fontWeight: 700, color: '#0b2142' }}>{l.product_name}</td>
+                  <td dir="ltr" className="num-cell">{formatDecimalString(l.quantity, true)}</td>
+                  <td dir="ltr" className="num-cell">{formatDecimalString(l.unit_cost, true)}</td>
+                  <td dir="ltr" className="num-cell">{formatDecimalString(l.line_discount, true)}</td>
+                  <td dir="ltr" className="num-cell" style={{ fontWeight: 700 }}>{formatDecimalString(l.line_total, true)}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+
+        {/* Totals Footer */}
+        <div className="ref-card-pad" style={{ borderTop: '1px solid var(--ledar-border)', display: 'flex', flexWrap: 'wrap', gap: 20, justifyContent: 'flex-end' }}>
+          <div>
+            <span style={{ color: 'var(--ledar-muted)', marginInlineEnd: 6 }}>{t('purchases.invoices.subtotal')}:</span>
+            <strong dir="ltr">{formatDecimalString(invoice.subtotal, true)} {invoice.currency}</strong>
+          </div>
+          <div>
+            <span style={{ color: 'var(--ledar-muted)', marginInlineEnd: 6 }}>{t('purchases.invoices.discount')}:</span>
+            <strong dir="ltr">{formatDecimalString(invoice.discount_amount, true)} {invoice.currency}</strong>
+          </div>
+          <div>
+            <span style={{ color: 'var(--ledar-muted)', marginInlineEnd: 6 }}>{t('purchases.invoices.total')}:</span>
+            <strong dir="ltr" style={{ color: '#0b2142' }}>{formatDecimalString(invoice.total_amount, true)} {invoice.currency}</strong>
+          </div>
+          <div>
+            <span style={{ color: 'var(--ledar-muted)', marginInlineEnd: 6 }}>{t('purchases.invoices.paid')}:</span>
+            <strong dir="ltr" style={{ color: '#059669' }}>{formatDecimalString(invoice.paid_amount, true)} {invoice.currency}</strong>
+          </div>
+          <div>
+            <span style={{ color: 'var(--ledar-muted)', marginInlineEnd: 6 }}>{t('purchases.invoices.remaining')}:</span>
+            <strong dir="ltr" style={{ color: Number(invoice.remaining_amount) > 0 ? '#dc2626' : '#059669' }}>
+              {formatDecimalString(invoice.remaining_amount, true)} {invoice.currency}
+            </strong>
+          </div>
+        </div>
+      </div>
+
+      {/* Related Returns & Payments */}
+      {(invoice.returns.length > 0 || invoice.payments.length > 0) && (
+        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 18 }}>
+          <div className="ref-card">
+            <div className="ref-card-pad" style={{ borderBottom: '1px solid var(--ledar-border)', fontWeight: 700, color: '#0b2142' }}>
+              {t('purchases.invoices.returnsTitle')}
+            </div>
+            <div className="table-wrap" style={{ marginTop: 0 }}>
+              <table className="navy-table">
+                <thead>
+                  <tr>
+                    <th>{t('purchases.returns.number')}</th>
+                    <th>{t('purchases.invoices.date')}</th>
+                    <th>{t('purchases.invoices.total')}</th>
+                    <th>{t('inventory.movements.journalEntry')}</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {invoice.returns.length === 0 ? (
+                    <tr><td colSpan={4} style={{ textAlign: 'center', color: 'var(--ledar-muted)' }}>{t('common.noData')}</td></tr>
+                  ) : (
+                    invoice.returns.map((r) => (
+                      <tr key={r.id}>
+                        <td><span className="pill-doc" dir="ltr">{r.return_number}</span></td>
+                        <td dir="ltr">{r.return_date}</td>
+                        <td dir="ltr" className="num-cell">{formatDecimalString(r.total_amount, true)}</td>
+                        <td>{r.journal_entry_number ? <span className="pill-badge pill-green" dir="ltr">{r.journal_entry_number}</span> : '—'}</td>
+                      </tr>
+                    ))
+                  )}
+                </tbody>
+              </table>
+            </div>
+          </div>
+
+          <div className="ref-card">
+            <div className="ref-card-pad" style={{ borderBottom: '1px solid var(--ledar-border)', fontWeight: 700, color: '#0b2142' }}>
+              {t('purchases.invoices.paymentsTitle')}
+            </div>
+            <div className="table-wrap" style={{ marginTop: 0 }}>
+              <table className="navy-table">
+                <thead>
+                  <tr>
+                    <th>{t('purchases.payments.number')}</th>
+                    <th>{t('purchases.invoices.date')}</th>
+                    <th>{t('purchases.payments.amount')}</th>
+                    <th>{t('inventory.movements.journalEntry')}</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {invoice.payments.length === 0 ? (
+                    <tr><td colSpan={4} style={{ textAlign: 'center', color: 'var(--ledar-muted)' }}>{t('common.noData')}</td></tr>
+                  ) : (
+                    invoice.payments.map((p) => (
+                      <tr key={p.id}>
+                        <td><span className="pill-doc" dir="ltr">{p.payment_number}</span></td>
+                        <td dir="ltr">{p.payment_date}</td>
+                        <td dir="ltr" className="num-cell" style={{ color: '#059669', fontWeight: 700 }}>
+                          {formatDecimalString(p.amount, true)} {p.currency}
+                        </td>
+                        <td>{p.journal_entry_number ? <span className="pill-badge pill-green" dir="ltr">{p.journal_entry_number}</span> : '—'}</td>
+                      </tr>
+                    ))
+                  )}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+};

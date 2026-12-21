@@ -576,5 +576,74 @@
       "noResults": "No matching results",
       "invalidQty": "Quantity must be greater than zero and not exceed available stock ({{max}})."
     }
+  },
+  "purchases": {
+    "invoices": {
+      "title": "Purchase Invoices",
+      "newInvoice": "New Purchase Invoice",
+      "number": "Invoice No.",
+      "supplierInvoiceNumber": "Supplier Invoice No. (optional)",
+      "date": "Date",
+      "supplier": "Supplier",
+      "branch": "Branch",
+      "warehouse": "Receiving Warehouse",
+      "subtotal": "Subtotal",
+      "discount": "Invoice Discount",
+      "total": "Total",
+      "paid": "Paid (Cash)",
+      "remaining": "Remaining (Payable)",
+      "status": "Status",
+      "unitCost": "Unit Cost",
+      "lastCost": "Last Cost",
+      "lineDiscount": "Line Discount",
+      "lineTotal": "Line Total",
+      "saveAndPost": "Save & Post Invoice",
+      "saveDraft": "Save as Draft",
+      "postInvoice": "Post Invoice",
+      "cancelInvoice": "Cancel with Reversal",
+      "confirmCancel": "Cancel this purchase invoice with a reversing journal entry and stock deduction?",
+      "searchPlaceholder": "Search by invoice number, supplier invoice, or supplier...",
+      "kpiCount": "Invoices Count",
+      "kpiTotal": "Total Purchases",
+      "kpiPaid": "Total Paid",
+      "kpiRemaining": "Supplier Payables",
+      "movementsTitle": "Related Stock Movements",
+      "returnsTitle": "Invoice Returns",
+      "paymentsTitle": "Invoice Payments",
+      "statuses": {
+        "DRAFT": "Draft",
+        "POSTED": "Posted",
+        "PARTIALLY_RETURNED": "Partially Returned",
+        "RETURNED": "Returned",
+        "CANCELLED": "Cancelled"
+      }
+    },
+    "returns": {
+      "title": "Purchase Returns",
+      "newReturn": "New Purchase Return",
+      "number": "Return No.",
+      "originalInvoice": "Original Purchase Invoice",
+      "settlement": "Settlement Method",
+      "settlementCash": "Cash Refund",
+      "settlementAp": "Deduct from Supplier Payable",
+      "returnQty": "Return Qty",
+      "purchasedQty": "Purchased",
+      "returnableQty": "Returnable",
+      "submit": "Approve Purchase Return",
+      "success": "Purchase return posted, stock deducted, and reversing JE created."
+    },
+    "payments": {
+      "title": "Supplier Payments",
+      "newPayment": "New Payment Voucher",
+      "number": "Voucher No.",
+      "amount": "Amount Paid",
+      "submit": "Post Supplier Payment",
+      "success": "Supplier payment posted and journal entry created."
+    },
+    "search": {
+      "supplierPlaceholder": "Search supplier by name or type a new name...",
+      "invoicePlaceholder": "Search purchase invoice by number or supplier...",
+      "productPlaceholder": "Search product by name, code, or barcode..."
+    }
   }
 }

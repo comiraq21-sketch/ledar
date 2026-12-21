@@ -448,3 +448,134 @@ export interface CustomerReceiptItem {
   journal_entry_number: string | null;
   created_by_name: string;
 }
+
+export interface PurchaseCatalogProduct {
+  id: string;
+  code: string;
+  name: string;
+  barcode: string | null;
+  category_name: string | null;
+  unit_name: string;
+  available_quantity: string;
+  average_cost_iqd: string;
+  last_purchase_cost_iqd: string;
+}
+
+export interface PurchaseCatalogResponse {
+  branch: { id: string; name: string };
+  warehouse: { id: string; name: string; code: string };
+  latest_usd_rate: string;
+  suppliers: string[];
+  products: PurchaseCatalogProduct[];
+}
+
+export interface PurchaseInvoiceLineItem {
+  id: string;
+  line_order: number;
+  product_id: string;
+  product_code: string;
+  product_name: string;
+  unit_name: string;
+  quantity: string;
+  returned_quantity: string;
+  returnable_quantity: string;
+  available_in_warehouse: string;
+  unit_cost: string;
+  line_discount: string;
+  line_total: string;
+  unit_cost_iqd: string;
+  total_cost_iqd: string;
+}
+
+export interface PurchaseInvoiceSummary {
+  id: string;
+  invoice_number: string;
+  supplier_invoice_number: string;
+  invoice_date: string;
+  branch_id: string;
+  branch_name: string;
+  warehouse_id: string;
+  warehouse_name: string;
+  supplier_name: string;
+  currency: 'IQD' | 'USD';
+  exchange_rate: string;
+  subtotal: string;
+  discount_amount: string;
+  total_amount: string;
+  paid_amount: string;
+  remaining_amount: string;
+  status: 'DRAFT' | 'POSTED' | 'PARTIALLY_RETURNED' | 'RETURNED' | 'CANCELLED';
+  notes: string;
+  journal_entry_id: string | null;
+  journal_entry_number: string | null;
+  inventory_document_number: string | null;
+  created_by_name: string;
+  posted_by_name: string | null;
+  posted_at: string | null;
+  lines_count: number;
+}
+
+export interface PurchaseInvoiceDetail extends PurchaseInvoiceSummary {
+  lines: PurchaseInvoiceLineItem[];
+  movements: Array<{
+    id: string;
+    movement_type: string;
+    product_code: string;
+    product_name: string;
+    warehouse_name: string;
+    quantity_in: string;
+    quantity_out: string;
+    unit_cost_iqd: string;
+    total_cost_iqd: string;
+  }>;
+  returns: Array<{
+    id: string;
+    return_number: string;
+    return_date: string;
+    settlement_type: 'CASH' | 'AP_DEBIT';
+    total_amount: string;
+    journal_entry_number: string | null;
+  }>;
+  payments: Array<{
+    id: string;
+    payment_number: string;
+    payment_date: string;
+    amount: string;
+    currency: 'IQD' | 'USD';
+    journal_entry_number: string | null;
+  }>;
+}
+
+export interface PurchaseReturnItem {
+  id: string;
+  return_number: string;
+  return_date: string;
+  invoice_id: string;
+  invoice_number: string;
+  supplier_name: string;
+  currency: 'IQD' | 'USD';
+  branch_name: string;
+  warehouse_name: string;
+  settlement_type: 'CASH' | 'AP_DEBIT';
+  total_amount: string;
+  notes: string;
+  journal_entry_number: string | null;
+  created_by_name: string;
+}
+
+export interface SupplierPaymentItem {
+  id: string;
+  payment_number: string;
+  payment_date: string;
+  branch_name: string;
+  invoice_id: string | null;
+  invoice_number: string | null;
+  supplier_name: string;
+  currency: 'IQD' | 'USD';
+  exchange_rate: string;
+  amount: string;
+  amount_iqd: string;
+  notes: string;
+  journal_entry_number: string | null;
+  created_by_name: string;
+}

@@ -45,6 +45,10 @@ import {
 import { SalesInvoicesListView } from '../views/sales/SalesInvoicesListView';
 import { NewSalesInvoiceView } from '../views/sales/NewSalesInvoiceView';
 import { SalesInvoiceDetailView } from '../views/sales/SalesInvoiceDetailView';
+import { PurchaseInvoicesListView } from '../views/purchases/PurchaseInvoicesListView';
+import { NewPurchaseInvoiceView } from '../views/purchases/NewPurchaseInvoiceView';
+import { PurchaseInvoiceDetailView } from '../views/purchases/PurchaseInvoiceDetailView';
+import { PurchaseReturnsView, SupplierPaymentsView } from '../views/purchases/PurchasesSubViews';
 import { PosCashierView } from '../views/sales/PosCashierView';
 import {
   CustomerReceiptsView,
@@ -107,11 +111,11 @@ const NAV_SECTIONS: NavSection[] = [
     icon: <ShoppingBag size={15} />,
     iconBg: '#d97706',
     children: [
-      { id: 'purchases.invoices', labelKey: 'nav.sub.purchases_invoices' },
-      { id: 'purchases.new_invoice', labelKey: 'nav.sub.purchases_new_invoice' },
-      { id: 'purchases.returns', labelKey: 'nav.sub.purchases_returns' },
-      { id: 'purchases.payments', labelKey: 'nav.sub.purchases_payments' },
-      { id: 'purchases.reports', labelKey: 'nav.sub.purchases_reports' },
+      { id: 'purchases.invoices', labelKey: 'nav.sub.purchases_invoices', permission: 'purchases.view' },
+      { id: 'purchases.new_invoice', labelKey: 'nav.sub.purchases_new_invoice', permission: 'purchases.manage' },
+      { id: 'purchases.returns', labelKey: 'nav.sub.purchases_returns', permission: 'purchases.view' },
+      { id: 'purchases.payments', labelKey: 'nav.sub.purchases_payments', permission: 'purchases.view' },
+      { id: 'purchases.reports', labelKey: 'nav.sub.purchases_reports', permission: 'purchases.view' },
     ],
   },
   {
@@ -474,6 +478,43 @@ export const AppShell: React.FC = () => {
       const invId = id.slice('invoice:'.length);
       return (
         <SalesInvoiceDetailView
+          invoiceId={invId}
+          onBack={() => performCloseTab(id)}
+          onOpenJournalEntry={(jeId, label) => openEntryDetailTab(jeId, label)}
+        />
+      );
+    }
+
+    // Purchases views
+    if (id === 'purchases.invoices') {
+      return (
+        <PurchaseInvoicesListView
+          onOpenInvoice={(invId, invNum) =>
+            openTab({ id: `pinvoice:${invId}`, parentModule: 'purchases', customLabel: invNum })
+          }
+          onNewInvoice={() =>
+            openTab({ id: 'purchases.new_invoice', parentModule: 'purchases', labelKey: 'nav.sub.purchases_new_invoice' })
+          }
+        />
+      );
+    }
+    if (id === 'purchases.new_invoice') {
+      return (
+        <NewPurchaseInvoiceView
+          onCreated={(inv) => {
+            setTabDirty(id, false);
+            openTab({ id: `pinvoice:${inv.id}`, parentModule: 'purchases', customLabel: inv.invoice_number });
+          }}
+          onDirtyChange={(d) => setTabDirty(id, d)}
+        />
+      );
+    }
+    if (id === 'purchases.returns') return <PurchaseReturnsView />;
+    if (id === 'purchases.payments') return <SupplierPaymentsView />;
+    if (id.startsWith('pinvoice:')) {
+      const invId = id.slice('pinvoice:'.length);
+      return (
+        <PurchaseInvoiceDetailView
           invoiceId={invId}
           onBack={() => performCloseTab(id)}
           onOpenJournalEntry={(jeId, label) => openEntryDetailTab(jeId, label)}

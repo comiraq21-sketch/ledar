@@ -1,0 +1,241 @@
+from datetime import date
+from rest_framework import status
+from rest_framework.response import Response
+from rest_framework.views import APIView
+from apps.core.exceptions import ValidationServiceError
+from apps.core.permissions import require_tenant_permission
+from apps.purchases.models import PurchaseReturn
+from apps.purchases.services import (
+    PurchaseCatalogService,
+    PurchaseInvoiceService,
+    PurchaseReturnService,
+    SupplierPaymentService,
+)
+from apps.tenants.models import Currency
+
+
+def _parse_date(raw: str | None) -> date:
+    if not raw:
+        return date.today()
+    try:
+        return date.fromisoformat(str(raw))
+    except ValueError as exc:
+        raise ValidationServiceError(code="INVALID_DATE", message="Date must be YYYY-MM-DD.") from exc
+
+
+class PurchaseCatalogView(APIView):
+    permission_classes = [require_tenant_permission("purchases.view")]
+
+    def get(self, request):
+        data = PurchaseCatalogService.get_catalog(
+            company=request.tenant_company,
+            membership=request.tenant_membership,
+            active_branch=request.tenant_branch,
+            search=request.query_params.get("search"),
+        )
+        return Response(data)
+
+
+class PurchaseInvoiceListCreateView(APIView):
+    def get_permissions(self):
+        if self.request.method == "POST":
+            return [require_tenant_permission("purchases.manage")()]
+        return [require_tenant_permission("purchases.view")()]
+
+    def get(self, request):
+        data = PurchaseInvoiceService.list_invoices(
+            company=request.tenant_company,
+            membership=request.tenant_membership,
+            branch_id=request.query_params.get("branch_id"),
+            status=request.query_params.get("status"),
+            search=request.query_params.get("search"),
+            date_from=request.query_params.get("date_from"),
+            date_to=request.query_params.get("date_to"),
+        )
+        return Response(data)
+
+    def post(self, request):
+        body = request.data or {}
+        inv = PurchaseInvoiceService.create_invoice(
+            company=request.tenant_company,
+            membership=request.tenant_membership,
+            invoice_date=_parse_date(body.get("invoice_date")),
+            supplier_name=body.get("supplier_name", ""),
+            supplier_invoice_number=body.get("supplier_invoice_number", ""),
+            lines=body.get("lines") or [],
+            branch_id=body.get("branch_id"),
+            warehouse_id=body.get("warehouse_id"),
+            currency=body.get("currency", Currency.IQD),
+            exchange_rate=body.get("exchange_rate"),
+            discount_amount=body.get("discount_amount", "0.00"),
+            paid_amount=body.get("paid_amount", "0.00"),
+            auto_post=bool(body.get("auto_post", True)),
+            notes=body.get("notes", ""),
+            actor=request.user,
+            active_branch=request.tenant_branch,
+            request=request,
+        )
+        detail = PurchaseInvoiceService.get_invoice_detail(
+            company=request.tenant_company,
+            membership=request.tenant_membership,
+            invoice_id=inv.id,
+        )
+        return Response(detail, status=status.HTTP_201_CREATED)
+
+
+class PurchaseInvoiceDetailView(APIView):
+    def get_permissions(self):
+        if self.request.method in ("PUT", "PATCH", "DELETE"):
+            return [require_tenant_permission("purchases.manage")()]
+        return [require_tenant_permission("purchases.view")()]
+
+    def get(self, request, invoice_id):
+        detail = PurchaseInvoiceService.get_invoice_detail(
+            company=request.tenant_company,
+            membership=request.tenant_membership,
+            invoice_id=invoice_id,
+        )
+        return Response(detail)
+
+    def put(self, request, invoice_id):
+        raise ValidationServiceError(
+            code="POSTED_INVOICE_IMMUTABLE",
+            message="Purchase invoices cannot be edited directly once posted; cancel or create a return instead.",
+        )
+
+    def patch(self, request, invoice_id):
+        raise ValidationServiceError(
+            code="POSTED_INVOICE_IMMUTABLE",
+            message="Purchase invoices cannot be edited directly once posted; cancel or create a return instead.",
+        )
+
+    def delete(self, request, invoice_id):
+        PurchaseInvoiceService.delete_or_reject_invoice(
+            company=request.tenant_company,
+            membership=request.tenant_membership,
+            invoice_id=invoice_id,
+        )
+        return Response(status=status.HTTP_204_NO_CONTENT)
+
+
+class PurchaseInvoicePostView(APIView):
+    permission_classes = [require_tenant_permission("purchases.manage")]
+
+    def post(self, request, invoice_id):
+        inv = PurchaseInvoiceService.post_invoice(
+            company=request.tenant_company,
+            membership=request.tenant_membership,
+            invoice_id=invoice_id,
+            actor=request.user,
+            request=request,
+        )
+        detail = PurchaseInvoiceService.get_invoice_detail(
+            company=request.tenant_company,
+            membership=request.tenant_membership,
+            invoice_id=inv.id,
+        )
+        return Response(detail)
+
+
+class PurchaseInvoiceCancelView(APIView):
+    permission_classes = [require_tenant_permission("purchases.cancel")]
+
+    def post(self, request, invoice_id):
+        inv = PurchaseInvoiceService.cancel_invoice(
+            company=request.tenant_company,
+            membership=request.tenant_membership,
+            invoice_id=invoice_id,
+            actor=request.user,
+            request=request,
+        )
+        detail = PurchaseInvoiceService.get_invoice_detail(
+            company=request.tenant_company,
+            membership=request.tenant_membership,
+            invoice_id=inv.id,
+        )
+        return Response(detail)
+
+
+class PurchaseReturnListCreateView(APIView):
+    def get_permissions(self):
+        if self.request.method == "POST":
+            return [require_tenant_permission("purchases.return")()]
+        return [require_tenant_permission("purchases.view")()]
+
+    def get(self, request):
+        items = PurchaseReturnService.list_returns(
+            company=request.tenant_company,
+            membership=request.tenant_membership,
+        )
+        return Response({"returns": items})
+
+    def post(self, request):
+        body = request.data or {}
+        pret = PurchaseReturnService.create_return(
+            company=request.tenant_company,
+            membership=request.tenant_membership,
+            invoice_id=body.get("invoice_id"),
+            return_date=_parse_date(body.get("return_date")),
+            lines=body.get("lines") or [],
+            settlement_type=body.get("settlement_type", PurchaseReturn.SettlementType.CASH),
+            notes=body.get("notes", ""),
+            actor=request.user,
+            request=request,
+        )
+        return Response(
+            {
+                "id": str(pret.id),
+                "return_number": pret.return_number,
+                "return_date": pret.return_date.isoformat(),
+                "invoice_id": str(pret.invoice_id),
+                "settlement_type": pret.settlement_type,
+                "total_amount": str(pret.total_amount),
+                "journal_entry_number": pret.journal_entry.entry_number if pret.journal_entry else None,
+            },
+            status=status.HTTP_201_CREATED,
+        )
+
+
+class SupplierPaymentListCreateView(APIView):
+    def get_permissions(self):
+        if self.request.method == "POST":
+            return [require_tenant_permission("purchases.payment")()]
+        return [require_tenant_permission("purchases.view")()]
+
+    def get(self, request):
+        items = SupplierPaymentService.list_payments(
+            company=request.tenant_company,
+            membership=request.tenant_membership,
+        )
+        return Response({"payments": items})
+
+    def post(self, request):
+        body = request.data or {}
+        pay = SupplierPaymentService.create_payment(
+            company=request.tenant_company,
+            membership=request.tenant_membership,
+            payment_date=_parse_date(body.get("payment_date")),
+            amount=body.get("amount"),
+            invoice_id=body.get("invoice_id"),
+            supplier_name=body.get("supplier_name", ""),
+            branch_id=body.get("branch_id"),
+            currency=body.get("currency", Currency.IQD),
+            exchange_rate=body.get("exchange_rate"),
+            notes=body.get("notes", ""),
+            actor=request.user,
+            active_branch=request.tenant_branch,
+            request=request,
+        )
+        return Response(
+            {
+                "id": str(pay.id),
+                "payment_number": pay.payment_number,
+                "payment_date": pay.payment_date.isoformat(),
+                "invoice_id": str(pay.invoice_id) if pay.invoice_id else None,
+                "supplier_name": pay.supplier_name,
+                "amount": str(pay.amount),
+                "currency": pay.currency,
+                "journal_entry_number": pay.journal_entry.entry_number if pay.journal_entry else None,
+            },
+            status=status.HTTP_201_CREATED,
+        )
