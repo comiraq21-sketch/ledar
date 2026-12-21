@@ -1,0 +1,235 @@
+from datetime import date
+from decimal import Decimal
+from django.test import TestCase
+from rest_framework.test import APIClient
+from apps.accounts.models import User
+from apps.accounting.models import Account, JournalEntry
+from apps.accounting.services import ChartOfAccountsService
+from apps.inventory.models import Category, Product, UnitOfMeasure
+from apps.inventory.services import InventorySetupService, WarehouseService
+from apps.tenants.models import Branch, Company, CompanyMembership
+
+
+class LedarInventoryPhase03TestSuite(TestCase):
+    def setUp(self):
+        self.password = "InventoryTest#2026!"
+
+        # Company A
+        self.company_a = Company.objects.create(name="TEST Inv A", code="INV-A")
+        self.branch_bgw = Branch.objects.create(company=self.company_a, name="TEST Baghdad", code="BGW")
+        self.branch_bsr = Branch.objects.create(company=self.company_a, name="TEST Basra", code="BSR")
+        ChartOfAccountsService.ensure_default_chart(company=self.company_a)
+        InventorySetupService.ensure_defaults(company=self.company_a)
+        self.wh_bgw = WarehouseService.ensure_default_warehouse_for_branch(company=self.company_a, branch=self.branch_bgw)
+        self.wh_bsr = WarehouseService.ensure_default_warehouse_for_branch(company=self.company_a, branch=self.branch_bsr)
+
+        # Company B
+        self.company_b = Company.objects.create(name="TEST Inv B", code="INV-B")
+        self.branch_b = Branch.objects.create(company=self.company_b, name="TEST Erbil", code="EBL")
+        ChartOfAccountsService.ensure_default_chart(company=self.company_b)
+        InventorySetupService.ensure_defaults(company=self.company_b)
+
+        def make_user(email, role, company, scope, branch=None):
+            u = User.objects.create_user(email=email, password=self.password, full_name=email)
+            CompanyMembership.objects.create(
+                company=company, user=u, role=role, branch_scope=scope, assigned_branch=branch
+            )
+            return u
+
+        self.owner_a = make_user("owner@inv.test", CompanyMembership.Role.OWNER, self.company_a, CompanyMembership.BranchScope.ALL_BRANCHES)
+        self.accountant_a = make_user("acc@inv.test", CompanyMembership.Role.ACCOUNTANT, self.company_a, CompanyMembership.BranchScope.ALL_BRANCHES)
+        self.wh_bsr_user = make_user("wh.bsr@inv.test", CompanyMembership.Role.WAREHOUSE_KEEPER, self.company_a, CompanyMembership.BranchScope.SINGLE_BRANCH, self.branch_bsr)
+        self.cashier_a = make_user("cashier@inv.test", CompanyMembership.Role.CASHIER, self.company_a, CompanyMembership.BranchScope.SINGLE_BRANCH, self.branch_bgw)
+        self.viewer_a = make_user("viewer@inv.test", CompanyMembership.Role.VIEWER, self.company_a, CompanyMembership.BranchScope.ALL_BRANCHES)
+        self.owner_b = make_user("owner@invb.test", CompanyMembership.Role.OWNER, self.company_b, CompanyMembership.BranchScope.ALL_BRANCHES)
+
+        self.pcs = UnitOfMeasure.objects.for_company(self.company_a).get(code="PCS")
+        self.cat = Category.objects.create(company=self.company_a, code="APPL", name="TEST Appliances")
+        self.fridge = Product.objects.create(
+            company=self.company_a,
+            code="FR-14",
+            name="TEST Samsung Fridge",
+            category=self.cat,
+            base_unit=self.pcs,
+            retail_price_iqd=Decimal("850000.00"),
+            wholesale_price_iqd=Decimal("800000.00"),
+            reorder_level=Decimal("5.000"),
+        )
+        self.tv = Product.objects.create(
+            company=self.company_a,
+            code="TV-43",
+            name="TEST TCL TV",
+            category=self.cat,
+            base_unit=self.pcs,
+            retail_price_iqd=Decimal("180000.00"),
+            wholesale_price_iqd=Decimal("165000.00"),
+            reorder_level=Decimal("10.000"),
+        )
+        self.client = APIClient()
+
+    def _login(self, email):
+        self.client.post("/api/v1/auth/logout/")
+        res = self.client.post("/api/v1/auth/login/", {"email": email, "password": self.password}, format="json")
+        self.assertEqual(res.status_code, 200)
+
+    def _run_test_scenario(self):
+        today = date.today().isoformat()
+        # 1. Opening Baghdad: 20 fridges @ 700,000 + 30 TVs @ 140,000
+        r_opn1 = self.client.post(
+            "/api/v1/inventory/opening/",
+            {
+                "warehouse_id": str(self.wh_bgw.id),
+                "doc_date": today,
+                "lines": [
+                    {"product_id": str(self.fridge.id), "quantity": "20", "unit_cost_iqd": "700000"},
+                    {"product_id": str(self.tv.id), "quantity": "30", "unit_cost_iqd": "140000"},
+                ],
+            },
+            format="json",
+        )
+        self.assertEqual(r_opn1.status_code, 201)
+        self.assertIsNotNone(r_opn1.data["journal_entry_number"])
+
+        # 2. Opening Basra: 7 fridges @ 700,000
+        r_opn2 = self.client.post(
+            "/api/v1/inventory/opening/",
+            {
+                "warehouse_id": str(self.wh_bsr.id),
+                "doc_date": today,
+                "lines": [{"product_id": str(self.fridge.id), "quantity": "7", "unit_cost_iqd": "700000"}],
+            },
+            format="json",
+        )
+        self.assertEqual(r_opn2.status_code, 201)
+
+        # 3. Transfer 3 fridges from Baghdad to Basra (NO journal entry)
+        r_trf = self.client.post(
+            "/api/v1/inventory/transfers/",
+            {
+                "source_warehouse_id": str(self.wh_bgw.id),
+                "destination_warehouse_id": str(self.wh_bsr.id),
+                "doc_date": today,
+                "lines": [{"product_id": str(self.fridge.id), "quantity": "3"}],
+            },
+            format="json",
+        )
+        self.assertEqual(r_trf.status_code, 201)
+        self.assertIsNone(r_trf.data["journal_entry_id"])
+
+        # 4. Stocktake Baghdad: TV actual 28 (shortage 2 @ 140,000 = 280,000)
+        r_adj = self.client.post(
+            "/api/v1/inventory/adjustments/",
+            {
+                "warehouse_id": str(self.wh_bgw.id),
+                "doc_date": today,
+                "lines": [{"product_id": str(self.tv.id), "actual_quantity": "28"}],
+            },
+            format="json",
+        )
+        self.assertEqual(r_adj.status_code, 201)
+        self.assertIsNotNone(r_adj.data["journal_entry_number"])
+
+    def test_ac1_ac2_ac3_ac5_quantities_valuation_auto_entries_and_alerts(self):
+        self._login("owner@inv.test")
+        self._run_test_scenario()
+
+        # AC #1 & #2: Exact quantities & valuation
+        res = self.client.get("/api/v1/inventory/products/")
+        self.assertEqual(res.status_code, 200)
+        self.assertEqual(Decimal(res.data["total_inventory_value_iqd"]), Decimal("22820000.00"))
+
+        by_code = {p["code"]: p for p in res.data["products"]}
+        fr = by_code["FR-14"]
+        tv = by_code["TV-43"]
+
+        fr_wh = {w["warehouse_id"]: Decimal(w["quantity"]) for w in fr["warehouse_stocks"]}
+        self.assertEqual(fr_wh[str(self.wh_bgw.id)], Decimal("17.000"))
+        self.assertEqual(fr_wh[str(self.wh_bsr.id)], Decimal("10.000"))
+        self.assertEqual(Decimal(fr["total_quantity"]), Decimal("27.000"))
+        self.assertEqual(Decimal(fr["total_value_iqd"]), Decimal("18900000.00"))
+
+        tv_wh = {w["warehouse_id"]: Decimal(w["quantity"]) for w in tv["warehouse_stocks"]}
+        self.assertEqual(tv_wh[str(self.wh_bgw.id)], Decimal("28.000"))
+        self.assertEqual(tv_wh[str(self.wh_bsr.id)], Decimal("0.000"))
+        self.assertEqual(Decimal(tv["total_quantity"]), Decimal("28.000"))
+        self.assertEqual(Decimal(tv["total_value_iqd"]), Decimal("3920000.00"))
+
+        # AC #3: Auto JEs balanced & posted (2 openings + 1 adjustment = 3 entries, zero sales entries)
+        entries = self.client.get("/api/v1/accounting/entries/").data
+        self.assertEqual(len(entries), 3)
+        accounts = {a["system_code"]: Decimal(a["balance_iqd"]) for a in self.client.get("/api/v1/accounting/accounts/").data if a["system_code"]}
+        # Inventory = 18,200,000 + 4,900,000 - 280,000 = 22,820,000
+        self.assertEqual(accounts["INVENTORY"], Decimal("22820000.00"))
+        self.assertEqual(accounts["CAPITAL"], Decimal("23100000.00"))
+        self.assertEqual(accounts["EXPENSES"], Decimal("280000.00"))
+        self.assertEqual(accounts["SALES"], Decimal("0.00"))
+
+        # AC #5: Low stock alert for TV in Basra (0 <= 10)
+        alerts = self.client.get("/api/v1/inventory/alerts/").data
+        self.assertTrue(any(a["product_code"] == "TV-43" and a["warehouse_id"] == str(self.wh_bsr.id) for a in alerts))
+
+    def test_ac4_validations_rbac_branch_and_tenant_isolation(self):
+        self._login("owner@inv.test")
+        self._run_test_scenario()
+        today = date.today().isoformat()
+
+        # Transfer > available (18 > 17) rejected
+        r_over = self.client.post(
+            "/api/v1/inventory/transfers/",
+            {
+                "source_warehouse_id": str(self.wh_bgw.id),
+                "destination_warehouse_id": str(self.wh_bsr.id),
+                "doc_date": today,
+                "lines": [{"product_id": str(self.fridge.id), "quantity": "18"}],
+            },
+            format="json",
+        )
+        self.assertEqual(r_over.status_code, 400)
+        self.assertEqual(r_over.data["code"], "INSUFFICIENT_STOCK")
+
+        # Delete used product rejected
+        r_del = self.client.delete(f"/api/v1/inventory/products/{self.fridge.id}/")
+        self.assertEqual(r_del.status_code, 400)
+        self.assertEqual(r_del.data["code"], "PRODUCT_USED_IN_MOVEMENT")
+
+        # Cashier blocked from inventory API
+        self._login("cashier@inv.test")
+        self.assertEqual(self.client.get("/api/v1/inventory/products/").status_code, 403)
+        self.assertEqual(self.client.get("/api/v1/inventory/warehouses/").status_code, 403)
+
+        # Viewer read-only
+        self._login("viewer@inv.test")
+        self.assertEqual(self.client.get("/api/v1/inventory/products/").status_code, 200)
+        self.assertEqual(
+            self.client.post("/api/v1/inventory/categories/", {"code": "X", "name": "X"}, format="json").status_code,
+            403,
+        )
+
+        # Accountant can read & approve stocktake, CANNOT create product/transfer
+        self._login("acc@inv.test")
+        self.assertEqual(self.client.get("/api/v1/inventory/products/").status_code, 200)
+        self.assertEqual(
+            self.client.post("/api/v1/inventory/categories/", {"code": "Y", "name": "Y"}, format="json").status_code,
+            403,
+        )
+
+        # Single-branch Basra warehouse keeper cannot touch Baghdad warehouse
+        self._login("wh.bsr@inv.test")
+        whs = self.client.get("/api/v1/inventory/warehouses/").data
+        self.assertEqual(len(whs), 1)
+        self.assertEqual(whs[0]["id"], str(self.wh_bsr.id))
+        r_cross_branch = self.client.post(
+            "/api/v1/inventory/opening/",
+            {
+                "warehouse_id": str(self.wh_bgw.id),
+                "doc_date": today,
+                "lines": [{"product_id": str(self.fridge.id), "quantity": "1", "unit_cost_iqd": "700000"}],
+            },
+            format="json",
+        )
+        self.assertEqual(r_cross_branch.status_code, 403)
+
+        # Company B completely isolated
+        self._login("owner@invb.test")
+        self.assertEqual(len(self.client.get("/api/v1/inventory/products/").data["products"]), 0)
+        self.assertEqual(self.client.delete(f"/api/v1/inventory/products/{self.fridge.id}/").status_code, 404)

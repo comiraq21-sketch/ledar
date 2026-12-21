@@ -1,0 +1,500 @@
+import React, { useCallback, useEffect, useState } from 'react';
+import {
+  AlertTriangle,
+  ArrowLeftRight,
+  Boxes,
+  Package,
+  Plus,
+  Search,
+  Warehouse,
+} from 'lucide-react';
+import { ApiError, apiRequest } from '../../api/client';
+import type {
+  CategoryItem,
+  LowStockAlertItem,
+  ProductsListResponse,
+  UnitOfMeasureItem,
+  WarehouseStatsItem,
+} from '../../api/types';
+import { useAuth } from '../../context/AuthContext';
+import { useI18n } from '../../i18n/I18nContext';
+import { formatDecimalString } from '../accounting/formatters';
+
+interface ProductsMainViewProps {
+  onGoTransfer: () => void;
+  onGoAlerts: () => void;
+}
+
+export const ProductsMainView: React.FC<ProductsMainViewProps> = ({
+  onGoTransfer,
+  onGoAlerts,
+}) => {
+  const { t } = useI18n();
+  const { session, hasPermission } = useAuth();
+  const canManage = hasPermission('inventory.manage');
+
+  const [data, setData] = useState<ProductsListResponse | null>(null);
+  const [warehouses, setWarehouses] = useState<WarehouseStatsItem[]>([]);
+  const [categories, setCategories] = useState<CategoryItem[]>([]);
+  const [units, setUnits] = useState<UnitOfMeasureItem[]>([]);
+  const [alerts, setAlerts] = useState<LowStockAlertItem[]>([]);
+  const [loading, setLoading] = useState(true);
+
+  const [search, setSearch] = useState('');
+  const [categoryFilter, setCategoryFilter] = useState('');
+  const [warehouseFilter, setWarehouseFilter] = useState('');
+
+  // Add Product modal state
+  const [modalOpen, setModalOpen] = useState(false);
+  const [code, setCode] = useState('');
+  const [name, setName] = useState('');
+  const [nameEn, setNameEn] = useState('');
+  const [nameCkb, setNameCkb] = useState('');
+  const [categoryId, setCategoryId] = useState('');
+  const [barcode, setBarcode] = useState('');
+  const [baseUnitId, setBaseUnitId] = useState('');
+  const [retailIqd, setRetailIqd] = useState('');
+  const [wholesaleIqd, setWholesaleIqd] = useState('');
+  const [retailUsd, setRetailUsd] = useState('');
+  const [reorderLevel, setReorderLevel] = useState('5');
+  const [trackExpiry, setTrackExpiry] = useState(false);
+  const [trackSerial, setTrackSerial] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const [modalError, setModalError] = useState<string | null>(null);
+
+  const loadAll = useCallback(async () => {
+    setLoading(true);
+    try {
+      const params = new URLSearchParams();
+      if (search.trim()) params.set('search', search.trim());
+      if (categoryFilter) params.set('category_id', categoryFilter);
+      if (warehouseFilter) params.set('warehouse_id', warehouseFilter);
+
+      const [prodRes, whRes, catRes, unitRes, alertRes] = await Promise.all([
+        apiRequest<ProductsListResponse>(`/api/v1/inventory/products/?${params.toString()}`),
+        apiRequest<WarehouseStatsItem[]>('/api/v1/inventory/warehouses/'),
+        apiRequest<CategoryItem[]>('/api/v1/inventory/categories/'),
+        apiRequest<UnitOfMeasureItem[]>('/api/v1/inventory/units/'),
+        apiRequest<LowStockAlertItem[]>('/api/v1/inventory/alerts/'),
+      ]);
+      setData(prodRes);
+      setWarehouses(whRes);
+      setCategories(catRes);
+      setUnits(unitRes);
+      setAlerts(alertRes);
+      if (unitRes.length > 0 && !baseUnitId) {
+        setBaseUnitId(unitRes[0].id);
+      }
+    } catch {
+      setData(null);
+    } finally {
+      setLoading(false);
+    }
+  }, [search, categoryFilter, warehouseFilter, baseUnitId]);
+
+  useEffect(() => {
+    void loadAll();
+  }, [loadAll, session?.active_company?.id, session?.active_branch?.id]);
+
+  const handleCreateProduct = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setSaving(true);
+    setModalError(null);
+    try {
+      await apiRequest('/api/v1/inventory/products/', {
+        method: 'POST',
+        body: {
+          code: code.trim(),
+          name: name.trim(),
+          name_en: nameEn.trim(),
+          name_ckb: nameCkb.trim(),
+          category_id: categoryId || null,
+          barcode: barcode.trim() || null,
+          base_unit_id: baseUnitId,
+          retail_price_iqd: retailIqd.trim() || '0',
+          wholesale_price_iqd: wholesaleIqd.trim() || '0',
+          retail_price_usd: retailUsd.trim() || null,
+          reorder_level: reorderLevel.trim() || '0',
+          track_expiry: trackExpiry,
+          track_serial: trackSerial,
+        },
+      });
+      setModalOpen(false);
+      setCode('');
+      setName('');
+      setNameEn('');
+      setNameCkb('');
+      setBarcode('');
+      setRetailIqd('');
+      setWholesaleIqd('');
+      setRetailUsd('');
+      await loadAll();
+    } catch (err) {
+      setModalError(err instanceof ApiError ? err.message : t('common.error'));
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const products = data?.products ?? [];
+  const whCols = data?.warehouses ?? [];
+
+  return (
+    <div data-testid="inventory-products-view">
+      <div className="ref-page-header">
+        <div>
+          <h1 className="ref-page-title">{t('inventory.title')}</h1>
+          <p className="card-subtitle" style={{ marginTop: 4 }}>
+            {t('inventory.subtitle')}
+          </p>
+        </div>
+
+        <div className="ref-toolbar">
+          {canManage && (
+            <>
+              <button
+                type="button"
+                className="btn-ref-outline"
+                onClick={onGoTransfer}
+                data-testid="inv-transfer-shortcut-btn"
+              >
+                <ArrowLeftRight size={15} />
+                <span>{t('inventory.transferBtn')}</span>
+              </button>
+              <button
+                type="button"
+                className="btn-ref-teal"
+                onClick={() => {
+                  setModalError(null);
+                  setModalOpen(true);
+                }}
+                data-testid="inv-add-product-btn"
+              >
+                <Plus size={16} />
+                <span>{t('inventory.addProduct')}</span>
+              </button>
+            </>
+          )}
+        </div>
+      </div>
+
+      {/* KPI Cards: Total Inventory Value + Warehouses + Low Stock Alerts */}
+      <div className="kpi-grid-4">
+        <div className="kpi-card">
+          <div>
+            <div className="kpi-label">{t('inventory.totalValue')}</div>
+            <div className="kpi-value" dir="ltr" data-testid="inv-total-value">
+              {formatDecimalString(data?.total_inventory_value_iqd, true)} {t('common.iqdShort')}
+            </div>
+            <div className="kpi-sub-pill">
+              {t('inventory.totalProducts')}: {products.length}
+            </div>
+          </div>
+          <span className="kpi-icon-box kpi-icon-navy">
+            <Boxes size={22} />
+          </span>
+        </div>
+
+        {warehouses.slice(0, 2).map((wh, idx) => (
+          <div className="kpi-card" key={wh.id} data-testid={`warehouse-card-${wh.code}`}>
+            <div>
+              <div className="kpi-label">{wh.name}</div>
+              <div className="kpi-value" dir="ltr">
+                {formatDecimalString(wh.total_quantity, true)}
+              </div>
+              <div className="kpi-sub-pill" dir="ltr">
+                {formatDecimalString(wh.total_value_iqd, true)} {t('common.iqdShort')}
+              </div>
+            </div>
+            <span className={`kpi-icon-box ${idx === 0 ? 'kpi-icon-green' : 'kpi-icon-blue'}`}>
+              <Warehouse size={22} />
+            </span>
+          </div>
+        ))}
+
+        <div
+          className="kpi-card"
+          style={{ cursor: 'pointer' }}
+          onClick={onGoAlerts}
+          data-testid="inv-alerts-kpi"
+        >
+          <div>
+            <div className="kpi-label">{t('inventory.lowAlertsCount')}</div>
+            <div className="kpi-value" style={{ color: alerts.length > 0 ? '#dc2626' : '#059669' }}>
+              {alerts.length}
+            </div>
+          </div>
+          <span className={`kpi-icon-box ${alerts.length > 0 ? 'kpi-icon-red' : 'kpi-icon-green'}`}>
+            <AlertTriangle size={22} />
+          </span>
+        </div>
+      </div>
+
+      {/* Filters & Products Table (Deep Navy Header) */}
+      <div className="ref-card">
+        <div
+          style={{
+            padding: '14px 18px',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'space-between',
+            gap: 10,
+            flexWrap: 'wrap',
+            borderBottom: '1px solid #eef2f6',
+          }}
+        >
+          <div className="topbar-search">
+            <Search size={15} className="topbar-search-icon" />
+            <input
+              type="text"
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+              placeholder={t('inventory.searchPlaceholder')}
+              style={{ width: 240, backgroundColor: '#f8fafc' }}
+              data-testid="inv-search-input"
+            />
+          </div>
+
+          <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+            <select
+              className="select"
+              style={{ width: 'auto' }}
+              value={categoryFilter}
+              onChange={(e) => setCategoryFilter(e.target.value)}
+            >
+              <option value="">{t('inventory.allCategories')}</option>
+              {categories.map((c) => (
+                <option key={c.id} value={c.id}>
+                  {c.name}
+                </option>
+              ))}
+            </select>
+
+            <select
+              className="select"
+              style={{ width: 'auto' }}
+              value={warehouseFilter}
+              onChange={(e) => setWarehouseFilter(e.target.value)}
+            >
+              <option value="">{t('inventory.allWarehouses')}</option>
+              {warehouses.map((w) => (
+                <option key={w.id} value={w.id}>
+                  {w.name}
+                </option>
+              ))}
+            </select>
+          </div>
+        </div>
+
+        <div className="table-wrap" style={{ marginTop: 0 }}>
+          <table className="navy-table">
+            <thead>
+              <tr>
+                <th>{t('inventory.code')}</th>
+                <th>{t('inventory.name')}</th>
+                <th>{t('inventory.category')}</th>
+                {whCols.map((w) => (
+                  <th key={w.id}>{w.name}</th>
+                ))}
+                <th>{t('inventory.totalQty')}</th>
+                <th>{t('inventory.avgCost')}</th>
+                <th>{t('inventory.retailIqd')}</th>
+                <th>{t('inventory.stockValue')}</th>
+                <th>{t('inventory.status')}</th>
+              </tr>
+            </thead>
+            <tbody>
+              {loading ? (
+                <tr>
+                  <td colSpan={8 + whCols.length} style={{ textAlign: 'center', padding: 28 }}>
+                    {t('common.loading')}
+                  </td>
+                </tr>
+              ) : products.length === 0 ? (
+                <tr>
+                  <td colSpan={8 + whCols.length} style={{ textAlign: 'center', padding: 28, color: '#64748b' }}>
+                    {t('inventory.movements.empty')}
+                  </td>
+                </tr>
+              ) : (
+                products.map((p) => {
+                  const statusCls =
+                    p.stock_status === 'IN_STOCK'
+                      ? 'pill-green'
+                      : p.stock_status === 'LOW_STOCK'
+                      ? 'pill-amber'
+                      : 'pill-red';
+                  return (
+                    <tr key={p.id} data-testid={`product-row-${p.code}`}>
+                      <td dir="ltr" className="num-cell">
+                        <span className="pill-doc">{p.code}</span>
+                      </td>
+                      <td>
+                        <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                          <Package size={15} color="#0d9488" />
+                          <div>
+                            <div style={{ fontWeight: 700, color: '#0b2142' }}>{p.name}</div>
+                            {p.barcode && (
+                              <div style={{ fontSize: 11.5, color: '#64748b' }} dir="ltr">
+                                {p.barcode}
+                              </div>
+                            )}
+                          </div>
+                        </div>
+                      </td>
+                      <td>{p.category_name ?? '—'}</td>
+                      {p.warehouse_stocks.map((ws) => (
+                        <td
+                          key={ws.warehouse_id}
+                          dir="ltr"
+                          className="num-cell"
+                          data-testid={`stock-${p.code}-${ws.warehouse_code}`}
+                        >
+                          {formatDecimalString(ws.quantity, true)}
+                        </td>
+                      ))}
+                      <td dir="ltr" className="num-cell" data-testid={`total-qty-${p.code}`}>
+                        {formatDecimalString(p.total_quantity, true)}
+                      </td>
+                      <td dir="ltr" className="num-cell">
+                        {formatDecimalString(p.average_cost_iqd, true)}
+                      </td>
+                      <td dir="ltr" className="num-cell">
+                        <div>{formatDecimalString(p.retail_price_iqd, true)}</div>
+                        {p.retail_price_usd && (
+                          <div style={{ fontSize: 11.5, color: '#0d9488' }}>
+                            ${formatDecimalString(p.retail_price_usd, true)}
+                          </div>
+                        )}
+                      </td>
+                      <td dir="ltr" className="num-cell" data-testid={`stock-value-${p.code}`}>
+                        {formatDecimalString(p.total_value_iqd, true)}
+                      </td>
+                      <td>
+                        <span className={`pill-badge ${statusCls}`}>
+                          {t(`inventory.statuses.${p.stock_status}`)}
+                        </span>
+                      </td>
+                    </tr>
+                  );
+                })
+              )}
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      {/* Add Product Modal */}
+      {modalOpen && (
+        <div className="modal-backdrop" role="dialog" aria-modal="true">
+          <div className="modal-card" style={{ maxWidth: 560, maxHeight: '90vh', overflowY: 'auto' }}>
+            <h2 className="card-title" style={{ marginBottom: 14 }}>
+              {t('inventory.addProduct')}
+            </h2>
+
+            {modalError && (
+              <div className="alert alert-error" style={{ marginBottom: 12 }}>
+                {modalError}
+              </div>
+            )}
+
+            <form onSubmit={handleCreateProduct} className="auth-form">
+              <div className="form-grid">
+                <div className="field">
+                  <label className="field-label">{t('inventory.code')}</label>
+                  <input className="input" dir="ltr" value={code} onChange={(e) => setCode(e.target.value)} required />
+                </div>
+                <div className="field">
+                  <label className="field-label">{t('inventory.barcode')}</label>
+                  <input className="input" dir="ltr" value={barcode} onChange={(e) => setBarcode(e.target.value)} />
+                </div>
+              </div>
+
+              <div className="field">
+                <label className="field-label">{t('inventory.name')}</label>
+                <input className="input" value={name} onChange={(e) => setName(e.target.value)} required />
+              </div>
+
+              <div className="form-grid">
+                <div className="field">
+                  <label className="field-label">{t('inventory.nameEn')}</label>
+                  <input className="input" dir="ltr" value={nameEn} onChange={(e) => setNameEn(e.target.value)} />
+                </div>
+                <div className="field">
+                  <label className="field-label">{t('inventory.nameCkb')}</label>
+                  <input className="input" value={nameCkb} onChange={(e) => setNameCkb(e.target.value)} />
+                </div>
+              </div>
+
+              <div className="form-grid">
+                <div className="field">
+                  <label className="field-label">{t('inventory.category')}</label>
+                  <select className="select" value={categoryId} onChange={(e) => setCategoryId(e.target.value)}>
+                    <option value="">—</option>
+                    {categories.map((c) => (
+                      <option key={c.id} value={c.id}>
+                        {c.name}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+                <div className="field">
+                  <label className="field-label">{t('inventory.baseUnit')}</label>
+                  <select className="select" value={baseUnitId} onChange={(e) => setBaseUnitId(e.target.value)} required>
+                    {units.map((u) => (
+                      <option key={u.id} value={u.id}>
+                        {u.name}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              </div>
+
+              <div className="form-grid">
+                <div className="field">
+                  <label className="field-label">{t('inventory.retailIqd')}</label>
+                  <input className="input" dir="ltr" inputMode="decimal" value={retailIqd} onChange={(e) => setRetailIqd(e.target.value)} required />
+                </div>
+                <div className="field">
+                  <label className="field-label">{t('inventory.wholesaleIqd')}</label>
+                  <input className="input" dir="ltr" inputMode="decimal" value={wholesaleIqd} onChange={(e) => setWholesaleIqd(e.target.value)} required />
+                </div>
+              </div>
+
+              <div className="form-grid">
+                <div className="field">
+                  <label className="field-label">{t('inventory.retailUsd')}</label>
+                  <input className="input" dir="ltr" inputMode="decimal" value={retailUsd} onChange={(e) => setRetailUsd(e.target.value)} />
+                </div>
+                <div className="field">
+                  <label className="field-label">{t('inventory.reorderLevel')}</label>
+                  <input className="input" dir="ltr" inputMode="decimal" value={reorderLevel} onChange={(e) => setReorderLevel(e.target.value)} />
+                </div>
+              </div>
+
+              <div style={{ display: 'flex', gap: 18, flexWrap: 'wrap' }}>
+                <label className="checkbox-row">
+                  <input type="checkbox" checked={trackExpiry} onChange={(e) => setTrackExpiry(e.target.checked)} />
+                  <span>{t('inventory.trackExpiry')}</span>
+                </label>
+                <label className="checkbox-row">
+                  <input type="checkbox" checked={trackSerial} onChange={(e) => setTrackSerial(e.target.checked)} />
+                  <span>{t('inventory.trackSerial')}</span>
+                </label>
+              </div>
+
+              <div className="modal-actions">
+                <button type="button" className="btn btn-secondary" onClick={() => setModalOpen(false)}>
+                  {t('common.cancel')}
+                </button>
+                <button type="submit" className="btn-ref-teal" disabled={saving}>
+                  {t('common.save')}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+};

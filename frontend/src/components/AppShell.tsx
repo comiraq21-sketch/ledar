@@ -28,6 +28,7 @@ import { DashboardView } from '../views/DashboardView';
 import { UnderDevelopmentView } from '../views/UnderDevelopmentView';
 import { SettingsView } from '../views/SettingsView';
 import { AccountingView } from '../views/accounting/AccountingView';
+import { InventoryView } from '../views/inventory/InventoryView';
 
 export type ModuleKey =
   | 'dashboard'
@@ -156,6 +157,12 @@ export const AppShell: React.FC = () => {
   const renderView = (key: ModuleKey) => {
     if (key === 'dashboard') {
       return <DashboardView onOpenAccounts={() => openModule('accounts')} />;
+    }
+    if (key === 'inventory') {
+      if (!hasPermission('module.inventory')) {
+        return <div className="ref-card ref-card-pad alert alert-error">{t('common.accessDenied')}</div>;
+      }
+      return <InventoryView />;
     }
     if (key === 'accounts') {
       if (!hasPermission('module.accounts')) {

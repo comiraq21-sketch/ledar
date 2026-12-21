@@ -1,0 +1,1047 @@
+from datetime import date
+from decimal import Decimal, ROUND_HALF_UP
+from django.db import IntegrityError, transaction
+from django.db.models import Q, Sum
+from django.utils import timezone
+from apps.accounting.models import Account, JournalEntry, JournalLine
+from apps.accounting.services import ChartOfAccountsService, JournalEntryService
+from apps.audit.models import AuditLog
+from apps.audit.services import AuditService
+from apps.core.exceptions import (
+    NotFoundServiceError,
+    PermissionDeniedError,
+    ValidationServiceError,
+)
+from apps.core.money import to_decimal, validate_positive_decimal
+from apps.core.permissions import membership_has_permission
+from apps.inventory.models import (
+    Category,
+    InventoryDocument,
+    Product,
+    StockMovement,
+    UnitOfMeasure,
+    Warehouse,
+)
+from apps.tenants.models import Branch, Company, CompanyMembership
+
+TWO_PLACES = Decimal("0.01")
+THREE_PLACES = Decimal("0.001")
+ZERO = Decimal("0.00")
+ZERO_QTY = Decimal("0.000")
+
+DEFAULT_UOMS = [
+    ("PCS", "قطعة"),
+    ("BOX", "كرتون"),
+    ("KG", "كيلو"),
+    ("L", "لتر"),
+]
+
+
+class InventorySetupService:
+    @staticmethod
+    @transaction.atomic
+    def ensure_defaults(*, company: Company) -> None:
+        for code, name in DEFAULT_UOMS:
+            UnitOfMeasure.objects.get_or_create(
+                company=company,
+                code=code,
+                defaults={"name": name, "is_active": True},
+            )
+        for branch in Branch.objects.for_company(company).filter(is_active=True):
+            WarehouseService.ensure_default_warehouse_for_branch(company=company, branch=branch)
+
+
+class CategoryService:
+    @staticmethod
+    def list_categories(*, company: Company, membership: CompanyMembership):
+        if not membership_has_permission(membership, "inventory.view"):
+            raise PermissionDeniedError(message="Not allowed to view categories.")
+        return Category.objects.for_company(company).order_by("name")
+
+    @staticmethod
+    @transaction.atomic
+    def create_category(*, company: Company, membership: CompanyMembership, code: str, name: str) -> Category:
+        if not membership_has_permission(membership, "inventory.manage"):
+            raise PermissionDeniedError(message="Not allowed to manage categories.")
+        clean_code = (code or "").strip().upper()
+        clean_name = (name or "").strip()
+        if not clean_code or not clean_name:
+            raise ValidationServiceError(code="INVALID_CATEGORY", message="Category code and name are required.")
+        try:
+            return Category.objects.create(company=company, code=clean_code, name=clean_name, is_active=True)
+        except IntegrityError as exc:
+            raise ValidationServiceError(code="DUPLICATE_CATEGORY_CODE", message="Category code already exists.") from exc
+
+
+class WarehouseService:
+    @staticmethod
+    def ensure_default_warehouse_for_branch(*, company: Company, branch: Branch) -> Warehouse:
+        existing = Warehouse.objects.for_company(company).filter(branch=branch, is_default=True).first()
+        if existing:
+            return existing
+        code = f"WH-{branch.code}"[:50]
+        wh, _ = Warehouse.objects.get_or_create(
+            company=company,
+            code=code,
+            defaults={
+                "branch": branch,
+                "name": f"مخزن {branch.name}",
+                "is_default": True,
+                "is_active": True,
+            },
+        )
+        return wh
+
+    @staticmethod
+    def allowed_warehouses_qs(*, company: Company, membership: CompanyMembership):
+        qs = Warehouse.objects.for_company(company).select_related("branch").filter(is_active=True)
+        if membership.branch_scope == CompanyMembership.BranchScope.SINGLE_BRANCH:
+            qs = qs.filter(branch_id=membership.assigned_branch_id)
+        return qs.order_by("branch__created_at", "name")
+
+    @staticmethod
+    def list_warehouses_with_stats(*, company: Company, membership: CompanyMembership) -> list[dict]:
+        if not membership_has_permission(membership, "inventory.view"):
+            raise PermissionDeniedError(message="Not allowed to view warehouses.")
+        InventorySetupService.ensure_defaults(company=company)
+        warehouses = list(WarehouseService.allowed_warehouses_qs(company=company, membership=membership))
+        wh_ids = [w.id for w in warehouses]
+
+        # Compute net quantity & weighted-avg value per warehouse from StockMovement
+        avg_cost_map = InventoryAnalyticsService.compute_weighted_average_costs(company=company)
+        agg = (
+            StockMovement.objects.for_company(company)
+            .filter(warehouse_id__in=wh_ids)
+            .values("warehouse_id", "product_id")
+            .annotate(q_in=Sum("quantity_in"), q_out=Sum("quantity_out"))
+        )
+        qty_by_wh: dict = {}
+        val_by_wh: dict = {}
+        sku_by_wh: dict = {}
+        for row in agg:
+            net = (row["q_in"] or ZERO_QTY) - (row["q_out"] or ZERO_QTY)
+            wid = row["warehouse_id"]
+            qty_by_wh[wid] = qty_by_wh.get(wid, ZERO_QTY) + net
+            if net > ZERO_QTY:
+                sku_by_wh[wid] = sku_by_wh.get(wid, 0) + 1
+                unit_cost = avg_cost_map.get(row["product_id"], ZERO)
+                val_by_wh[wid] = val_by_wh.get(wid, ZERO) + (net * unit_cost).quantize(TWO_PLACES, rounding=ROUND_HALF_UP)
+
+        return [
+            {
+                "id": str(w.id),
+                "code": w.code,
+                "name": w.name,
+                "branch_id": str(w.branch_id),
+                "branch_name": w.branch.name,
+                "is_default": w.is_default,
+                "is_active": w.is_active,
+                "total_quantity": str(qty_by_wh.get(w.id, ZERO_QTY).quantize(THREE_PLACES)),
+                "products_count": sku_by_wh.get(w.id, 0),
+                "total_value_iqd": str(val_by_wh.get(w.id, ZERO).quantize(TWO_PLACES)),
+            }
+            for w in warehouses
+        ]
+
+    @staticmethod
+    @transaction.atomic
+    def create_warehouse(
+        *,
+        company: Company,
+        membership: CompanyMembership,
+        branch_id,
+        code: str,
+        name: str,
+        actor,
+        request=None,
+    ) -> Warehouse:
+        if not membership_has_permission(membership, "inventory.manage"):
+            raise PermissionDeniedError(message="Not allowed to create warehouses.")
+        if (
+            membership.branch_scope == CompanyMembership.BranchScope.SINGLE_BRANCH
+            and str(branch_id) != str(membership.assigned_branch_id)
+        ):
+            raise PermissionDeniedError(message="Not allowed to create a warehouse in another branch.")
+        branch = Branch.objects.for_company(company).filter(id=branch_id, is_active=True).first()
+        if branch is None:
+            raise ValidationServiceError(code="INVALID_BRANCH", message="Branch not found in this company.")
+
+        clean_code = (code or "").strip().upper()
+        clean_name = (name or "").strip()
+        if not clean_code or not clean_name:
+            raise ValidationServiceError(code="INVALID_WAREHOUSE", message="Warehouse code and name are required.")
+        try:
+            wh = Warehouse.objects.create(
+                company=company,
+                branch=branch,
+                code=clean_code,
+                name=clean_name,
+                is_default=False,
+                is_active=True,
+            )
+        except IntegrityError as exc:
+            raise ValidationServiceError(code="DUPLICATE_WAREHOUSE_CODE", message="Warehouse code already exists.") from exc
+
+        AuditService.log(
+            action=AuditLog.Action.WAREHOUSE_CREATED,
+            actor=actor,
+            company=company,
+            branch=branch,
+            target_type="Warehouse",
+            target_id=wh.id,
+            metadata={"code": wh.code, "name": wh.name},
+            request=request,
+        )
+        return wh
+
+
+class InventoryAnalyticsService:
+    @staticmethod
+    def compute_weighted_average_costs(*, company: Company) -> dict:
+        """Weighted average cost per product across all inbound stock movements in the company."""
+        in_types = [StockMovement.MovementType.OPENING_IN, StockMovement.MovementType.ADJUSTMENT_IN]
+        agg = (
+            StockMovement.objects.for_company(company)
+            .filter(movement_type__in=in_types, quantity_in__gt=ZERO_QTY)
+            .values("product_id")
+            .annotate(total_qty=Sum("quantity_in"), total_val=Sum("total_cost_iqd"))
+        )
+        costs = {}
+        for row in agg:
+            qty = row["total_qty"] or ZERO_QTY
+            val = row["total_val"] or ZERO
+            if qty > ZERO_QTY:
+                costs[row["product_id"]] = (val / qty).quantize(TWO_PLACES, rounding=ROUND_HALF_UP)
+        return costs
+
+    @staticmethod
+    def get_warehouse_product_qty(*, company: Company, warehouse_id, product_id) -> Decimal:
+        agg = (
+            StockMovement.objects.for_company(company)
+            .filter(warehouse_id=warehouse_id, product_id=product_id)
+            .aggregate(q_in=Sum("quantity_in"), q_out=Sum("quantity_out"))
+        )
+        return ((agg["q_in"] or ZERO_QTY) - (agg["q_out"] or ZERO_QTY)).quantize(THREE_PLACES)
+
+    @staticmethod
+    def get_low_stock_alerts(*, company: Company, membership: CompanyMembership) -> list[dict]:
+        if not membership_has_permission(membership, "inventory.view"):
+            raise PermissionDeniedError(message="Not allowed to view stock alerts.")
+        warehouses = list(WarehouseService.allowed_warehouses_qs(company=company, membership=membership))
+        wh_map = {w.id: w for w in warehouses}
+        products = list(
+            Product.objects.for_company(company)
+            .filter(is_active=True, reorder_level__gt=ZERO_QTY)
+            .select_related("category", "base_unit")
+        )
+        agg = (
+            StockMovement.objects.for_company(company)
+            .filter(warehouse_id__in=wh_map.keys())
+            .values("warehouse_id", "product_id")
+            .annotate(q_in=Sum("quantity_in"), q_out=Sum("quantity_out"))
+        )
+        qty_map = {
+            (row["warehouse_id"], row["product_id"]): (row["q_in"] or ZERO_QTY) - (row["q_out"] or ZERO_QTY)
+            for row in agg
+        }
+
+        alerts = []
+        for prod in products:
+            for wh in warehouses:
+                qty = qty_map.get((wh.id, prod.id), ZERO_QTY)
+                if qty <= prod.reorder_level:
+                    alerts.append(
+                        {
+                            "product_id": str(prod.id),
+                            "product_code": prod.code,
+                            "product_name": prod.name,
+                            "category_name": prod.category.name if prod.category else None,
+                            "unit_name": prod.base_unit.name,
+                            "warehouse_id": str(wh.id),
+                            "warehouse_name": wh.name,
+                            "branch_name": wh.branch.name,
+                            "quantity": str(qty.quantize(THREE_PLACES)),
+                            "reorder_level": str(prod.reorder_level.quantize(THREE_PLACES)),
+                            "severity": "OUT_OF_STOCK" if qty <= ZERO_QTY else "LOW_STOCK",
+                        }
+                    )
+        return alerts
+
+
+class ProductService:
+    @staticmethod
+    def list_products_with_stock(
+        *,
+        company: Company,
+        membership: CompanyMembership,
+        search: str | None = None,
+        category_id=None,
+        warehouse_id=None,
+        is_active: bool | None = None,
+    ) -> dict:
+        if not membership_has_permission(membership, "inventory.view"):
+            raise PermissionDeniedError(message="Not allowed to view products.")
+
+        InventorySetupService.ensure_defaults(company=company)
+        warehouses = list(WarehouseService.allowed_warehouses_qs(company=company, membership=membership))
+        if warehouse_id:
+            warehouses = [w for w in warehouses if str(w.id) == str(warehouse_id)]
+        wh_ids = [w.id for w in warehouses]
+
+        qs = Product.objects.for_company(company).select_related("category", "base_unit", "secondary_unit")
+        if category_id:
+            qs = qs.filter(category_id=category_id)
+        if is_active is not None:
+            qs = qs.filter(is_active=is_active)
+        if search:
+            term = search.strip()
+            qs = qs.filter(
+                Q(code__icontains=term)
+                | Q(name__icontains=term)
+                | Q(name_en__icontains=term)
+                | Q(name_ckb__icontains=term)
+                | Q(barcode__icontains=term)
+            )
+
+        products = list(qs.order_by("code"))
+        avg_costs = InventoryAnalyticsService.compute_weighted_average_costs(company=company)
+
+        agg = (
+            StockMovement.objects.for_company(company)
+            .filter(warehouse_id__in=wh_ids)
+            .values("product_id", "warehouse_id")
+            .annotate(q_in=Sum("quantity_in"), q_out=Sum("quantity_out"))
+        )
+        stock_map: dict = {}
+        for row in agg:
+            net = (row["q_in"] or ZERO_QTY) - (row["q_out"] or ZERO_QTY)
+            stock_map[(row["product_id"], row["warehouse_id"])] = net
+
+        total_inventory_value = ZERO
+        items = []
+        for p in products:
+            wh_stocks = []
+            total_qty = ZERO_QTY
+            has_low = False
+            for w in warehouses:
+                q = stock_map.get((p.id, w.id), ZERO_QTY)
+                total_qty += q
+                if p.reorder_level > ZERO_QTY and q <= p.reorder_level:
+                    has_low = True
+                wh_stocks.append(
+                    {
+                        "warehouse_id": str(w.id),
+                        "warehouse_code": w.code,
+                        "warehouse_name": w.name,
+                        "quantity": str(q.quantize(THREE_PLACES)),
+                    }
+                )
+
+            avg_cost = avg_costs.get(p.id, ZERO)
+            stock_value = (total_qty * avg_cost).quantize(TWO_PLACES, rounding=ROUND_HALF_UP)
+            total_inventory_value += stock_value
+
+            if total_qty <= ZERO_QTY:
+                stock_status = "OUT_OF_STOCK"
+            elif has_low or (p.reorder_level > ZERO_QTY and total_qty <= p.reorder_level):
+                stock_status = "LOW_STOCK"
+            else:
+                stock_status = "IN_STOCK"
+
+            items.append(
+                {
+                    "id": str(p.id),
+                    "code": p.code,
+                    "name": p.name,
+                    "name_en": p.name_en,
+                    "name_ckb": p.name_ckb,
+                    "barcode": p.barcode,
+                    "category_id": str(p.category_id) if p.category_id else None,
+                    "category_name": p.category.name if p.category else None,
+                    "base_unit_id": str(p.base_unit_id),
+                    "base_unit_name": p.base_unit.name,
+                    "secondary_unit_id": str(p.secondary_unit_id) if p.secondary_unit_id else None,
+                    "secondary_unit_name": p.secondary_unit.name if p.secondary_unit else None,
+                    "conversion_factor": str(p.conversion_factor) if p.conversion_factor is not None else None,
+                    "retail_price_iqd": str(p.retail_price_iqd),
+                    "wholesale_price_iqd": str(p.wholesale_price_iqd),
+                    "retail_price_usd": str(p.retail_price_usd) if p.retail_price_usd is not None else None,
+                    "wholesale_price_usd": str(p.wholesale_price_usd) if p.wholesale_price_usd is not None else None,
+                    "reorder_level": str(p.reorder_level),
+                    "track_expiry": p.track_expiry,
+                    "track_serial": p.track_serial,
+                    "is_active": p.is_active,
+                    "average_cost_iqd": str(avg_cost),
+                    "total_quantity": str(total_qty.quantize(THREE_PLACES)),
+                    "total_value_iqd": str(stock_value),
+                    "stock_status": stock_status,
+                    "warehouse_stocks": wh_stocks,
+                }
+            )
+
+        return {
+            "warehouses": [{"id": str(w.id), "code": w.code, "name": w.name, "branch_name": w.branch.name} for w in warehouses],
+            "total_inventory_value_iqd": str(total_inventory_value.quantize(TWO_PLACES)),
+            "products": items,
+        }
+
+    @staticmethod
+    @transaction.atomic
+    def create_product(
+        *,
+        company: Company,
+        membership: CompanyMembership,
+        data: dict,
+        actor,
+        active_branch=None,
+        request=None,
+    ) -> Product:
+        if not membership_has_permission(membership, "inventory.manage"):
+            raise PermissionDeniedError(message="Not allowed to manage products.")
+        InventorySetupService.ensure_defaults(company=company)
+
+        code = (data.get("code") or "").strip().upper()
+        name = (data.get("name") or "").strip()
+        if not code or not name:
+            raise ValidationServiceError(code="INVALID_PRODUCT", message="Product code and name are required.")
+
+        base_unit = UnitOfMeasure.objects.for_company(company).filter(id=data.get("base_unit_id")).first()
+        if base_unit is None:
+            raise ValidationServiceError(code="INVALID_UOM", message="Valid base unit is required.")
+
+        category = None
+        if data.get("category_id"):
+            category = Category.objects.for_company(company).filter(id=data["category_id"]).first()
+            if category is None:
+                raise ValidationServiceError(code="INVALID_CATEGORY", message="Category not found in this company.")
+
+        secondary_unit = None
+        conversion_factor = None
+        if data.get("secondary_unit_id"):
+            secondary_unit = UnitOfMeasure.objects.for_company(company).filter(id=data["secondary_unit_id"]).first()
+            if secondary_unit is None:
+                raise ValidationServiceError(code="INVALID_UOM", message="Secondary unit not found.")
+            try:
+                conversion_factor = validate_positive_decimal(data.get("conversion_factor"))
+            except ValueError as exc:
+                raise ValidationServiceError(code="INVALID_CONVERSION", message="Conversion factor must be positive Decimal.") from exc
+
+        try:
+            retail_iqd = to_decimal(data.get("retail_price_iqd", "0")).quantize(TWO_PLACES)
+            wholesale_iqd = to_decimal(data.get("wholesale_price_iqd", "0")).quantize(TWO_PLACES)
+            reorder = to_decimal(data.get("reorder_level", "0")).quantize(THREE_PLACES)
+            retail_usd = to_decimal(data["retail_price_usd"]).quantize(TWO_PLACES) if data.get("retail_price_usd") not in (None, "") else None
+            wholesale_usd = to_decimal(data["wholesale_price_usd"]).quantize(TWO_PLACES) if data.get("wholesale_price_usd") not in (None, "") else None
+        except ValueError as exc:
+            raise ValidationServiceError(code=str(exc), message="Prices and quantities must be valid Decimal values.") from exc
+
+        if retail_iqd < ZERO or wholesale_iqd < ZERO or reorder < ZERO_QTY:
+            raise ValidationServiceError(code="NEGATIVE_VALUE", message="Prices and reorder level cannot be negative.")
+
+        barcode = (data.get("barcode") or "").strip() or None
+        try:
+            product = Product.objects.create(
+                company=company,
+                code=code,
+                name=name,
+                name_en=(data.get("name_en") or "").strip(),
+                name_ckb=(data.get("name_ckb") or "").strip(),
+                category=category,
+                barcode=barcode,
+                base_unit=base_unit,
+                secondary_unit=secondary_unit,
+                conversion_factor=conversion_factor,
+                retail_price_iqd=retail_iqd,
+                wholesale_price_iqd=wholesale_iqd,
+                retail_price_usd=retail_usd,
+                wholesale_price_usd=wholesale_usd,
+                reorder_level=reorder,
+                track_expiry=bool(data.get("track_expiry", False)),
+                track_serial=bool(data.get("track_serial", False)),
+                is_active=True,
+            )
+        except IntegrityError as exc:
+            raise ValidationServiceError(code="DUPLICATE_PRODUCT", message="Product code or barcode already exists.") from exc
+
+        AuditService.log(
+            action=AuditLog.Action.PRODUCT_CREATED,
+            actor=actor,
+            company=company,
+            branch=active_branch,
+            target_type="Product",
+            target_id=product.id,
+            metadata={"code": product.code, "name": product.name},
+            request=request,
+        )
+        return product
+
+    @staticmethod
+    @transaction.atomic
+    def update_product(
+        *,
+        company: Company,
+        membership: CompanyMembership,
+        product_id,
+        data: dict,
+        actor,
+        active_branch=None,
+        request=None,
+    ) -> Product:
+        if not membership_has_permission(membership, "inventory.manage"):
+            raise PermissionDeniedError(message="Not allowed to update products.")
+        product = Product.objects.for_company(company).filter(id=product_id).first()
+        if product is None:
+            raise NotFoundServiceError(code="PRODUCT_NOT_FOUND", message="Product not found.")
+
+        deactivated = False
+        if "name" in data and data["name"].strip():
+            product.name = data["name"].strip()
+        if "name_en" in data:
+            product.name_en = (data["name_en"] or "").strip()
+        if "name_ckb" in data:
+            product.name_ckb = (data["name_ckb"] or "").strip()
+        if "retail_price_iqd" in data:
+            product.retail_price_iqd = to_decimal(data["retail_price_iqd"]).quantize(TWO_PLACES)
+        if "wholesale_price_iqd" in data:
+            product.wholesale_price_iqd = to_decimal(data["wholesale_price_iqd"]).quantize(TWO_PLACES)
+        if "reorder_level" in data:
+            product.reorder_level = to_decimal(data["reorder_level"]).quantize(THREE_PLACES)
+        if "is_active" in data and data["is_active"] != product.is_active:
+            product.is_active = bool(data["is_active"])
+            if not product.is_active:
+                deactivated = True
+
+        product.save()
+        AuditService.log(
+            action=AuditLog.Action.PRODUCT_DEACTIVATED if deactivated else AuditLog.Action.PRODUCT_UPDATED,
+            actor=actor,
+            company=company,
+            branch=active_branch,
+            target_type="Product",
+            target_id=product.id,
+            metadata={"code": product.code, "is_active": product.is_active},
+            request=request,
+        )
+        return product
+
+    @staticmethod
+    @transaction.atomic
+    def delete_product(
+        *,
+        company: Company,
+        membership: CompanyMembership,
+        product_id,
+        actor,
+        active_branch=None,
+        request=None,
+    ) -> None:
+        if not membership_has_permission(membership, "inventory.manage"):
+            raise PermissionDeniedError(message="Not allowed to delete products.")
+        product = Product.objects.for_company(company).filter(id=product_id).first()
+        if product is None:
+            raise NotFoundServiceError(code="PRODUCT_NOT_FOUND", message="Product not found.")
+        if StockMovement.objects.for_company(company).filter(product=product).exists():
+            raise ValidationServiceError(
+                code="PRODUCT_USED_IN_MOVEMENT",
+                message="Products used in stock movements cannot be deleted; deactivate instead.",
+            )
+        pid, code = product.id, product.code
+        product.delete()
+        AuditService.log(
+            action=AuditLog.Action.PRODUCT_DEACTIVATED,
+            actor=actor,
+            company=company,
+            branch=active_branch,
+            target_type="Product",
+            target_id=pid,
+            metadata={"deleted": True, "code": code},
+            request=request,
+        )
+
+
+class InventoryMovementService:
+    @staticmethod
+    def _next_doc_number(*, company: Company, doc_type: str, doc_date: date) -> str:
+        prefix_map = {
+            InventoryDocument.DocType.OPENING: "OPN",
+            InventoryDocument.DocType.TRANSFER: "TRF",
+            InventoryDocument.DocType.ADJUSTMENT: "ADJ",
+        }
+        prefix = f"{prefix_map[doc_type]}-{doc_date.year}-"
+        last = (
+            InventoryDocument.objects.select_for_update()
+            .for_company(company)
+            .filter(document_number__startswith=prefix)
+            .order_by("-document_number")
+            .first()
+        )
+        seq = 1
+        if last:
+            try:
+                seq = int(last.document_number.split("-")[-1]) + 1
+            except ValueError:
+                seq = InventoryDocument.objects.for_company(company).filter(document_number__startswith=prefix).count() + 1
+        return f"{prefix}{seq:04d}"
+
+    @staticmethod
+    def _get_allowed_warehouse(*, company: Company, membership: CompanyMembership, warehouse_id) -> Warehouse:
+        wh = Warehouse.objects.for_company(company).select_related("branch").filter(id=warehouse_id, is_active=True).first()
+        if wh is None:
+            raise NotFoundServiceError(code="WAREHOUSE_NOT_FOUND", message="Warehouse not found.")
+        if (
+            membership.branch_scope == CompanyMembership.BranchScope.SINGLE_BRANCH
+            and wh.branch_id != membership.assigned_branch_id
+        ):
+            raise PermissionDeniedError(message="Not allowed to access a warehouse outside your branch.")
+        return wh
+
+    @staticmethod
+    @transaction.atomic
+    def post_opening_stock(
+        *,
+        company: Company,
+        membership: CompanyMembership,
+        warehouse_id,
+        doc_date: date,
+        lines: list[dict],
+        notes: str = "",
+        reference_key: str = "",
+        actor,
+        request=None,
+    ) -> InventoryDocument:
+        if not membership_has_permission(membership, "inventory.manage"):
+            raise PermissionDeniedError(message="Not allowed to post opening stock.")
+        if not lines:
+            raise ValidationServiceError(code="EMPTY_LINES", message="At least one product line is required.")
+
+        wh = InventoryMovementService._get_allowed_warehouse(
+            company=company, membership=membership, warehouse_id=warehouse_id
+        )
+        ChartOfAccountsService.ensure_default_chart(company=company, actor=actor)
+        inv_acc = Account.objects.for_company(company).get(system_code="INVENTORY")
+        cap_acc = Account.objects.for_company(company).get(system_code="CAPITAL")
+
+        prepared = []
+        total_value = ZERO
+        for raw in lines:
+            prod = Product.objects.for_company(company).filter(id=raw["product_id"], is_active=True).first()
+            if prod is None:
+                raise ValidationServiceError(code="PRODUCT_NOT_FOUND", message="Active product not found.")
+            try:
+                qty = validate_positive_decimal(raw["quantity"]).quantize(THREE_PLACES)
+                unit_cost = validate_positive_decimal(raw["unit_cost_iqd"]).quantize(TWO_PLACES)
+            except ValueError as exc:
+                raise ValidationServiceError(code=str(exc), message="Quantity and unit cost must be positive Decimals.") from exc
+            line_total = (qty * unit_cost).quantize(TWO_PLACES, rounding=ROUND_HALF_UP)
+            total_value += line_total
+            prepared.append((prod, qty, unit_cost, line_total, raw.get("expiry_date"), (raw.get("serial_number") or "").strip()))
+
+        doc_num = InventoryMovementService._next_doc_number(
+            company=company, doc_type=InventoryDocument.DocType.OPENING, doc_date=doc_date
+        )
+        je = JournalEntryService.create_system_entry(
+            company=company,
+            branch=wh.branch,
+            entry_date=doc_date,
+            entry_type=JournalEntry.EntryType.OPENING,
+            description=notes or f"إدخال مخزني افتتاحي — {wh.name} ({doc_num})",
+            source_module="INVENTORY_OPENING",
+            source_reference=doc_num,
+            lines=[
+                {
+                    "account_id": str(inv_acc.id),
+                    "movement_type": JournalLine.MovementType.OPENING,
+                    "debit": str(total_value),
+                    "credit": "0.00",
+                    "description": f"{doc_num} — {wh.name}",
+                },
+                {
+                    "account_id": str(cap_acc.id),
+                    "movement_type": JournalLine.MovementType.OPENING,
+                    "debit": "0.00",
+                    "credit": str(total_value),
+                    "description": f"{doc_num} — {wh.name}",
+                },
+            ],
+            actor=actor,
+            request=request,
+        )
+
+        now = timezone.now()
+        doc = InventoryDocument.objects.create(
+            company=company,
+            branch=wh.branch,
+            document_number=doc_num,
+            doc_type=InventoryDocument.DocType.OPENING,
+            doc_date=doc_date,
+            warehouse=wh,
+            status=InventoryDocument.Status.POSTED,
+            notes=(notes or "").strip(),
+            reference_key=(reference_key or "").strip(),
+            journal_entry=je,
+            created_by=actor,
+            approved_by=actor,
+            approved_at=now,
+        )
+        StockMovement.objects.bulk_create(
+            [
+                StockMovement(
+                    company=company,
+                    document=doc,
+                    branch=wh.branch,
+                    warehouse=wh,
+                    product=prod,
+                    movement_type=StockMovement.MovementType.OPENING_IN,
+                    movement_date=doc_date,
+                    quantity_in=qty,
+                    quantity_out=ZERO_QTY,
+                    unit_cost_iqd=unit_cost,
+                    total_cost_iqd=line_total,
+                    expiry_date=exp,
+                    serial_number=ser,
+                    created_by=actor,
+                )
+                for prod, qty, unit_cost, line_total, exp, ser in prepared
+            ]
+        )
+        AuditService.log(
+            action=AuditLog.Action.STOCK_OPENING_POSTED,
+            actor=actor,
+            company=company,
+            branch=wh.branch,
+            target_type="InventoryDocument",
+            target_id=doc.id,
+            metadata={"document_number": doc.document_number, "total_value_iqd": str(total_value), "journal_entry": je.entry_number},
+            request=request,
+        )
+        return doc
+
+    @staticmethod
+    @transaction.atomic
+    def post_transfer(
+        *,
+        company: Company,
+        membership: CompanyMembership,
+        source_warehouse_id,
+        destination_warehouse_id,
+        doc_date: date,
+        lines: list[dict],
+        notes: str = "",
+        reference_key: str = "",
+        actor,
+        request=None,
+    ) -> InventoryDocument:
+        if not membership_has_permission(membership, "inventory.manage"):
+            raise PermissionDeniedError(message="Not allowed to transfer stock.")
+        if str(source_warehouse_id) == str(destination_warehouse_id):
+            raise ValidationServiceError(code="SAME_WAREHOUSE", message="Source and destination warehouses must be different.")
+        if not lines:
+            raise ValidationServiceError(code="EMPTY_LINES", message="At least one product line is required.")
+
+        src_wh = InventoryMovementService._get_allowed_warehouse(
+            company=company, membership=membership, warehouse_id=source_warehouse_id
+        )
+        dst_wh = InventoryMovementService._get_allowed_warehouse(
+            company=company, membership=membership, warehouse_id=destination_warehouse_id
+        )
+
+        avg_costs = InventoryAnalyticsService.compute_weighted_average_costs(company=company)
+        prepared = []
+        for raw in lines:
+            prod = Product.objects.for_company(company).filter(id=raw["product_id"], is_active=True).first()
+            if prod is None:
+                raise ValidationServiceError(code="PRODUCT_NOT_FOUND", message="Active product not found.")
+            try:
+                qty = validate_positive_decimal(raw["quantity"]).quantize(THREE_PLACES)
+            except ValueError as exc:
+                raise ValidationServiceError(code=str(exc), message="Transfer quantity must be a positive Decimal.") from exc
+
+            available = InventoryAnalyticsService.get_warehouse_product_qty(
+                company=company, warehouse_id=src_wh.id, product_id=prod.id
+            )
+            if qty > available:
+                raise ValidationServiceError(
+                    code="INSUFFICIENT_STOCK",
+                    message=f"Insufficient stock for {prod.code} in {src_wh.name}: available {available}, requested {qty}.",
+                )
+            unit_cost = avg_costs.get(prod.id, ZERO)
+            line_total = (qty * unit_cost).quantize(TWO_PLACES, rounding=ROUND_HALF_UP)
+            prepared.append((prod, qty, unit_cost, line_total))
+
+        doc_num = InventoryMovementService._next_doc_number(
+            company=company, doc_type=InventoryDocument.DocType.TRANSFER, doc_date=doc_date
+        )
+        now = timezone.now()
+        # Transfers do NOT create a sales entry or change company totals
+        doc = InventoryDocument.objects.create(
+            company=company,
+            branch=src_wh.branch,
+            document_number=doc_num,
+            doc_type=InventoryDocument.DocType.TRANSFER,
+            doc_date=doc_date,
+            warehouse=src_wh,
+            destination_warehouse=dst_wh,
+            status=InventoryDocument.Status.POSTED,
+            notes=(notes or "").strip(),
+            reference_key=(reference_key or "").strip(),
+            journal_entry=None,
+            created_by=actor,
+            approved_by=actor,
+            approved_at=now,
+        )
+
+        movements = []
+        for prod, qty, unit_cost, line_total in prepared:
+            movements.append(
+                StockMovement(
+                    company=company,
+                    document=doc,
+                    branch=src_wh.branch,
+                    warehouse=src_wh,
+                    product=prod,
+                    movement_type=StockMovement.MovementType.TRANSFER_OUT,
+                    movement_date=doc_date,
+                    quantity_in=ZERO_QTY,
+                    quantity_out=qty,
+                    unit_cost_iqd=unit_cost,
+                    total_cost_iqd=line_total,
+                    created_by=actor,
+                )
+            )
+            movements.append(
+                StockMovement(
+                    company=company,
+                    document=doc,
+                    branch=dst_wh.branch,
+                    warehouse=dst_wh,
+                    product=prod,
+                    movement_type=StockMovement.MovementType.TRANSFER_IN,
+                    movement_date=doc_date,
+                    quantity_in=qty,
+                    quantity_out=ZERO_QTY,
+                    unit_cost_iqd=unit_cost,
+                    total_cost_iqd=line_total,
+                    created_by=actor,
+                )
+            )
+        StockMovement.objects.bulk_create(movements)
+
+        AuditService.log(
+            action=AuditLog.Action.STOCK_TRANSFER_POSTED,
+            actor=actor,
+            company=company,
+            branch=src_wh.branch,
+            target_type="InventoryDocument",
+            target_id=doc.id,
+            metadata={"document_number": doc.document_number, "from": src_wh.code, "to": dst_wh.code},
+            request=request,
+        )
+        return doc
+
+    @staticmethod
+    @transaction.atomic
+    def post_stocktake_adjustment(
+        *,
+        company: Company,
+        membership: CompanyMembership,
+        warehouse_id,
+        doc_date: date,
+        lines: list[dict],
+        notes: str = "",
+        reference_key: str = "",
+        actor,
+        request=None,
+    ) -> InventoryDocument:
+        if not membership_has_permission(membership, "inventory.approve_adjustment"):
+            raise PermissionDeniedError(message="Not allowed to approve stocktake adjustments.")
+        if not lines:
+            raise ValidationServiceError(code="EMPTY_LINES", message="At least one stocktake line is required.")
+
+        wh = InventoryMovementService._get_allowed_warehouse(
+            company=company, membership=membership, warehouse_id=warehouse_id
+        )
+        avg_costs = InventoryAnalyticsService.compute_weighted_average_costs(company=company)
+        ChartOfAccountsService.ensure_default_chart(company=company, actor=actor)
+        inv_acc = Account.objects.for_company(company).get(system_code="INVENTORY")
+        exp_acc = Account.objects.for_company(company).get(system_code="EXPENSES")
+
+        diffs = []
+        total_shortage = ZERO
+        total_surplus = ZERO
+
+        for raw in lines:
+            prod = Product.objects.for_company(company).filter(id=raw["product_id"], is_active=True).first()
+            if prod is None:
+                raise ValidationServiceError(code="PRODUCT_NOT_FOUND", message="Active product not found.")
+            try:
+                actual_qty = to_decimal(raw["actual_quantity"]).quantize(THREE_PLACES)
+            except ValueError as exc:
+                raise ValidationServiceError(code=str(exc), message="Actual quantity must be a valid Decimal.") from exc
+            if actual_qty < ZERO_QTY:
+                raise ValidationServiceError(code="NEGATIVE_QUANTITY", message="Actual quantity cannot be negative.")
+
+            book_qty = InventoryAnalyticsService.get_warehouse_product_qty(
+                company=company, warehouse_id=wh.id, product_id=prod.id
+            )
+            diff = (actual_qty - book_qty).quantize(THREE_PLACES)
+            if diff == ZERO_QTY:
+                continue
+
+            unit_cost = avg_costs.get(prod.id, ZERO)
+            abs_val = (abs(diff) * unit_cost).quantize(TWO_PLACES, rounding=ROUND_HALF_UP)
+            if diff < ZERO_QTY:
+                total_shortage += abs_val
+            else:
+                total_surplus += abs_val
+            diffs.append((prod, diff, unit_cost, abs_val))
+
+        if not diffs:
+            raise ValidationServiceError(code="NO_DIFFERENCE", message="No stocktake differences to adjust.")
+
+        doc_num = InventoryMovementService._next_doc_number(
+            company=company, doc_type=InventoryDocument.DocType.ADJUSTMENT, doc_date=doc_date
+        )
+
+        je_lines = []
+        if total_shortage > ZERO:
+            je_lines.append(
+                {
+                    "account_id": str(exp_acc.id),
+                    "movement_type": JournalLine.MovementType.ADJUSTMENT,
+                    "debit": str(total_shortage),
+                    "credit": "0.00",
+                    "description": f"عجز جرد {doc_num} — {wh.name}",
+                }
+            )
+            je_lines.append(
+                {
+                    "account_id": str(inv_acc.id),
+                    "movement_type": JournalLine.MovementType.ADJUSTMENT,
+                    "debit": "0.00",
+                    "credit": str(total_shortage),
+                    "description": f"عجز جرد {doc_num} — {wh.name}",
+                }
+            )
+        if total_surplus > ZERO:
+            je_lines.append(
+                {
+                    "account_id": str(inv_acc.id),
+                    "movement_type": JournalLine.MovementType.ADJUSTMENT,
+                    "debit": str(total_surplus),
+                    "credit": "0.00",
+                    "description": f"زيادة جرد {doc_num} — {wh.name}",
+                }
+            )
+            je_lines.append(
+                {
+                    "account_id": str(exp_acc.id),
+                    "movement_type": JournalLine.MovementType.ADJUSTMENT,
+                    "debit": "0.00",
+                    "credit": str(total_surplus),
+                    "description": f"زيادة جرد {doc_num} — {wh.name}",
+                }
+            )
+
+        je = None
+        if je_lines:
+            je = JournalEntryService.create_system_entry(
+                company=company,
+                branch=wh.branch,
+                entry_date=doc_date,
+                entry_type=JournalEntry.EntryType.MANUAL,
+                description=notes or f"تسوية جرد مخزني — {wh.name} ({doc_num})",
+                source_module="INVENTORY_ADJUSTMENT",
+                source_reference=doc_num,
+                lines=je_lines,
+                actor=actor,
+                request=request,
+            )
+
+        now = timezone.now()
+        doc = InventoryDocument.objects.create(
+            company=company,
+            branch=wh.branch,
+            document_number=doc_num,
+            doc_type=InventoryDocument.DocType.ADJUSTMENT,
+            doc_date=doc_date,
+            warehouse=wh,
+            status=InventoryDocument.Status.POSTED,
+            notes=(notes or "").strip(),
+            reference_key=(reference_key or "").strip(),
+            journal_entry=je,
+            created_by=actor,
+            approved_by=actor,
+            approved_at=now,
+        )
+
+        StockMovement.objects.bulk_create(
+            [
+                StockMovement(
+                    company=company,
+                    document=doc,
+                    branch=wh.branch,
+                    warehouse=wh,
+                    product=prod,
+                    movement_type=(
+                        StockMovement.MovementType.ADJUSTMENT_OUT
+                        if diff < ZERO_QTY
+                        else StockMovement.MovementType.ADJUSTMENT_IN
+                    ),
+                    movement_date=doc_date,
+                    quantity_in=diff if diff > ZERO_QTY else ZERO_QTY,
+                    quantity_out=abs(diff) if diff < ZERO_QTY else ZERO_QTY,
+                    unit_cost_iqd=unit_cost,
+                    total_cost_iqd=abs_val,
+                    created_by=actor,
+                )
+                for prod, diff, unit_cost, abs_val in diffs
+            ]
+        )
+
+        AuditService.log(
+            action=AuditLog.Action.STOCK_ADJUSTMENT_POSTED,
+            actor=actor,
+            company=company,
+            branch=wh.branch,
+            target_type="InventoryDocument",
+            target_id=doc.id,
+            metadata={
+                "document_number": doc.document_number,
+                "shortage_iqd": str(total_shortage),
+                "surplus_iqd": str(total_surplus),
+                "journal_entry": je.entry_number if je else None,
+            },
+            request=request,
+        )
+        return doc
+
+    @staticmethod
+    def list_movements(
+        *,
+        company: Company,
+        membership: CompanyMembership,
+        product_id=None,
+        warehouse_id=None,
+        movement_type: str | None = None,
+        date_from: date | None = None,
+        date_to: date | None = None,
+    ):
+        if not membership_has_permission(membership, "inventory.view"):
+            raise PermissionDeniedError(message="Not allowed to view stock movements.")
+        qs = (
+            StockMovement.objects.for_company(company)
+            .select_related("document", "document__journal_entry", "warehouse", "branch", "product", "created_by")
+        )
+        if membership.branch_scope == CompanyMembership.BranchScope.SINGLE_BRANCH:
+            qs = qs.filter(branch_id=membership.assigned_branch_id)
+        if product_id:
+            qs = qs.filter(product_id=product_id)
+        if warehouse_id:
+            qs = qs.filter(warehouse_id=warehouse_id)
+        if movement_type:
+            qs = qs.filter(movement_type=movement_type)
+        if date_from:
+            qs = qs.filter(movement_date__gte=date_from)
+        if date_to:
+            qs = qs.filter(movement_date__lte=date_to)
+        return qs.order_by("-movement_date", "-created_at")[:200]

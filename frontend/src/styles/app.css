@@ -744,13 +744,15 @@
 }
 
 .status-active {
-  background-color: var(--success-bg);
-  color: var(--success);
+  background-color: #059669;
+  color: #ffffff;
+  font-weight: 700;
 }
 
 .status-inactive {
-  background-color: var(--danger-bg);
-  color: var(--danger);
+  background-color: #dc2626;
+  color: #ffffff;
+  font-weight: 700;
 }
 
 /* Modal */

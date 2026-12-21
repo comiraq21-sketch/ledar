@@ -29,6 +29,13 @@ class AuditLog(models.Model):
         JOURNAL_DELETED = "JOURNAL_DELETED", "Journal Entry Deleted"
         JOURNAL_POSTED = "JOURNAL_POSTED", "Journal Entry Posted"
         JOURNAL_REVERSED = "JOURNAL_REVERSED", "Journal Entry Reversed"
+        PRODUCT_CREATED = "PRODUCT_CREATED", "Product Created"
+        PRODUCT_UPDATED = "PRODUCT_UPDATED", "Product Updated"
+        PRODUCT_DEACTIVATED = "PRODUCT_DEACTIVATED", "Product Deactivated"
+        WAREHOUSE_CREATED = "WAREHOUSE_CREATED", "Warehouse Created"
+        STOCK_OPENING_POSTED = "STOCK_OPENING_POSTED", "Stock Opening Posted"
+        STOCK_TRANSFER_POSTED = "STOCK_TRANSFER_POSTED", "Stock Transfer Posted"
+        STOCK_ADJUSTMENT_POSTED = "STOCK_ADJUSTMENT_POSTED", "Stock Adjustment Posted"
 
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
     company = models.ForeignKey(

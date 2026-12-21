@@ -191,6 +191,8 @@ class BranchService:
             metadata={"name": branch.name, "code": branch.code},
             request=request,
         )
+        from apps.inventory.services import WarehouseService
+        WarehouseService.ensure_default_warehouse_for_branch(company=company, branch=branch)
         return branch
 
     @staticmethod

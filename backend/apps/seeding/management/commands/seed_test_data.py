@@ -7,6 +7,12 @@ from apps.accounts.models import User
 from apps.accounting.models import Account, JournalEntry, JournalLine
 from apps.accounting.services import ChartOfAccountsService, JournalEntryService
 from apps.audit.models import AuditLog
+from apps.inventory.models import Category, InventoryDocument, Product, UnitOfMeasure
+from apps.inventory.services import (
+    InventoryMovementService,
+    InventorySetupService,
+    WarehouseService,
+)
 from apps.audit.services import AuditService
 from apps.tenants.models import Branch, Company, CompanyMembership, Currency, ExchangeRate
 
@@ -312,6 +318,110 @@ class Command(BaseCommand):
                 lines=spec["lines"],
                 actor=owner_user,
                 active_branch=baghdad,
+            )
+
+        # Phase 03: Inventory TEST seed data (2 categories, 2 products, opening, transfer, stocktake)
+        InventorySetupService.ensure_defaults(company=company)
+        pcs_unit = UnitOfMeasure.objects.for_company(company).get(code="PCS")
+        wh_bgw = WarehouseService.ensure_default_warehouse_for_branch(company=company, branch=baghdad)
+        wh_bsr = WarehouseService.ensure_default_warehouse_for_branch(company=company, branch=basra)
+
+        cat_appl, _ = Category.objects.get_or_create(
+            company=company,
+            code="TEST-APPL",
+            defaults={"name": "TEST - أجهزة كهربائية", "is_active": True},
+        )
+        cat_elec, _ = Category.objects.get_or_create(
+            company=company,
+            code="TEST-ELEC",
+            defaults={"name": "TEST - شاشات وإلكترونيات", "is_active": True},
+        )
+
+        fridge, _ = Product.objects.get_or_create(
+            company=company,
+            code="TEST-FR-SAM14",
+            defaults={
+                "name": "TEST - ثلاجة سامسونج 14 قدم",
+                "name_en": "TEST - Samsung 14ft Fridge",
+                "name_ckb": "TEST - ساردکەرەوەی سامسونگ 14 پێ",
+                "category": cat_appl,
+                "barcode": "TEST-88010014",
+                "base_unit": pcs_unit,
+                "retail_price_iqd": Decimal("850000.00"),
+                "wholesale_price_iqd": Decimal("800000.00"),
+                "reorder_level": Decimal("5.000"),
+                "is_active": True,
+            },
+        )
+        tv, _ = Product.objects.get_or_create(
+            company=company,
+            code="TEST-TV-TCL43",
+            defaults={
+                "name": "TEST - تلفزيون TCL 43 بوصة",
+                "name_en": "TEST - TCL 43-inch TV",
+                "name_ckb": "TEST - تەلەفزیۆنی TCL 43 ئینج",
+                "category": cat_elec,
+                "barcode": "TEST-69010043",
+                "base_unit": pcs_unit,
+                "retail_price_iqd": Decimal("180000.00"),
+                "wholesale_price_iqd": Decimal("165000.00"),
+                "reorder_level": Decimal("10.000"),
+                "is_active": True,
+            },
+        )
+
+        if not InventoryDocument.objects.for_company(company).filter(reference_key="TEST-INV-OPN-BGW").exists():
+            InventoryMovementService.post_opening_stock(
+                company=company,
+                membership=owner_membership,
+                warehouse_id=wh_bgw.id,
+                doc_date=today,
+                notes="TEST - إدخال افتتاحي لمخزن بغداد",
+                reference_key="TEST-INV-OPN-BGW",
+                lines=[
+                    {"product_id": str(fridge.id), "quantity": "20", "unit_cost_iqd": "700000.00"},
+                    {"product_id": str(tv.id), "quantity": "30", "unit_cost_iqd": "140000.00"},
+                ],
+                actor=owner_user,
+            )
+
+        if not InventoryDocument.objects.for_company(company).filter(reference_key="TEST-INV-OPN-BSR").exists():
+            InventoryMovementService.post_opening_stock(
+                company=company,
+                membership=owner_membership,
+                warehouse_id=wh_bsr.id,
+                doc_date=today,
+                notes="TEST - إدخال افتتاحي لمخزن البصرة",
+                reference_key="TEST-INV-OPN-BSR",
+                lines=[
+                    {"product_id": str(fridge.id), "quantity": "7", "unit_cost_iqd": "700000.00"},
+                ],
+                actor=owner_user,
+            )
+
+        if not InventoryDocument.objects.for_company(company).filter(reference_key="TEST-INV-TRF-1").exists():
+            InventoryMovementService.post_transfer(
+                company=company,
+                membership=owner_membership,
+                source_warehouse_id=wh_bgw.id,
+                destination_warehouse_id=wh_bsr.id,
+                doc_date=today,
+                notes="TEST - تحويل 3 ثلاجات من بغداد إلى البصرة",
+                reference_key="TEST-INV-TRF-1",
+                lines=[{"product_id": str(fridge.id), "quantity": "3"}],
+                actor=owner_user,
+            )
+
+        if not InventoryDocument.objects.for_company(company).filter(reference_key="TEST-INV-ADJ-1").exists():
+            InventoryMovementService.post_stocktake_adjustment(
+                company=company,
+                membership=owner_membership,
+                warehouse_id=wh_bgw.id,
+                doc_date=today,
+                notes="TEST - تسوية جرد بغداد (تلفزيون فعلي 28)",
+                reference_key="TEST-INV-ADJ-1",
+                lines=[{"product_id": str(tv.id), "actual_quantity": "28"}],
+                actor=owner_user,
             )
 
         self.stdout.write(self.style.SUCCESS("LEDAR TEST seed data is ready."))

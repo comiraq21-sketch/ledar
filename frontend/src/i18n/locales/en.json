@@ -318,5 +318,117 @@
       "iqdTotals": "IQD Totals",
       "usdTotals": "USD Totals"
     }
+  },
+  "inventory": {
+    "subnav": {
+      "products": "Products",
+      "warehouses": "Warehouses",
+      "transfer": "Warehouse Transfer",
+      "stocktake": "Stocktake",
+      "movements": "Stock Movements",
+      "categories": "Categories",
+      "alerts": "Low Stock Alerts"
+    },
+    "title": "Inventory & Warehouses",
+    "subtitle": "Unified product catalog, movement-computed warehouse balances, and weighted-average valuation",
+    "totalValue": "Total Inventory Value",
+    "totalProducts": "Total Products",
+    "lowAlertsCount": "Low Stock Alerts",
+    "addProduct": "Add Product",
+    "openingStock": "Opening Stock",
+    "transferBtn": "Transfer Stock",
+    "searchPlaceholder": "Search by name, code, or barcode...",
+    "allCategories": "All Categories",
+    "allWarehouses": "All Warehouses",
+    "code": "Code",
+    "name": "Product Name",
+    "nameEn": "English Name (optional)",
+    "nameCkb": "Kurdish Name (optional)",
+    "category": "Category",
+    "barcode": "Barcode (optional)",
+    "baseUnit": "Base Unit",
+    "retailIqd": "Retail (IQD)",
+    "wholesaleIqd": "Wholesale (IQD)",
+    "retailUsd": "Retail USD (optional)",
+    "avgCost": "Avg Cost",
+    "reorderLevel": "Reorder Level",
+    "totalQty": "Total",
+    "stockValue": "Value (IQD)",
+    "status": "Status",
+    "trackExpiry": "Track expiry date",
+    "trackSerial": "Track serial number",
+    "statuses": {
+      "IN_STOCK": "In Stock",
+      "LOW_STOCK": "Low Stock",
+      "OUT_OF_STOCK": "Out of Stock"
+    },
+    "warehouses": {
+      "title": "Warehouses",
+      "addWarehouse": "Add Warehouse",
+      "code": "Warehouse Code",
+      "name": "Warehouse Name",
+      "branch": "Branch",
+      "productsCount": "Available SKUs",
+      "totalQty": "Total Quantity",
+      "totalValue": "Stock Value"
+    },
+    "transfer": {
+      "title": "Warehouse Transfer",
+      "subtitle": "Move quantities between warehouses at identical cost without altering company total",
+      "sourceWarehouse": "Source Warehouse",
+      "destWarehouse": "Destination Warehouse",
+      "date": "Transfer Date",
+      "notes": "Notes",
+      "product": "Product",
+      "available": "Available in Source",
+      "quantity": "Transfer Qty",
+      "submit": "Confirm Transfer",
+      "exceedsAvailable": "Requested quantity exceeds available stock in source warehouse.",
+      "success": "Transfer voucher posted successfully."
+    },
+    "stocktake": {
+      "title": "Stocktake & Adjustment",
+      "subtitle": "Enter actual counted quantities to compute variance and post automatic accounting entry",
+      "warehouse": "Warehouse",
+      "date": "Stocktake Date",
+      "bookQty": "Book Qty",
+      "actualQty": "Actual Qty",
+      "difference": "Difference",
+      "diffValue": "Variance Value (IQD)",
+      "approve": "Approve Stocktake & Post JE",
+      "success": "Stocktake approved and automatic journal entry posted."
+    },
+    "movements": {
+      "title": "Stock Movements Ledger",
+      "docNumber": "Voucher No.",
+      "type": "Movement Type",
+      "date": "Date",
+      "warehouse": "Warehouse",
+      "product": "Product",
+      "qtyIn": "In",
+      "qtyOut": "Out",
+      "unitCost": "Unit Cost",
+      "totalCost": "Total Cost",
+      "journalEntry": "Auto JE",
+      "empty": "No stock movements match the filter.",
+      "types": {
+        "OPENING_IN": "Opening In",
+        "TRANSFER_OUT": "Transfer Out",
+        "TRANSFER_IN": "Transfer In",
+        "ADJUSTMENT_IN": "Adjustment Surplus",
+        "ADJUSTMENT_OUT": "Adjustment Shortage"
+      }
+    },
+    "categories": {
+      "title": "Product Categories",
+      "addCategory": "Add Category",
+      "code": "Category Code",
+      "name": "Category Name"
+    },
+    "alerts": {
+      "title": "Low Stock Alerts",
+      "subtitle": "Products at or below their reorder level in a warehouse",
+      "empty": "No low stock alerts at this time."
+    }
   }
 }

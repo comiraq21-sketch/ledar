@@ -210,3 +210,108 @@ export interface DailyJournalResponse {
   };
   movements: DailyJournalMovement[];
 }
+
+export interface UnitOfMeasureItem {
+  id: string;
+  code: string;
+  name: string;
+  is_active: boolean;
+}
+
+export interface CategoryItem {
+  id: string;
+  code: string;
+  name: string;
+  is_active: boolean;
+}
+
+export interface WarehouseStatsItem {
+  id: string;
+  code: string;
+  name: string;
+  branch_id: string;
+  branch_name: string;
+  is_default: boolean;
+  is_active: boolean;
+  total_quantity: string;
+  products_count: number;
+  total_value_iqd: string;
+}
+
+export interface ProductWarehouseStock {
+  warehouse_id: string;
+  warehouse_code: string;
+  warehouse_name: string;
+  quantity: string;
+}
+
+export interface ProductItem {
+  id: string;
+  code: string;
+  name: string;
+  name_en: string;
+  name_ckb: string;
+  barcode: string | null;
+  category_id: string | null;
+  category_name: string | null;
+  base_unit_id: string;
+  base_unit_name: string;
+  secondary_unit_id: string | null;
+  secondary_unit_name: string | null;
+  conversion_factor: string | null;
+  retail_price_iqd: string;
+  wholesale_price_iqd: string;
+  retail_price_usd: string | null;
+  wholesale_price_usd: string | null;
+  reorder_level: string;
+  track_expiry: boolean;
+  track_serial: boolean;
+  is_active: boolean;
+  average_cost_iqd: string;
+  total_quantity: string;
+  total_value_iqd: string;
+  stock_status: 'IN_STOCK' | 'LOW_STOCK' | 'OUT_OF_STOCK';
+  warehouse_stocks: ProductWarehouseStock[];
+}
+
+export interface ProductsListResponse {
+  warehouses: Array<{ id: string; code: string; name: string; branch_name: string }>;
+  total_inventory_value_iqd: string;
+  products: ProductItem[];
+}
+
+export interface StockMovementItem {
+  id: string;
+  document_number: string;
+  doc_type: 'OPENING' | 'TRANSFER' | 'ADJUSTMENT';
+  movement_type: 'OPENING_IN' | 'TRANSFER_OUT' | 'TRANSFER_IN' | 'ADJUSTMENT_IN' | 'ADJUSTMENT_OUT';
+  movement_date: string;
+  warehouse_id: string;
+  warehouse_name: string;
+  branch_name: string;
+  product_id: string;
+  product_code: string;
+  product_name: string;
+  quantity_in: string;
+  quantity_out: string;
+  unit_cost_iqd: string;
+  total_cost_iqd: string;
+  journal_entry_id: string | null;
+  journal_entry_number: string | null;
+  created_by_name: string;
+  created_at: string;
+}
+
+export interface LowStockAlertItem {
+  product_id: string;
+  product_code: string;
+  product_name: string;
+  category_name: string | null;
+  unit_name: string;
+  warehouse_id: string;
+  warehouse_name: string;
+  branch_name: string;
+  quantity: string;
+  reorder_level: string;
+  severity: 'LOW_STOCK' | 'OUT_OF_STOCK';
+}
