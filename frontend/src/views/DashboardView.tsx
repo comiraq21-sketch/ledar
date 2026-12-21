@@ -75,8 +75,8 @@ export const DashboardView: React.FC<DashboardViewProps> = ({ onOpenAccounts }) 
 
         <div className="ref-toolbar">
           <span
-            className="pill-badge pill-slate"
-            style={{ backgroundColor: '#ffffff', border: '1px solid #dce5ef', padding: '7px 12px' }}
+            className="pill-badge"
+            style={{ backgroundColor: '#ffffff', color: '#0b2142', border: '1px solid #cbd5e1', padding: '7px 12px' }}
           >
             <Calendar size={14} color="#0f9d8f" />
             <span dir="ltr">{todayStr}</span>

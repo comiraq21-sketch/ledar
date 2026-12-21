@@ -492,6 +492,61 @@ export const NewJournalEntryView: React.FC<NewJournalEntryViewProps> = ({
           </span>
         </div>
       </div>
+
+      {/* Bottom Summary Cards & Immutability Strip (fills bottom area cleanly) */}
+      <div className="kpi-grid-4" style={{ marginTop: 18, marginBottom: 0 }}>
+        <div className="kpi-card">
+          <div>
+            <div className="kpi-label">{t('accounting.entry.debit')}</div>
+            <div className="kpi-value" style={{ color: '#059669' }} dir="ltr">
+              {formatDecimalString(totalDebitStr, true)} {currency}
+            </div>
+          </div>
+          <span className="kpi-icon-box kpi-icon-green">
+            <CheckCircle2 size={20} />
+          </span>
+        </div>
+
+        <div className="kpi-card">
+          <div>
+            <div className="kpi-label">{t('accounting.entry.credit')}</div>
+            <div className="kpi-value" style={{ color: '#dc2626' }} dir="ltr">
+              {formatDecimalString(totalCreditStr, true)} {currency}
+            </div>
+          </div>
+          <span className="kpi-icon-box kpi-icon-red">
+            <AlertCircle size={20} />
+          </span>
+        </div>
+
+        <div className="kpi-card">
+          <div>
+            <div className="kpi-label">{t('accounting.entry.difference')}</div>
+            <div className="kpi-value" dir="ltr">
+              {formatDecimalString(diffStr, true)} {currency}
+            </div>
+          </div>
+          <span className={`kpi-icon-box ${isBalanced ? 'kpi-icon-green' : 'kpi-icon-gold'}`}>
+            <Save size={20} />
+          </span>
+        </div>
+
+        <div className="kpi-card">
+          <div>
+            <div className="kpi-label">{t('accounting.entry.exchangeRate')}</div>
+            <div className="kpi-value" style={{ fontSize: 17 }} dir="ltr">
+              {currency === 'IQD' ? '1 IQD' : `1 USD = ${formatDecimalString(exchangeRate, true)} IQD`}
+            </div>
+          </div>
+          <span className="kpi-icon-box kpi-icon-navy">
+            <Plus size={20} />
+          </span>
+        </div>
+      </div>
+
+      <div className="audit-footer-strip">
+        <span>{t('accounting.entry.immutableNotice')}</span>
+      </div>
     </div>
   );
 };

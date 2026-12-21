@@ -931,9 +931,9 @@
 
 .ref-card {
   background-color: #ffffff;
-  border: 1px solid #e6ecf2;
+  border: 1px solid #d7e2ee;
   border-radius: 14px;
-  box-shadow: 0 4px 16px rgba(11, 34, 65, 0.05);
+  box-shadow: 0 10px 28px rgba(11, 33, 66, 0.1), 0 2px 6px rgba(11, 33, 66, 0.05);
   overflow: hidden;
 }
 
@@ -963,9 +963,9 @@
 
 .kpi-card {
   background-color: #ffffff;
-  border: 1px solid #e6ecf2;
+  border: 1px solid #d7e2ee;
   border-radius: 14px;
-  box-shadow: 0 4px 14px rgba(11, 34, 65, 0.05);
+  box-shadow: 0 10px 26px rgba(11, 33, 66, 0.1), 0 2px 6px rgba(11, 33, 66, 0.05);
   padding: 18px 20px;
   display: flex;
   align-items: flex-start;
@@ -1120,7 +1120,7 @@
   font-weight: 500;
 }
 
-/* Status & Movement Pills */
+/* Rich Saturated Status & Movement Pills (no pale pastels) */
 .pill-badge {
   display: inline-flex;
   align-items: center;
@@ -1133,29 +1133,32 @@
 }
 
 .pill-green {
-  background-color: #e6f7ef;
-  color: #0f766e;
-  border: 1px solid #a7f3d0;
+  background-color: #059669;
+  color: #ffffff;
+  border: 1px solid #047857;
 }
 
 .pill-blue {
-  background-color: #e8f1fd;
-  color: #1d4ed8;
+  background-color: #1d4ed8;
+  color: #ffffff;
+  border: 1px solid #1e40af;
 }
 
 .pill-amber {
-  background-color: #fef3c7;
-  color: #b45309;
+  background-color: #d97706;
+  color: #ffffff;
+  border: 1px solid #b45309;
 }
 
 .pill-red {
-  background-color: #fee2e2;
-  color: #b91c1c;
+  background-color: #dc2626;
+  color: #ffffff;
+  border: 1px solid #b91c1c;
 }
 
 .pill-slate {
-  background-color: #f1f5f9;
-  color: #475569;
+  background-color: #0b2142;
+  color: #ffffff;
 }
 
 .pill-doc {
@@ -1163,8 +1166,8 @@
   align-items: center;
   padding: 4px 10px;
   border-radius: 8px;
-  background-color: #e8f1fd;
-  color: #1e40af;
+  background-color: #1e40af;
+  color: #ffffff;
   font-weight: 700;
   font-size: 12.5px;
   font-variant-numeric: tabular-nums;
@@ -1342,9 +1345,9 @@
 
 .dash-kpi-card {
   background-color: #ffffff;
-  border: 1px solid #e6ecf2;
+  border: 1px solid #d7e2ee;
   border-radius: 16px;
-  box-shadow: 0 4px 16px rgba(11, 34, 65, 0.05);
+  box-shadow: 0 10px 28px rgba(11, 33, 66, 0.1), 0 2px 6px rgba(11, 33, 66, 0.05);
   padding: 20px 18px;
   display: flex;
   flex-direction: column;

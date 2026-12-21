@@ -73,8 +73,8 @@ export const DailyJournalView: React.FC<DailyJournalViewProps> = ({
         <div>
           <h1 className="ref-page-title">{t('accounting.daily.title')}</h1>
           <div style={{ display: 'flex', alignItems: 'center', gap: 12, marginTop: 8, flexWrap: 'wrap' }}>
-            <span className="pill-badge pill-slate" style={{ backgroundColor: '#ffffff', border: '1px solid #dce5ef' }}>
-              <MapPin size={14} color="#0f9d8f" />
+            <span className="pill-badge" style={{ backgroundColor: '#ffffff', color: '#0b2142', border: '1px solid #cbd5e1' }}>
+              <MapPin size={14} color="#0d9488" />
               {canFilterBranch ? (
                 <select
                   className="branch-select"
@@ -94,7 +94,7 @@ export const DailyJournalView: React.FC<DailyJournalViewProps> = ({
               )}
             </span>
 
-            <span className="pill-badge pill-slate" style={{ backgroundColor: '#ffffff', border: '1px solid #dce5ef' }}>
+            <span className="pill-badge" style={{ backgroundColor: '#ffffff', color: '#0b2142', border: '1px solid #cbd5e1' }}>
               <Calendar size={14} color="#0f9d8f" />
               <input
                 type="date"
