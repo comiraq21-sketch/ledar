@@ -44,18 +44,19 @@ interface NavSection {
   key: ModuleKey;
   permission: string;
   icon: React.ReactNode;
+  iconBg: string;
 }
 
 const NAV_SECTIONS: NavSection[] = [
-  { key: 'dashboard', permission: 'module.dashboard', icon: <LayoutDashboard size={18} /> },
-  { key: 'sales', permission: 'module.sales', icon: <ShoppingCart size={18} /> },
-  { key: 'purchases', permission: 'module.purchases', icon: <ShoppingBag size={18} /> },
-  { key: 'inventory', permission: 'module.inventory', icon: <Package size={18} /> },
-  { key: 'contacts', permission: 'module.contacts', icon: <Users size={18} /> },
-  { key: 'cash_banks', permission: 'module.cash_banks', icon: <Landmark size={18} /> },
-  { key: 'accounts', permission: 'module.accounts', icon: <BookOpen size={18} /> },
-  { key: 'reports', permission: 'module.reports', icon: <BarChart3 size={18} /> },
-  { key: 'settings', permission: 'module.settings', icon: <Settings size={18} /> },
+  { key: 'dashboard', permission: 'module.dashboard', icon: <LayoutDashboard size={15} />, iconBg: '#0d9488' },
+  { key: 'sales', permission: 'module.sales', icon: <ShoppingCart size={15} />, iconBg: '#2563eb' },
+  { key: 'purchases', permission: 'module.purchases', icon: <ShoppingBag size={15} />, iconBg: '#d97706' },
+  { key: 'inventory', permission: 'module.inventory', icon: <Package size={15} />, iconBg: '#7c3aed' },
+  { key: 'contacts', permission: 'module.contacts', icon: <Users size={15} />, iconBg: '#0891b2' },
+  { key: 'cash_banks', permission: 'module.cash_banks', icon: <Landmark size={15} />, iconBg: '#059669' },
+  { key: 'accounts', permission: 'module.accounts', icon: <BookOpen size={15} />, iconBg: '#0f766e' },
+  { key: 'reports', permission: 'module.reports', icon: <BarChart3 size={15} />, iconBg: '#c99a3b' },
+  { key: 'settings', permission: 'module.settings', icon: <Settings size={15} />, iconBg: '#475569' },
 ];
 
 function getInitials(name: string): string {
@@ -238,7 +239,9 @@ export const AppShell: React.FC = () => {
                 data-testid={`nav-${sec.key}`}
               >
                 <span className="nav-item-label">
-                  {sec.icon}
+                  <span className="nav-icon-square" style={{ backgroundColor: sec.iconBg }}>
+                    {sec.icon}
+                  </span>
                   <span>{t(`nav.${sec.key}`)}</span>
                 </span>
                 {isActive && (dir === 'rtl' ? <ChevronLeft size={16} /> : <ChevronRight size={16} />)}
@@ -296,7 +299,7 @@ export const AppShell: React.FC = () => {
       </aside>
 
       <div className="shell-main">
-        <header className="topbar">
+        <header className="topbar" data-testid="app-topbar">
           <div className="topbar-start">
             <button
               type="button"
@@ -308,15 +311,15 @@ export const AppShell: React.FC = () => {
               <Menu size={20} />
             </button>
 
-            <div className="breadcrumb-bar">
+            <div className="breadcrumb-bar" style={{ whiteSpace: 'nowrap' }}>
               <span>{t('nav.dashboard')}</span>
               <span>/</span>
               <strong>{t(`nav.${activeTab}`)}</strong>
             </div>
 
-            <div className="context-pill">
-              <Building2 size={14} color="#0b2142" />
-              {canSwitchCompany ? (
+            {canSwitchCompany && (
+              <div className="context-pill" style={{ padding: '4px 8px' }}>
+                <Building2 size={13} color="#0b2142" />
                 <select
                   className="branch-select"
                   aria-label={t('topbar.switchCompany')}
@@ -329,14 +332,10 @@ export const AppShell: React.FC = () => {
                     </option>
                   ))}
                 </select>
-              ) : (
-                <span className="context-value" data-testid="topbar-company">
-                  {session?.active_company?.name}
-                </span>
-              )}
-            </div>
+              </div>
+            )}
 
-            <div className="context-pill">
+            <div className="context-pill" style={{ padding: '4px 10px', whiteSpace: 'nowrap' }}>
               <span className="context-label">{t('topbar.branch')}:</span>
               {canSwitchBranch ? (
                 <select
@@ -367,25 +366,49 @@ export const AppShell: React.FC = () => {
           <div className="topbar-end">
             <div className="topbar-search">
               <Search size={14} className="topbar-search-icon" />
-              <input type="text" placeholder={t('common.quickSearch')} aria-label={t('common.quickSearch')} />
+              <input
+                type="text"
+                placeholder={t('common.quickSearch')}
+                aria-label={t('common.quickSearch')}
+                style={{ width: 148 }}
+              />
             </div>
 
-            <LanguageSwitcher />
+            <LanguageSwitcher compact />
 
             <button type="button" className="icon-btn" aria-label="Notifications">
-              <Bell size={18} />
+              <Bell size={17} />
               <span className="notif-dot" />
             </button>
 
             <button type="button" className="icon-btn" aria-label="Help">
-              <HelpCircle size={18} />
+              <HelpCircle size={17} />
             </button>
 
-            <div className="user-chip" style={{ backgroundColor: '#ffffff', border: '1px solid #e2e8f0' }}>
-              <span className="avatar-circle avatar-circle-navy" style={{ width: 28, height: 28, fontSize: 11 }}>
+            <div
+              className="user-chip"
+              style={{
+                backgroundColor: '#ffffff',
+                border: '1px solid #d7e0ea',
+                padding: '4px 8px',
+                whiteSpace: 'nowrap',
+              }}
+            >
+              <span className="avatar-circle avatar-circle-navy" style={{ width: 26, height: 26, fontSize: 11 }}>
                 {initials}
               </span>
-              <span style={{ fontWeight: 700, color: '#0b2142', fontSize: 13 }}>{userName}</span>
+              <span
+                style={{
+                  fontWeight: 700,
+                  color: '#0b2142',
+                  fontSize: 12.5,
+                  maxWidth: 130,
+                  overflow: 'hidden',
+                  textOverflow: 'ellipsis',
+                }}
+              >
+                {userName}
+              </span>
             </div>
           </div>
         </header>

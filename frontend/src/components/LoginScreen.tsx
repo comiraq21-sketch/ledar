@@ -1,5 +1,18 @@
 import React, { useState } from 'react';
-import { Eye, EyeOff, Lock } from 'lucide-react';
+import {
+  ArrowLeft,
+  ArrowRight,
+  Building2,
+  CheckCircle2,
+  Cloud,
+  Eye,
+  EyeOff,
+  Globe,
+  Lock,
+  Mail,
+  ShieldCheck,
+  Smartphone,
+} from 'lucide-react';
 import { ApiError } from '../api/client';
 import { useAuth } from '../context/AuthContext';
 import { useI18n } from '../i18n/I18nContext';
@@ -7,7 +20,7 @@ import { BrandLogo } from './BrandLogo';
 import { LanguageSwitcher } from './LanguageSwitcher';
 
 export const LoginScreen: React.FC = () => {
-  const { t } = useI18n();
+  const { t, dir } = useI18n();
   const { login } = useAuth();
 
   const [email, setEmail] = useState('');
@@ -47,97 +60,161 @@ export const LoginScreen: React.FC = () => {
   };
 
   return (
-    <div className="auth-page">
-      <header className="auth-header">
-        <div style={{ fontWeight: 700, color: 'var(--ledar-navy)', fontSize: 15 }}>
-          {t('brand.name')}
+    <div className="login-split-page" data-testid="login-screen">
+      {/* Dark Navy Brand Hero Panel (matches Login reference) */}
+      <section className="login-hero-panel">
+        <div className="login-hero-top">
+          <BrandLogo variant="dark" />
         </div>
-        <LanguageSwitcher />
-      </header>
 
-      <main className="auth-main">
-        <section className="auth-card" aria-label={t('login.title')}>
-          <div className="auth-brand">
-            <BrandLogo className="auth-brand-logo" />
-            <p className="auth-brand-subtitle">{t('brand.subtitle')}</p>
+        <div className="login-hero-body">
+          <h2 className="login-hero-title">{t('login.heroTitle')}</h2>
+          <div className="login-hero-accent-line" />
+          <p className="login-hero-subtitle">{t('login.heroSubtitle')}</p>
+
+          <div className="login-features-grid">
+            <div className="login-feature-card">
+              <span className="login-feature-icon">
+                <CheckCircle2 size={20} />
+              </span>
+              <div className="login-feature-title">{t('login.feature1Title')}</div>
+              <div className="login-feature-desc">{t('login.feature1Desc')}</div>
+            </div>
+
+            <div className="login-feature-card">
+              <span className="login-feature-icon">
+                <Building2 size={20} />
+              </span>
+              <div className="login-feature-title">{t('login.feature2Title')}</div>
+              <div className="login-feature-desc">{t('login.feature2Desc')}</div>
+            </div>
+
+            <div className="login-feature-card">
+              <span className="login-feature-icon">
+                <Globe size={20} />
+              </span>
+              <div className="login-feature-title">{t('login.feature3Title')}</div>
+              <div className="login-feature-desc">{t('login.feature3Desc')}</div>
+            </div>
           </div>
+        </div>
 
-          <h1 className="auth-title">{t('login.title')}</h1>
-          <p className="auth-subtitle">{t('login.subtitle')}</p>
+        <div className="login-hero-footer">
+          <span>
+            <Smartphone size={14} /> {t('login.trustDevices')}
+          </span>
+          <span>
+            <Cloud size={14} /> {t('login.trustBackup')}
+          </span>
+          <span>
+            <ShieldCheck size={14} /> {t('login.trustSsl')}
+          </span>
+        </div>
+      </section>
 
-          <form className="auth-form" onSubmit={handleSubmit} noValidate>
-            {errorText && (
-              <div className="alert alert-error" role="alert" data-testid="login-error">
-                {errorText}
-              </div>
-            )}
+      {/* Clean White Form Panel (matches Login reference) */}
+      <section className="login-form-panel">
+        <header className="login-form-topbar">
+          <div className="login-mobile-logo">
+            <BrandLogo className="sidebar-logo" />
+          </div>
+          <LanguageSwitcher compact />
+        </header>
 
-            <div className="field">
-              <label className="field-label" htmlFor="login-email">
-                {t('login.email')}
-              </label>
-              <input
-                id="login-email"
-                type="email"
-                className="input"
-                autoComplete="email"
-                required
-                value={email}
-                onChange={(e) => setEmail(e.target.value)}
-                placeholder={t('login.emailPlaceholder')}
-                dir="ltr"
-              />
+        <div className="login-form-center">
+          <div className="login-form-box">
+            <div className="login-heading-wrap">
+              <h1 className="login-heading">{t('login.title')}</h1>
+              <div className="login-gold-underline" />
+              <p className="login-subheading">{t('login.subtitle')}</p>
             </div>
 
-            <div className="field">
-              <label className="field-label" htmlFor="login-password">
-                {t('login.password')}
-              </label>
-              <div className="password-wrap">
+            <form className="auth-form" onSubmit={handleSubmit} noValidate>
+              {errorText && (
+                <div className="alert alert-error" role="alert" data-testid="login-error">
+                  {errorText}
+                </div>
+              )}
+
+              <div className="field">
+                <label className="field-label" htmlFor="login-email">
+                  {t('login.email')}
+                </label>
+                <div className="input-icon-wrap">
+                  <Mail size={17} className="input-leading-icon" />
+                  <input
+                    id="login-email"
+                    type="email"
+                    className="input input-with-leading"
+                    autoComplete="email"
+                    required
+                    value={email}
+                    onChange={(e) => setEmail(e.target.value)}
+                    placeholder={t('login.emailPlaceholder')}
+                    dir="ltr"
+                  />
+                </div>
+              </div>
+
+              <div className="field">
+                <label className="field-label" htmlFor="login-password">
+                  {t('login.password')}
+                </label>
+                <div className="password-wrap input-icon-wrap">
+                  <Lock size={17} className="input-leading-icon" />
+                  <input
+                    id="login-password"
+                    type={showPassword ? 'text' : 'password'}
+                    className="input input-with-leading"
+                    autoComplete="current-password"
+                    required
+                    value={password}
+                    onChange={(e) => setPassword(e.target.value)}
+                    placeholder={t('login.passwordPlaceholder')}
+                    dir="ltr"
+                  />
+                  <button
+                    type="button"
+                    className="password-toggle"
+                    onClick={() => setShowPassword((prev) => !prev)}
+                    aria-label={showPassword ? t('login.hidePassword') : t('login.showPassword')}
+                    title={showPassword ? t('login.hidePassword') : t('login.showPassword')}
+                  >
+                    {showPassword ? <EyeOff size={18} /> : <Eye size={18} />}
+                  </button>
+                </div>
+              </div>
+
+              <label className="checkbox-row">
                 <input
-                  id="login-password"
-                  type={showPassword ? 'text' : 'password'}
-                  className="input"
-                  autoComplete="current-password"
-                  required
-                  value={password}
-                  onChange={(e) => setPassword(e.target.value)}
-                  placeholder={t('login.passwordPlaceholder')}
-                  dir="ltr"
+                  type="checkbox"
+                  checked={rememberMe}
+                  onChange={(e) => setRememberMe(e.target.checked)}
                 />
-                <button
-                  type="button"
-                  className="password-toggle"
-                  onClick={() => setShowPassword((prev) => !prev)}
-                  aria-label={showPassword ? t('login.hidePassword') : t('login.showPassword')}
-                  title={showPassword ? t('login.hidePassword') : t('login.showPassword')}
-                >
-                  {showPassword ? <EyeOff size={18} /> : <Eye size={18} />}
-                </button>
-              </div>
-            </div>
+                <span>{t('login.rememberMe')}</span>
+              </label>
 
-            <label className="checkbox-row">
-              <input
-                type="checkbox"
-                checked={rememberMe}
-                onChange={(e) => setRememberMe(e.target.checked)}
-              />
-              <span>{t('login.rememberMe')}</span>
-            </label>
+              <button
+                type="submit"
+                className="btn-login-emerald"
+                disabled={submitting || !email.trim() || !password}
+                data-testid="login-submit"
+              >
+                <span>{submitting ? t('login.submitting') : t('login.submit')}</span>
+                {dir === 'rtl' ? <ArrowLeft size={18} /> : <ArrowRight size={18} />}
+              </button>
+            </form>
+          </div>
+        </div>
 
-            <button
-              type="submit"
-              className="btn btn-primary"
-              disabled={submitting || !email.trim() || !password}
-              data-testid="login-submit"
-            >
-              <Lock size={16} />
-              <span>{submitting ? t('login.submitting') : t('login.submit')}</span>
-            </button>
-          </form>
-        </section>
-      </main>
+        <footer className="login-form-footer">
+          <div className="login-ssl-badge">
+            <ShieldCheck size={15} color="#0d9488" />
+            <span>{t('login.trustSsl')}</span>
+          </div>
+          <div className="login-copyright">{t('login.copyright')}</div>
+        </footer>
+      </section>
     </div>
   );
 };

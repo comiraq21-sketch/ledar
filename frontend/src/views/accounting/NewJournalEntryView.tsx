@@ -343,8 +343,8 @@ export const NewJournalEntryView: React.FC<NewJournalEntryViewProps> = ({
                 <th style={{ minWidth: 110 }}>{t('accounting.entry.partyType')}</th>
                 <th style={{ minWidth: 140 }}>{t('accounting.entry.partyName')}</th>
                 <th style={{ minWidth: 115 }}>{t('accounting.entry.movementType')}</th>
-                <th style={{ minWidth: 120 }}>{t('accounting.entry.debit')}</th>
-                <th style={{ minWidth: 120 }}>{t('accounting.entry.credit')}</th>
+                <th className="th-debit-accent" style={{ minWidth: 125 }}>{t('accounting.entry.debit')}</th>
+                <th className="th-credit-accent" style={{ minWidth: 125 }}>{t('accounting.entry.credit')}</th>
                 <th style={{ minWidth: 150 }}>{t('accounting.entry.description')}</th>
                 <th style={{ width: 48 }} />
               </tr>
@@ -403,11 +403,11 @@ export const NewJournalEntryView: React.FC<NewJournalEntryViewProps> = ({
                       ))}
                     </select>
                   </td>
-                  <td>
+                  <td className="td-debit-accent">
                     <input
                       type="text"
                       inputMode="decimal"
-                      className="input"
+                      className="input input-debit"
                       dir="ltr"
                       placeholder="0.00"
                       value={line.debit}
@@ -415,11 +415,11 @@ export const NewJournalEntryView: React.FC<NewJournalEntryViewProps> = ({
                       data-testid={`line-debit-${index}`}
                     />
                   </td>
-                  <td>
+                  <td className="td-credit-accent">
                     <input
                       type="text"
                       inputMode="decimal"
-                      className="input"
+                      className="input input-credit"
                       dir="ltr"
                       placeholder="0.00"
                       value={line.credit}
