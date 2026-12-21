@@ -42,6 +42,15 @@ import {
   LowStockAlertsSubView,
   WarehousesSubView,
 } from '../views/inventory/WarehousesCategoriesAlertsViews';
+import { SalesInvoicesListView } from '../views/sales/SalesInvoicesListView';
+import { NewSalesInvoiceView } from '../views/sales/NewSalesInvoiceView';
+import { SalesInvoiceDetailView } from '../views/sales/SalesInvoiceDetailView';
+import { PosCashierView } from '../views/sales/PosCashierView';
+import {
+  CustomerReceiptsView,
+  QuotationsView,
+  SalesReturnsView,
+} from '../views/sales/SalesSubViews';
 
 export type ModuleKey =
   | 'dashboard'
@@ -84,12 +93,12 @@ const NAV_SECTIONS: NavSection[] = [
     iconBg: '#2563eb',
     children: [
       { id: 'sales.invoices', labelKey: 'nav.sub.sales_invoices' },
-      { id: 'sales.new_invoice', labelKey: 'nav.sub.sales_new_invoice' },
-      { id: 'sales.pos', labelKey: 'nav.sub.sales_pos' },
-      { id: 'sales.returns', labelKey: 'nav.sub.sales_returns' },
-      { id: 'sales.quotes', labelKey: 'nav.sub.sales_quotes' },
-      { id: 'sales.receipts', labelKey: 'nav.sub.sales_receipts' },
-      { id: 'sales.reports', labelKey: 'nav.sub.sales_reports' },
+      { id: 'sales.new_invoice', labelKey: 'nav.sub.sales_new_invoice', permission: 'sales.manage' },
+      { id: 'sales.pos', labelKey: 'nav.sub.sales_pos', permission: 'sales.pos' },
+      { id: 'sales.returns', labelKey: 'nav.sub.sales_returns', permission: 'sales.view' },
+      { id: 'sales.quotes', labelKey: 'nav.sub.sales_quotes', permission: 'sales.view' },
+      { id: 'sales.receipts', labelKey: 'nav.sub.sales_receipts', permission: 'sales.view' },
+      { id: 'sales.reports', labelKey: 'nav.sub.sales_reports', permission: 'sales.view' },
     ],
   },
   {
@@ -203,6 +212,21 @@ export const AppShell: React.FC = () => {
 
   const [isMobile, setIsMobile] = useState<boolean>(() => window.innerWidth < 768);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const [desktopCollapsed, setDesktopCollapsed] = useState<boolean>(
+    () => localStorage.getItem('ledar_sidebar_collapsed') === 'true'
+  );
+
+  const toggleSidebar = useCallback(() => {
+    if (isMobile) {
+      setMobileMenuOpen((prev) => !prev);
+    } else {
+      setDesktopCollapsed((prev) => {
+        const next = !prev;
+        localStorage.setItem('ledar_sidebar_collapsed', String(next));
+        return next;
+      });
+    }
+  }, [isMobile]);
 
   // Expanded sidebar submenus
   const [expandedMenus, setExpandedMenus] = useState<Record<string, boolean>>({});
@@ -410,6 +434,53 @@ export const AppShell: React.FC = () => {
     if (id === 'inventory.categories') return <CategoriesSubView />;
     if (id === 'inventory.alerts') return <LowStockAlertsSubView />;
 
+    // Sales views
+    if (id === 'sales.invoices') {
+      return (
+        <SalesInvoicesListView
+          onOpenInvoice={(invId, invNum) =>
+            openTab({ id: `invoice:${invId}`, parentModule: 'sales', customLabel: invNum })
+          }
+          onNewInvoice={() =>
+            openTab({ id: 'sales.new_invoice', parentModule: 'sales', labelKey: 'nav.sub.sales_new_invoice' })
+          }
+        />
+      );
+    }
+    if (id === 'sales.new_invoice') {
+      return (
+        <NewSalesInvoiceView
+          onCreated={(inv) => {
+            setTabDirty(id, false);
+            openTab({ id: `invoice:${inv.id}`, parentModule: 'sales', customLabel: inv.invoice_number });
+          }}
+          onDirtyChange={(d) => setTabDirty(id, d)}
+        />
+      );
+    }
+    if (id === 'sales.pos') return <PosCashierView />;
+    if (id === 'sales.returns') return <SalesReturnsView />;
+    if (id === 'sales.quotes') {
+      return (
+        <QuotationsView
+          onConverted={(inv) =>
+            openTab({ id: `invoice:${inv.id}`, parentModule: 'sales', customLabel: inv.invoice_number })
+          }
+        />
+      );
+    }
+    if (id === 'sales.receipts') return <CustomerReceiptsView />;
+    if (id.startsWith('invoice:')) {
+      const invId = id.slice('invoice:'.length);
+      return (
+        <SalesInvoiceDetailView
+          invoiceId={invId}
+          onBack={() => performCloseTab(id)}
+          onOpenJournalEntry={(jeId, label) => openEntryDetailTab(jeId, label)}
+        />
+      );
+    }
+
     // Settings views
     if (id === 'settings.company' || id === 'settings.languages_currencies') {
       return <SettingsView initialSubTab="company" onDirtyChange={(d) => setTabDirty(id, d)} />;
@@ -435,9 +506,13 @@ export const AppShell: React.FC = () => {
         onClick={() => setMobileMenuOpen(false)}
       />
 
-      <aside className={`sidebar ${mobileMenuOpen ? 'mobile-open' : ''}`} aria-label={t('nav.menu')}>
+      <aside
+        className={`sidebar ${mobileMenuOpen ? 'mobile-open' : ''} ${desktopCollapsed ? 'desktop-collapsed' : ''}`}
+        aria-label={t('nav.menu')}
+        data-testid="app-sidebar"
+      >
         <div className="sidebar-brand">
-          <BrandLogo variant="dark" />
+          <BrandLogo variant={desktopCollapsed && !isMobile ? 'icon' : 'dark'} />
           {isMobile && (
             <button
               type="button"
@@ -494,6 +569,10 @@ export const AppShell: React.FC = () => {
                   type="button"
                   className={`nav-item ${isParentActive ? 'active' : ''}`}
                   onClick={() => {
+                    if (desktopCollapsed && !isMobile) {
+                      setDesktopCollapsed(false);
+                      localStorage.setItem('ledar_sidebar_collapsed', 'false');
+                    }
                     if (hasChildren) {
                       setExpandedMenus((prev) => ({ ...prev, [sec.key]: !prev[sec.key] }));
                     } else {
@@ -501,25 +580,28 @@ export const AppShell: React.FC = () => {
                     }
                   }}
                   aria-expanded={hasChildren ? isExpanded : undefined}
+                  title={t(`nav.${sec.key}`)}
                   data-testid={`nav-${sec.key}`}
                 >
                   <span className="nav-item-label">
                     <span className="nav-icon-square" style={{ backgroundColor: sec.iconBg }}>
                       {sec.icon}
                     </span>
-                    <span>{t(`nav.${sec.key}`)}</span>
+                    <span className="nav-item-text">{t(`nav.${sec.key}`)}</span>
                   </span>
-                  {hasChildren ? (
-                    isExpanded ? (
-                      <ChevronDown size={16} />
-                    ) : dir === 'rtl' ? (
-                      <ChevronLeft size={16} />
-                    ) : (
-                      <ChevronRight size={16} />
-                    )
-                  ) : isParentActive ? (
-                    dir === 'rtl' ? <ChevronLeft size={16} /> : <ChevronRight size={16} />
-                  ) : null}
+                  <span className="nav-item-chevron">
+                    {hasChildren ? (
+                      isExpanded ? (
+                        <ChevronDown size={16} />
+                      ) : dir === 'rtl' ? (
+                        <ChevronLeft size={16} />
+                      ) : (
+                        <ChevronRight size={16} />
+                      )
+                    ) : isParentActive ? (
+                      dir === 'rtl' ? <ChevronLeft size={16} /> : <ChevronRight size={16} />
+                    ) : null}
+                  </span>
                 </button>
 
                 {hasChildren && isExpanded && (
@@ -565,7 +647,7 @@ export const AppShell: React.FC = () => {
           <div className="sidebar-user-row">
             <div style={{ display: 'flex', alignItems: 'center', gap: 10, minWidth: 0 }}>
               <span className="avatar-circle">{initials}</span>
-              <div style={{ minWidth: 0 }}>
+              <div className="sidebar-user-meta" style={{ minWidth: 0 }}>
                 <div
                   style={{
                     fontSize: 13,
@@ -605,12 +687,13 @@ export const AppShell: React.FC = () => {
           <div className="topbar-start">
             <button
               type="button"
-              className="mobile-menu-btn"
-              onClick={() => setMobileMenuOpen(true)}
-              aria-label={t('nav.menu')}
-              data-testid="mobile-menu-btn"
+              className="sidebar-toggle-btn"
+              onClick={toggleSidebar}
+              aria-label={t('sales.toggleSidebar')}
+              title={t('sales.toggleSidebar')}
+              data-testid="sidebar-toggle-btn"
             >
-              <Menu size={20} />
+              <Menu size={19} />
             </button>
 
             <div className="breadcrumb-bar" style={{ whiteSpace: 'nowrap' }}>

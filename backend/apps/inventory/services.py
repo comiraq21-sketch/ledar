@@ -566,6 +566,9 @@ class InventoryMovementService:
             InventoryDocument.DocType.OPENING: "OPN",
             InventoryDocument.DocType.TRANSFER: "TRF",
             InventoryDocument.DocType.ADJUSTMENT: "ADJ",
+            InventoryDocument.DocType.SALE: "SAL",
+            InventoryDocument.DocType.SALE_RETURN: "SRT",
+            InventoryDocument.DocType.SALE_CANCEL: "SCL",
         }
         prefix = f"{prefix_map[doc_type]}-{doc_date.year}-"
         last = (

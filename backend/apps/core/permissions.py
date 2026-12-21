@@ -18,6 +18,12 @@ ROLE_PERMISSIONS = {
         "inventory.view",
         "inventory.manage",
         "inventory.approve_adjustment",
+        "sales.view",
+        "sales.manage",
+        "sales.pos",
+        "sales.return_cancel",
+        "sales.receipt",
+        "sales.view_prices",
         "module.dashboard",
         "module.sales",
         "module.purchases",
@@ -42,6 +48,12 @@ ROLE_PERMISSIONS = {
         "inventory.view",
         "inventory.manage",
         "inventory.approve_adjustment",
+        "sales.view",
+        "sales.manage",
+        "sales.pos",
+        "sales.return_cancel",
+        "sales.receipt",
+        "sales.view_prices",
         "module.dashboard",
         "module.sales",
         "module.purchases",
@@ -62,6 +74,9 @@ ROLE_PERMISSIONS = {
         "accounting.manage",
         "inventory.view",
         "inventory.approve_adjustment",
+        "sales.view",
+        "sales.return_cancel",
+        "sales.view_prices",
         "module.dashboard",
         "module.sales",
         "module.purchases",
@@ -76,6 +91,11 @@ ROLE_PERMISSIONS = {
         "company.view",
         "exchange_rate.view",
         "branch.view",
+        "sales.view",
+        "sales.manage",
+        "sales.pos",
+        "sales.receipt",
+        "sales.view_prices",
         "module.dashboard",
         "module.sales",
         "module.contacts",
@@ -87,7 +107,9 @@ ROLE_PERMISSIONS = {
         "inventory.view",
         "inventory.manage",
         "inventory.approve_adjustment",
+        "sales.view_quantities_only",
         "module.dashboard",
+        "module.sales",
         "module.purchases",
         "module.inventory",
         "module.contacts",
@@ -98,6 +120,8 @@ ROLE_PERMISSIONS = {
         "branch.view",
         "accounting.view",
         "inventory.view",
+        "sales.view",
+        "sales.view_prices",
         "module.dashboard",
         "module.sales",
         "module.purchases",
@@ -138,3 +162,13 @@ def require_tenant_permission(perm_key: str):
             return membership_has_permission(request.tenant_membership, perm_key)
 
     return _TenantPermission
+
+
+def require_any_tenant_permission(*perm_keys: str):
+    class _AnyTenantPermission(HasActiveTenantContext):
+        def has_permission(self, request, view):
+            if not super().has_permission(request, view):
+                return False
+            return any(membership_has_permission(request.tenant_membership, k) for k in perm_keys)
+
+    return _AnyTenantPermission

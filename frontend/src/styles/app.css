@@ -1732,6 +1732,140 @@
   }
 }
 
+/* Phase 04: Collapsible Desktop Sidebar + POS Grid + Print Layouts */
+.sidebar {
+  transition: width 0.2s ease, transform 0.2s ease;
+}
+
+.sidebar-toggle-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 36px;
+  height: 36px;
+  border-radius: 9px;
+  border: 1px solid #cbd5e1;
+  background-color: #ffffff;
+  color: #0b2142;
+  cursor: pointer;
+  flex-shrink: 0;
+}
+
+.sidebar-toggle-btn:hover {
+  background-color: #eef2f7;
+}
+
+@media (min-width: 768px) {
+  .sidebar.desktop-collapsed {
+    width: 70px;
+  }
+
+  .sidebar.desktop-collapsed .sidebar-brand {
+    justify-content: center;
+    padding: 12px 8px;
+  }
+
+  .sidebar.desktop-collapsed .sidebar-company-card,
+  .sidebar.desktop-collapsed .sidebar-submenu,
+  .sidebar.desktop-collapsed .sidebar-version-box,
+  .sidebar.desktop-collapsed .nav-item-text,
+  .sidebar.desktop-collapsed .nav-item-chevron,
+  .sidebar.desktop-collapsed .sidebar-user-meta {
+    display: none;
+  }
+
+  .sidebar.desktop-collapsed .nav-item {
+    justify-content: center;
+    padding: 10px 6px;
+  }
+
+  .sidebar.desktop-collapsed .sidebar-user-row {
+    flex-direction: column;
+    gap: 8px;
+  }
+}
+
+.pos-layout {
+  display: grid;
+  grid-template-columns: 1.35fr 1fr;
+  gap: 18px;
+  align-items: start;
+}
+
+@media (max-width: 960px) {
+  .pos-layout {
+    grid-template-columns: 1fr;
+  }
+}
+
+.pos-products-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(185px, 1fr));
+  gap: 12px;
+}
+
+.pos-product-card {
+  background-color: #ffffff;
+  border: 1px solid #d7e2ee;
+  border-radius: 12px;
+  padding: 14px;
+  text-align: start;
+  cursor: pointer;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  box-shadow: 0 4px 12px rgba(11, 33, 66, 0.06);
+  transition: border-color 0.14s ease, transform 0.14s ease;
+}
+
+.pos-product-card:hover:not(:disabled) {
+  border-color: #0d9488;
+  transform: translateY(-1px);
+}
+
+.pos-product-card:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.print-sheet-a4 {
+  background-color: #ffffff;
+  padding: 24px;
+  max-width: 780px;
+  width: 100%;
+  border-radius: 12px;
+}
+
+.print-sheet-thermal {
+  background-color: #ffffff;
+  padding: 16px;
+  width: 302px;
+  max-width: 100%;
+  margin: 0 auto;
+  border-radius: 10px;
+  font-size: 12.5px;
+}
+
+@media print {
+  body * {
+    visibility: hidden;
+  }
+  .print-area-active,
+  .print-area-active * {
+    visibility: visible;
+  }
+  .print-area-active {
+    position: fixed;
+    inset: 0;
+    background: #ffffff;
+    padding: 12px;
+    box-shadow: none !important;
+  }
+  .no-print {
+    display: none !important;
+  }
+}
+
 /* Mobile Responsive (< 768px): NO tabs, slide-over sidebar */
 .sidebar-backdrop {
   display: none;

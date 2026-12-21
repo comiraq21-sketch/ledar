@@ -4,7 +4,7 @@ import { useI18n } from '../i18n/I18nContext';
 
 interface BrandLogoProps {
   className?: string;
-  variant?: 'light' | 'dark';
+  variant?: 'light' | 'dark' | 'icon';
 }
 
 export const BrandLogo: React.FC<BrandLogoProps> = ({
@@ -12,6 +12,26 @@ export const BrandLogo: React.FC<BrandLogoProps> = ({
   variant = 'light',
 }) => {
   const { t } = useI18n();
+
+  if (variant === 'icon') {
+    return (
+      <svg
+        width="38"
+        height="38"
+        viewBox="0 0 74 70"
+        fill="none"
+        xmlns="http://www.w3.org/2000/svg"
+        role="img"
+        aria-label={t('brand.name')}
+      >
+        <path d="M8 15L22 7V58H42L35 67H8V15Z" fill="#18497E" />
+        <path d="M26 11L39 4V42L26 53V11Z" fill="#0F9D8F" />
+        <path d="M43 17L55 21V36L43 46V17Z" fill="#14B8A6" />
+        <path d="M20 46L33 58L66 26L56 26L33 47L26 40L20 46Z" fill="#14B8A6" />
+        <path d="M44 58H64L57 67H37L44 58Z" fill="#D4A64A" />
+      </svg>
+    );
+  }
 
   if (variant === 'dark') {
     return (

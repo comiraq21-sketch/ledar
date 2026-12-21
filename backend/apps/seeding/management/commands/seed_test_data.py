@@ -13,6 +13,12 @@ from apps.inventory.services import (
     InventorySetupService,
     WarehouseService,
 )
+from apps.sales.models import CustomerReceipt, PriceTier, SalesInvoice, SalesReturn
+from apps.sales.services import (
+    CustomerReceiptService,
+    SalesInvoiceService,
+    SalesReturnService,
+)
 from apps.audit.services import AuditService
 from apps.tenants.models import Branch, Company, CompanyMembership, Currency, ExchangeRate
 
@@ -422,6 +428,83 @@ class Command(BaseCommand):
                 reference_key="TEST-INV-ADJ-1",
                 lines=[{"product_id": str(tv.id), "actual_quantity": "28"}],
                 actor=owner_user,
+            )
+
+        # Phase 04: Sales TEST seed data (Invoice, POS, Return, Customer Receipt)
+        inv1 = SalesInvoice.objects.for_company(company).filter(reference_key="TEST-SALE-INV-1").first()
+        if inv1 is None:
+            inv1 = SalesInvoiceService.create_invoice(
+                company=company,
+                membership=owner_membership,
+                invoice_date=today,
+                branch_id=baghdad.id,
+                warehouse_id=wh_bgw.id,
+                customer_name="TEST - أسواق الرافدين",
+                currency=Currency.IQD,
+                price_tier=PriceTier.RETAIL,
+                discount_amount="10000.00",
+                paid_amount="800000.00",
+                is_pos=False,
+                auto_post=True,
+                notes="TEST - فاتورة بيع بغداد لأسواق الرافدين",
+                reference_key="TEST-SALE-INV-1",
+                lines=[
+                    {"product_id": str(fridge.id), "quantity": "1", "unit_price": "850000.00", "line_discount": "0"},
+                    {"product_id": str(tv.id), "quantity": "2", "unit_price": "180000.00", "line_discount": "0"},
+                ],
+                actor=owner_user,
+                active_branch=baghdad,
+            )
+
+        if not SalesInvoice.objects.for_company(company).filter(reference_key="TEST-SALE-POS-1").exists():
+            SalesInvoiceService.create_invoice(
+                company=company,
+                membership=owner_membership,
+                invoice_date=today,
+                branch_id=baghdad.id,
+                warehouse_id=wh_bgw.id,
+                customer_name="TEST - زبون كاشير",
+                currency=Currency.IQD,
+                price_tier=PriceTier.RETAIL,
+                discount_amount="0.00",
+                paid_amount="180000.00",
+                is_pos=True,
+                auto_post=True,
+                notes="TEST - بيع كاشير نقدي بغداد",
+                reference_key="TEST-SALE-POS-1",
+                lines=[
+                    {"product_id": str(tv.id), "quantity": "1", "unit_price": "180000.00", "line_discount": "0"},
+                ],
+                actor=owner_user,
+                active_branch=baghdad,
+            )
+
+        if not SalesReturn.objects.for_company(company).filter(reference_key="TEST-SALE-RET-1").exists():
+            tv_line = inv1.lines.filter(product=tv).first()
+            if tv_line:
+                SalesReturnService.create_return(
+                    company=company,
+                    membership=owner_membership,
+                    invoice_id=inv1.id,
+                    return_date=today,
+                    settlement_type=SalesReturn.SettlementType.CASH,
+                    notes="TEST - مرتجع تلفزيون واحد من الفاتورة الأولى",
+                    reference_key="TEST-SALE-RET-1",
+                    lines=[{"invoice_line_id": str(tv_line.id), "quantity": "1"}],
+                    actor=owner_user,
+                )
+
+        if not CustomerReceipt.objects.for_company(company).filter(reference_key="TEST-SALE-RCV-1").exists():
+            CustomerReceiptService.create_receipt(
+                company=company,
+                membership=owner_membership,
+                receipt_date=today,
+                invoice_id=inv1.id,
+                amount="150000.00",
+                notes="TEST - سند قبض دفعة من أسواق الرافدين",
+                reference_key="TEST-SALE-RCV-1",
+                actor=owner_user,
+                active_branch=baghdad,
             )
 
         self.stdout.write(self.style.SUCCESS("LEDAR TEST seed data is ready."))

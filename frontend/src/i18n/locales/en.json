@@ -465,5 +465,109 @@
       "subtitle": "Products at or below their reorder level in a warehouse",
       "empty": "No low stock alerts at this time."
     }
+  },
+  "sales": {
+    "toggleSidebar": "Toggle Sidebar",
+    "invoices": {
+      "title": "Sales Invoices",
+      "subtitle": "Manage cash, credit, and partial invoices linked to inventory and accounting",
+      "newInvoice": "New Sales Invoice",
+      "number": "Invoice No.",
+      "date": "Date",
+      "customer": "Customer",
+      "customerPlaceholder": "Customer name (or Cash Customer)",
+      "branch": "Branch",
+      "warehouse": "Warehouse",
+      "priceTier": "Price Tier",
+      "tiers": {
+        "RETAIL": "Retail",
+        "WHOLESALE": "Wholesale"
+      },
+      "paymentMode": "Payment Mode",
+      "modes": {
+        "CASH": "Full Cash",
+        "CREDIT": "Full Credit",
+        "PARTIAL": "Partial Payment"
+      },
+      "subtotal": "Subtotal",
+      "discount": "Discount",
+      "total": "Total",
+      "paid": "Paid Cash",
+      "remaining": "Remaining (AR)",
+      "unitPrice": "Unit Price",
+      "lineDiscount": "Line Disc.",
+      "lineTotal": "Line Total",
+      "qty": "Qty",
+      "available": "Available",
+      "saveDraft": "Save Draft",
+      "postInvoice": "Post Invoice",
+      "cancelInvoice": "Cancel Invoice",
+      "confirmCancel": "Cancel this invoice by reversing its journal entry and restoring stock?",
+      "printA4": "Print A4",
+      "printThermal": "Thermal 80mm",
+      "whatsapp": "Share WhatsApp",
+      "whatsappText": "Sales Invoice {{number}} from {{company}} — Total: {{total}} {{currency}} — Remaining: {{remaining}} {{currency}}",
+      "empty": "No matching invoices found.",
+      "exceedsStock": "Requested quantity exceeds available stock in branch warehouse.",
+      "statuses": {
+        "DRAFT": "Draft",
+        "POSTED": "Posted",
+        "PARTIALLY_RETURNED": "Partially Returned",
+        "RETURNED": "Returned",
+        "CANCELLED": "Cancelled"
+      }
+    },
+    "pos": {
+      "title": "POS Cashier — Fast Cash Sale",
+      "searchPlaceholder": "Search by name or scan barcode...",
+      "cart": "Sales Cart",
+      "emptyCart": "Select products to add them to the cart",
+      "received": "Cash Received",
+      "change": "Change Due",
+      "completeSale": "Complete Cash Sale & Print Thermal",
+      "saleSuccess": "Cash sale completed successfully."
+    },
+    "returns": {
+      "title": "Sales Returns",
+      "newReturn": "New Sales Return",
+      "number": "Return No.",
+      "invoice": "Original Invoice",
+      "settlement": "Settlement",
+      "settlements": {
+        "CASH": "Cash Refund",
+        "AR_CREDIT": "Deduct from AR"
+      },
+      "returnQty": "Return Qty",
+      "submit": "Approve Return",
+      "success": "Sales return posted, stock restored, and reversing JE created."
+    },
+    "quotations": {
+      "title": "Quotations",
+      "newQuotation": "New Quotation",
+      "number": "Quotation No.",
+      "validUntil": "Valid Until",
+      "convert": "Convert to Invoice",
+      "converted": "Converted",
+      "statuses": {
+        "OPEN": "Open",
+        "CONVERTED": "Converted",
+        "CANCELLED": "Cancelled"
+      }
+    },
+    "receipts": {
+      "title": "Customer Receipts",
+      "newReceipt": "New Customer Receipt",
+      "number": "Receipt No.",
+      "amount": "Amount Received",
+      "submit": "Post Receipt",
+      "success": "Customer receipt posted and journal entry created."
+    },
+    "print": {
+      "invoiceTitle": "Sales Invoice",
+      "thermalThanks": "Thank you for your business — LEDAR | ليدار",
+      "noteFooter": "Generated electronically by LEDAR | ليدار Cloud Accounting.",
+      "printNow": "Print Now",
+      "close": "Close"
+    }
   }
 }

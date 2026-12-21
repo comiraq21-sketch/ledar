@@ -1,0 +1,257 @@
+from datetime import date
+from rest_framework import status
+from rest_framework.response import Response
+from rest_framework.views import APIView
+from apps.core.exceptions import ValidationServiceError
+from apps.core.permissions import require_any_tenant_permission, require_tenant_permission
+from apps.sales.serializers import (
+    CustomerReceiptCreateSerializer,
+    CustomerReceiptOutputSerializer,
+    QuotationCreateSerializer,
+    QuotationOutputSerializer,
+    SalesInvoiceCreateSerializer,
+    SalesInvoiceOutputSerializer,
+    SalesReturnCreateSerializer,
+    SalesReturnOutputSerializer,
+    invoice_serializer_context,
+)
+from apps.sales.services import (
+    CustomerReceiptService,
+    QuotationService,
+    SalesCatalogService,
+    SalesInvoiceService,
+    SalesReturnService,
+)
+
+
+def _parse_date(raw: str | None) -> date | None:
+    if not raw:
+        return None
+    try:
+        return date.fromisoformat(raw.strip())
+    except ValueError as exc:
+        raise ValidationServiceError(code="INVALID_DATE", message="Date must be YYYY-MM-DD.") from exc
+
+
+class SalesCatalogView(APIView):
+    permission_classes = [require_tenant_permission("sales.view")]
+
+    def get(self, request):
+        data = SalesCatalogService.get_sellable_catalog(
+            company=request.tenant_company,
+            membership=request.tenant_membership,
+            active_branch=request.tenant_branch,
+            search=request.query_params.get("search") or None,
+        )
+        return Response(data)
+
+
+class SalesInvoiceListCreateView(APIView):
+    permission_classes = [require_any_tenant_permission("sales.view", "sales.view_quantities_only")]
+
+    def get(self, request):
+        invoices = SalesInvoiceService.list_invoices(
+            company=request.tenant_company,
+            membership=request.tenant_membership,
+            branch_id=request.query_params.get("branch_id") or None,
+            status=request.query_params.get("status") or None,
+            date_from=_parse_date(request.query_params.get("date_from")),
+            date_to=_parse_date(request.query_params.get("date_to")),
+            search=request.query_params.get("search") or None,
+        )
+        return Response(
+            SalesInvoiceOutputSerializer(invoices, many=True, context=invoice_serializer_context(request)).data
+        )
+
+    def post(self, request):
+        s = SalesInvoiceCreateSerializer(data=request.data)
+        s.is_valid(raise_exception=True)
+        d = s.validated_data
+        inv = SalesInvoiceService.create_invoice(
+            company=request.tenant_company,
+            membership=request.tenant_membership,
+            invoice_date=d["invoice_date"],
+            branch_id=d.get("branch_id"),
+            warehouse_id=d.get("warehouse_id"),
+            customer_name=d.get("customer_name", ""),
+            currency=d["currency"],
+            exchange_rate=d.get("exchange_rate"),
+            price_tier=d["price_tier"],
+            discount_amount=d.get("discount_amount", "0"),
+            paid_amount=d.get("paid_amount", "0"),
+            is_pos=d.get("is_pos", False),
+            auto_post=d.get("auto_post", False),
+            notes=d.get("notes", ""),
+            lines=d["lines"],
+            actor=request.user,
+            active_branch=request.tenant_branch,
+            request=request,
+        )
+        return Response(
+            SalesInvoiceOutputSerializer(inv, context=invoice_serializer_context(request)).data,
+            status=status.HTTP_201_CREATED,
+        )
+
+
+class SalesInvoiceDetailView(APIView):
+    permission_classes = [require_any_tenant_permission("sales.view", "sales.view_quantities_only")]
+
+    def get(self, request, invoice_id):
+        inv = SalesInvoiceService.get_invoice(
+            company=request.tenant_company, membership=request.tenant_membership, invoice_id=invoice_id
+        )
+        return Response(SalesInvoiceOutputSerializer(inv, context=invoice_serializer_context(request)).data)
+
+    def patch(self, request, invoice_id):
+        # Posted invoices are strictly immutable
+        inv = SalesInvoiceService.get_invoice(
+            company=request.tenant_company, membership=request.tenant_membership, invoice_id=invoice_id
+        )
+        if inv.status != inv.Status.DRAFT:
+            raise ValidationServiceError(
+                code="POSTED_INVOICE_IMMUTABLE",
+                message="Posted, returned, or cancelled invoices cannot be modified.",
+            )
+        raise ValidationServiceError(code="USE_POST_OR_DELETE", message="Draft invoice modification not supported in PATCH.")
+
+    def delete(self, request, invoice_id):
+        SalesInvoiceService.delete_draft_invoice(
+            company=request.tenant_company, membership=request.tenant_membership, invoice_id=invoice_id, actor=request.user
+        )
+        return Response(status=status.HTTP_204_NO_CONTENT)
+
+
+class SalesInvoicePostView(APIView):
+    permission_classes = [require_tenant_permission("sales.manage")]
+
+    def post(self, request, invoice_id):
+        inv = SalesInvoiceService.post_invoice(
+            company=request.tenant_company,
+            membership=request.tenant_membership,
+            invoice_id=invoice_id,
+            actor=request.user,
+            request=request,
+        )
+        return Response(SalesInvoiceOutputSerializer(inv, context=invoice_serializer_context(request)).data)
+
+
+class SalesInvoiceCancelView(APIView):
+    permission_classes = [require_tenant_permission("sales.return_cancel")]
+
+    def post(self, request, invoice_id):
+        inv = SalesInvoiceService.cancel_invoice(
+            company=request.tenant_company,
+            membership=request.tenant_membership,
+            invoice_id=invoice_id,
+            actor=request.user,
+            request=request,
+        )
+        return Response(SalesInvoiceOutputSerializer(inv, context=invoice_serializer_context(request)).data)
+
+
+class SalesReturnListCreateView(APIView):
+    permission_classes = [require_tenant_permission("sales.view")]
+
+    def get(self, request):
+        rets = SalesReturnService.list_returns(
+            company=request.tenant_company, membership=request.tenant_membership
+        )
+        return Response(SalesReturnOutputSerializer(rets, many=True).data)
+
+    def post(self, request):
+        s = SalesReturnCreateSerializer(data=request.data)
+        s.is_valid(raise_exception=True)
+        d = s.validated_data
+        ret = SalesReturnService.create_return(
+            company=request.tenant_company,
+            membership=request.tenant_membership,
+            invoice_id=d["invoice_id"],
+            return_date=d["return_date"],
+            settlement_type=d["settlement_type"],
+            lines=d["lines"],
+            notes=d.get("notes", ""),
+            actor=request.user,
+            request=request,
+        )
+        return Response(SalesReturnOutputSerializer(ret).data, status=status.HTTP_201_CREATED)
+
+
+class QuotationListCreateView(APIView):
+    permission_classes = [require_tenant_permission("sales.view")]
+
+    def get(self, request):
+        qs = QuotationService.list_quotations(
+            company=request.tenant_company, membership=request.tenant_membership
+        )
+        return Response(QuotationOutputSerializer(qs, many=True).data)
+
+    def post(self, request):
+        s = QuotationCreateSerializer(data=request.data)
+        s.is_valid(raise_exception=True)
+        d = s.validated_data
+        q = QuotationService.create_quotation(
+            company=request.tenant_company,
+            membership=request.tenant_membership,
+            quotation_date=d["quotation_date"],
+            valid_until=d.get("valid_until"),
+            branch_id=d.get("branch_id"),
+            customer_name=d["customer_name"],
+            currency=d["currency"],
+            exchange_rate=d.get("exchange_rate"),
+            price_tier=d["price_tier"],
+            discount_amount=d.get("discount_amount", "0"),
+            notes=d.get("notes", ""),
+            lines=d["lines"],
+            actor=request.user,
+            active_branch=request.tenant_branch,
+            request=request,
+        )
+        return Response(QuotationOutputSerializer(q).data, status=status.HTTP_201_CREATED)
+
+
+class QuotationConvertView(APIView):
+    permission_classes = [require_tenant_permission("sales.manage")]
+
+    def post(self, request, quotation_id):
+        inv = QuotationService.convert_to_invoice(
+            company=request.tenant_company,
+            membership=request.tenant_membership,
+            quotation_id=quotation_id,
+            actor=request.user,
+            request=request,
+        )
+        return Response(
+            SalesInvoiceOutputSerializer(inv, context=invoice_serializer_context(request)).data,
+            status=status.HTTP_201_CREATED,
+        )
+
+
+class CustomerReceiptListCreateView(APIView):
+    permission_classes = [require_tenant_permission("sales.view")]
+
+    def get(self, request):
+        rcvs = CustomerReceiptService.list_receipts(
+            company=request.tenant_company, membership=request.tenant_membership
+        )
+        return Response(CustomerReceiptOutputSerializer(rcvs, many=True).data)
+
+    def post(self, request):
+        s = CustomerReceiptCreateSerializer(data=request.data)
+        s.is_valid(raise_exception=True)
+        d = s.validated_data
+        rcv = CustomerReceiptService.create_receipt(
+            company=request.tenant_company,
+            membership=request.tenant_membership,
+            receipt_date=d["receipt_date"],
+            invoice_id=d.get("invoice_id"),
+            branch_id=d.get("branch_id"),
+            customer_name=d.get("customer_name", ""),
+            currency=d["currency"],
+            exchange_rate=d.get("exchange_rate"),
+            amount=d["amount"],
+            notes=d.get("notes", ""),
+            actor=request.user,
+            active_branch=request.tenant_branch,
+            request=request,
+        )
+        return Response(CustomerReceiptOutputSerializer(rcv).data, status=status.HTTP_201_CREATED)

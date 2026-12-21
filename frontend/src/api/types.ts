@@ -315,3 +315,136 @@ export interface LowStockAlertItem {
   reorder_level: string;
   severity: 'LOW_STOCK' | 'OUT_OF_STOCK';
 }
+
+export interface SellableProductItem {
+  id: string;
+  code: string;
+  name: string;
+  barcode: string | null;
+  category_name: string | null;
+  unit_name: string;
+  retail_price_iqd: string;
+  wholesale_price_iqd: string;
+  retail_price_usd: string | null;
+  wholesale_price_usd: string | null;
+  available_quantity: string;
+}
+
+export interface SalesCatalogResponse {
+  branch: { id: string; name: string };
+  warehouse: { id: string; name: string; code: string };
+  latest_usd_rate: string;
+  products: SellableProductItem[];
+}
+
+export interface SalesInvoiceLineItem {
+  id: string;
+  line_order: number;
+  product_id: string;
+  product_code: string;
+  product_name: string;
+  quantity: string;
+  unit_price?: string;
+  line_discount?: string;
+  line_total?: string;
+}
+
+export interface SalesInvoiceItem {
+  id: string;
+  invoice_number: string;
+  invoice_date: string;
+  branch_id: string;
+  branch_name: string;
+  warehouse_id: string;
+  warehouse_name: string;
+  customer_name: string;
+  currency: 'IQD' | 'USD';
+  exchange_rate: string;
+  price_tier: 'RETAIL' | 'WHOLESALE';
+  is_pos: boolean;
+  subtotal?: string;
+  discount_amount?: string;
+  total_amount?: string;
+  paid_amount?: string;
+  remaining_amount?: string;
+  status: 'DRAFT' | 'POSTED' | 'PARTIALLY_RETURNED' | 'RETURNED' | 'CANCELLED';
+  notes: string;
+  quotation_number: string | null;
+  journal_entry_id: string | null;
+  journal_entry_number: string | null;
+  inventory_document_number: string | null;
+  created_by_name: string;
+  created_at: string;
+  lines: SalesInvoiceLineItem[];
+}
+
+export interface SalesReturnItem {
+  id: string;
+  return_number: string;
+  return_date: string;
+  invoice_id: string;
+  invoice_number: string;
+  customer_name: string;
+  branch_name: string;
+  settlement_type: 'CASH' | 'AR_CREDIT';
+  total_amount: string;
+  notes: string;
+  journal_entry_number: string | null;
+  created_by_name: string;
+  lines: Array<{
+    id: string;
+    invoice_line_id: string;
+    product_id: string;
+    product_code: string;
+    product_name: string;
+    quantity: string;
+    unit_price: string;
+    line_total: string;
+  }>;
+}
+
+export interface QuotationItem {
+  id: string;
+  quotation_number: string;
+  quotation_date: string;
+  valid_until: string | null;
+  branch_name: string;
+  customer_name: string;
+  currency: 'IQD' | 'USD';
+  exchange_rate: string;
+  price_tier: 'RETAIL' | 'WHOLESALE';
+  subtotal: string;
+  discount_amount: string;
+  total_amount: string;
+  status: 'OPEN' | 'CONVERTED' | 'CANCELLED';
+  notes: string;
+  converted_invoice_id: string | null;
+  converted_invoice_number: string | null;
+  lines: Array<{
+    id: string;
+    product_id: string;
+    product_code: string;
+    product_name: string;
+    quantity: string;
+    unit_price: string;
+    line_discount: string;
+    line_total: string;
+  }>;
+}
+
+export interface CustomerReceiptItem {
+  id: string;
+  receipt_number: string;
+  receipt_date: string;
+  branch_name: string;
+  invoice_id: string | null;
+  invoice_number: string | null;
+  customer_name: string;
+  currency: 'IQD' | 'USD';
+  exchange_rate: string;
+  amount: string;
+  amount_iqd: string;
+  notes: string;
+  journal_entry_number: string | null;
+  created_by_name: string;
+}

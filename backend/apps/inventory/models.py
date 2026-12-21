@@ -121,6 +121,9 @@ class InventoryDocument(TenantModel):
         OPENING = "OPENING", "Opening Stock"
         TRANSFER = "TRANSFER", "Warehouse Transfer"
         ADJUSTMENT = "ADJUSTMENT", "Stocktake Adjustment"
+        SALE = "SALE", "Sales Dispatch"
+        SALE_RETURN = "SALE_RETURN", "Sales Return"
+        SALE_CANCEL = "SALE_CANCEL", "Sales Cancellation"
 
     class Status(models.TextChoices):
         DRAFT = "DRAFT", "Draft"
@@ -182,6 +185,9 @@ class StockMovement(TenantModel):
         TRANSFER_IN = "TRANSFER_IN", "Transfer In"
         ADJUSTMENT_IN = "ADJUSTMENT_IN", "Adjustment In"
         ADJUSTMENT_OUT = "ADJUSTMENT_OUT", "Adjustment Out"
+        SALE_OUT = "SALE_OUT", "Sale Out"
+        SALE_RETURN_IN = "SALE_RETURN_IN", "Sale Return In"
+        SALE_CANCEL_IN = "SALE_CANCEL_IN", "Sale Cancel In"
 
     document = models.ForeignKey(
         InventoryDocument,

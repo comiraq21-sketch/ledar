@@ -1,0 +1,299 @@
+import React, { useCallback, useEffect, useState } from 'react';
+import {
+  ArrowLeft,
+  Calendar,
+  CheckCircle2,
+  Coins,
+  MapPin,
+  MessageCircle,
+  Printer,
+  Receipt,
+  RotateCcw,
+  User,
+} from 'lucide-react';
+import { ApiError, apiRequest } from '../../api/client';
+import type { SalesInvoiceItem } from '../../api/types';
+import { useAuth } from '../../context/AuthContext';
+import { useI18n } from '../../i18n/I18nContext';
+import { formatDecimalString } from '../accounting/formatters';
+import { PrintInvoiceModal } from './PrintInvoiceModal';
+
+interface SalesInvoiceDetailViewProps {
+  invoiceId: string;
+  onBack: () => void;
+  onOpenJournalEntry?: (entryId: string, label?: string) => void;
+}
+
+export const SalesInvoiceDetailView: React.FC<SalesInvoiceDetailViewProps> = ({
+  invoiceId,
+  onBack,
+  onOpenJournalEntry,
+}) => {
+  const { t } = useI18n();
+  const { session, hasPermission } = useAuth();
+  const canViewPrices = hasPermission('sales.view_prices');
+  const canCancel = hasPermission('sales.return_cancel');
+  const canPost = hasPermission('sales.manage');
+
+  const [invoice, setInvoice] = useState<SalesInvoiceItem | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [printMode, setPrintMode] = useState<'A4' | 'THERMAL' | null>(null);
+
+  const loadInvoice = useCallback(async () => {
+    setLoading(true);
+    setError(null);
+    try {
+      setInvoice(await apiRequest<SalesInvoiceItem>(`/api/v1/sales/invoices/${invoiceId}/`));
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : t('common.error'));
+    } finally {
+      setLoading(false);
+    }
+  }, [invoiceId, t]);
+
+  useEffect(() => {
+    void loadInvoice();
+  }, [loadInvoice]);
+
+  const handlePost = async () => {
+    if (!invoice) return;
+    setBusy(true);
+    setError(null);
+    try {
+      setInvoice(await apiRequest<SalesInvoiceItem>(`/api/v1/sales/invoices/${invoice.id}/post/`, { method: 'POST' }));
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : t('common.error'));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleCancel = async () => {
+    if (!invoice || !window.confirm(t('sales.invoices.confirmCancel'))) return;
+    setBusy(true);
+    setError(null);
+    try {
+      setInvoice(await apiRequest<SalesInvoiceItem>(`/api/v1/sales/invoices/${invoice.id}/cancel/`, { method: 'POST' }));
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : t('common.error'));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  if (loading) return <div className="ref-card ref-card-pad">{t('common.loading')}</div>;
+  if (!invoice) return <div className="ref-card ref-card-pad alert alert-error">{error ?? t('common.error')}</div>;
+
+  const statusCls =
+    invoice.status === 'POSTED'
+      ? 'pill-green'
+      : invoice.status === 'DRAFT'
+      ? 'pill-amber'
+      : invoice.status === 'PARTIALLY_RETURNED'
+      ? 'pill-blue'
+      : 'pill-red';
+
+  const whatsappMessage = t('sales.invoices.whatsappText', {
+    number: invoice.invoice_number,
+    company: session?.active_company?.name ?? t('brand.name'),
+    total: formatDecimalString(invoice.total_amount, true),
+    remaining: formatDecimalString(invoice.remaining_amount, true),
+    currency: invoice.currency,
+  });
+  const whatsappUrl = `https://wa.me/?text=${encodeURIComponent(whatsappMessage)}`;
+
+  return (
+    <div data-testid="sales-invoice-detail-view">
+      <div className="ref-page-header">
+        <div>
+          <div className="ref-page-title-row">
+            <h1 className="ref-page-title">
+              {t('sales.print.invoiceTitle')} <span dir="ltr">{invoice.invoice_number}</span>
+            </h1>
+            <span className={`pill-badge ${statusCls}`}>
+              {t(`sales.invoices.statuses.${invoice.status}`)}
+            </span>
+          </div>
+        </div>
+
+        <div className="ref-toolbar">
+          <button type="button" className="btn-ref-outline" onClick={onBack}>
+            <ArrowLeft size={15} />
+            <span>{t('common.back')}</span>
+          </button>
+
+          {canViewPrices && (
+            <>
+              <button
+                type="button"
+                className="btn-ref-outline"
+                onClick={() => setPrintMode('A4')}
+                data-testid="print-a4-btn"
+              >
+                <Printer size={15} />
+                <span>{t('sales.invoices.printA4')}</span>
+              </button>
+              <button
+                type="button"
+                className="btn-ref-outline"
+                onClick={() => setPrintMode('THERMAL')}
+                data-testid="print-thermal-btn"
+              >
+                <Receipt size={15} />
+                <span>{t('sales.invoices.printThermal')}</span>
+              </button>
+              <a
+                href={whatsappUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="btn-ref-outline"
+                style={{ textDecoration: 'none', color: '#059669', borderColor: '#10b981' }}
+                data-testid="whatsapp-share-btn"
+              >
+                <MessageCircle size={15} />
+                <span>{t('sales.invoices.whatsapp')}</span>
+              </a>
+            </>
+          )}
+
+          {canPost && invoice.status === 'DRAFT' && (
+            <button type="button" className="btn-ref-teal" disabled={busy} onClick={() => void handlePost()}>
+              <CheckCircle2 size={15} />
+              <span>{t('sales.invoices.postInvoice')}</span>
+            </button>
+          )}
+
+          {canCancel && invoice.status === 'POSTED' && (
+            <button type="button" className="btn-ref-outline" disabled={busy} onClick={() => void handleCancel()}>
+              <RotateCcw size={15} />
+              <span>{t('sales.invoices.cancelInvoice')}</span>
+            </button>
+          )}
+        </div>
+      </div>
+
+      {error && <div className="alert alert-error" style={{ marginBottom: 14 }}>{error}</div>}
+
+      {/* Metadata Card */}
+      <div className="ref-card" style={{ marginBottom: 18 }}>
+        <div className="meta-strip">
+          <div>
+            <div className="meta-item-label"><User size={13} color="#0d9488" /> {t('sales.invoices.customer')}</div>
+            <div className="meta-item-value">{invoice.customer_name}</div>
+          </div>
+          <div>
+            <div className="meta-item-label"><MapPin size={13} color="#0d9488" /> {t('sales.invoices.branch')}</div>
+            <div className="meta-item-value">{invoice.branch_name} ({invoice.warehouse_name})</div>
+          </div>
+          <div>
+            <div className="meta-item-label"><Calendar size={13} color="#0d9488" /> {t('sales.invoices.date')}</div>
+            <div className="meta-item-value" dir="ltr">{invoice.invoice_date}</div>
+          </div>
+          <div>
+            <div className="meta-item-label"><Coins size={13} color="#0d9488" /> {t('accounting.entry.currency')}</div>
+            <div className="meta-item-value" dir="ltr">{invoice.currency}</div>
+          </div>
+          {invoice.journal_entry_number && (
+            <div>
+              <div className="meta-item-label">{t('inventory.movements.journalEntry')}</div>
+              <div className="meta-item-value">
+                <button
+                  type="button"
+                  className="pill-doc"
+                  style={{ border: 'none', cursor: 'pointer' }}
+                  onClick={() => invoice.journal_entry_id && onOpenJournalEntry?.(invoice.journal_entry_id, invoice.journal_entry_number ?? undefined)}
+                >
+                  {invoice.journal_entry_number}
+                </button>
+              </div>
+            </div>
+          )}
+        </div>
+      </div>
+
+      {/* Lines Table */}
+      <div className="ref-card" style={{ marginBottom: 18 }}>
+        <div className="table-wrap" style={{ marginTop: 0 }}>
+          <table className="navy-table">
+            <thead>
+              <tr>
+                <th>#</th>
+                <th>{t('inventory.code')}</th>
+                <th>{t('inventory.name')}</th>
+                <th>{t('sales.invoices.qty')}</th>
+                {canViewPrices && (
+                  <>
+                    <th>{t('sales.invoices.unitPrice')}</th>
+                    <th>{t('sales.invoices.lineDiscount')}</th>
+                    <th>{t('sales.invoices.lineTotal')}</th>
+                  </>
+                )}
+              </tr>
+            </thead>
+            <tbody>
+              {invoice.lines.map((l, idx) => (
+                <tr key={l.id}>
+                  <td>{idx + 1}</td>
+                  <td><span className="pill-doc" dir="ltr">{l.product_code}</span></td>
+                  <td style={{ fontWeight: 700, color: '#0b2142' }}>{l.product_name}</td>
+                  <td dir="ltr" className="num-cell">{formatDecimalString(l.quantity, true)}</td>
+                  {canViewPrices && (
+                    <>
+                      <td dir="ltr" className="num-cell">{formatDecimalString(l.unit_price, true)}</td>
+                      <td dir="ltr" className="num-cell">{formatDecimalString(l.line_discount, true)}</td>
+                      <td dir="ltr" className="num-cell">{formatDecimalString(l.line_total, true)}</td>
+                    </>
+                  )}
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      {/* Totals KPI Cards */}
+      {canViewPrices && (
+        <div className="kpi-grid-4">
+          <div className="kpi-card">
+            <div>
+              <div className="kpi-label">{t('sales.invoices.subtotal')}</div>
+              <div className="kpi-value" dir="ltr">
+                {formatDecimalString(invoice.subtotal, true)} {invoice.currency}
+              </div>
+            </div>
+          </div>
+          <div className="kpi-card">
+            <div>
+              <div className="kpi-label">{t('sales.invoices.total')}</div>
+              <div className="kpi-value" dir="ltr">
+                {formatDecimalString(invoice.total_amount, true)} {invoice.currency}
+              </div>
+            </div>
+          </div>
+          <div className="kpi-card">
+            <div>
+              <div className="kpi-label">{t('sales.invoices.paid')}</div>
+              <div className="kpi-value" style={{ color: '#059669' }} dir="ltr">
+                {formatDecimalString(invoice.paid_amount, true)} {invoice.currency}
+              </div>
+            </div>
+          </div>
+          <div className="kpi-card">
+            <div>
+              <div className="kpi-label">{t('sales.invoices.remaining')}</div>
+              <div className="kpi-value" style={{ color: '#dc2626' }} dir="ltr">
+                {formatDecimalString(invoice.remaining_amount, true)} {invoice.currency}
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {printMode && (
+        <PrintInvoiceModal invoice={invoice} mode={printMode} onClose={() => setPrintMode(null)} />
+      )}
+    </div>
+  );
+};

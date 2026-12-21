@@ -36,6 +36,13 @@ class AuditLog(models.Model):
         STOCK_OPENING_POSTED = "STOCK_OPENING_POSTED", "Stock Opening Posted"
         STOCK_TRANSFER_POSTED = "STOCK_TRANSFER_POSTED", "Stock Transfer Posted"
         STOCK_ADJUSTMENT_POSTED = "STOCK_ADJUSTMENT_POSTED", "Stock Adjustment Posted"
+        SALE_CREATED = "SALE_CREATED", "Sales Invoice Created"
+        SALE_POSTED = "SALE_POSTED", "Sales Invoice Posted"
+        SALE_CANCELLED = "SALE_CANCELLED", "Sales Invoice Cancelled"
+        SALE_RETURN_POSTED = "SALE_RETURN_POSTED", "Sales Return Posted"
+        QUOTATION_CREATED = "QUOTATION_CREATED", "Quotation Created"
+        QUOTATION_CONVERTED = "QUOTATION_CONVERTED", "Quotation Converted"
+        CUSTOMER_RECEIPT_POSTED = "CUSTOMER_RECEIPT_POSTED", "Customer Receipt Posted"
 
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
     company = models.ForeignKey(
