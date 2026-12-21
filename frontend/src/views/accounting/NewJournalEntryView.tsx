@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { AlertCircle, CheckCircle2, Plus, Save, Trash2 } from 'lucide-react';
 import { ApiError, apiRequest } from '../../api/client';
 import type {
@@ -121,10 +121,13 @@ export const NewJournalEntryView: React.FC<NewJournalEntryViewProps> = ({
     );
   }, [description, lines]);
 
+  const onDirtyRef = useRef(onDirtyChange);
+  onDirtyRef.current = onDirtyChange;
+
   useEffect(() => {
-    onDirtyChange(isDirty);
-    return () => onDirtyChange(false);
-  }, [isDirty, onDirtyChange]);
+    onDirtyRef.current(isDirty);
+    return () => onDirtyRef.current(false);
+  }, [isDirty]);
 
   const { totalDebitStr, totalCreditStr, diffStr, isBalanced, hasValidLines } = useMemo(() => {
     let debitSum = 0n;

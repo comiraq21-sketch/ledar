@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { ApiError, apiRequest } from '../api/client';
 import type {
   AuditLogItem,
@@ -73,10 +73,13 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
       newUserPassword !== ''
   );
 
+  const onDirtyRef = useRef(onDirtyChange);
+  onDirtyRef.current = onDirtyChange;
+
   useEffect(() => {
-    onDirtyChange(isDirty);
-    return () => onDirtyChange(false);
-  }, [isDirty, onDirtyChange]);
+    onDirtyRef.current(isDirty);
+    return () => onDirtyRef.current(false);
+  }, [isDirty]);
 
   const loadCompanyData = useCallback(async () => {
     try {
