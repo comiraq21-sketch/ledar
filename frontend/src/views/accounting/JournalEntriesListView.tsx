@@ -182,14 +182,14 @@ export const JournalEntriesListView: React.FC<JournalEntriesListViewProps> = ({
             <thead>
               <tr>
                 <th>{t('accounting.entry.number')}</th>
-                <th>{t('accounting.entry.date')}</th>
-                <th>{t('accounting.entry.branch')}</th>
-                <th>{t('accounting.entry.entryType')}</th>
-                <th>{t('accounting.entry.currency')}</th>
+                <th className="col-hide-sm">{t('accounting.entry.date')}</th>
+                <th className="col-hide-md">{t('accounting.entry.branch')}</th>
+                <th className="col-hide-sm">{t('accounting.entry.entryType')}</th>
+                <th className="col-hide-md">{t('accounting.entry.currency')}</th>
                 <th>{t('accounting.entry.totals')}</th>
                 <th>{t('accounting.entry.status')}</th>
-                <th>{t('accounting.entry.description')}</th>
-                <th>{t('tableActions.column')}</th>
+                <th className="col-hide-sm">{t('accounting.entry.description')}</th>
+                <th className="col-actions">{t('tableActions.column')}</th>
               </tr>
             </thead>
             <tbody>
@@ -226,10 +226,10 @@ export const JournalEntriesListView: React.FC<JournalEntriesListViewProps> = ({
                           {e.entry_number}
                         </span>
                       </td>
-                      <td dir="ltr">{e.entry_date}</td>
-                      <td>{e.branch_name}</td>
-                      <td>{t(`accounting.entry.types.${e.entry_type}`)}</td>
-                      <td dir="ltr">{e.currency}</td>
+                      <td dir="ltr" className="col-hide-sm">{e.entry_date}</td>
+                      <td className="col-hide-md">{e.branch_name}</td>
+                      <td className="col-hide-sm">{t(`accounting.entry.types.${e.entry_type}`)}</td>
+                      <td dir="ltr" className="col-hide-md">{e.currency}</td>
                       <td dir="ltr" className="num-cell">
                         {formatDecimalString(e.total_debit, true)} {e.currency}
                       </td>
@@ -238,8 +238,8 @@ export const JournalEntriesListView: React.FC<JournalEntriesListViewProps> = ({
                           {t(`accounting.entry.statuses.${e.status}`)}
                         </span>
                       </td>
-                      <td>{e.description || '—'}</td>
-                      <td>
+                      <td className="col-hide-sm">{e.description || '—'}</td>
+                      <td className="col-actions">
                         <RowActions
                           rowTestId={e.entry_number}
                           actions={[

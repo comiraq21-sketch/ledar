@@ -195,18 +195,18 @@ export const SalesInvoicesListView: React.FC<SalesInvoicesListViewProps> = ({
             <thead>
               <tr>
                 <th>{t('sales.invoices.number')}</th>
-                <th>{t('sales.invoices.date')}</th>
+                <th className="col-hide-sm">{t('sales.invoices.date')}</th>
                 <th>{t('sales.invoices.customer')}</th>
-                <th>{t('sales.invoices.branch')}</th>
+                <th className="col-hide-md">{t('sales.invoices.branch')}</th>
                 {canViewPrices && (
                   <>
                     <th>{t('sales.invoices.total')}</th>
-                    <th>{t('sales.invoices.paid')}</th>
-                    <th>{t('sales.invoices.remaining')}</th>
+                    <th className="col-hide-sm">{t('sales.invoices.paid')}</th>
+                    <th className="col-hide-sm">{t('sales.invoices.remaining')}</th>
                   </>
                 )}
                 <th>{t('accounting.entry.status')}</th>
-                <th>{t('tableActions.column')}</th>
+                <th className="col-actions">{t('tableActions.column')}</th>
               </tr>
             </thead>
             <tbody>
@@ -240,18 +240,18 @@ export const SalesInvoicesListView: React.FC<SalesInvoicesListViewProps> = ({
                       data-testid={`invoice-row-${inv.invoice_number}`}
                     >
                       <td><span className="pill-doc" dir="ltr">{inv.invoice_number}</span></td>
-                      <td dir="ltr">{inv.invoice_date}</td>
+                      <td dir="ltr" className="col-hide-sm">{inv.invoice_date}</td>
                       <td style={{ fontWeight: 700, color: '#0b2142' }}>{inv.customer_name}</td>
-                      <td>{inv.branch_name}</td>
+                      <td className="col-hide-md">{inv.branch_name}</td>
                       {canViewPrices && (
                         <>
                           <td dir="ltr" className="num-cell">{formatDecimalString(inv.total_amount, true)} {inv.currency}</td>
-                          <td dir="ltr" className="num-cell" style={{ color: '#059669' }}>{formatDecimalString(inv.paid_amount, true)}</td>
-                          <td dir="ltr" className="num-cell" style={{ color: '#dc2626' }}>{formatDecimalString(inv.remaining_amount, true)}</td>
+                          <td dir="ltr" className="num-cell col-hide-sm" style={{ color: '#059669' }}>{formatDecimalString(inv.paid_amount, true)}</td>
+                          <td dir="ltr" className="num-cell col-hide-sm" style={{ color: '#dc2626' }}>{formatDecimalString(inv.remaining_amount, true)}</td>
                         </>
                       )}
                       <td><span className={`pill-badge ${cls}`}>{t(`sales.invoices.statuses.${inv.status}`)}</span></td>
-                      <td>
+                      <td className="col-actions">
                         <RowActions
                           rowTestId={inv.invoice_number}
                           actions={[

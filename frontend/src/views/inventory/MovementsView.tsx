@@ -114,16 +114,16 @@ export const MovementsView: React.FC<MovementsViewProps> = ({ onOpenJournalEntry
             <thead>
               <tr>
                 <th>{t('inventory.movements.docNumber')}</th>
-                <th>{t('inventory.movements.date')}</th>
-                <th>{t('inventory.movements.type')}</th>
-                <th>{t('inventory.movements.warehouse')}</th>
+                <th className="col-hide-sm">{t('inventory.movements.date')}</th>
+                <th className="col-hide-md">{t('inventory.movements.type')}</th>
+                <th className="col-hide-sm">{t('inventory.movements.warehouse')}</th>
                 <th>{t('inventory.movements.product')}</th>
                 <th>{t('inventory.movements.qtyIn')}</th>
                 <th>{t('inventory.movements.qtyOut')}</th>
-                <th>{t('inventory.movements.unitCost')}</th>
-                <th>{t('inventory.movements.totalCost')}</th>
-                <th>{t('inventory.movements.journalEntry')}</th>
-                <th>{t('tableActions.column')}</th>
+                <th className="col-hide-md">{t('inventory.movements.unitCost')}</th>
+                <th className="col-hide-sm">{t('inventory.movements.totalCost')}</th>
+                <th className="col-hide-sm">{t('inventory.movements.journalEntry')}</th>
+                <th className="col-actions">{t('tableActions.column')}</th>
               </tr>
             </thead>
             <tbody>
@@ -154,13 +154,13 @@ export const MovementsView: React.FC<MovementsViewProps> = ({ onOpenJournalEntry
                           {m.document_number}
                         </span>
                       </td>
-                      <td dir="ltr">{m.movement_date}</td>
-                      <td>
+                      <td dir="ltr" className="col-hide-sm">{m.movement_date}</td>
+                      <td className="col-hide-md">
                         <span className={`pill-badge ${badgeCls}`}>
                           {t(`inventory.movements.types.${m.movement_type}`) || m.movement_type}
                         </span>
                       </td>
-                      <td>{m.warehouse_name}</td>
+                      <td className="col-hide-sm">{m.warehouse_name}</td>
                       <td style={{ fontWeight: 700, color: '#0b2142' }}>{m.product_name}</td>
                       <td dir="ltr" className="num-cell" style={{ color: '#059669' }}>
                         {formatDecimalString(m.quantity_in)}
@@ -168,13 +168,13 @@ export const MovementsView: React.FC<MovementsViewProps> = ({ onOpenJournalEntry
                       <td dir="ltr" className="num-cell" style={{ color: '#dc2626' }}>
                         {formatDecimalString(m.quantity_out)}
                       </td>
-                      <td dir="ltr" className="num-cell">
+                      <td dir="ltr" className="num-cell col-hide-md">
                         {formatDecimalString(m.unit_cost_iqd, true)}
                       </td>
-                      <td dir="ltr" className="num-cell">
+                      <td dir="ltr" className="num-cell col-hide-sm">
                         {formatDecimalString(m.total_cost_iqd, true)}
                       </td>
-                      <td>
+                      <td className="col-hide-sm">
                         {m.journal_entry_number && m.journal_entry_id ? (
                           <button
                             type="button"
@@ -189,7 +189,7 @@ export const MovementsView: React.FC<MovementsViewProps> = ({ onOpenJournalEntry
                           '—'
                         )}
                       </td>
-                      <td>
+                      <td className="col-actions">
                         <RowActions
                           rowTestId={m.document_number}
                           actions={[

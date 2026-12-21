@@ -240,11 +240,11 @@ export const ChartOfAccountsView: React.FC<ChartOfAccountsViewProps> = ({ onOpen
               <tr>
                 <th>{t('accounting.chart.code')}</th>
                 <th>{t('accounting.chart.name')}</th>
-                <th>{t('accounting.chart.type')}</th>
-                <th>{t('accounting.chart.normalBalance')}</th>
-                <th>{t('accounting.chart.status')}</th>
+                <th className="col-hide-sm">{t('accounting.chart.type')}</th>
+                <th className="col-hide-sm">{t('accounting.chart.normalBalance')}</th>
+                <th className="col-hide-sm">{t('accounting.chart.status')}</th>
                 <th>{t('accounting.chart.balanceIqd')}</th>
-                <th>{t('tableActions.column')}</th>
+                <th className="col-actions">{t('tableActions.column')}</th>
               </tr>
             </thead>
             <tbody>
@@ -286,13 +286,13 @@ export const ChartOfAccountsView: React.FC<ChartOfAccountsViewProps> = ({ onOpen
                         )}
                       </div>
                     </td>
-                    <td>{t(`accounting.chart.types.${account.account_type}`)}</td>
-                    <td>
+                    <td className="col-hide-sm">{t(`accounting.chart.types.${account.account_type}`)}</td>
+                    <td className="col-hide-sm">
                       <span className={`pill-badge ${account.normal_balance === 'DEBIT' ? 'pill-green' : 'pill-amber'}`}>
                         {t(`accounting.chart.balances.${account.normal_balance}`)}
                       </span>
                     </td>
-                    <td>
+                    <td className="col-hide-sm">
                       <span className={`status-pill ${account.is_active ? 'status-active' : 'status-inactive'}`}>
                         {account.is_active ? t('settings.branchesSection.active') : t('settings.branchesSection.inactive')}
                       </span>
@@ -300,7 +300,7 @@ export const ChartOfAccountsView: React.FC<ChartOfAccountsViewProps> = ({ onOpen
                     <td dir="ltr" className="num-cell" data-testid={`account-balance-${account.code}`}>
                       {formatDecimalString(account.balance_iqd, true)}
                     </td>
-                    <td>
+                    <td className="col-actions">
                       <RowActions
                         rowTestId={account.code}
                         actions={[

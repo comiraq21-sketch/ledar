@@ -269,14 +269,14 @@ export const PurchaseInvoicesListView: React.FC<PurchaseInvoicesListViewProps> =
             <thead>
               <tr>
                 <th>{t('purchases.invoices.number')}</th>
-                <th>{t('purchases.invoices.date')}</th>
+                <th className="col-hide-sm">{t('purchases.invoices.date')}</th>
                 <th>{t('purchases.invoices.supplier')}</th>
-                <th>{t('purchases.invoices.branch')}</th>
+                <th className="col-hide-md">{t('purchases.invoices.branch')}</th>
                 <th>{t('purchases.invoices.total')}</th>
-                <th>{t('purchases.invoices.paid')}</th>
-                <th>{t('purchases.invoices.remaining')}</th>
+                <th className="col-hide-sm">{t('purchases.invoices.paid')}</th>
+                <th className="col-hide-sm">{t('purchases.invoices.remaining')}</th>
                 <th>{t('purchases.invoices.status')}</th>
-                <th>{t('tableActions.column')}</th>
+                <th className="col-actions">{t('tableActions.column')}</th>
               </tr>
             </thead>
             <tbody>
@@ -301,16 +301,16 @@ export const PurchaseInvoicesListView: React.FC<PurchaseInvoicesListViewProps> =
                     <td>
                       <span className="pill-doc" dir="ltr">{inv.invoice_number}</span>
                     </td>
-                    <td dir="ltr">{inv.invoice_date}</td>
+                    <td dir="ltr" className="col-hide-sm">{inv.invoice_date}</td>
                     <td style={{ fontWeight: 700, color: '#0b2142' }}>{inv.supplier_name}</td>
-                    <td>{inv.branch_name}</td>
+                    <td className="col-hide-md">{inv.branch_name}</td>
                     <td dir="ltr" className="num-cell" style={{ fontWeight: 700 }}>
                       {formatDecimalString(inv.total_amount, true)} {inv.currency}
                     </td>
-                    <td dir="ltr" className="num-cell" style={{ color: '#059669' }}>
+                    <td dir="ltr" className="num-cell col-hide-sm" style={{ color: '#059669' }}>
                       {formatDecimalString(inv.paid_amount, true)} {inv.currency}
                     </td>
-                    <td dir="ltr" className="num-cell" style={{ color: Number(inv.remaining_amount) > 0 ? '#dc2626' : '#059669', fontWeight: 700 }}>
+                    <td dir="ltr" className="num-cell col-hide-sm" style={{ color: Number(inv.remaining_amount) > 0 ? '#dc2626' : '#059669', fontWeight: 700 }}>
                       {formatDecimalString(inv.remaining_amount, true)} {inv.currency}
                     </td>
                     <td>
@@ -318,7 +318,7 @@ export const PurchaseInvoicesListView: React.FC<PurchaseInvoicesListViewProps> =
                         {t(`purchases.invoices.statuses.${inv.status}`)}
                       </span>
                     </td>
-                    <td>
+                    <td className="col-actions">
                       <RowActions
                         rowTestId={inv.invoice_number}
                         actions={[

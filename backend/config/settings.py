@@ -7,7 +7,7 @@ BASE_DIR = Path(__file__).resolve().parent.parent
 load_dotenv(BASE_DIR / ".env")
 
 APP_NAME = "LEDAR | ليدار"
-APP_VERSION = "0.5.2-table-actions"
+APP_VERSION = "0.5.3-responsive-tables"
 BUILD_DATE = "2026-12-22"
 
 DEBUG = os.getenv("DJANGO_DEBUG", "False").lower() == "true"

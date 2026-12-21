@@ -473,30 +473,31 @@ export const ProductsMainView: React.FC<ProductsMainViewProps> = ({
           <table className="navy-table">
             <thead>
               <tr>
-                <th>{t('inventory.code')}</th>
+                <th className="col-hide-sm">{t('inventory.code')}</th>
+                <th className="col-thumb" aria-label={t('productImage.label')} />
                 <th>{t('inventory.name')}</th>
-                <th>{t('inventory.category')}</th>
+                <th className="col-hide-md">{t('inventory.category')}</th>
                 {whCols.map((w) => (
-                  <th key={w.id}>{w.name}</th>
+                  <th key={w.id} className="col-hide-sm">{w.name}</th>
                 ))}
                 <th>{t('inventory.totalQty')}</th>
-                <th>{t('inventory.avgCost')}</th>
-                <th>{t('inventory.retailIqd')}</th>
-                <th>{t('inventory.stockValue')}</th>
+                <th className="col-hide-sm">{t('inventory.avgCost')}</th>
+                <th className="col-hide-sm">{t('inventory.retailIqd')}</th>
+                <th className="col-hide-sm">{t('inventory.stockValue')}</th>
                 <th>{t('inventory.status')}</th>
-                <th>{t('tableActions.column')}</th>
+                <th className="col-actions">{t('tableActions.column')}</th>
               </tr>
             </thead>
             <tbody>
               {loading ? (
                 <tr>
-                  <td colSpan={8 + whCols.length} style={{ textAlign: 'center', padding: 28 }}>
+                  <td colSpan={10 + whCols.length} style={{ textAlign: 'center', padding: 28 }}>
                     {t('common.loading')}
                   </td>
                 </tr>
               ) : products.length === 0 ? (
                 <tr>
-                  <td colSpan={8 + whCols.length} style={{ textAlign: 'center', padding: 28, color: '#64748b' }}>
+                  <td colSpan={10 + whCols.length} style={{ textAlign: 'center', padding: 28, color: '#64748b' }}>
                     {t('inventory.movements.empty')}
                   </td>
                 </tr>
@@ -510,33 +511,33 @@ export const ProductsMainView: React.FC<ProductsMainViewProps> = ({
                       : 'pill-red';
                   return (
                     <tr key={p.id} data-testid={`product-row-${p.code}`}>
-                      <td dir="ltr" className="num-cell">
+                      <td dir="ltr" className="num-cell col-hide-sm">
                         <span className="pill-doc">{p.code}</span>
                       </td>
-                      <td>
-                        <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-                          <ProductThumbnail
-                            src={p.image_url}
-                            name={p.name}
-                            size="sm"
-                            testId={`product-thumb-${p.code}`}
-                          />
-                          <div>
-                            <div style={{ fontWeight: 700, color: '#0b2142' }}>{p.name}</div>
-                            {p.barcode && (
-                              <div style={{ fontSize: 11.5, color: '#64748b' }} dir="ltr">
-                                {p.barcode}
-                              </div>
-                            )}
-                          </div>
-                        </div>
+                      <td className="col-thumb">
+                        <ProductThumbnail
+                          src={p.image_url}
+                          name={p.name}
+                          size="sm"
+                          testId={`product-thumb-${p.code}`}
+                        />
                       </td>
-                      <td>{p.category_name ?? '—'}</td>
+                      <td>
+                        <div style={{ fontWeight: 700, color: '#0b2142', lineHeight: 1.35 }} title={p.name}>
+                          {p.name}
+                        </div>
+                        {p.barcode && (
+                          <div style={{ fontSize: 11.5, color: '#64748b' }} dir="ltr">
+                            {p.barcode}
+                          </div>
+                        )}
+                      </td>
+                      <td className="col-hide-md">{p.category_name ?? '—'}</td>
                       {p.warehouse_stocks.map((ws) => (
                         <td
                           key={ws.warehouse_id}
                           dir="ltr"
-                          className="num-cell"
+                          className="num-cell col-hide-sm"
                           data-testid={`stock-${p.code}-${ws.warehouse_code}`}
                         >
                           {formatDecimalString(ws.quantity, true)}
@@ -545,10 +546,10 @@ export const ProductsMainView: React.FC<ProductsMainViewProps> = ({
                       <td dir="ltr" className="num-cell" data-testid={`total-qty-${p.code}`}>
                         {formatDecimalString(p.total_quantity, true)}
                       </td>
-                      <td dir="ltr" className="num-cell">
+                      <td dir="ltr" className="num-cell col-hide-sm">
                         {formatDecimalString(p.average_cost_iqd, true)}
                       </td>
-                      <td dir="ltr" className="num-cell">
+                      <td dir="ltr" className="num-cell col-hide-sm">
                         <div>{formatDecimalString(p.retail_price_iqd, true)}</div>
                         {p.retail_price_usd && (
                           <div style={{ fontSize: 11.5, color: '#0d9488' }}>
@@ -556,7 +557,7 @@ export const ProductsMainView: React.FC<ProductsMainViewProps> = ({
                           </div>
                         )}
                       </td>
-                      <td dir="ltr" className="num-cell" data-testid={`stock-value-${p.code}`}>
+                      <td dir="ltr" className="num-cell col-hide-sm" data-testid={`stock-value-${p.code}`}>
                         {formatDecimalString(p.total_value_iqd, true)}
                       </td>
                       <td>
@@ -564,7 +565,7 @@ export const ProductsMainView: React.FC<ProductsMainViewProps> = ({
                           {t(`inventory.statuses.${p.stock_status}`)}
                         </span>
                       </td>
-                      <td>
+                      <td className="col-actions">
                         <RowActions
                           rowTestId={p.code}
                           actions={[
