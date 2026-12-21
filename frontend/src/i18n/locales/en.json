@@ -773,7 +773,51 @@
     },
     "guards": {
       "customerInactive": "This customer is inactive and cannot purchase on credit.",
-      "creditLimitExceeded": "Credit sale exceeds customer credit limit ({{limit}} IQD). Current balance: {{current}} IQD."
+      "creditLimitExceeded": "Credit sale exceeds customer credit limit ({{limit}} IQD). Current balance: {{current}} IQD.",
+      "supplierInactive": "This supplier is inactive and cannot be purchased from on credit.",
+      "supplierCreditExceeded": "Credit purchase exceeds supplier credit limit ({{limit}} IQD). Current balance: {{current}} IQD."
+    },
+    "remainingCredit": "Remaining Credit",
+    "cardTitle": "Contact Card",
+    "viewCard": "Contact Card"
+  },
+  "treasury": {
+    "cashboxesTitle": "Cashboxes",
+    "banksTitle": "Banks",
+    "receiptsTitle": "Receipt Vouchers",
+    "paymentsTitle": "Payment Vouchers",
+    "expensesTitle": "Expenses",
+    "addBank": "Add Bank Account",
+    "newTransfer": "Transfer Between Accounts",
+    "bankName": "Bank Name",
+    "accountNumber": "Account Number",
+    "cashAccount": "Cashbox / Bank",
+    "sourceAccount": "From Account",
+    "destAccount": "To Account",
+    "currentBalance": "Current Balance",
+    "totalIn": "Total In",
+    "totalOut": "Total Out",
+    "accountStatement": "Account Statement",
+    "voucherNumber": "Voucher No.",
+    "voucherDate": "Date",
+    "amount": "Amount",
+    "party": "Party (Customer / Supplier)",
+    "linkedInvoice": "Linked Invoice (optional)",
+    "expenseCategory": "Expense Category",
+    "description": "Description",
+    "postReceipt": "Post Receipt Voucher",
+    "postPayment": "Post Payment Voucher",
+    "postExpense": "Record Expense",
+    "postTransfer": "Post Transfer",
+    "insufficientBalance": "Amount exceeds available balance in {{account}} ({{balance}} {{currency}}).",
+    "searchAccountPlaceholder": "Search cashbox or bank...",
+    "searchContactPlaceholder": "Search customer or supplier...",
+    "searchInvoicePlaceholder": "Search invoice by number...",
+    "searchCategoryPlaceholder": "Search expense category...",
+    "whatsappVoucher": "Voucher {{number}} — {{company}}\nAmount: {{amount}} {{currency}}\n{{desc}}",
+    "statuses": {
+      "POSTED": "Posted",
+      "CANCELLED": "Cancelled"
     }
   }
 }

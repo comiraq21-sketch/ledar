@@ -1,0 +1,483 @@
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import { BookOpen, CheckCircle2, MessageCircle, Printer, XCircle } from 'lucide-react';
+import { ApiError, apiRequest } from '../../api/client';
+import type {
+  CashBankAccountItem,
+  ContactItem,
+  ExpenseCategoryItem,
+  PurchaseInvoiceSummary,
+  SalesInvoiceItem,
+  TreasuryVoucherItem,
+} from '../../api/types';
+import { ConfirmActionDialog, type ConfirmActionConfig } from '../../components/ConfirmActionDialog';
+import { RowActions } from '../../components/RowActions';
+import { SearchCombobox } from '../../components/SearchCombobox';
+import { TableToolbarActions } from '../../components/TableToolbarActions';
+import { useAuth } from '../../context/AuthContext';
+import { useI18n } from '../../i18n/I18nContext';
+import { exportTableToExcel, printTableReport } from '../../utils/tableExport';
+import { formatDecimalString } from '../accounting/formatters';
+
+interface TreasuryVouchersViewProps {
+  mode: 'RECEIPT' | 'PAYMENT' | 'EXPENSE';
+  onOpenJournalEntry?: (entryId: string, label?: string) => void;
+}
+
+interface VouchersListResponse {
+  summary: { count: number; total_iqd: string; total_usd: string };
+  vouchers: TreasuryVoucherItem[];
+}
+
+export const TreasuryVouchersView: React.FC<TreasuryVouchersViewProps> = ({
+  mode,
+  onOpenJournalEntry,
+}) => {
+  const { t, dir } = useI18n();
+  const { session, hasPermission } = useAuth();
+  const canCreate = mode === 'RECEIPT' ? (hasPermission('treasury.manage') || hasPermission('treasury.receipt')) : hasPermission('treasury.manage');
+  const canCancel = hasPermission('treasury.cancel');
+
+  const [data, setData] = useState<VouchersListResponse | null>(null);
+  const [accounts, setAccounts] = useState<CashBankAccountItem[]>([]);
+  const [contacts, setContacts] = useState<ContactItem[]>([]);
+  const [salesInvoices, setSalesInvoices] = useState<SalesInvoiceItem[]>([]);
+  const [purchaseInvoices, setPurchaseInvoices] = useState<PurchaseInvoiceSummary[]>([]);
+  const [categories, setCategories] = useState<ExpenseCategoryItem[]>([]);
+
+  // Filters
+  const [dateFrom, setDateFrom] = useState('');
+  const [dateTo, setDateTo] = useState('');
+  const [catFilter, setCatFilter] = useState('');
+
+  // Form
+  const [cashAccountId, setCashAccountId] = useState('');
+  const [contactId, setContactId] = useState('');
+  const [invoiceId, setInvoiceId] = useState('');
+  const [expenseCategoryId, setExpenseCategoryId] = useState('');
+  const [amount, setAmount] = useState('');
+  const [voucherDate, setVoucherDate] = useState(() => new Date().toISOString().slice(0, 10));
+  const [description, setDescription] = useState('');
+  const [submitting, setSubmitting] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [confirmCfg, setConfirmCfg] = useState<ConfirmActionConfig | null>(null);
+
+  const loadAll = useCallback(async () => {
+    try {
+      const qs = new URLSearchParams({ voucher_type: mode });
+      if (dateFrom) qs.set('date_from', dateFrom);
+      if (dateTo) qs.set('date_to', dateTo);
+      if (catFilter) qs.set('expense_category_id', catFilter);
+
+      const [vRes, accRes] = await Promise.all([
+        apiRequest<VouchersListResponse>(`/api/v1/treasury/vouchers/?${qs.toString()}`),
+        apiRequest<{ accounts: CashBankAccountItem[] }>('/api/v1/treasury/accounts/'),
+      ]);
+      setData(vRes);
+      setAccounts(accRes.accounts);
+      if (!cashAccountId && accRes.accounts.length > 0) {
+        setCashAccountId(accRes.accounts[0].id);
+      }
+
+      if (mode === 'RECEIPT') {
+        const [cRes, invRes] = await Promise.all([
+          apiRequest<{ contacts: ContactItem[] }>('/api/v1/contacts/?contact_type=CUSTOMER').catch(() => ({ contacts: [] })),
+          apiRequest<SalesInvoiceItem[]>('/api/v1/sales/invoices/').catch(() => []),
+        ]);
+        setContacts(cRes.contacts);
+        setSalesInvoices(invRes.filter((i) => Number(i.remaining_amount) > 0 && i.status !== 'CANCELLED' && i.status !== 'DRAFT'));
+      } else if (mode === 'PAYMENT') {
+        const [cRes, pinvRes] = await Promise.all([
+          apiRequest<{ contacts: ContactItem[] }>('/api/v1/contacts/?contact_type=SUPPLIER').catch(() => ({ contacts: [] })),
+          apiRequest<{ invoices: PurchaseInvoiceSummary[] }>('/api/v1/purchases/invoices/').catch(() => ({ invoices: [] })),
+        ]);
+        setContacts(cRes.contacts);
+        setPurchaseInvoices(pinvRes.invoices.filter((i) => Number(i.remaining_amount) > 0 && i.status !== 'CANCELLED' && i.status !== 'DRAFT'));
+      } else {
+        const cats = await apiRequest<ExpenseCategoryItem[]>('/api/v1/treasury/expense-categories/').catch(() => []);
+        setCategories(cats);
+      }
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : t('common.error'));
+    }
+  }, [mode, dateFrom, dateTo, catFilter, cashAccountId, t]);
+
+  useEffect(() => {
+    void loadAll();
+  }, [loadAll, session?.active_company?.id, session?.active_branch?.id]);
+
+  const selectedAccount = accounts.find((a) => a.id === cashAccountId) ?? null;
+  const selectedContact = contacts.find((c) => c.id === contactId) ?? null;
+  const selectedCategory = categories.find((c) => c.id === expenseCategoryId) ?? null;
+
+  const balanceGuardError = useMemo(() => {
+    if (mode === 'RECEIPT' || !selectedAccount) return null;
+    const amtNum = Number(amount);
+    if (!Number.isFinite(amtNum) || amtNum <= 0) return null;
+    if (amtNum > Number(selectedAccount.balance)) {
+      return t('treasury.insufficientBalance', {
+        account: selectedAccount.name,
+        balance: formatDecimalString(selectedAccount.balance, true),
+        currency: selectedAccount.currency,
+      });
+    }
+    return null;
+  }, [mode, selectedAccount, amount, t]);
+
+  const handleSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!cashAccountId || !amount || balanceGuardError) return;
+    setSubmitting(true);
+    setError(null);
+    try {
+      await apiRequest('/api/v1/treasury/vouchers/', {
+        method: 'POST',
+        body: {
+          voucher_type: mode,
+          voucher_date: voucherDate,
+          cash_account_id: cashAccountId,
+          amount: amount.trim(),
+          contact_id: contactId || null,
+          sales_invoice_id: mode === 'RECEIPT' ? (invoiceId || null) : null,
+          purchase_invoice_id: mode === 'PAYMENT' ? (invoiceId || null) : null,
+          expense_category_id: mode === 'EXPENSE' ? (expenseCategoryId || null) : null,
+          description: description.trim(),
+        },
+      });
+      setAmount('');
+      setInvoiceId('');
+      setDescription('');
+      await loadAll();
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : t('common.error'));
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  const title =
+    mode === 'RECEIPT'
+      ? t('treasury.receiptsTitle')
+      : mode === 'PAYMENT'
+      ? t('treasury.paymentsTitle')
+      : t('treasury.expensesTitle');
+
+  const vouchers = data?.vouchers ?? [];
+
+  const handleExport = (out: 'excel' | 'print') => {
+    const headers = [
+      t('treasury.voucherNumber'),
+      t('treasury.voucherDate'),
+      t('treasury.cashAccount'),
+      mode === 'EXPENSE' ? t('treasury.expenseCategory') : t('treasury.party'),
+      t('treasury.amount'),
+      t('treasury.description'),
+      t('accounting.entry.status'),
+    ];
+    const rows = vouchers.map((v) => [
+      v.voucher_number,
+      v.voucher_date,
+      v.cash_account_name,
+      mode === 'EXPENSE' ? (v.expense_category_name ?? '') : (v.contact_name ?? ''),
+      `${v.amount} ${v.currency}`,
+      v.description,
+      t(`treasury.statuses.${v.status}`),
+    ]);
+    if (out === 'excel') exportTableToExcel(`ledar-${mode.toLowerCase()}s.csv`, headers, rows);
+    else printTableReport(title, session?.active_company?.name ?? t('brand.name'), headers, rows, dir);
+  };
+
+  const shareWhatsApp = (v: TreasuryVoucherItem) => {
+    const msg = t('treasury.whatsappVoucher', {
+      number: v.voucher_number,
+      company: session?.active_company?.name ?? t('brand.name'),
+      amount: formatDecimalString(v.amount, true),
+      currency: v.currency,
+      desc: v.description || v.contact_name || '',
+    });
+    window.open(`https://wa.me/?text=${encodeURIComponent(msg)}`, '_blank', 'noopener,noreferrer');
+  };
+
+  return (
+    <div data-testid={`treasury-${mode.toLowerCase()}s-view`}>
+      <div className="ref-page-header">
+        <div>
+          <h1 className="ref-page-title">{title}</h1>
+          <p className="card-subtitle" style={{ marginTop: 4 }} dir="ltr">
+            {formatDecimalString(data?.summary.total_iqd ?? '0', true)} {t('common.iqdShort')} • ${formatDecimalString(data?.summary.total_usd ?? '0', true)} USD
+          </p>
+        </div>
+        <div className="ref-toolbar">
+          <input type="date" className="input" style={{ width: 'auto' }} dir="ltr" value={dateFrom} onChange={(e) => setDateFrom(e.target.value)} />
+          <input type="date" className="input" style={{ width: 'auto' }} dir="ltr" value={dateTo} onChange={(e) => setDateTo(e.target.value)} />
+          {mode === 'EXPENSE' && (
+            <select className="select" style={{ width: 'auto' }} value={catFilter} onChange={(e) => setCatFilter(e.target.value)}>
+              <option value="">{t('common.all')}</option>
+              {categories.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
+            </select>
+          )}
+          <TableToolbarActions
+            onExportExcel={() => handleExport('excel')}
+            onPrintPdf={() => handleExport('print')}
+            testIdPrefix={`treasury-${mode.toLowerCase()}`}
+          />
+        </div>
+      </div>
+
+      {error && <div className="alert alert-error" style={{ marginBottom: 14 }}>{error}</div>}
+      {balanceGuardError && (
+        <div className="alert alert-error" style={{ marginBottom: 14 }} data-testid="treasury-balance-error">
+          {balanceGuardError}
+        </div>
+      )}
+
+      {canCreate && (
+        <form className="ref-card ref-card-pad" style={{ marginBottom: 18 }} onSubmit={handleSubmit}>
+          <div className="form-grid" style={{ gridTemplateColumns: '1.3fr 1.3fr 1.3fr 0.9fr 1fr', alignItems: 'end' }}>
+            <div className="field" style={{ marginBottom: 0 }}>
+              <label>{t('treasury.cashAccount')} *</label>
+              <SearchCombobox<CashBankAccountItem>
+                items={accounts}
+                selectedText={selectedAccount ? `${selectedAccount.name} (${formatDecimalString(selectedAccount.balance, true)} ${selectedAccount.currency})` : ''}
+                onSelect={(a) => setCashAccountId(a.id)}
+                onClear={() => setCashAccountId('')}
+                filterFn={(a, q) => a.name.toLowerCase().includes(q) || a.code.toLowerCase().includes(q)}
+                getKey={(a) => a.id}
+                renderOption={(a) => (
+                  <div className="scb-opt">
+                    <div className="scb-opt-top"><span className="scb-opt-title">{a.name}</span><span dir="ltr">{a.currency}</span></div>
+                    <div className="scb-opt-meta"><span dir="ltr">{a.code}</span><strong dir="ltr">{formatDecimalString(a.balance, true)} {a.currency}</strong></div>
+                  </div>
+                )}
+                placeholder={t('treasury.searchAccountPlaceholder')}
+                emptyText={t('sales.search.noResults')}
+                testId="voucher-account-search"
+              />
+            </div>
+
+            {mode === 'EXPENSE' ? (
+              <div className="field" style={{ marginBottom: 0 }}>
+                <label>{t('treasury.expenseCategory')}</label>
+                <SearchCombobox<ExpenseCategoryItem>
+                  items={categories}
+                  selectedText={selectedCategory ? selectedCategory.name : ''}
+                  onSelect={(c) => setExpenseCategoryId(c.id)}
+                  onClear={() => setExpenseCategoryId('')}
+                  filterFn={(c, q) => c.name.toLowerCase().includes(q) || c.code.toLowerCase().includes(q)}
+                  getKey={(c) => c.id}
+                  renderOption={(c) => <div className="scb-opt-title">{c.name}</div>}
+                  placeholder={t('treasury.searchCategoryPlaceholder')}
+                  emptyText={t('sales.search.noResults')}
+                  testId="voucher-category-search"
+                />
+              </div>
+            ) : (
+              <div className="field" style={{ marginBottom: 0 }}>
+                <label>{t('treasury.party')}</label>
+                <SearchCombobox<ContactItem>
+                  items={contacts}
+                  selectedText={selectedContact ? `${selectedContact.code} — ${selectedContact.name}` : ''}
+                  onSelect={(c) => setContactId(c.id)}
+                  onClear={() => setContactId('')}
+                  filterFn={(c, q) => c.name.toLowerCase().includes(q) || c.code.toLowerCase().includes(q) || c.phone.toLowerCase().includes(q)}
+                  getKey={(c) => c.id}
+                  renderOption={(c) => (
+                    <div className="scb-opt">
+                      <div className="scb-opt-top"><span className="scb-opt-title">{c.name}</span><span dir="ltr">{c.code}</span></div>
+                      <div className="scb-opt-meta"><strong dir="ltr">{formatDecimalString(c.balance_iqd, true)} {t('common.iqdShort')}</strong></div>
+                    </div>
+                  )}
+                  placeholder={t('treasury.searchContactPlaceholder')}
+                  emptyText={t('sales.search.noResults')}
+                  testId="voucher-contact-search"
+                />
+              </div>
+            )}
+
+            {mode === 'RECEIPT' ? (
+              <div className="field" style={{ marginBottom: 0 }}>
+                <label>{t('treasury.linkedInvoice')}</label>
+                <SearchCombobox<SalesInvoiceItem>
+                  items={salesInvoices}
+                  selectedText={salesInvoices.find((i) => i.id === invoiceId)?.invoice_number ?? ''}
+                  onSelect={(inv) => setInvoiceId(inv.id)}
+                  onClear={() => setInvoiceId('')}
+                  filterFn={(i, q) => i.invoice_number.toLowerCase().includes(q) || i.customer_name.toLowerCase().includes(q)}
+                  getKey={(i) => i.id}
+                  renderOption={(i) => (
+                    <div className="scb-opt">
+                      <div className="scb-opt-top"><span className="scb-opt-title" dir="ltr">{i.invoice_number}</span><span>{i.customer_name}</span></div>
+                      <div className="scb-opt-meta"><strong dir="ltr" style={{ color: '#dc2626' }}>{formatDecimalString(i.remaining_amount, true)} {i.currency}</strong></div>
+                    </div>
+                  )}
+                  placeholder={t('treasury.searchInvoicePlaceholder')}
+                  emptyText={t('sales.search.noResults')}
+                  testId="voucher-invoice-search"
+                />
+              </div>
+            ) : mode === 'PAYMENT' ? (
+              <div className="field" style={{ marginBottom: 0 }}>
+                <label>{t('treasury.linkedInvoice')}</label>
+                <SearchCombobox<PurchaseInvoiceSummary>
+                  items={purchaseInvoices}
+                  selectedText={purchaseInvoices.find((i) => i.id === invoiceId)?.invoice_number ?? ''}
+                  onSelect={(inv) => setInvoiceId(inv.id)}
+                  onClear={() => setInvoiceId('')}
+                  filterFn={(i, q) => i.invoice_number.toLowerCase().includes(q) || i.supplier_name.toLowerCase().includes(q)}
+                  getKey={(i) => i.id}
+                  renderOption={(i) => (
+                    <div className="scb-opt">
+                      <div className="scb-opt-top"><span className="scb-opt-title" dir="ltr">{i.invoice_number}</span><span>{i.supplier_name}</span></div>
+                      <div className="scb-opt-meta"><strong dir="ltr" style={{ color: '#dc2626' }}>{formatDecimalString(i.remaining_amount, true)} {i.currency}</strong></div>
+                    </div>
+                  )}
+                  placeholder={t('treasury.searchInvoicePlaceholder')}
+                  emptyText={t('sales.search.noResults')}
+                  testId="voucher-invoice-search"
+                />
+              </div>
+            ) : (
+              <div className="field" style={{ marginBottom: 0 }}>
+                <label>{t('treasury.voucherDate')}</label>
+                <input type="date" className="input" dir="ltr" value={voucherDate} onChange={(e) => setVoucherDate(e.target.value)} />
+              </div>
+            )}
+
+            <div className="field" style={{ marginBottom: 0 }}>
+              <label>{t('treasury.amount')} *</label>
+              <input className="input" dir="ltr" inputMode="decimal" value={amount} onChange={(e) => setAmount(e.target.value)} required data-testid="voucher-amount-input" />
+            </div>
+
+            <div className="field" style={{ marginBottom: 0 }}>
+              <label>{t('treasury.description')}</label>
+              <input className="input" value={description} onChange={(e) => setDescription(e.target.value)} />
+            </div>
+          </div>
+
+          <div style={{ marginTop: 12, display: 'flex', justifyContent: 'flex-end' }}>
+            <button
+              type="submit"
+              className="btn-ref-teal"
+              disabled={submitting || !cashAccountId || !amount || Boolean(balanceGuardError)}
+              data-testid="voucher-submit-btn"
+            >
+              <CheckCircle2 size={15} />
+              <span>
+                {mode === 'RECEIPT'
+                  ? t('treasury.postReceipt')
+                  : mode === 'PAYMENT'
+                  ? t('treasury.postPayment')
+                  : t('treasury.postExpense')}
+              </span>
+            </button>
+          </div>
+        </form>
+      )}
+
+      {/* Vouchers Table */}
+      <div className="ref-card">
+        <div className="table-wrap" style={{ marginTop: 0 }}>
+          <table className="navy-table">
+            <thead>
+              <tr>
+                <th>{t('treasury.voucherNumber')}</th>
+                <th className="col-hide-sm">{t('treasury.voucherDate')}</th>
+                <th className="col-hide-sm">{t('treasury.cashAccount')}</th>
+                <th>{mode === 'EXPENSE' ? t('treasury.expenseCategory') : t('treasury.party')}</th>
+                <th>{t('treasury.amount')}</th>
+                <th className="col-hide-md">{t('treasury.description')}</th>
+                <th className="col-hide-sm">{t('accounting.entry.status')}</th>
+                <th className="col-actions">{t('tableActions.column')}</th>
+              </tr>
+            </thead>
+            <tbody>
+              {vouchers.length === 0 ? (
+                <tr><td colSpan={8} style={{ textAlign: 'center', padding: 24, color: '#64748b' }}>{t('common.noData')}</td></tr>
+              ) : (
+                vouchers.map((v) => (
+                  <tr key={v.id} data-testid={`voucher-row-${v.voucher_number}`}>
+                    <td><span className="pill-doc" dir="ltr">{v.voucher_number}</span></td>
+                    <td dir="ltr" className="col-hide-sm">{v.voucher_date}</td>
+                    <td className="col-hide-sm">{v.cash_account_name}</td>
+                    <td style={{ fontWeight: 700, color: '#0b2142' }}>
+                      {mode === 'EXPENSE' ? (v.expense_category_name ?? '—') : (v.contact_name ?? '—')}
+                    </td>
+                    <td dir="ltr" className="num-cell" style={{ fontWeight: 800, color: mode === 'RECEIPT' ? '#059669' : '#dc2626' }}>
+                      {formatDecimalString(v.amount, true)} {v.currency}
+                    </td>
+                    <td className="col-hide-md">{v.description || '—'}</td>
+                    <td className="col-hide-sm">
+                      <span className={`pill-badge ${v.status === 'POSTED' ? 'pill-green' : 'pill-red'}`}>
+                        {t(`treasury.statuses.${v.status}`)}
+                      </span>
+                    </td>
+                    <td className="col-actions">
+                      <RowActions
+                        rowTestId={v.voucher_number}
+                        actions={[
+                          {
+                            key: 'je',
+                            label: t('tableActions.openJournal'),
+                            icon: <BookOpen size={14} />,
+                            tone: 'teal',
+                            hidden: !v.journal_entry_id,
+                            onClick: () => v.journal_entry_id && onOpenJournalEntry?.(v.journal_entry_id, v.journal_entry_number ?? undefined),
+                          },
+                          {
+                            key: 'print',
+                            label: t('tableActions.printA4'),
+                            icon: <Printer size={14} />,
+                            tone: 'blue',
+                            onClick: () =>
+                              printTableReport(
+                                `${title} ${v.voucher_number}`,
+                                session?.active_company?.name ?? t('brand.name'),
+                                [t('treasury.voucherNumber'), t('treasury.voucherDate'), t('treasury.cashAccount'), t('treasury.amount'), t('treasury.description')],
+                                [[v.voucher_number, v.voucher_date, v.cash_account_name, `${v.amount} ${v.currency}`, v.description]],
+                                dir
+                              ),
+                          },
+                          {
+                            key: 'whatsapp',
+                            label: t('tableActions.whatsapp'),
+                            icon: <MessageCircle size={14} />,
+                            tone: 'green',
+                            onClick: () => shareWhatsApp(v),
+                          },
+                          {
+                            key: 'cancel',
+                            label: t('tableActions.cancel'),
+                            icon: <XCircle size={14} />,
+                            tone: 'red',
+                            hidden: !canCancel || v.status !== 'POSTED',
+                            onClick: () =>
+                              setConfirmCfg({
+                                title: t('tableActions.confirmCancelTitle'),
+                                targetName: v.voucher_number,
+                                impact: t('tableActions.impactReverseEntry'),
+                                confirmLabel: t('tableActions.cancel'),
+                                tone: 'danger',
+                                requireReason: true,
+                                onConfirm: async (reason) => {
+                                  await apiRequest(`/api/v1/treasury/vouchers/${v.id}/cancel/`, {
+                                    method: 'POST',
+                                    body: { reason },
+                                  });
+                                  await loadAll();
+                                },
+                              }),
+                          },
+                        ]}
+                      />
+                    </td>
+                  </tr>
+                ))
+              )}
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      <ConfirmActionDialog config={confirmCfg} onClose={() => setConfirmCfg(null)} />
+    </div>
+  );
+};

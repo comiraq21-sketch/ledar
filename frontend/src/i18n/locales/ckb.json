@@ -773,7 +773,51 @@
     },
     "guards": {
       "customerInactive": "ئەم کڕیارە ناچالاکە و فرۆشتنی قەرز ڕێگەپێنەدراوە.",
-      "creditLimitExceeded": "فرۆشتنی قەرز لە سنووری قەرزی کڕیار تێدەپەڕێت ({{limit}} د.ع) — باڵانسی ئێستا: {{current}} د.ع."
+      "creditLimitExceeded": "فرۆشتنی قەرز لە سنووری قەرزی کڕیار تێدەپەڕێت ({{limit}} د.ع) — باڵانسی ئێستا: {{current}} د.ع.",
+      "supplierInactive": "ئەم دابینکەرە ناچالاکە و کڕینی قەرز ڕێگەپێنەدراوە.",
+      "supplierCreditExceeded": "کڕینی قەرز لە سنووری قەرزی دابینکەر تێدەپەڕێت ({{limit}} د.ع) — باڵانسی ئێستا: {{current}} د.ع."
+    },
+    "remainingCredit": "ماوەی سنووری قەرز",
+    "cardTitle": "کارتی کڕیار / دابینکەر",
+    "viewCard": "کارتی لایەن"
+  },
+  "treasury": {
+    "cashboxesTitle": "سندوقەکان",
+    "banksTitle": "بانکەکان",
+    "receiptsTitle": "سەنەدەکانی وەرگرتن",
+    "paymentsTitle": "سەنەدەکانی خەرجکردن",
+    "expensesTitle": "خەرجییەکان",
+    "addBank": "زیادکردنی هەژماری بانکی",
+    "newTransfer": "گواستنەوە لە نێوان سندوق و بانک",
+    "bankName": "ناوی بانک",
+    "accountNumber": "ژمارەی هەژمار",
+    "cashAccount": "سندوق / بانک",
+    "sourceAccount": "لە هەژماری (سەرچاوە)",
+    "destAccount": "بۆ هەژماری (ئامانج)",
+    "currentBalance": "باڵانسی ئێستا",
+    "totalIn": "کۆی هاتوو",
+    "totalOut": "کۆی دەرچوو",
+    "accountStatement": "کەشفی جووڵەی هەژمار",
+    "voucherNumber": "ژمارەی سەنەد",
+    "voucherDate": "بەروار",
+    "amount": "بڕ",
+    "party": "لایەن (کڕیار / دابینکەر)",
+    "linkedInvoice": "پسوولەی پەیوەندیدار (ئارەزوومەندانە)",
+    "expenseCategory": "پۆلی خەرجی",
+    "description": "ڕوونکردنەوە",
+    "postReceipt": "تۆمارکردنی سەنەدی وەرگرتن",
+    "postPayment": "تۆمارکردنی سەنەدی خەرجکردن",
+    "postExpense": "تۆمارکردنی خەرجی",
+    "postTransfer": "تۆمارکردنی گواستنەوە",
+    "insufficientBalance": "بڕەکە لە باڵانسی بەردەستی {{account}} تێدەپەڕێت ({{balance}} {{currency}}).",
+    "searchAccountPlaceholder": "گەڕان بۆ سندوق یان بانک...",
+    "searchContactPlaceholder": "گەڕان بۆ کڕیار یان دابینکەر...",
+    "searchInvoicePlaceholder": "گەڕان بۆ پسوولە بە ژمارە...",
+    "searchCategoryPlaceholder": "گەڕان بۆ پۆلی خەرجی...",
+    "whatsappVoucher": "سەنەد {{number}} — {{company}}\nبڕ: {{amount}} {{currency}}\n{{desc}}",
+    "statuses": {
+      "POSTED": "تۆمارکراو",
+      "CANCELLED": "هەڵوەشێنراوەتەوە"
     }
   }
 }

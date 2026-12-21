@@ -132,6 +132,22 @@ class ContactLedgerService:
                 if r.invoice_id:
                     rcv_sum_by_inv[r.invoice_id] = rcv_sum_by_inv.get(r.invoice_id, ZERO) + r.amount
 
+            from apps.treasury.models import TreasuryVoucher
+            tr_rcvs = list(
+                TreasuryVoucher.objects.for_company(company)
+                .filter(
+                    voucher_type=TreasuryVoucher.VoucherType.RECEIPT,
+                    status=TreasuryVoucher.Status.POSTED,
+                    **bf,
+                )
+                .filter(Q(contact_id=contact.id) | Q(sales_invoice_id__in=inv_ids))
+                .select_related("journal_entry", "sales_invoice")
+                .order_by("voucher_date", "created_at")
+            )
+            for tv in tr_rcvs:
+                if tv.sales_invoice_id:
+                    rcv_sum_by_inv[tv.sales_invoice_id] = rcv_sum_by_inv.get(tv.sales_invoice_id, ZERO) + tv.amount
+
             rets = list(
                 SalesReturn.objects.for_company(company)
                 .filter(invoice_id__in=inv_ids, **bf)
@@ -239,6 +255,24 @@ class ContactLedgerService:
                         "link_type": "entry" if rcv.journal_entry_id else "invoice",
                     }
                 )
+            for tv in tr_rcvs:
+                events.append(
+                    {
+                        "date": tv.voucher_date,
+                        "created_at": tv.created_at,
+                        "doc_type": "CUSTOMER_RECEIPT",
+                        "doc_id": str(tv.journal_entry_id) if tv.journal_entry_id else (str(tv.sales_invoice_id) if tv.sales_invoice_id else str(tv.id)),
+                        "doc_number": tv.voucher_number,
+                        "description": tv.description or f"سند قبض {tv.voucher_number}",
+                        "currency": tv.currency,
+                        "debit_iqd": ZERO,
+                        "credit_iqd": tv.amount_iqd,
+                        "delta_iqd": -tv.amount_iqd,
+                        "delta_usd": -tv.amount if tv.currency == Currency.USD else ZERO,
+                        "settlement_note": "",
+                        "link_type": "entry" if tv.journal_entry_id else "invoice",
+                    }
+                )
         else:
             # SUPPLIER
             pinvs = list(
@@ -257,6 +291,22 @@ class ContactLedgerService:
             for p in pays:
                 if p.invoice_id:
                     pay_sum_by_inv[p.invoice_id] = pay_sum_by_inv.get(p.invoice_id, ZERO) + p.amount
+
+            from apps.treasury.models import TreasuryVoucher
+            tr_pays = list(
+                TreasuryVoucher.objects.for_company(company)
+                .filter(
+                    voucher_type=TreasuryVoucher.VoucherType.PAYMENT,
+                    status=TreasuryVoucher.Status.POSTED,
+                    **bf,
+                )
+                .filter(Q(contact_id=contact.id) | Q(purchase_invoice_id__in=pinv_ids))
+                .select_related("journal_entry", "purchase_invoice")
+                .order_by("voucher_date", "created_at")
+            )
+            for tp in tr_pays:
+                if tp.purchase_invoice_id:
+                    pay_sum_by_inv[tp.purchase_invoice_id] = pay_sum_by_inv.get(tp.purchase_invoice_id, ZERO) + tp.amount
 
             prets = list(
                 PurchaseReturn.objects.for_company(company)
@@ -365,6 +415,24 @@ class ContactLedgerService:
                         "link_type": "entry" if pay.journal_entry_id else "pinvoice",
                     }
                 )
+            for tp in tr_pays:
+                events.append(
+                    {
+                        "date": tp.voucher_date,
+                        "created_at": tp.created_at,
+                        "doc_type": "SUPPLIER_PAYMENT",
+                        "doc_id": str(tp.journal_entry_id) if tp.journal_entry_id else (str(tp.purchase_invoice_id) if tp.purchase_invoice_id else str(tp.id)),
+                        "doc_number": tp.voucher_number,
+                        "description": tp.description or f"سند صرف {tp.voucher_number}",
+                        "currency": tp.currency,
+                        "debit_iqd": tp.amount_iqd,
+                        "credit_iqd": ZERO,
+                        "delta_iqd": -tp.amount_iqd,
+                        "delta_usd": -tp.amount if tp.currency == Currency.USD else ZERO,
+                        "settlement_note": "",
+                        "link_type": "entry" if tp.journal_entry_id else "pinvoice",
+                    }
+                )
 
         # Sort chronologically
         events.sort(key=lambda e: (e["date"], e["created_at"]))
@@ -415,6 +483,11 @@ class ContactLedgerService:
                 "phone": contact.phone,
                 "address": contact.address,
                 "credit_limit_iqd": str(contact.credit_limit_iqd) if contact.credit_limit_iqd is not None else None,
+                "remaining_credit_iqd": (
+                    str(max(ZERO, contact.credit_limit_iqd - running_iqd).quantize(TWO_PLACES))
+                    if contact.credit_limit_iqd is not None
+                    else None
+                ),
                 "is_active": contact.is_active,
             },
             "opening_balance_iqd": str(opening_before_range.quantize(TWO_PLACES)),
@@ -449,6 +522,11 @@ class ContactService:
             "opening_journal_entry_number": contact.opening_journal_entry.entry_number if contact.opening_journal_entry else None,
             "balance_iqd": str(bal_iqd.quantize(TWO_PLACES)),
             "balance_usd": str(bal_usd.quantize(TWO_PLACES)),
+            "remaining_credit_iqd": (
+                str(max(ZERO, contact.credit_limit_iqd - bal_iqd).quantize(TWO_PLACES))
+                if contact.credit_limit_iqd is not None
+                else None
+            ),
         }
 
     @staticmethod

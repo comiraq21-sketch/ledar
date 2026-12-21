@@ -52,6 +52,11 @@ class AuditLog(models.Model):
         CONTACT_UPDATED = "CONTACT_UPDATED", "Contact Updated"
         CONTACT_DEACTIVATED = "CONTACT_DEACTIVATED", "Contact Deactivated"
         CONTACT_OPENING_POSTED = "CONTACT_OPENING_POSTED", "Contact Opening Balance Posted"
+        CASH_ACCOUNT_CREATED = "CASH_ACCOUNT_CREATED", "Cash/Bank Account Created"
+        VOUCHER_POSTED = "VOUCHER_POSTED", "Treasury Voucher Posted"
+        VOUCHER_CANCELLED = "VOUCHER_CANCELLED", "Treasury Voucher Cancelled"
+        EXPENSE_POSTED = "EXPENSE_POSTED", "Expense Posted"
+        TRANSFER_POSTED = "TRANSFER_POSTED", "Treasury Transfer Posted"
 
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
     company = models.ForeignKey(

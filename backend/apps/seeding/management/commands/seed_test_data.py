@@ -29,6 +29,8 @@ from apps.purchases.services import (
 )
 from apps.contacts.models import Contact
 from apps.contacts.services import ContactService
+from apps.treasury.models import CashBankAccount, ExpenseCategory, TreasuryVoucher
+from apps.treasury.services import CashBankService, TreasurySetupService, TreasuryVoucherService
 from apps.audit.services import AuditService
 from apps.tenants.models import Branch, Company, CompanyMembership, Currency, ExchangeRate
 
@@ -599,7 +601,7 @@ class Command(BaseCommand):
                 "created_by": owner_user,
             },
         )
-        Contact.objects.get_or_create(
+        supp_contact, _ = Contact.objects.get_or_create(
             company=company,
             contact_type=Contact.ContactType.SUPPLIER,
             name="TEST - شركة الرافدين للتجارة",
@@ -607,11 +609,15 @@ class Command(BaseCommand):
                 "code": "SUP-0001",
                 "phone": "07809876543",
                 "address": "بغداد — جميلة",
+                "credit_limit_iqd": Decimal("5000000.00"),
                 "notes": "TEST - المورد الرئيسي للأجهزة",
                 "is_active": True,
                 "created_by": owner_user,
             },
         )
+        if supp_contact.credit_limit_iqd is None:
+            supp_contact.credit_limit_iqd = Decimal("5000000.00")
+            supp_contact.save(update_fields=["credit_limit_iqd", "updated_at"])
         opening_cust, _ = Contact.objects.get_or_create(
             company=company,
             contact_type=Contact.ContactType.CUSTOMER,
@@ -637,6 +643,75 @@ class Command(BaseCommand):
                 notes="TEST - رصيد افتتاحي لمحلات دجلة",
                 actor=owner_user,
                 active_branch=baghdad,
+            )
+
+        # Phase 07: Treasury TEST seed data (Cashboxes, Bank, 50k Receipt, 100k Rent Expense, 200k Transfer)
+        TreasurySetupService.ensure_defaults(company=company, actor=owner_user)
+        bgw_cash_iqd = CashBankAccount.objects.for_company(company).get(
+            branch=baghdad, kind=CashBankAccount.AccountKind.CASHBOX, currency=Currency.IQD, is_default=True
+        )
+        bank_acc = CashBankAccount.objects.for_company(company).filter(code="BNK-0001").first()
+        if bank_acc is None:
+            CashBankService.create_bank_or_cash_account(
+                company=company,
+                membership=owner_membership,
+                kind=CashBankAccount.AccountKind.BANK,
+                code="BNK-0001",
+                name="TEST - مصرف الرشيد التجاري",
+                bank_name="TEST - مصرف الرشيد",
+                account_number="IQ00-TEST-0001-8899",
+                currency=Currency.IQD,
+                branch_id=baghdad.id,
+                actor=owner_user,
+                active_branch=baghdad,
+            )
+            bank_acc = CashBankAccount.objects.for_company(company).get(code="BNK-0001")
+
+        cust_rafidain = Contact.objects.for_company(company).filter(
+            contact_type=Contact.ContactType.CUSTOMER, name="TEST - أسواق الرافدين"
+        ).first()
+        if not TreasuryVoucher.objects.for_company(company).filter(reference_key="TEST-TR-RV-1").exists():
+            TreasuryVoucherService.create_voucher(
+                company=company,
+                membership=owner_membership,
+                voucher_type=TreasuryVoucher.VoucherType.RECEIPT,
+                voucher_date=today,
+                cash_account_id=bgw_cash_iqd.id,
+                amount="50000.00",
+                contact_id=cust_rafidain.id if cust_rafidain else None,
+                sales_invoice_id=inv1.id,
+                description="TEST - سند قبض 50,000 من أسواق الرافدين على فاتورة المبيعات",
+                reference_key="TEST-TR-RV-1",
+                actor=owner_user,
+            )
+
+        rent_cat = ExpenseCategory.objects.for_company(company).get(code="RENT")
+        if not TreasuryVoucher.objects.for_company(company).filter(reference_key="TEST-TR-EXP-1").exists():
+            TreasuryVoucherService.create_voucher(
+                company=company,
+                membership=owner_membership,
+                voucher_type=TreasuryVoucher.VoucherType.EXPENSE,
+                voucher_date=today,
+                cash_account_id=bgw_cash_iqd.id,
+                amount="100000.00",
+                expense_category_id=rent_cat.id,
+                description="TEST - مصروف إيجار شهري فرع بغداد",
+                reference_key="TEST-TR-EXP-1",
+                actor=owner_user,
+            )
+
+        if not TreasuryVoucher.objects.for_company(company).filter(reference_key="TEST-TR-TRF-1").exists():
+            TreasuryVoucherService.create_voucher(
+                company=company,
+                membership=owner_membership,
+                voucher_type=TreasuryVoucher.VoucherType.TRANSFER,
+                voucher_date=today,
+                cash_account_id=bgw_cash_iqd.id,
+                destination_cash_account_id=bank_acc.id,
+                amount="200000.00",
+                description="TEST - تحويل من صندوق بغداد دينار إلى مصرف الرشيد التجاري",
+                reference_key="TEST-TR-TRF-1",
+                actor=owner_user,
             )
 
         self.stdout.write(self.style.SUCCESS("LEDAR TEST seed data is ready."))

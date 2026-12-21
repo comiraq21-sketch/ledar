@@ -477,6 +477,7 @@ export interface ContactItem {
   opening_journal_entry_number: string | null;
   balance_iqd: string;
   balance_usd: string;
+  remaining_credit_iqd?: string | null;
 }
 
 export interface ContactStatementLine {
@@ -502,6 +503,7 @@ export interface ContactStatementResponse {
     phone: string;
     address: string;
     credit_limit_iqd: string | null;
+    remaining_credit_iqd?: string | null;
     is_active: boolean;
   };
   opening_balance_iqd: string;
@@ -541,6 +543,88 @@ export interface DebtsOverviewResponse {
   debts: DebtRowItem[];
 }
 
+export interface CashBankAccountItem {
+  id: string;
+  code: string;
+  name: string;
+  kind: 'CASHBOX' | 'BANK';
+  currency: 'IQD' | 'USD';
+  branch_id: string;
+  branch_name: string;
+  bank_name: string;
+  account_number: string;
+  is_default: boolean;
+  is_active: boolean;
+  balance: string;
+}
+
+export interface CashBankStatementResponse {
+  account: {
+    id: string;
+    code: string;
+    name: string;
+    kind: 'CASHBOX' | 'BANK';
+    currency: 'IQD' | 'USD';
+    branch_id: string;
+    branch_name: string;
+    bank_name: string;
+    account_number: string;
+    is_default: boolean;
+  };
+  opening_balance: string;
+  total_in: string;
+  total_out: string;
+  balance: string;
+  lines: Array<{
+    date: string;
+    doc_id: string;
+    doc_number: string;
+    entry_number: string;
+    doc_type: string;
+    description: string;
+    debit: string;
+    credit: string;
+    running_balance: string;
+  }>;
+}
+
+export interface ExpenseCategoryItem {
+  id: string;
+  code: string;
+  name: string;
+}
+
+export interface TreasuryVoucherItem {
+  id: string;
+  voucher_number: string;
+  voucher_type: 'RECEIPT' | 'PAYMENT' | 'EXPENSE' | 'TRANSFER';
+  voucher_date: string;
+  branch_id: string;
+  branch_name: string;
+  currency: 'IQD' | 'USD';
+  exchange_rate: string;
+  amount: string;
+  amount_iqd: string;
+  cash_account_id: string;
+  cash_account_name: string;
+  destination_cash_account_id: string | null;
+  destination_cash_account_name: string | null;
+  contact_id: string | null;
+  contact_name: string | null;
+  sales_invoice_id: string | null;
+  sales_invoice_number: string | null;
+  purchase_invoice_id: string | null;
+  purchase_invoice_number: string | null;
+  expense_category_id: string | null;
+  expense_category_name: string | null;
+  description: string;
+  status: 'POSTED' | 'CANCELLED';
+  journal_entry_id: string | null;
+  journal_entry_number: string | null;
+  reversal_journal_entry_number: string | null;
+  created_by_name: string;
+}
+
 export interface PurchaseCatalogProduct {
   id: string;
   code: string;
@@ -559,6 +643,15 @@ export interface PurchaseCatalogResponse {
   warehouse: { id: string; name: string; code: string };
   latest_usd_rate: string;
   suppliers: string[];
+  supplier_contacts?: Array<{
+    id: string;
+    code: string;
+    name: string;
+    phone: string;
+    is_active: boolean;
+    credit_limit_iqd: string | null;
+    balance_iqd: string;
+  }>;
   products: PurchaseCatalogProduct[];
 }
 
@@ -673,6 +766,7 @@ export interface ContactItem {
   opening_journal_entry_number: string | null;
   balance_iqd: string;
   balance_usd: string;
+  remaining_credit_iqd?: string | null;
 }
 
 export interface ContactStatementLine {
@@ -698,6 +792,7 @@ export interface ContactStatementResponse {
     phone: string;
     address: string;
     credit_limit_iqd: string | null;
+    remaining_credit_iqd?: string | null;
     is_active: boolean;
   };
   opening_balance_iqd: string;
@@ -735,6 +830,88 @@ export interface DebtsOverviewResponse {
     total_count: number;
   };
   debts: DebtRowItem[];
+}
+
+export interface CashBankAccountItem {
+  id: string;
+  code: string;
+  name: string;
+  kind: 'CASHBOX' | 'BANK';
+  currency: 'IQD' | 'USD';
+  branch_id: string;
+  branch_name: string;
+  bank_name: string;
+  account_number: string;
+  is_default: boolean;
+  is_active: boolean;
+  balance: string;
+}
+
+export interface CashBankStatementResponse {
+  account: {
+    id: string;
+    code: string;
+    name: string;
+    kind: 'CASHBOX' | 'BANK';
+    currency: 'IQD' | 'USD';
+    branch_id: string;
+    branch_name: string;
+    bank_name: string;
+    account_number: string;
+    is_default: boolean;
+  };
+  opening_balance: string;
+  total_in: string;
+  total_out: string;
+  balance: string;
+  lines: Array<{
+    date: string;
+    doc_id: string;
+    doc_number: string;
+    entry_number: string;
+    doc_type: string;
+    description: string;
+    debit: string;
+    credit: string;
+    running_balance: string;
+  }>;
+}
+
+export interface ExpenseCategoryItem {
+  id: string;
+  code: string;
+  name: string;
+}
+
+export interface TreasuryVoucherItem {
+  id: string;
+  voucher_number: string;
+  voucher_type: 'RECEIPT' | 'PAYMENT' | 'EXPENSE' | 'TRANSFER';
+  voucher_date: string;
+  branch_id: string;
+  branch_name: string;
+  currency: 'IQD' | 'USD';
+  exchange_rate: string;
+  amount: string;
+  amount_iqd: string;
+  cash_account_id: string;
+  cash_account_name: string;
+  destination_cash_account_id: string | null;
+  destination_cash_account_name: string | null;
+  contact_id: string | null;
+  contact_name: string | null;
+  sales_invoice_id: string | null;
+  sales_invoice_number: string | null;
+  purchase_invoice_id: string | null;
+  purchase_invoice_number: string | null;
+  expense_category_id: string | null;
+  expense_category_name: string | null;
+  description: string;
+  status: 'POSTED' | 'CANCELLED';
+  journal_entry_id: string | null;
+  journal_entry_number: string | null;
+  reversal_journal_entry_number: string | null;
+  created_by_name: string;
 }
 
 export interface SupplierPaymentItem {
@@ -770,6 +947,7 @@ export interface ContactItem {
   opening_journal_entry_number: string | null;
   balance_iqd: string;
   balance_usd: string;
+  remaining_credit_iqd?: string | null;
 }
 
 export interface ContactStatementLine {
@@ -795,6 +973,7 @@ export interface ContactStatementResponse {
     phone: string;
     address: string;
     credit_limit_iqd: string | null;
+    remaining_credit_iqd?: string | null;
     is_active: boolean;
   };
   opening_balance_iqd: string;
@@ -832,4 +1011,86 @@ export interface DebtsOverviewResponse {
     total_count: number;
   };
   debts: DebtRowItem[];
+}
+
+export interface CashBankAccountItem {
+  id: string;
+  code: string;
+  name: string;
+  kind: 'CASHBOX' | 'BANK';
+  currency: 'IQD' | 'USD';
+  branch_id: string;
+  branch_name: string;
+  bank_name: string;
+  account_number: string;
+  is_default: boolean;
+  is_active: boolean;
+  balance: string;
+}
+
+export interface CashBankStatementResponse {
+  account: {
+    id: string;
+    code: string;
+    name: string;
+    kind: 'CASHBOX' | 'BANK';
+    currency: 'IQD' | 'USD';
+    branch_id: string;
+    branch_name: string;
+    bank_name: string;
+    account_number: string;
+    is_default: boolean;
+  };
+  opening_balance: string;
+  total_in: string;
+  total_out: string;
+  balance: string;
+  lines: Array<{
+    date: string;
+    doc_id: string;
+    doc_number: string;
+    entry_number: string;
+    doc_type: string;
+    description: string;
+    debit: string;
+    credit: string;
+    running_balance: string;
+  }>;
+}
+
+export interface ExpenseCategoryItem {
+  id: string;
+  code: string;
+  name: string;
+}
+
+export interface TreasuryVoucherItem {
+  id: string;
+  voucher_number: string;
+  voucher_type: 'RECEIPT' | 'PAYMENT' | 'EXPENSE' | 'TRANSFER';
+  voucher_date: string;
+  branch_id: string;
+  branch_name: string;
+  currency: 'IQD' | 'USD';
+  exchange_rate: string;
+  amount: string;
+  amount_iqd: string;
+  cash_account_id: string;
+  cash_account_name: string;
+  destination_cash_account_id: string | null;
+  destination_cash_account_name: string | null;
+  contact_id: string | null;
+  contact_name: string | null;
+  sales_invoice_id: string | null;
+  sales_invoice_number: string | null;
+  purchase_invoice_id: string | null;
+  purchase_invoice_number: string | null;
+  expense_category_id: string | null;
+  expense_category_name: string | null;
+  description: string;
+  status: 'POSTED' | 'CANCELLED';
+  journal_entry_id: string | null;
+  journal_entry_number: string | null;
+  reversal_journal_entry_number: string | null;
+  created_by_name: string;
 }

@@ -201,6 +201,27 @@ export const NewPurchaseInvoiceView: React.FC<NewPurchaseInvoiceViewProps> = ({
     }
   };
 
+  const supplierCreditError = useMemo(() => {
+    const clean = supplierName.trim().toLowerCase();
+    if (!clean || totals.remaining <= 0) return null;
+    const sc = (catalog?.supplier_contacts ?? []).find((c) => c.name.trim().toLowerCase() === clean);
+    if (!sc) return null;
+    if (!sc.is_active) return t('contacts.guards.supplierInactive');
+    if (sc.credit_limit_iqd !== null) {
+      const rateNum = currency === 'USD' ? parseNum(exchangeRate) || 1310 : 1;
+      const newCreditIqd = totals.remaining * rateNum;
+      const curBal = Number(sc.balance_iqd) || 0;
+      const limit = Number(sc.credit_limit_iqd);
+      if (curBal + newCreditIqd > limit) {
+        return t('contacts.guards.supplierCreditExceeded', {
+          limit: formatDecimalString(sc.credit_limit_iqd, true),
+          current: formatDecimalString(sc.balance_iqd, true),
+        });
+      }
+    }
+    return null;
+  }, [catalog, supplierName, totals.remaining, currency, exchangeRate, t]);
+
   if (loading) return <div className="ref-card ref-card-pad">{t('common.loading')}</div>;
 
   return (
@@ -225,7 +246,7 @@ export const NewPurchaseInvoiceView: React.FC<NewPurchaseInvoiceViewProps> = ({
           <button
             type="button"
             className="btn-ref-teal"
-            disabled={submitting || filledLines.length === 0}
+            disabled={submitting || Boolean(supplierCreditError) || filledLines.length === 0}
             onClick={() => void handleSubmit(true)}
             data-testid="post-purchase-invoice-btn"
           >
@@ -236,6 +257,11 @@ export const NewPurchaseInvoiceView: React.FC<NewPurchaseInvoiceViewProps> = ({
       </div>
 
       {error && <div className="alert alert-error" style={{ marginBottom: 14 }}>{error}</div>}
+      {supplierCreditError && (
+        <div className="alert alert-error" style={{ marginBottom: 14 }} data-testid="purchase-credit-guard-error">
+          {supplierCreditError}
+        </div>
+      )}
 
       {/* Header Fields Card */}
       <div className="ref-card ref-card-pad" style={{ marginBottom: 18 }}>

@@ -121,8 +121,25 @@ export const AccountStatementView: React.FC<AccountStatementViewProps> = ({
         <div>
           <h1 className="ref-page-title">{t('contacts.statement.title')}</h1>
           {statement && (
-            <p className="card-subtitle" style={{ marginTop: 4 }}>
-              {statement.contact.name} ({statement.contact.code}) {statement.contact.phone ? `• ${statement.contact.phone}` : ''}
+            <p className="card-subtitle" style={{ marginTop: 4 }} data-testid="statement-header-meta">
+              <strong>{statement.contact.name}</strong> ({statement.contact.code})
+              {statement.contact.phone ? ` • ${statement.contact.phone}` : ''}
+              {' • '}
+              {t('contacts.creditLimit')}:{' '}
+              <strong dir="ltr">
+                {statement.contact.credit_limit_iqd
+                  ? `${formatDecimalString(statement.contact.credit_limit_iqd, true)} ${t('common.iqdShort')}`
+                  : t('contacts.unlimited')}
+              </strong>
+              {statement.contact.remaining_credit_iqd !== null && statement.contact.remaining_credit_iqd !== undefined && (
+                <>
+                  {' • '}
+                  {t('contacts.remainingCredit')}:{' '}
+                  <strong dir="ltr" style={{ color: '#059669' }}>
+                    {formatDecimalString(statement.contact.remaining_credit_iqd, true)} {t('common.iqdShort')}
+                  </strong>
+                </>
+              )}
             </p>
           )}
         </div>

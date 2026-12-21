@@ -50,8 +50,11 @@ import { NewPurchaseInvoiceView } from '../views/purchases/NewPurchaseInvoiceVie
 import { PurchaseInvoiceDetailView } from '../views/purchases/PurchaseInvoiceDetailView';
 import { PurchaseReturnsView, SupplierPaymentsView } from '../views/purchases/PurchasesSubViews';
 import { ContactsListView } from '../views/contacts/ContactsListView';
+import { ContactCardView } from '../views/contacts/ContactCardView';
 import { AccountStatementView } from '../views/contacts/AccountStatementView';
 import { DebtsOverviewView } from '../views/contacts/DebtsOverviewView';
+import { CashBanksView } from '../views/treasury/CashBanksView';
+import { TreasuryVouchersView } from '../views/treasury/TreasuryVouchersView';
 import { PosCashierView } from '../views/sales/PosCashierView';
 import {
   CustomerReceiptsView,
@@ -600,6 +603,9 @@ export const AppShell: React.FC = () => {
       return (
         <ContactsListView
           contactType="CUSTOMER"
+          onOpenCard={(cid, cname) =>
+            openTab({ id: `contact:${cid}`, parentModule: 'contacts', customLabel: cname })
+          }
           onOpenStatement={(cid, cname) =>
             openTab({ id: `statement:${cid}`, parentModule: 'contacts', customLabel: `${t('contacts.viewStatement')} — ${cname}` })
           }
@@ -611,10 +617,26 @@ export const AppShell: React.FC = () => {
       return (
         <ContactsListView
           contactType="SUPPLIER"
+          onOpenCard={(cid, cname) =>
+            openTab({ id: `contact:${cid}`, parentModule: 'contacts', customLabel: cname })
+          }
           onOpenStatement={(cid, cname) =>
             openTab({ id: `statement:${cid}`, parentModule: 'contacts', customLabel: `${t('contacts.viewStatement')} — ${cname}` })
           }
           onOpenJournalEntry={(jeId, label) => openEntryDetailTab(jeId, label)}
+        />
+      );
+    }
+    if (id.startsWith('contact:')) {
+      const cid = id.slice('contact:'.length);
+      return (
+        <ContactCardView
+          contactId={cid}
+          onBack={() => performCloseTab(id)}
+          onOpenStatement={(cId, cname) =>
+            openTab({ id: `statement:${cId}`, parentModule: 'contacts', customLabel: `${t('contacts.viewStatement')} — ${cname}` })
+          }
+          onOpenDocument={openContactDocument}
         />
       );
     }
@@ -634,6 +656,23 @@ export const AppShell: React.FC = () => {
           onOpenDocument={openContactDocument}
         />
       );
+    }
+
+    // Cash & Banks views (Phase 07)
+    if (id === 'cash_banks.safes') {
+      return <CashBanksView kind="CASHBOX" onOpenJournalEntry={(jeId, label) => openEntryDetailTab(jeId, label)} />;
+    }
+    if (id === 'cash_banks.banks') {
+      return <CashBanksView kind="BANK" onOpenJournalEntry={(jeId, label) => openEntryDetailTab(jeId, label)} />;
+    }
+    if (id === 'cash_banks.receipt_vouchers') {
+      return <TreasuryVouchersView mode="RECEIPT" onOpenJournalEntry={(jeId, label) => openEntryDetailTab(jeId, label)} />;
+    }
+    if (id === 'cash_banks.payment_vouchers') {
+      return <TreasuryVouchersView mode="PAYMENT" onOpenJournalEntry={(jeId, label) => openEntryDetailTab(jeId, label)} />;
+    }
+    if (id === 'cash_banks.expenses') {
+      return <TreasuryVouchersView mode="EXPENSE" onOpenJournalEntry={(jeId, label) => openEntryDetailTab(jeId, label)} />;
     }
 
     // Settings views

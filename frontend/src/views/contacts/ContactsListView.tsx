@@ -3,6 +3,7 @@ import {
   Banknote,
   BookOpen,
   Coins,
+  Eye,
   FileText,
   Pencil,
   Plus,
@@ -23,6 +24,7 @@ import { formatDecimalString } from '../accounting/formatters';
 
 interface ContactsListViewProps {
   contactType: 'CUSTOMER' | 'SUPPLIER';
+  onOpenCard: (contactId: string, contactName: string) => void;
   onOpenStatement: (contactId: string, contactName: string) => void;
   onOpenJournalEntry?: (entryId: string, label?: string) => void;
 }
@@ -38,6 +40,7 @@ interface ContactsListResponse {
 
 export const ContactsListView: React.FC<ContactsListViewProps> = ({
   contactType,
+  onOpenCard,
   onOpenStatement,
   onOpenJournalEntry,
 }) => {
@@ -122,7 +125,7 @@ export const ContactsListView: React.FC<ContactsListViewProps> = ({
         name: name.trim(),
         phone: phone.trim(),
         address: address.trim(),
-        credit_limit_iqd: isCustomer ? (creditLimit.trim() || null) : null,
+        credit_limit_iqd: creditLimit.trim() || null,
         notes: notes.trim(),
       };
       if (editing) {
@@ -270,7 +273,7 @@ export const ContactsListView: React.FC<ContactsListViewProps> = ({
                 <th>{t('contacts.name')}</th>
                 <th className="col-hide-sm">{t('contacts.phone')}</th>
                 <th className="col-hide-md">{t('contacts.address')}</th>
-                {isCustomer && <th className="col-hide-sm">{t('contacts.creditLimit')}</th>}
+                <th className="col-hide-sm">{t('contacts.creditLimit')}</th>
                 <th>{t('contacts.balanceIqd')}</th>
                 <th className="col-hide-sm">{t('contacts.status')}</th>
                 <th className="col-actions">{t('tableActions.column')}</th>
@@ -278,15 +281,15 @@ export const ContactsListView: React.FC<ContactsListViewProps> = ({
             </thead>
             <tbody>
               {loading ? (
-                <tr><td colSpan={isCustomer ? 8 : 7} style={{ textAlign: 'center', padding: 24 }}>{t('common.loading')}</td></tr>
+                <tr><td colSpan={8} style={{ textAlign: 'center', padding: 24 }}>{t('common.loading')}</td></tr>
               ) : contacts.length === 0 ? (
-                <tr><td colSpan={isCustomer ? 8 : 7} style={{ textAlign: 'center', padding: 24, color: '#64748b' }}>{t('common.noData')}</td></tr>
+                <tr><td colSpan={8} style={{ textAlign: 'center', padding: 24, color: '#64748b' }}>{t('common.noData')}</td></tr>
               ) : (
                 contacts.map((c) => (
                   <tr
                     key={c.id}
                     className="clickable-row"
-                    onClick={() => onOpenStatement(c.id, c.name)}
+                    onClick={() => onOpenCard(c.id, c.name)}
                     data-testid={`contact-row-${c.code}`}
                   >
                     <td dir="ltr" className="num-cell col-hide-sm">
@@ -298,11 +301,9 @@ export const ContactsListView: React.FC<ContactsListViewProps> = ({
                     </td>
                     <td dir="ltr" className="col-hide-sm">{c.phone || '—'}</td>
                     <td className="col-hide-md">{c.address || '—'}</td>
-                    {isCustomer && (
-                      <td dir="ltr" className="num-cell col-hide-sm">
-                        {c.credit_limit_iqd ? formatDecimalString(c.credit_limit_iqd, true) : t('contacts.unlimited')}
-                      </td>
-                    )}
+                    <td dir="ltr" className="num-cell col-hide-sm">
+                      {c.credit_limit_iqd ? formatDecimalString(c.credit_limit_iqd, true) : t('contacts.unlimited')}
+                    </td>
                     <td
                       dir="ltr"
                       className="num-cell"
@@ -324,10 +325,17 @@ export const ContactsListView: React.FC<ContactsListViewProps> = ({
                         rowTestId={c.code}
                         actions={[
                           {
+                            key: 'card',
+                            label: t('contacts.viewCard'),
+                            icon: <Eye size={14} />,
+                            tone: 'navy',
+                            onClick: () => onOpenCard(c.id, c.name),
+                          },
+                          {
                             key: 'statement',
                             label: t('contacts.viewStatement'),
                             icon: <FileText size={14} />,
-                            tone: 'navy',
+                            tone: 'teal',
                             onClick: () => onOpenStatement(c.id, c.name),
                           },
                           {
@@ -412,12 +420,10 @@ export const ContactsListView: React.FC<ContactsListViewProps> = ({
                   <label className="field-label">{t('contacts.phone')}</label>
                   <input className="input" dir="ltr" value={phone} onChange={(e) => setPhone(e.target.value)} />
                 </div>
-                {isCustomer && (
-                  <div className="field">
-                    <label className="field-label">{t('contacts.creditLimit')}</label>
-                    <input className="input" dir="ltr" inputMode="decimal" value={creditLimit} onChange={(e) => setCreditLimit(e.target.value)} />
-                  </div>
-                )}
+                <div className="field">
+                  <label className="field-label">{t('contacts.creditLimit')}</label>
+                  <input className="input" dir="ltr" inputMode="decimal" value={creditLimit} onChange={(e) => setCreditLimit(e.target.value)} />
+                </div>
               </div>
               <div className="field">
                 <label className="field-label">{t('contacts.address')}</label>

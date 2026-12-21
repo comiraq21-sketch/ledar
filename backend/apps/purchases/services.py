@@ -146,12 +146,32 @@ class PurchaseCatalogService:
             .distinct()
         )
         suppliers = sorted(set(inv_suppliers + pay_suppliers))
+        from apps.contacts.models import Contact
+        from apps.contacts.services import ContactLedgerService
+        supplier_contacts = []
+        for c in Contact.objects.for_company(company).filter(contact_type=Contact.ContactType.SUPPLIER).order_by("name"):
+            bal_iqd, _ = ContactLedgerService.get_contact_balance(company=company, membership=membership, contact=c)
+            if c.name not in suppliers:
+                suppliers.append(c.name)
+            supplier_contacts.append(
+                {
+                    "id": str(c.id),
+                    "code": c.code,
+                    "name": c.name,
+                    "phone": c.phone,
+                    "is_active": c.is_active,
+                    "credit_limit_iqd": str(c.credit_limit_iqd) if c.credit_limit_iqd is not None else None,
+                    "balance_iqd": str(bal_iqd),
+                }
+            )
+        suppliers = sorted(set(suppliers))
 
         return {
             "branch": {"id": str(branch.id), "name": branch.name},
             "warehouse": {"id": str(wh.id), "name": wh.name, "code": wh.code},
             "latest_usd_rate": str(latest_rate.rate) if latest_rate else "1310.000000",
             "suppliers": suppliers,
+            "supplier_contacts": supplier_contacts,
             "products": [
                 {
                     "id": str(p.id),
@@ -450,6 +470,36 @@ class PurchaseInvoiceService:
         if paid > total_amount:
             raise ValidationServiceError(code="PAID_EXCEEDS_TOTAL", message="Paid amount cannot exceed invoice total.")
         remaining = (total_amount - paid).quantize(TWO_PLACES, rounding=ROUND_HALF_UP)
+
+        # Phase 06 fix: Enforce Supplier Credit Limit & Active status on credit purchases
+        if remaining > ZERO:
+            from apps.contacts.models import Contact
+            from apps.contacts.services import ContactLedgerService
+
+            supp_contact = (
+                Contact.objects.for_company(company)
+                .filter(contact_type=Contact.ContactType.SUPPLIER, name__iexact=clean_supplier)
+                .first()
+            )
+            if supp_contact is not None:
+                if not supp_contact.is_active:
+                    raise ValidationServiceError(
+                        code="SUPPLIER_INACTIVE",
+                        message=f"Cannot purchase on credit from inactive supplier '{supp_contact.name}'.",
+                    )
+                if supp_contact.credit_limit_iqd is not None:
+                    cur_bal_iqd, _ = ContactLedgerService.get_contact_balance(
+                        company=company, membership=membership, contact=supp_contact
+                    )
+                    new_credit_iqd = (remaining * rate).quantize(TWO_PLACES, rounding=ROUND_HALF_UP)
+                    if cur_bal_iqd + new_credit_iqd > supp_contact.credit_limit_iqd:
+                        raise ValidationServiceError(
+                            code="CREDIT_LIMIT_EXCEEDED",
+                            message=(
+                                f"Credit purchase ({new_credit_iqd} IQD) exceeds supplier credit limit "
+                                f"({supp_contact.credit_limit_iqd} IQD). Current balance: {cur_bal_iqd} IQD."
+                            ),
+                        )
 
         inv_number = _next_seq(
             model_cls=PurchaseInvoice,

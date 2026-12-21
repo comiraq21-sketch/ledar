@@ -773,7 +773,51 @@
     },
     "guards": {
       "customerInactive": "هذا العميل موقوف ولا يُسمح بالبيع الآجل له.",
-      "creditLimitExceeded": "البيع الآجل يتجاوز حد الائتمان للعميل ({{limit}} د.ع) — الرصيد الحالي: {{current}} د.ع."
+      "creditLimitExceeded": "البيع الآجل يتجاوز حد الائتمان للعميل ({{limit}} د.ع) — الرصيد الحالي: {{current}} د.ع.",
+      "supplierInactive": "هذا المورد موقوف ولا يُسمح بالشراء الآجل منه.",
+      "supplierCreditExceeded": "الشراء الآجل يتجاوز حد الائتمان للمورد ({{limit}} د.ع) — الرصيد الحالي: {{current}} د.ع."
+    },
+    "remainingCredit": "المتبقي من حد الائتمان",
+    "cardTitle": "بطاقة العميل / المورد",
+    "viewCard": "بطاقة الطرف"
+  },
+  "treasury": {
+    "cashboxesTitle": "الصناديق",
+    "banksTitle": "البنوك",
+    "receiptsTitle": "سندات القبض",
+    "paymentsTitle": "سندات الصرف",
+    "expensesTitle": "المصروفات",
+    "addBank": "إضافة حساب بنكي",
+    "newTransfer": "تحويل بين الصناديق والبنوك",
+    "bankName": "اسم البنك",
+    "accountNumber": "رقم الحساب",
+    "cashAccount": "الصندوق / البنك",
+    "sourceAccount": "من حساب (المصدر)",
+    "destAccount": "إلى حساب (الوجهة)",
+    "currentBalance": "الرصيد الحالي",
+    "totalIn": "إجمالي الوارد",
+    "totalOut": "إجمالي الصادر",
+    "accountStatement": "كشف حركة الحساب",
+    "voucherNumber": "رقم السند",
+    "voucherDate": "التاريخ",
+    "amount": "المبلغ",
+    "party": "الطرف (عميل / مورد)",
+    "linkedInvoice": "الفاتورة المرتبطة (اختياري)",
+    "expenseCategory": "تصنيف المصروف",
+    "description": "البيان",
+    "postReceipt": "اعتماد سند القبض",
+    "postPayment": "اعتماد سند الصرف",
+    "postExpense": "تسجيل المصروف",
+    "postTransfer": "اعتماد التحويل",
+    "insufficientBalance": "المبلغ يتجاوز الرصيد المتوفر في {{account}} ({{balance}} {{currency}}).",
+    "searchAccountPlaceholder": "ابحث عن صندوق أو بنك...",
+    "searchContactPlaceholder": "ابحث عن عميل أو مورد...",
+    "searchInvoicePlaceholder": "ابحث عن فاتورة برقمها...",
+    "searchCategoryPlaceholder": "ابحث عن تصنيف مصروف...",
+    "whatsappVoucher": "سند {{number}} — {{company}}\nالمبلغ: {{amount}} {{currency}}\n{{desc}}",
+    "statuses": {
+      "POSTED": "مرحّل",
+      "CANCELLED": "ملغي"
     }
   }
 }
