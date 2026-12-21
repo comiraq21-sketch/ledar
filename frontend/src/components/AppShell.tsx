@@ -359,7 +359,19 @@ export const AppShell: React.FC = () => {
     }
 
     // Accounting views
-    if (id === 'accounts.chart') return <ChartOfAccountsView />;
+    if (id === 'accounts.chart') {
+      return (
+        <ChartOfAccountsView
+          onOpenDailyJournal={() =>
+            openTab({
+              id: 'accounts.daily_journal',
+              parentModule: 'accounts',
+              labelKey: 'accounting.subnav.dailyJournal',
+            })
+          }
+        />
+      );
+    }
     if (id === 'accounts.daily_journal') {
       return (
         <DailyJournalView
@@ -434,7 +446,9 @@ export const AppShell: React.FC = () => {
     if (id === 'inventory.warehouses') return <WarehousesSubView />;
     if (id === 'inventory.transfer') return <TransferStockView />;
     if (id === 'inventory.stocktake') return <StocktakeView />;
-    if (id === 'inventory.movements') return <MovementsView />;
+    if (id === 'inventory.movements') {
+      return <MovementsView onOpenJournalEntry={(jeId, label) => openEntryDetailTab(jeId, label)} />;
+    }
     if (id === 'inventory.categories') return <CategoriesSubView />;
     if (id === 'inventory.alerts') return <LowStockAlertsSubView />;
 
@@ -447,6 +461,10 @@ export const AppShell: React.FC = () => {
           }
           onNewInvoice={() =>
             openTab({ id: 'sales.new_invoice', parentModule: 'sales', labelKey: 'nav.sub.sales_new_invoice' })
+          }
+          onOpenJournalEntry={(jeId, label) => openEntryDetailTab(jeId, label)}
+          onGoReturns={() =>
+            openTab({ id: 'sales.returns', parentModule: 'sales', labelKey: 'nav.sub.sales_returns' })
           }
         />
       );
@@ -463,17 +481,38 @@ export const AppShell: React.FC = () => {
       );
     }
     if (id === 'sales.pos') return <PosCashierView />;
-    if (id === 'sales.returns') return <SalesReturnsView />;
+    if (id === 'sales.returns') {
+      return (
+        <SalesReturnsView
+          onOpenInvoice={(invId, invNum) =>
+            openTab({ id: `invoice:${invId}`, parentModule: 'sales', customLabel: invNum })
+          }
+          onOpenJournalEntry={(jeId, label) => openEntryDetailTab(jeId, label)}
+        />
+      );
+    }
     if (id === 'sales.quotes') {
       return (
         <QuotationsView
           onConverted={(inv) =>
             openTab({ id: `invoice:${inv.id}`, parentModule: 'sales', customLabel: inv.invoice_number })
           }
+          onOpenInvoice={(invId, invNum) =>
+            openTab({ id: `invoice:${invId}`, parentModule: 'sales', customLabel: invNum })
+          }
         />
       );
     }
-    if (id === 'sales.receipts') return <CustomerReceiptsView />;
+    if (id === 'sales.receipts') {
+      return (
+        <CustomerReceiptsView
+          onOpenInvoice={(invId, invNum) =>
+            openTab({ id: `invoice:${invId}`, parentModule: 'sales', customLabel: invNum })
+          }
+          onOpenJournalEntry={(jeId, label) => openEntryDetailTab(jeId, label)}
+        />
+      );
+    }
     if (id.startsWith('invoice:')) {
       const invId = id.slice('invoice:'.length);
       return (
@@ -495,6 +534,10 @@ export const AppShell: React.FC = () => {
           onNewInvoice={() =>
             openTab({ id: 'purchases.new_invoice', parentModule: 'purchases', labelKey: 'nav.sub.purchases_new_invoice' })
           }
+          onOpenJournalEntry={(jeId, label) => openEntryDetailTab(jeId, label)}
+          onGoReturns={() =>
+            openTab({ id: 'purchases.returns', parentModule: 'purchases', labelKey: 'nav.sub.purchases_returns' })
+          }
         />
       );
     }
@@ -509,8 +552,26 @@ export const AppShell: React.FC = () => {
         />
       );
     }
-    if (id === 'purchases.returns') return <PurchaseReturnsView />;
-    if (id === 'purchases.payments') return <SupplierPaymentsView />;
+    if (id === 'purchases.returns') {
+      return (
+        <PurchaseReturnsView
+          onOpenInvoice={(invId, invNum) =>
+            openTab({ id: `pinvoice:${invId}`, parentModule: 'purchases', customLabel: invNum })
+          }
+          onOpenJournalEntry={(jeId, label) => openEntryDetailTab(jeId, label)}
+        />
+      );
+    }
+    if (id === 'purchases.payments') {
+      return (
+        <SupplierPaymentsView
+          onOpenInvoice={(invId, invNum) =>
+            openTab({ id: `pinvoice:${invId}`, parentModule: 'purchases', customLabel: invNum })
+          }
+          onOpenJournalEntry={(jeId, label) => openEntryDetailTab(jeId, label)}
+        />
+      );
+    }
     if (id.startsWith('pinvoice:')) {
       const invId = id.slice('pinvoice:'.length);
       return (

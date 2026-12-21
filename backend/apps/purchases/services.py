@@ -681,7 +681,7 @@ class PurchaseInvoiceService:
 
     @staticmethod
     @transaction.atomic
-    def cancel_invoice(*, company: Company, membership: CompanyMembership, invoice_id, actor, request=None) -> PurchaseInvoice:
+    def cancel_invoice(*, company: Company, membership: CompanyMembership, invoice_id, reason: str = "", actor, request=None) -> PurchaseInvoice:
         if not membership_has_permission(membership, "purchases.cancel"):
             raise PermissionDeniedError(message="Not allowed to cancel purchase invoices.")
         inv = PurchaseInvoiceService._base_qs(company=company, membership=membership).select_for_update(of=("self",)).filter(id=invoice_id).first()
@@ -770,7 +770,7 @@ class PurchaseInvoiceService:
             branch=inv.branch,
             target_type="PurchaseInvoice",
             target_id=inv.id,
-            metadata={"invoice_number": inv.invoice_number, "cancel_doc": cancel_doc.document_number},
+            metadata={"invoice_number": inv.invoice_number, "cancel_doc": cancel_doc.document_number, "reason": (reason or "").strip()},
             request=request,
         )
         return inv
@@ -798,6 +798,7 @@ class PurchaseReturnService:
                 "settlement_type": r.settlement_type,
                 "total_amount": str(r.total_amount),
                 "notes": r.notes,
+                "journal_entry_id": str(r.journal_entry_id) if r.journal_entry_id else None,
                 "journal_entry_number": r.journal_entry.entry_number if r.journal_entry else None,
                 "created_by_name": r.created_by.full_name,
             }
@@ -1080,6 +1081,7 @@ class SupplierPaymentService:
                 "amount": str(p.amount),
                 "amount_iqd": str(p.amount_iqd),
                 "notes": p.notes,
+                "journal_entry_id": str(p.journal_entry_id) if p.journal_entry_id else None,
                 "journal_entry_number": p.journal_entry.entry_number if p.journal_entry else None,
                 "created_by_name": p.created_by.full_name,
             }

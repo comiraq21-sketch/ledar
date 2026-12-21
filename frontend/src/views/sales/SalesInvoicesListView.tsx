@@ -1,29 +1,54 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { Plus, Search } from 'lucide-react';
-import { apiRequest } from '../../api/client';
+import {
+  BookOpen,
+  Copy,
+  Eye,
+  MessageCircle,
+  Plus,
+  Printer,
+  Receipt,
+  RotateCcw,
+  Search,
+  Trash2,
+  XCircle,
+} from 'lucide-react';
+import { ApiError, apiRequest } from '../../api/client';
 import type { SalesInvoiceItem } from '../../api/types';
+import { ConfirmActionDialog, type ConfirmActionConfig } from '../../components/ConfirmActionDialog';
+import { RowActions } from '../../components/RowActions';
+import { TableToolbarActions } from '../../components/TableToolbarActions';
 import { useAuth } from '../../context/AuthContext';
 import { useI18n } from '../../i18n/I18nContext';
+import { exportTableToExcel, printTableReport } from '../../utils/tableExport';
 import { formatDecimalString } from '../accounting/formatters';
+import { PrintInvoiceModal } from './PrintInvoiceModal';
 
 interface SalesInvoicesListViewProps {
   onOpenInvoice: (invoiceId: string, invoiceNumber: string) => void;
   onNewInvoice: () => void;
+  onOpenJournalEntry?: (entryId: string, label?: string) => void;
+  onGoReturns?: () => void;
 }
 
 export const SalesInvoicesListView: React.FC<SalesInvoicesListViewProps> = ({
   onOpenInvoice,
   onNewInvoice,
+  onOpenJournalEntry,
+  onGoReturns,
 }) => {
-  const { t } = useI18n();
+  const { t, dir } = useI18n();
   const { session, hasPermission } = useAuth();
   const canManage = hasPermission('sales.manage');
   const canViewPrices = hasPermission('sales.view_prices');
+  const canCancel = hasPermission('sales.return_cancel');
 
   const [invoices, setInvoices] = useState<SalesInvoiceItem[]>([]);
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState('');
   const [statusFilter, setStatusFilter] = useState('');
+  const [error, setError] = useState<string | null>(null);
+  const [confirmCfg, setConfirmCfg] = useState<ConfirmActionConfig | null>(null);
+  const [printTarget, setPrintTarget] = useState<{ invoice: SalesInvoiceItem; mode: 'A4' | 'THERMAL' } | null>(null);
 
   const loadInvoices = useCallback(async () => {
     setLoading(true);
@@ -43,6 +68,81 @@ export const SalesInvoicesListView: React.FC<SalesInvoicesListViewProps> = ({
     void loadInvoices();
   }, [loadInvoices, session?.active_company?.id, session?.active_branch?.id]);
 
+  const handleExport = (mode: 'excel' | 'print') => {
+    const headers = [
+      t('sales.invoices.number'),
+      t('sales.invoices.date'),
+      t('sales.invoices.customer'),
+      t('sales.invoices.branch'),
+      ...(canViewPrices ? [t('sales.invoices.total'), t('sales.invoices.paid'), t('sales.invoices.remaining')] : []),
+      t('accounting.entry.status'),
+    ];
+    const rows = invoices.map((inv) => [
+      inv.invoice_number,
+      inv.invoice_date,
+      inv.customer_name,
+      inv.branch_name,
+      ...(canViewPrices ? [`${inv.total_amount ?? '0'} ${inv.currency}`, inv.paid_amount ?? '0', inv.remaining_amount ?? '0'] : []),
+      t(`sales.invoices.statuses.${inv.status}`),
+    ]);
+    if (mode === 'excel') {
+      exportTableToExcel('ledar-sales-invoices.csv', headers, rows);
+    } else {
+      printTableReport(t('sales.invoices.title'), session?.active_company?.name ?? t('brand.name'), headers, rows, dir);
+    }
+  };
+
+  const handleDuplicate = async (inv: SalesInvoiceItem) => {
+    setError(null);
+    try {
+      const detail = await apiRequest<SalesInvoiceItem>(`/api/v1/sales/invoices/${inv.id}/`);
+      const created = await apiRequest<SalesInvoiceItem>('/api/v1/sales/invoices/', {
+        method: 'POST',
+        body: {
+          invoice_date: new Date().toISOString().slice(0, 10),
+          customer_name: detail.customer_name,
+          currency: detail.currency,
+          exchange_rate: detail.exchange_rate,
+          price_tier: detail.price_tier,
+          discount_amount: detail.discount_amount ?? '0',
+          paid_amount: '0',
+          auto_post: false,
+          notes: `${detail.invoice_number} (نسخة)`,
+          lines: detail.lines.map((l) => ({
+            product_id: l.product_id,
+            quantity: l.quantity,
+            unit_price: l.unit_price ?? '0',
+            line_discount: l.line_discount ?? '0',
+          })),
+        },
+      });
+      await loadInvoices();
+      onOpenInvoice(created.id, created.invoice_number);
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : t('common.error'));
+    }
+  };
+
+  const openPrint = async (inv: SalesInvoiceItem, mode: 'A4' | 'THERMAL') => {
+    try {
+      const detail = await apiRequest<SalesInvoiceItem>(`/api/v1/sales/invoices/${inv.id}/`);
+      setPrintTarget({ invoice: detail, mode });
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : t('common.error'));
+    }
+  };
+
+  const shareWhatsApp = (inv: SalesInvoiceItem) => {
+    const msg = t('sales.invoices.whatsappText', {
+      number: inv.invoice_number,
+      company: session?.active_company?.name ?? t('brand.name'),
+      total: formatDecimalString(inv.total_amount, true),
+      remaining: formatDecimalString(inv.remaining_amount, true),
+      currency: inv.currency,
+    });
+    window.open(`https://wa.me/?text=${encodeURIComponent(msg)}`, '_blank', 'noopener,noreferrer');
+  };
+
   return (
     <div data-testid="sales-invoices-list-view">
       <div className="ref-page-header">
@@ -59,7 +159,7 @@ export const SalesInvoicesListView: React.FC<SalesInvoicesListViewProps> = ({
               value={search}
               onChange={(e) => setSearch(e.target.value)}
               placeholder={t('common.quickSearch')}
-              style={{ width: 200, backgroundColor: '#ffffff' }}
+              style={{ width: 190, backgroundColor: '#ffffff' }}
             />
           </div>
 
@@ -72,6 +172,12 @@ export const SalesInvoicesListView: React.FC<SalesInvoicesListViewProps> = ({
             <option value="CANCELLED">{t('sales.invoices.statuses.CANCELLED')}</option>
           </select>
 
+          <TableToolbarActions
+            onExportExcel={() => handleExport('excel')}
+            onPrintPdf={() => handleExport('print')}
+            testIdPrefix="sales-invoices"
+          />
+
           {canManage && (
             <button type="button" className="btn-ref-teal" onClick={onNewInvoice}>
               <Plus size={16} />
@@ -80,6 +186,8 @@ export const SalesInvoicesListView: React.FC<SalesInvoicesListViewProps> = ({
           )}
         </div>
       </div>
+
+      {error && <div className="alert alert-error" style={{ marginBottom: 14 }}>{error}</div>}
 
       <div className="ref-card">
         <div className="table-wrap" style={{ marginTop: 0 }}>
@@ -98,18 +206,19 @@ export const SalesInvoicesListView: React.FC<SalesInvoicesListViewProps> = ({
                   </>
                 )}
                 <th>{t('accounting.entry.status')}</th>
+                <th>{t('tableActions.column')}</th>
               </tr>
             </thead>
             <tbody>
               {loading ? (
                 <tr>
-                  <td colSpan={canViewPrices ? 8 : 5} style={{ textAlign: 'center', padding: 28 }}>
+                  <td colSpan={canViewPrices ? 9 : 6} style={{ textAlign: 'center', padding: 28 }}>
                     {t('common.loading')}
                   </td>
                 </tr>
               ) : invoices.length === 0 ? (
                 <tr>
-                  <td colSpan={canViewPrices ? 8 : 5} style={{ textAlign: 'center', padding: 28, color: '#64748b' }}>
+                  <td colSpan={canViewPrices ? 9 : 6} style={{ textAlign: 'center', padding: 28, color: '#64748b' }}>
                     {t('sales.invoices.empty')}
                   </td>
                 </tr>
@@ -142,6 +251,124 @@ export const SalesInvoicesListView: React.FC<SalesInvoicesListViewProps> = ({
                         </>
                       )}
                       <td><span className={`pill-badge ${cls}`}>{t(`sales.invoices.statuses.${inv.status}`)}</span></td>
+                      <td>
+                        <RowActions
+                          rowTestId={inv.invoice_number}
+                          actions={[
+                            {
+                              key: 'view',
+                              label: t('tableActions.view'),
+                              icon: <Eye size={14} />,
+                              tone: 'navy',
+                              onClick: () => onOpenInvoice(inv.id, inv.invoice_number),
+                            },
+                            {
+                              key: 'printA4',
+                              label: t('tableActions.printA4'),
+                              icon: <Printer size={14} />,
+                              tone: 'blue',
+                              hidden: !canViewPrices,
+                              onClick: () => void openPrint(inv, 'A4'),
+                            },
+                            {
+                              key: 'thermal',
+                              label: t('tableActions.printThermal'),
+                              icon: <Receipt size={14} />,
+                              tone: 'purple',
+                              hidden: !canViewPrices,
+                              onClick: () => void openPrint(inv, 'THERMAL'),
+                            },
+                            {
+                              key: 'whatsapp',
+                              label: t('tableActions.whatsapp'),
+                              icon: <MessageCircle size={14} />,
+                              tone: 'green',
+                              hidden: !canViewPrices,
+                              onClick: () => shareWhatsApp(inv),
+                            },
+                            {
+                              key: 'je',
+                              label: t('tableActions.openJournal'),
+                              icon: <BookOpen size={14} />,
+                              tone: 'teal',
+                              hidden: !inv.journal_entry_id,
+                              onClick: () =>
+                                inv.journal_entry_id &&
+                                onOpenJournalEntry?.(inv.journal_entry_id, inv.journal_entry_number ?? undefined),
+                            },
+                            {
+                              key: 'return',
+                              label: t('tableActions.createReturn'),
+                              icon: <RotateCcw size={14} />,
+                              tone: 'amber',
+                              hidden: !canCancel || (inv.status !== 'POSTED' && inv.status !== 'PARTIALLY_RETURNED'),
+                              onClick: () => onGoReturns?.(),
+                            },
+                            {
+                              key: 'duplicate',
+                              label: t('tableActions.duplicate'),
+                              icon: <Copy size={14} />,
+                              tone: 'teal',
+                              hidden: !canManage,
+                              onClick: () => void handleDuplicate(inv),
+                            },
+                            {
+                              key: 'cancel',
+                              label: t('tableActions.cancel'),
+                              icon: <XCircle size={14} />,
+                              tone: 'red',
+                              hidden: !canCancel || inv.status !== 'POSTED',
+                              onClick: () =>
+                                setConfirmCfg({
+                                  title: t('tableActions.confirmCancelTitle'),
+                                  targetName: `${inv.invoice_number} — ${inv.customer_name}`,
+                                  impact: t('tableActions.impactCancelInvoice'),
+                                  confirmLabel: t('tableActions.cancel'),
+                                  tone: 'danger',
+                                  requireReason: true,
+                                  onConfirm: async (reason) => {
+                                    setError(null);
+                                    try {
+                                      await apiRequest(`/api/v1/sales/invoices/${inv.id}/cancel/`, {
+                                        method: 'POST',
+                                        body: { reason },
+                                      });
+                                      await loadInvoices();
+                                    } catch (err) {
+                                      setError(err instanceof ApiError ? err.message : t('common.error'));
+                                    }
+                                  },
+                                }),
+                              testId: `cancel-sales-inv-${inv.invoice_number}`,
+                            },
+                            {
+                              key: 'delete',
+                              label: t('tableActions.delete'),
+                              icon: <Trash2 size={14} />,
+                              tone: 'red',
+                              hidden: !canManage || inv.status !== 'DRAFT',
+                              onClick: () =>
+                                setConfirmCfg({
+                                  title: t('tableActions.confirmDeleteTitle'),
+                                  targetName: inv.invoice_number,
+                                  impact: t('tableActions.impactDeleteDraft'),
+                                  confirmLabel: t('tableActions.delete'),
+                                  tone: 'danger',
+                                  showReason: true,
+                                  onConfirm: async () => {
+                                    setError(null);
+                                    try {
+                                      await apiRequest(`/api/v1/sales/invoices/${inv.id}/`, { method: 'DELETE' });
+                                      await loadInvoices();
+                                    } catch (err) {
+                                      setError(err instanceof ApiError ? err.message : t('common.error'));
+                                    }
+                                  },
+                                }),
+                            },
+                          ]}
+                        />
+                      </td>
                     </tr>
                   );
                 })
@@ -150,6 +377,15 @@ export const SalesInvoicesListView: React.FC<SalesInvoicesListViewProps> = ({
           </table>
         </div>
       </div>
+
+      {printTarget && (
+        <PrintInvoiceModal
+          invoice={printTarget.invoice}
+          mode={printTarget.mode}
+          onClose={() => setPrintTarget(null)}
+        />
+      )}
+      <ConfirmActionDialog config={confirmCfg} onClose={() => setConfirmCfg(null)} />
     </div>
   );
 };

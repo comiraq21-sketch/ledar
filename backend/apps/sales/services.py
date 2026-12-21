@@ -581,7 +581,7 @@ class SalesInvoiceService:
 
     @staticmethod
     @transaction.atomic
-    def cancel_invoice(*, company: Company, membership: CompanyMembership, invoice_id, actor, request=None) -> SalesInvoice:
+    def cancel_invoice(*, company: Company, membership: CompanyMembership, invoice_id, reason: str = "", actor, request=None) -> SalesInvoice:
         if not membership_has_permission(membership, "sales.return_cancel"):
             raise PermissionDeniedError(message="Not allowed to cancel posted invoices.")
         invoice = SalesInvoiceService.get_invoice(company=company, membership=membership, invoice_id=invoice_id)

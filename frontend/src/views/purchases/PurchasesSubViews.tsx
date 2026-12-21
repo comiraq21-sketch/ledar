@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import { CheckCircle2, Minus, Plus, RotateCcw, Trash2 } from 'lucide-react';
+import { BookOpen, CheckCircle2, Eye, Minus, Plus, Printer, RotateCcw, Trash2 } from 'lucide-react';
 import { ApiError, apiRequest } from '../../api/client';
 import type {
   PurchaseInvoiceDetail,
@@ -7,10 +7,13 @@ import type {
   PurchaseReturnItem,
   SupplierPaymentItem,
 } from '../../api/types';
-import { SearchCombobox } from '../../components/SearchCombobox';
 import { ProductThumbnail } from '../../components/ProductThumbnail';
+import { RowActions } from '../../components/RowActions';
+import { SearchCombobox } from '../../components/SearchCombobox';
+import { TableToolbarActions } from '../../components/TableToolbarActions';
 import { useAuth } from '../../context/AuthContext';
 import { useI18n } from '../../i18n/I18nContext';
+import { exportTableToExcel, printTableReport } from '../../utils/tableExport';
 import { formatDecimalString } from '../accounting/formatters';
 
 interface ReturnDraftLine {
@@ -30,9 +33,17 @@ function makeReturnRow(idx: number): ReturnDraftLine {
 // ==========================================
 // 1. Purchase Returns View
 // ==========================================
-export const PurchaseReturnsView: React.FC = () => {
-  const { t } = useI18n();
-  const { hasPermission } = useAuth();
+interface PurchasesSubViewProps {
+  onOpenInvoice?: (invoiceId: string, invoiceNumber: string) => void;
+  onOpenJournalEntry?: (entryId: string, label?: string) => void;
+}
+
+export const PurchaseReturnsView: React.FC<PurchasesSubViewProps> = ({
+  onOpenInvoice,
+  onOpenJournalEntry,
+}) => {
+  const { t, dir } = useI18n();
+  const { session, hasPermission } = useAuth();
   const canReturn = hasPermission('purchases.return');
 
   const [returns, setReturns] = useState<PurchaseReturnItem[]>([]);
@@ -159,11 +170,41 @@ export const PurchaseReturnsView: React.FC = () => {
     }
   };
 
+  const handleExportReturns = (mode: 'excel' | 'print') => {
+    const headers = [
+      t('purchases.returns.number'),
+      t('purchases.invoices.date'),
+      t('purchases.returns.originalInvoice'),
+      t('purchases.invoices.supplier'),
+      t('purchases.returns.settlement'),
+      t('purchases.invoices.total'),
+      t('inventory.movements.journalEntry'),
+    ];
+    const rows = returns.map((r) => [
+      r.return_number,
+      r.return_date,
+      r.invoice_number,
+      r.supplier_name,
+      r.settlement_type === 'CASH' ? t('purchases.returns.settlementCash') : t('purchases.returns.settlementAp'),
+      `${r.total_amount} ${r.currency}`,
+      r.journal_entry_number ?? '',
+    ]);
+    if (mode === 'excel') exportTableToExcel('ledar-purchase-returns.csv', headers, rows);
+    else printTableReport(t('purchases.returns.title'), session?.active_company?.name ?? t('brand.name'), headers, rows, dir);
+  };
+
   return (
     <div data-testid="purchase-returns-view">
       <div className="ref-page-header">
         <div>
           <h1 className="ref-page-title">{t('purchases.returns.title')}</h1>
+        </div>
+        <div className="ref-toolbar">
+          <TableToolbarActions
+            onExportExcel={() => handleExportReturns('excel')}
+            onPrintPdf={() => handleExportReturns('print')}
+            testIdPrefix="purchase-returns"
+          />
         </div>
       </div>
 
@@ -362,13 +403,14 @@ export const PurchaseReturnsView: React.FC = () => {
                 <th>{t('purchases.returns.settlement')}</th>
                 <th>{t('purchases.invoices.total')}</th>
                 <th>{t('inventory.movements.journalEntry')}</th>
+                <th>{t('tableActions.column')}</th>
               </tr>
             </thead>
             <tbody>
               {loading ? (
-                <tr><td colSpan={7} style={{ textAlign: 'center', padding: 20 }}>{t('common.loading')}</td></tr>
+                <tr><td colSpan={8} style={{ textAlign: 'center', padding: 20 }}>{t('common.loading')}</td></tr>
               ) : returns.length === 0 ? (
-                <tr><td colSpan={7} style={{ textAlign: 'center', padding: 20, color: 'var(--ledar-muted)' }}>{t('common.noData')}</td></tr>
+                <tr><td colSpan={8} style={{ textAlign: 'center', padding: 20, color: 'var(--ledar-muted)' }}>{t('common.noData')}</td></tr>
               ) : (
                 returns.map((r) => (
                   <tr key={r.id}>
@@ -387,11 +429,59 @@ export const PurchaseReturnsView: React.FC = () => {
                       {formatDecimalString(r.total_amount, true)} {r.currency}
                     </td>
                     <td>
-                      {r.journal_entry_number ? (
+                      {r.journal_entry_number && r.journal_entry_id ? (
+                        <button
+                          type="button"
+                          className="pill-badge pill-green"
+                          style={{ border: 'none', cursor: 'pointer' }}
+                          dir="ltr"
+                          onClick={() => onOpenJournalEntry?.(r.journal_entry_id!, r.journal_entry_number!)}
+                        >
+                          {r.journal_entry_number}
+                        </button>
+                      ) : r.journal_entry_number ? (
                         <span className="pill-badge pill-green" dir="ltr">{r.journal_entry_number}</span>
                       ) : (
                         '—'
                       )}
+                    </td>
+                    <td>
+                      <RowActions
+                        rowTestId={r.return_number}
+                        actions={[
+                          {
+                            key: 'view',
+                            label: t('tableActions.view'),
+                            icon: <Eye size={14} />,
+                            tone: 'navy',
+                            onClick: () => onOpenInvoice?.(r.invoice_id, r.invoice_number),
+                          },
+                          {
+                            key: 'je',
+                            label: t('tableActions.openJournal'),
+                            icon: <BookOpen size={14} />,
+                            tone: 'teal',
+                            hidden: !r.journal_entry_id,
+                            onClick: () =>
+                              r.journal_entry_id &&
+                              onOpenJournalEntry?.(r.journal_entry_id, r.journal_entry_number ?? undefined),
+                          },
+                          {
+                            key: 'print',
+                            label: t('tableActions.printPdf'),
+                            icon: <Printer size={14} />,
+                            tone: 'blue',
+                            onClick: () =>
+                              printTableReport(
+                                `${t('purchases.returns.title')} ${r.return_number}`,
+                                session?.active_company?.name ?? t('brand.name'),
+                                [t('purchases.returns.number'), t('purchases.returns.originalInvoice'), t('purchases.invoices.supplier'), t('purchases.invoices.total')],
+                                [[r.return_number, r.invoice_number, r.supplier_name, `${r.total_amount} ${r.currency}`]],
+                                dir
+                              ),
+                          },
+                        ]}
+                      />
                     </td>
                   </tr>
                 ))
@@ -407,9 +497,12 @@ export const PurchaseReturnsView: React.FC = () => {
 // ==========================================
 // 2. Supplier Payments View
 // ==========================================
-export const SupplierPaymentsView: React.FC = () => {
-  const { t } = useI18n();
-  const { hasPermission } = useAuth();
+export const SupplierPaymentsView: React.FC<PurchasesSubViewProps> = ({
+  onOpenInvoice,
+  onOpenJournalEntry,
+}) => {
+  const { t, dir } = useI18n();
+  const { session, hasPermission } = useAuth();
   const canPay = hasPermission('purchases.payment');
 
   const [payments, setPayments] = useState<SupplierPaymentItem[]>([]);
@@ -495,11 +588,39 @@ export const SupplierPaymentsView: React.FC = () => {
     }
   };
 
+  const handleExportPayments = (mode: 'excel' | 'print') => {
+    const headers = [
+      t('purchases.payments.number'),
+      t('purchases.invoices.date'),
+      t('purchases.returns.originalInvoice'),
+      t('purchases.invoices.supplier'),
+      t('purchases.payments.amount'),
+      t('inventory.movements.journalEntry'),
+    ];
+    const rows = payments.map((p) => [
+      p.payment_number,
+      p.payment_date,
+      p.invoice_number ?? '',
+      p.supplier_name,
+      `${p.amount} ${p.currency}`,
+      p.journal_entry_number ?? '',
+    ]);
+    if (mode === 'excel') exportTableToExcel('ledar-supplier-payments.csv', headers, rows);
+    else printTableReport(t('purchases.payments.title'), session?.active_company?.name ?? t('brand.name'), headers, rows, dir);
+  };
+
   return (
     <div data-testid="supplier-payments-view">
       <div className="ref-page-header">
         <div>
           <h1 className="ref-page-title">{t('purchases.payments.title')}</h1>
+        </div>
+        <div className="ref-toolbar">
+          <TableToolbarActions
+            onExportExcel={() => handleExportPayments('excel')}
+            onPrintPdf={() => handleExportPayments('print')}
+            testIdPrefix="supplier-payments"
+          />
         </div>
       </div>
 
@@ -605,13 +726,14 @@ export const SupplierPaymentsView: React.FC = () => {
                 <th>{t('purchases.invoices.supplier')}</th>
                 <th>{t('purchases.payments.amount')}</th>
                 <th>{t('inventory.movements.journalEntry')}</th>
+                <th>{t('tableActions.column')}</th>
               </tr>
             </thead>
             <tbody>
               {loading ? (
-                <tr><td colSpan={6} style={{ textAlign: 'center', padding: 20 }}>{t('common.loading')}</td></tr>
+                <tr><td colSpan={7} style={{ textAlign: 'center', padding: 20 }}>{t('common.loading')}</td></tr>
               ) : payments.length === 0 ? (
-                <tr><td colSpan={6} style={{ textAlign: 'center', padding: 20, color: 'var(--ledar-muted)' }}>{t('common.noData')}</td></tr>
+                <tr><td colSpan={7} style={{ textAlign: 'center', padding: 20, color: 'var(--ledar-muted)' }}>{t('common.noData')}</td></tr>
               ) : (
                 payments.map((p) => (
                   <tr key={p.id}>
@@ -623,11 +745,60 @@ export const SupplierPaymentsView: React.FC = () => {
                       {formatDecimalString(p.amount, true)} {p.currency}
                     </td>
                     <td>
-                      {p.journal_entry_number ? (
+                      {p.journal_entry_number && p.journal_entry_id ? (
+                        <button
+                          type="button"
+                          className="pill-badge pill-green"
+                          style={{ border: 'none', cursor: 'pointer' }}
+                          dir="ltr"
+                          onClick={() => onOpenJournalEntry?.(p.journal_entry_id!, p.journal_entry_number!)}
+                        >
+                          {p.journal_entry_number}
+                        </button>
+                      ) : p.journal_entry_number ? (
                         <span className="pill-badge pill-green" dir="ltr">{p.journal_entry_number}</span>
                       ) : (
                         '—'
                       )}
+                    </td>
+                    <td>
+                      <RowActions
+                        rowTestId={p.payment_number}
+                        actions={[
+                          {
+                            key: 'view',
+                            label: t('tableActions.view'),
+                            icon: <Eye size={14} />,
+                            tone: 'navy',
+                            hidden: !p.invoice_id,
+                            onClick: () => p.invoice_id && onOpenInvoice?.(p.invoice_id, p.invoice_number ?? p.payment_number),
+                          },
+                          {
+                            key: 'je',
+                            label: t('tableActions.openJournal'),
+                            icon: <BookOpen size={14} />,
+                            tone: 'teal',
+                            hidden: !p.journal_entry_id,
+                            onClick: () =>
+                              p.journal_entry_id &&
+                              onOpenJournalEntry?.(p.journal_entry_id, p.journal_entry_number ?? undefined),
+                          },
+                          {
+                            key: 'print',
+                            label: t('tableActions.printPdf'),
+                            icon: <Printer size={14} />,
+                            tone: 'blue',
+                            onClick: () =>
+                              printTableReport(
+                                `${t('purchases.payments.title')} ${p.payment_number}`,
+                                session?.active_company?.name ?? t('brand.name'),
+                                [t('purchases.payments.number'), t('purchases.invoices.date'), t('purchases.invoices.supplier'), t('purchases.payments.amount')],
+                                [[p.payment_number, p.payment_date, p.supplier_name, `${p.amount} ${p.currency}`]],
+                                dir
+                              ),
+                          },
+                        ]}
+                      />
                     </td>
                   </tr>
                 ))

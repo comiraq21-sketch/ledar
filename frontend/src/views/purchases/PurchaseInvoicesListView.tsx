@@ -1,14 +1,20 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { Banknote, FileText, Plus, Search, ShoppingBag, Wallet } from 'lucide-react';
+import { Banknote, BookOpen, Copy, Eye, FileText, Plus, Printer, RotateCcw, Search, ShoppingBag, Trash2, Wallet, XCircle } from 'lucide-react';
 import { ApiError, apiRequest } from '../../api/client';
-import type { PurchaseInvoiceSummary } from '../../api/types';
+import type { PurchaseInvoiceDetail, PurchaseInvoiceSummary } from '../../api/types';
+import { ConfirmActionDialog, type ConfirmActionConfig } from '../../components/ConfirmActionDialog';
+import { RowActions } from '../../components/RowActions';
+import { TableToolbarActions } from '../../components/TableToolbarActions';
 import { useAuth } from '../../context/AuthContext';
 import { useI18n } from '../../i18n/I18nContext';
+import { exportTableToExcel, printTableReport } from '../../utils/tableExport';
 import { formatDecimalString } from '../accounting/formatters';
 
 interface PurchaseInvoicesListViewProps {
   onOpenInvoice: (invoiceId: string, invoiceNumber: string) => void;
   onNewInvoice: () => void;
+  onOpenJournalEntry?: (entryId: string, label?: string) => void;
+  onGoReturns?: () => void;
 }
 
 interface PurchaseInvoicesListResponse {
@@ -25,10 +31,15 @@ interface PurchaseInvoicesListResponse {
 export const PurchaseInvoicesListView: React.FC<PurchaseInvoicesListViewProps> = ({
   onOpenInvoice,
   onNewInvoice,
+  onOpenJournalEntry,
+  onGoReturns,
 }) => {
-  const { t } = useI18n();
+  const { t, dir } = useI18n();
   const { session, hasPermission } = useAuth();
   const canManage = hasPermission('purchases.manage');
+  const canCancel = hasPermission('purchases.cancel');
+  const canReturn = hasPermission('purchases.return');
+  const [confirmCfg, setConfirmCfg] = useState<ConfirmActionConfig | null>(null);
 
   const [data, setData] = useState<PurchaseInvoicesListResponse | null>(null);
   const [search, setSearch] = useState('');
@@ -70,6 +81,65 @@ export const PurchaseInvoicesListView: React.FC<PurchaseInvoicesListViewProps> =
     return 'pill-red';
   };
 
+  const handleExport = (mode: 'excel' | 'print') => {
+    const invs = data?.invoices ?? [];
+    const headers = [
+      t('purchases.invoices.number'),
+      t('purchases.invoices.date'),
+      t('purchases.invoices.supplier'),
+      t('purchases.invoices.branch'),
+      t('purchases.invoices.total'),
+      t('purchases.invoices.paid'),
+      t('purchases.invoices.remaining'),
+      t('purchases.invoices.status'),
+    ];
+    const rows = invs.map((inv) => [
+      inv.invoice_number,
+      inv.invoice_date,
+      inv.supplier_name,
+      inv.branch_name,
+      `${inv.total_amount} ${inv.currency}`,
+      inv.paid_amount,
+      inv.remaining_amount,
+      t(`purchases.invoices.statuses.${inv.status}`),
+    ]);
+    if (mode === 'excel') {
+      exportTableToExcel('ledar-purchase-invoices.csv', headers, rows);
+    } else {
+      printTableReport(t('purchases.invoices.title'), session?.active_company?.name ?? t('brand.name'), headers, rows, dir);
+    }
+  };
+
+  const handleDuplicate = async (inv: PurchaseInvoiceSummary) => {
+    setError(null);
+    try {
+      const detail = await apiRequest<PurchaseInvoiceDetail>(`/api/v1/purchases/invoices/${inv.id}/`);
+      const created = await apiRequest<PurchaseInvoiceDetail>('/api/v1/purchases/invoices/', {
+        method: 'POST',
+        body: {
+          invoice_date: new Date().toISOString().slice(0, 10),
+          supplier_name: detail.supplier_name,
+          currency: detail.currency,
+          exchange_rate: detail.exchange_rate,
+          discount_amount: detail.discount_amount,
+          paid_amount: '0',
+          auto_post: false,
+          notes: `${detail.invoice_number} (نسخة)`,
+          lines: detail.lines.map((l) => ({
+            product_id: l.product_id,
+            quantity: l.quantity,
+            unit_cost: l.unit_cost,
+            line_discount: l.line_discount,
+          })),
+        },
+      });
+      await loadInvoices();
+      onOpenInvoice(created.id, created.invoice_number);
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : t('common.error'));
+    }
+  };
+
   return (
     <div data-testid="purchase-invoices-list-view">
       <div className="ref-page-header">
@@ -78,6 +148,11 @@ export const PurchaseInvoicesListView: React.FC<PurchaseInvoicesListViewProps> =
           <p className="ref-page-subtitle">{session?.active_company?.name}</p>
         </div>
         <div className="ref-toolbar">
+          <TableToolbarActions
+            onExportExcel={() => handleExport('excel')}
+            onPrintPdf={() => handleExport('print')}
+            testIdPrefix="purchase-invoices"
+          />
           {canManage && (
             <button
               type="button"
@@ -201,6 +276,7 @@ export const PurchaseInvoicesListView: React.FC<PurchaseInvoicesListViewProps> =
                 <th>{t('purchases.invoices.paid')}</th>
                 <th>{t('purchases.invoices.remaining')}</th>
                 <th>{t('purchases.invoices.status')}</th>
+                <th>{t('tableActions.column')}</th>
               </tr>
             </thead>
             <tbody>
@@ -242,6 +318,114 @@ export const PurchaseInvoicesListView: React.FC<PurchaseInvoicesListViewProps> =
                         {t(`purchases.invoices.statuses.${inv.status}`)}
                       </span>
                     </td>
+                    <td>
+                      <RowActions
+                        rowTestId={inv.invoice_number}
+                        actions={[
+                          {
+                            key: 'view',
+                            label: t('tableActions.view'),
+                            icon: <Eye size={14} />,
+                            tone: 'navy',
+                            onClick: () => onOpenInvoice(inv.id, inv.invoice_number),
+                          },
+                          {
+                            key: 'print',
+                            label: t('tableActions.printA4'),
+                            icon: <Printer size={14} />,
+                            tone: 'blue',
+                            onClick: () =>
+                              printTableReport(
+                                `${t('purchases.invoices.title')} ${inv.invoice_number}`,
+                                session?.active_company?.name ?? t('brand.name'),
+                                [t('purchases.invoices.supplier'), t('purchases.invoices.date'), t('purchases.invoices.total'), t('purchases.invoices.paid'), t('purchases.invoices.remaining')],
+                                [[inv.supplier_name, inv.invoice_date, `${inv.total_amount} ${inv.currency}`, inv.paid_amount, inv.remaining_amount]],
+                                dir
+                              ),
+                          },
+                          {
+                            key: 'je',
+                            label: t('tableActions.openJournal'),
+                            icon: <BookOpen size={14} />,
+                            tone: 'teal',
+                            hidden: !inv.journal_entry_id,
+                            onClick: () =>
+                              inv.journal_entry_id &&
+                              onOpenJournalEntry?.(inv.journal_entry_id, inv.journal_entry_number ?? undefined),
+                          },
+                          {
+                            key: 'return',
+                            label: t('tableActions.createReturn'),
+                            icon: <RotateCcw size={14} />,
+                            tone: 'amber',
+                            hidden: !canReturn || (inv.status !== 'POSTED' && inv.status !== 'PARTIALLY_RETURNED'),
+                            onClick: () => onGoReturns?.(),
+                          },
+                          {
+                            key: 'duplicate',
+                            label: t('tableActions.duplicate'),
+                            icon: <Copy size={14} />,
+                            tone: 'teal',
+                            hidden: !canManage,
+                            onClick: () => void handleDuplicate(inv),
+                          },
+                          {
+                            key: 'cancel',
+                            label: t('tableActions.cancel'),
+                            icon: <XCircle size={14} />,
+                            tone: 'red',
+                            hidden: !canCancel || inv.status !== 'POSTED',
+                            onClick: () =>
+                              setConfirmCfg({
+                                title: t('tableActions.confirmCancelTitle'),
+                                targetName: `${inv.invoice_number} — ${inv.supplier_name}`,
+                                impact: t('tableActions.impactCancelInvoice'),
+                                confirmLabel: t('tableActions.cancel'),
+                                tone: 'danger',
+                                requireReason: true,
+                                onConfirm: async (reason) => {
+                                  setError(null);
+                                  try {
+                                    await apiRequest(`/api/v1/purchases/invoices/${inv.id}/cancel/`, {
+                                      method: 'POST',
+                                      body: { reason },
+                                    });
+                                    await loadInvoices();
+                                  } catch (err) {
+                                    setError(err instanceof ApiError ? err.message : t('common.error'));
+                                  }
+                                },
+                              }),
+                            testId: `cancel-purchase-inv-${inv.invoice_number}`,
+                          },
+                          {
+                            key: 'delete',
+                            label: t('tableActions.delete'),
+                            icon: <Trash2 size={14} />,
+                            tone: 'red',
+                            hidden: !canManage || inv.status !== 'DRAFT',
+                            onClick: () =>
+                              setConfirmCfg({
+                                title: t('tableActions.confirmDeleteTitle'),
+                                targetName: inv.invoice_number,
+                                impact: t('tableActions.impactDeleteDraft'),
+                                confirmLabel: t('tableActions.delete'),
+                                tone: 'danger',
+                                showReason: true,
+                                onConfirm: async () => {
+                                  setError(null);
+                                  try {
+                                    await apiRequest(`/api/v1/purchases/invoices/${inv.id}/`, { method: 'DELETE' });
+                                    await loadInvoices();
+                                  } catch (err) {
+                                    setError(err instanceof ApiError ? err.message : t('common.error'));
+                                  }
+                                },
+                              }),
+                          },
+                        ]}
+                      />
+                    </td>
                   </tr>
                 ))
               )}
@@ -249,6 +433,7 @@ export const PurchaseInvoicesListView: React.FC<PurchaseInvoicesListViewProps> =
           </table>
         </div>
       </div>
+      <ConfirmActionDialog config={confirmCfg} onClose={() => setConfirmCfg(null)} />
     </div>
   );
 };

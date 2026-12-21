@@ -190,6 +190,7 @@ class SalesReturnOutputSerializer(serializers.ModelSerializer):
     invoice_number = serializers.CharField(source="invoice.invoice_number", read_only=True)
     customer_name = serializers.CharField(source="invoice.customer_name", read_only=True)
     branch_name = serializers.CharField(source="branch.name", read_only=True)
+    journal_entry_id = serializers.UUIDField(source="journal_entry.id", read_only=True, allow_null=True)
     journal_entry_number = serializers.CharField(source="journal_entry.entry_number", read_only=True, allow_null=True)
     created_by_name = serializers.CharField(source="created_by.full_name", read_only=True)
     lines = SalesReturnLineOutputSerializer(many=True, read_only=True)
@@ -207,6 +208,7 @@ class SalesReturnOutputSerializer(serializers.ModelSerializer):
             "settlement_type",
             "total_amount",
             "notes",
+            "journal_entry_id",
             "journal_entry_number",
             "created_by_name",
             "lines",
@@ -262,6 +264,7 @@ class QuotationOutputSerializer(serializers.ModelSerializer):
 class CustomerReceiptOutputSerializer(serializers.ModelSerializer):
     branch_name = serializers.CharField(source="branch.name", read_only=True)
     invoice_number = serializers.CharField(source="invoice.invoice_number", read_only=True, allow_null=True)
+    journal_entry_id = serializers.UUIDField(source="journal_entry.id", read_only=True, allow_null=True)
     journal_entry_number = serializers.CharField(source="journal_entry.entry_number", read_only=True, allow_null=True)
     created_by_name = serializers.CharField(source="created_by.full_name", read_only=True)
 
@@ -280,6 +283,7 @@ class CustomerReceiptOutputSerializer(serializers.ModelSerializer):
             "amount",
             "amount_iqd",
             "notes",
+            "journal_entry_id",
             "journal_entry_number",
             "created_by_name",
         ]

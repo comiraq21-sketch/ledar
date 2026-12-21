@@ -1969,6 +1969,95 @@
   display: none;
 }
 
+.row-actions-wrap {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  flex-wrap: nowrap;
+}
+
+.row-act-btn {
+  width: 28px;
+  height: 28px;
+  border-radius: 7px;
+  border: 1px solid transparent;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  transition: transform 0.12s ease, opacity 0.12s ease;
+  padding: 0;
+}
+
+.row-act-btn:hover:not(:disabled) {
+  transform: translateY(-1px);
+  filter: brightness(0.95);
+}
+
+.row-act-btn:disabled {
+  opacity: 0.38;
+  cursor: not-allowed;
+}
+
+.row-act-navy { background: #0b2142; color: #ffffff; }
+.row-act-teal { background: #0d9488; color: #ffffff; }
+.row-act-blue { background: #2563eb; color: #ffffff; }
+.row-act-green { background: #059669; color: #ffffff; }
+.row-act-amber { background: #d97706; color: #ffffff; }
+.row-act-red { background: #dc2626; color: #ffffff; }
+.row-act-purple { background: #7c3aed; color: #ffffff; }
+.row-act-gray { background: #e2e8f0; color: #334155; }
+
+.row-act-menu {
+  position: absolute;
+  top: 100%;
+  inset-inline-end: 0;
+  margin-top: 4px;
+  min-width: 175px;
+  background: #ffffff;
+  border: 1px solid #e2e8f0;
+  border-radius: 10px;
+  box-shadow: 0 12px 28px rgba(11, 33, 66, 0.18);
+  padding: 6px;
+  z-index: 160;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.row-act-menu-item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  padding: 7px 10px;
+  border: none;
+  border-radius: 7px;
+  background: transparent;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+  text-align: start;
+}
+
+.row-act-menu-item:hover:not(:disabled) {
+  background: #f1f5f9;
+}
+
+.row-act-menu-item:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.row-act-text-navy { color: #0b2142; }
+.row-act-text-teal { color: #0d9488; }
+.row-act-text-blue { color: #2563eb; }
+.row-act-text-green { color: #059669; }
+.row-act-text-amber { color: #d97706; }
+.row-act-text-red { color: #dc2626; }
+.row-act-text-purple { color: #7c3aed; }
+.row-act-text-gray { color: #475569; }
+
 @media (max-width: 767px) {
   .form-grid {
     grid-template-columns: 1fr !important;

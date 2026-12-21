@@ -1,17 +1,26 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import { FolderTree, Plus, Edit3, Power, Shield } from 'lucide-react';
+import { BookOpen, Edit3, FolderTree, Plus, Power, Shield, Trash2 } from 'lucide-react';
 import { ApiError, apiRequest } from '../../api/client';
 import type { AccountItem, AccountTypeCode, NormalBalanceCode } from '../../api/types';
+import { ConfirmActionDialog, type ConfirmActionConfig } from '../../components/ConfirmActionDialog';
+import { RowActions } from '../../components/RowActions';
+import { TableToolbarActions } from '../../components/TableToolbarActions';
 import { useAuth } from '../../context/AuthContext';
 import { useI18n } from '../../i18n/I18nContext';
+import { exportTableToExcel, printTableReport } from '../../utils/tableExport';
 import { formatDecimalString } from './formatters';
 
 const ACCOUNT_TYPES: AccountTypeCode[] = ['ASSET', 'LIABILITY', 'EQUITY', 'REVENUE', 'EXPENSE'];
 
-export const ChartOfAccountsView: React.FC = () => {
-  const { t } = useI18n();
+interface ChartOfAccountsViewProps {
+  onOpenDailyJournal?: () => void;
+}
+
+export const ChartOfAccountsView: React.FC<ChartOfAccountsViewProps> = ({ onOpenDailyJournal }) => {
+  const { t, dir } = useI18n();
   const { session, hasPermission } = useAuth();
   const canManage = hasPermission('accounting.manage');
+  const [confirmCfg, setConfirmCfg] = useState<ConfirmActionConfig | null>(null);
 
   const [accounts, setAccounts] = useState<AccountItem[]>([]);
   const [loading, setLoading] = useState(true);
@@ -128,15 +137,68 @@ export const ChartOfAccountsView: React.FC = () => {
     }
   };
 
-  const handleToggleActive = async (acc: AccountItem) => {
-    try {
-      await apiRequest(`/api/v1/accounting/accounts/${acc.id}/`, {
-        method: 'PATCH',
-        body: { is_active: !acc.is_active },
-      });
-      await loadAccounts();
-    } catch (err) {
-      setError(err instanceof ApiError ? err.message : t('common.error'));
+  const handleToggleActive = (acc: AccountItem) => {
+    setConfirmCfg({
+      title: t('tableActions.confirmToggleTitle'),
+      targetName: `${acc.code} — ${acc.name}`,
+      impact: t('tableActions.impactToggleProduct'),
+      confirmLabel: acc.is_active ? t('tableActions.deactivate') : t('tableActions.activate'),
+      tone: 'warning',
+      showReason: true,
+      onConfirm: async () => {
+        try {
+          await apiRequest(`/api/v1/accounting/accounts/${acc.id}/`, {
+            method: 'PATCH',
+            body: { is_active: !acc.is_active },
+          });
+          await loadAccounts();
+        } catch (err) {
+          setError(err instanceof ApiError ? err.message : t('common.error'));
+        }
+      },
+    });
+  };
+
+  const handleDeleteAccount = (acc: AccountItem) => {
+    setConfirmCfg({
+      title: t('tableActions.confirmDeleteTitle'),
+      targetName: `${acc.code} — ${acc.name}`,
+      impact: t('tableActions.impactDeleteAccount'),
+      confirmLabel: t('tableActions.delete'),
+      tone: 'danger',
+      showReason: true,
+      onConfirm: async () => {
+        try {
+          await apiRequest(`/api/v1/accounting/accounts/${acc.id}/`, { method: 'DELETE' });
+          await loadAccounts();
+        } catch (err) {
+          setError(err instanceof ApiError ? err.message : t('common.error'));
+        }
+      },
+    });
+  };
+
+  const handleExport = (mode: 'excel' | 'print') => {
+    const headers = [
+      t('accounting.chart.code'),
+      t('accounting.chart.name'),
+      t('accounting.chart.type'),
+      t('accounting.chart.normalBalance'),
+      t('accounting.chart.status'),
+      t('accounting.chart.balanceIqd'),
+    ];
+    const rows = treeRows.map(({ account }) => [
+      account.code,
+      account.name,
+      t(`accounting.chart.types.${account.account_type}`),
+      t(`accounting.chart.balances.${account.normal_balance}`),
+      account.is_active ? t('settings.branchesSection.active') : t('settings.branchesSection.inactive'),
+      account.balance_iqd,
+    ]);
+    if (mode === 'excel') {
+      exportTableToExcel('ledar-chart-of-accounts.csv', headers, rows);
+    } else {
+      printTableReport(t('accounting.chart.title'), session?.active_company?.name ?? t('brand.name'), headers, rows, dir);
     }
   };
 
@@ -149,17 +211,24 @@ export const ChartOfAccountsView: React.FC = () => {
             {t('accounting.chart.subtitle')}
           </p>
         </div>
-        {canManage && (
-          <button
-            type="button"
-            className="btn-ref-teal"
-            onClick={openCreateModal}
-            data-testid="add-account-btn"
-          >
-            <Plus size={16} />
-            <span>{t('accounting.chart.addAccount')}</span>
-          </button>
-        )}
+        <div className="ref-toolbar">
+          <TableToolbarActions
+            onExportExcel={() => handleExport('excel')}
+            onPrintPdf={() => handleExport('print')}
+            testIdPrefix="chart-of-accounts"
+          />
+          {canManage && (
+            <button
+              type="button"
+              className="btn-ref-teal"
+              onClick={openCreateModal}
+              data-testid="add-account-btn"
+            >
+              <Plus size={16} />
+              <span>{t('accounting.chart.addAccount')}</span>
+            </button>
+          )}
+        </div>
       </div>
 
       {error && <div className="alert alert-error" style={{ marginBottom: 14 }}>{error}</div>}
@@ -175,7 +244,7 @@ export const ChartOfAccountsView: React.FC = () => {
                 <th>{t('accounting.chart.normalBalance')}</th>
                 <th>{t('accounting.chart.status')}</th>
                 <th>{t('accounting.chart.balanceIqd')}</th>
-                {canManage && <th>{t('accounting.chart.actions')}</th>}
+                <th>{t('tableActions.column')}</th>
               </tr>
             </thead>
             <tbody>
@@ -231,29 +300,46 @@ export const ChartOfAccountsView: React.FC = () => {
                     <td dir="ltr" className="num-cell" data-testid={`account-balance-${account.code}`}>
                       {formatDecimalString(account.balance_iqd, true)}
                     </td>
-                    {canManage && (
-                      <td>
-                        <div style={{ display: 'inline-flex', gap: 6 }}>
-                          <button
-                            type="button"
-                            className="btn-ref-outline"
-                            style={{ padding: '5px 9px', fontSize: 12 }}
-                            onClick={() => openEditModal(account)}
-                          >
-                            <Edit3 size={13} />
-                          </button>
-                          <button
-                            type="button"
-                            className="btn-ref-outline"
-                            style={{ padding: '5px 9px', fontSize: 12 }}
-                            onClick={() => void handleToggleActive(account)}
-                            title={account.is_active ? t('accounting.chart.deactivate') : t('accounting.chart.activate')}
-                          >
-                            <Power size={13} />
-                          </button>
-                        </div>
-                      </td>
-                    )}
+                    <td>
+                      <RowActions
+                        rowTestId={account.code}
+                        actions={[
+                          {
+                            key: 'statement',
+                            label: t('tableActions.accountStatement'),
+                            icon: <BookOpen size={14} />,
+                            tone: 'navy',
+                            onClick: () => onOpenDailyJournal?.(),
+                          },
+                          {
+                            key: 'edit',
+                            label: t('tableActions.edit'),
+                            icon: <Edit3 size={14} />,
+                            tone: 'blue',
+                            hidden: !canManage,
+                            onClick: () => openEditModal(account),
+                          },
+                          {
+                            key: 'toggle',
+                            label: account.is_active ? t('tableActions.deactivate') : t('tableActions.activate'),
+                            icon: <Power size={14} />,
+                            tone: 'amber',
+                            hidden: !canManage,
+                            onClick: () => handleToggleActive(account),
+                          },
+                          {
+                            key: 'delete',
+                            label: t('tableActions.delete'),
+                            icon: <Trash2 size={14} />,
+                            tone: 'red',
+                            hidden: !canManage,
+                            disabled: account.is_system,
+                            disabledReason: t('tableActions.systemAccountProtected'),
+                            onClick: () => handleDeleteAccount(account),
+                          },
+                        ]}
+                      />
+                    </td>
                   </tr>
                 ))
               )}
@@ -368,6 +454,7 @@ export const ChartOfAccountsView: React.FC = () => {
           </div>
         </div>
       )}
+      <ConfirmActionDialog config={confirmCfg} onClose={() => setConfirmCfg(null)} />
     </div>
   );
 };

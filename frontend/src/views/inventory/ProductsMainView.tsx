@@ -2,10 +2,15 @@ import React, { useCallback, useEffect, useState } from 'react';
 import {
   AlertTriangle,
   ArrowLeftRight,
+  Barcode,
   Boxes,
+  Copy,
+  Eye,
   Pencil,
   Plus,
+  Power,
   Search,
+  Trash2,
   Warehouse,
 } from 'lucide-react';
 import { ApiError, apiRequest, apiUpload } from '../../api/client';
@@ -17,8 +22,12 @@ import type {
   UnitOfMeasureItem,
   WarehouseStatsItem,
 } from '../../api/types';
+import { ConfirmActionDialog, type ConfirmActionConfig } from '../../components/ConfirmActionDialog';
 import { ProductImageUploader } from '../../components/ProductImageUploader';
 import { ProductThumbnail } from '../../components/ProductThumbnail';
+import { RowActions } from '../../components/RowActions';
+import { TableToolbarActions } from '../../components/TableToolbarActions';
+import { exportTableToExcel, printBarcodeLabel, printTableReport } from '../../utils/tableExport';
 import { useAuth } from '../../context/AuthContext';
 import { useI18n } from '../../i18n/I18nContext';
 import { formatDecimalString } from '../accounting/formatters';
@@ -32,9 +41,11 @@ export const ProductsMainView: React.FC<ProductsMainViewProps> = ({
   onGoTransfer,
   onGoAlerts,
 }) => {
-  const { t } = useI18n();
+  const { t, dir } = useI18n();
   const { session, hasPermission } = useAuth();
   const canManage = hasPermission('inventory.manage');
+  const [confirmCfg, setConfirmCfg] = useState<ConfirmActionConfig | null>(null);
+  const [actionError, setActionError] = useState<string | null>(null);
 
   const [data, setData] = useState<ProductsListResponse | null>(null);
   const [warehouses, setWarehouses] = useState<WarehouseStatsItem[]>([]);
@@ -149,6 +160,102 @@ export const ProductsMainView: React.FC<ProductsMainViewProps> = ({
     void loadAll();
   }, [loadAll, session?.active_company?.id, session?.active_branch?.id]);
 
+  const openDuplicateModal = (p: ProductItem) => {
+    setEditingProduct(null);
+    setCode(`${p.code}-COPY`);
+    setName(`${p.name} (نسخة)`);
+    setNameEn(p.name_en ? `${p.name_en} (Copy)` : '');
+    setNameCkb(p.name_ckb || '');
+    setCategoryId(p.category_id || '');
+    setBarcode('');
+    setBaseUnitId(p.base_unit_id);
+    setRetailIqd(p.retail_price_iqd);
+    setWholesaleIqd(p.wholesale_price_iqd);
+    setRetailUsd(p.retail_price_usd || '');
+    setReorderLevel(p.reorder_level);
+    setTrackExpiry(p.track_expiry);
+    setTrackSerial(p.track_serial);
+    setImageFile(null);
+    setImagePreviewUrl(null);
+    setImageRemoved(false);
+    setImageError(null);
+    setModalError(null);
+    setModalOpen(true);
+  };
+
+  const handleToggleProduct = (p: ProductItem) => {
+    setConfirmCfg({
+      title: t('tableActions.confirmToggleTitle'),
+      targetName: `${p.code} — ${p.name}`,
+      impact: t('tableActions.impactToggleProduct'),
+      confirmLabel: p.is_active ? t('tableActions.deactivate') : t('tableActions.activate'),
+      tone: 'warning',
+      showReason: true,
+      onConfirm: async () => {
+        setActionError(null);
+        try {
+          await apiRequest(`/api/v1/inventory/products/${p.id}/`, {
+            method: 'PATCH',
+            body: { is_active: !p.is_active },
+          });
+          await loadAll();
+        } catch (err) {
+          setActionError(err instanceof ApiError ? err.message : t('common.error'));
+        }
+      },
+    });
+  };
+
+  const handleDeleteProduct = (p: ProductItem) => {
+    setConfirmCfg({
+      title: t('tableActions.confirmDeleteTitle'),
+      targetName: `${p.code} — ${p.name}`,
+      impact: t('tableActions.impactDeleteProduct'),
+      confirmLabel: t('tableActions.delete'),
+      tone: 'danger',
+      showReason: true,
+      onConfirm: async () => {
+        setActionError(null);
+        try {
+          await apiRequest(`/api/v1/inventory/products/${p.id}/`, { method: 'DELETE' });
+          await loadAll();
+        } catch (err) {
+          setActionError(err instanceof ApiError ? err.message : t('common.error'));
+        }
+      },
+    });
+  };
+
+  const handleExportProducts = (mode: 'excel' | 'print') => {
+    const headers = [
+      t('inventory.code'),
+      t('inventory.name'),
+      t('inventory.category'),
+      ...whCols.map((w) => w.name),
+      t('inventory.totalQty'),
+      t('inventory.avgCost'),
+      t('inventory.retailIqd'),
+      t('inventory.stockValue'),
+      t('inventory.status'),
+    ];
+    const rows = products.map((p) => [
+      p.code,
+      p.name,
+      p.category_name ?? '',
+      ...p.warehouse_stocks.map((ws) => ws.quantity),
+      p.total_quantity,
+      p.average_cost_iqd,
+      p.retail_price_iqd,
+      p.total_value_iqd,
+      t(`inventory.statuses.${p.stock_status}`),
+    ]);
+    if (mode === 'excel') {
+      exportTableToExcel('ledar-products.csv', headers, rows);
+    } else {
+      printTableReport(t('inventory.title'), session?.active_company?.name ?? t('brand.name'), headers, rows, dir);
+    }
+  };
+
   const handleSaveProduct = async (e: React.FormEvent) => {
     e.preventDefault();
     if (imageError) return;
@@ -222,6 +329,11 @@ export const ProductsMainView: React.FC<ProductsMainViewProps> = ({
         </div>
 
         <div className="ref-toolbar">
+          <TableToolbarActions
+            onExportExcel={() => handleExportProducts('excel')}
+            onPrintPdf={() => handleExportProducts('print')}
+            testIdPrefix="products"
+          />
           {canManage && (
             <>
               <button
@@ -299,6 +411,8 @@ export const ProductsMainView: React.FC<ProductsMainViewProps> = ({
         </div>
       </div>
 
+      {actionError && <div className="alert alert-error" style={{ marginBottom: 14 }}>{actionError}</div>}
+
       {/* Filters & Products Table (Deep Navy Header) */}
       <div className="ref-card">
         <div
@@ -370,7 +484,7 @@ export const ProductsMainView: React.FC<ProductsMainViewProps> = ({
                 <th>{t('inventory.retailIqd')}</th>
                 <th>{t('inventory.stockValue')}</th>
                 <th>{t('inventory.status')}</th>
-                {canManage && <th style={{ width: 54 }} />}
+                <th>{t('tableActions.column')}</th>
               </tr>
             </thead>
             <tbody>
@@ -450,19 +564,66 @@ export const ProductsMainView: React.FC<ProductsMainViewProps> = ({
                           {t(`inventory.statuses.${p.stock_status}`)}
                         </span>
                       </td>
-                      {canManage && (
-                        <td>
-                          <button
-                            type="button"
-                            className="icon-btn"
-                            title={t('productImage.editProduct')}
-                            onClick={() => openEditModal(p)}
-                            data-testid={`edit-product-${p.code}`}
-                          >
-                            <Pencil size={14} />
-                          </button>
-                        </td>
-                      )}
+                      <td>
+                        <RowActions
+                          rowTestId={p.code}
+                          actions={[
+                            {
+                              key: 'view',
+                              label: t('tableActions.view'),
+                              icon: <Eye size={14} />,
+                              tone: 'navy',
+                              onClick: () => openEditModal(p),
+                            },
+                            {
+                              key: 'edit',
+                              label: t('tableActions.edit'),
+                              icon: <Pencil size={14} />,
+                              tone: 'blue',
+                              hidden: !canManage,
+                              onClick: () => openEditModal(p),
+                              testId: `edit-product-${p.code}`,
+                            },
+                            {
+                              key: 'barcode',
+                              label: t('tableActions.printBarcode'),
+                              icon: <Barcode size={14} />,
+                              tone: 'purple',
+                              onClick: () =>
+                                printBarcodeLabel(
+                                  p,
+                                  session?.active_company?.name ?? t('brand.name'),
+                                  t('common.iqdShort')
+                                ),
+                            },
+                            {
+                              key: 'duplicate',
+                              label: t('tableActions.duplicate'),
+                              icon: <Copy size={14} />,
+                              tone: 'teal',
+                              hidden: !canManage,
+                              onClick: () => openDuplicateModal(p),
+                            },
+                            {
+                              key: 'toggle',
+                              label: p.is_active ? t('tableActions.deactivate') : t('tableActions.activate'),
+                              icon: <Power size={14} />,
+                              tone: 'amber',
+                              hidden: !canManage,
+                              onClick: () => handleToggleProduct(p),
+                            },
+                            {
+                              key: 'delete',
+                              label: t('tableActions.delete'),
+                              icon: <Trash2 size={14} />,
+                              tone: 'red',
+                              hidden: !canManage,
+                              onClick: () => handleDeleteProduct(p),
+                              testId: `delete-product-${p.code}`,
+                            },
+                          ]}
+                        />
+                      </td>
                     </tr>
                   );
                 })
@@ -602,6 +763,7 @@ export const ProductsMainView: React.FC<ProductsMainViewProps> = ({
           </div>
         </div>
       )}
+      <ConfirmActionDialog config={confirmCfg} onClose={() => setConfirmCfg(null)} />
     </div>
   );
 };

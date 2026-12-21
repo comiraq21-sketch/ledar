@@ -391,6 +391,7 @@ export interface SalesReturnItem {
   settlement_type: 'CASH' | 'AR_CREDIT';
   total_amount: string;
   notes: string;
+  journal_entry_id?: string | null;
   journal_entry_number: string | null;
   created_by_name: string;
   lines: Array<{
@@ -447,6 +448,7 @@ export interface CustomerReceiptItem {
   amount: string;
   amount_iqd: string;
   notes: string;
+  journal_entry_id?: string | null;
   journal_entry_number: string | null;
   created_by_name: string;
 }
@@ -563,6 +565,7 @@ export interface PurchaseReturnItem {
   settlement_type: 'CASH' | 'AP_DEBIT';
   total_amount: string;
   notes: string;
+  journal_entry_id?: string | null;
   journal_entry_number: string | null;
   created_by_name: string;
 }
@@ -580,6 +583,7 @@ export interface SupplierPaymentItem {
   amount: string;
   amount_iqd: string;
   notes: string;
+  journal_entry_id?: string | null;
   journal_entry_number: string | null;
   created_by_name: string;
 }

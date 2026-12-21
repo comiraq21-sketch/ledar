@@ -1,9 +1,13 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { Plus, Search } from 'lucide-react';
-import { apiRequest } from '../../api/client';
+import { Copy, Eye, Pencil, Plus, Printer, RotateCcw, Search, Trash2 } from 'lucide-react';
+import { ApiError, apiRequest } from '../../api/client';
 import type { JournalEntryItem, JournalEntryStatusCode, JournalEntryTypeCode } from '../../api/types';
+import { ConfirmActionDialog, type ConfirmActionConfig } from '../../components/ConfirmActionDialog';
+import { RowActions } from '../../components/RowActions';
+import { TableToolbarActions } from '../../components/TableToolbarActions';
 import { useAuth } from '../../context/AuthContext';
 import { useI18n } from '../../i18n/I18nContext';
+import { exportTableToExcel, printTableReport } from '../../utils/tableExport';
 import { formatDecimalString } from './formatters';
 
 interface JournalEntriesListViewProps {
@@ -15,7 +19,7 @@ export const JournalEntriesListView: React.FC<JournalEntriesListViewProps> = ({
   onOpenEntry,
   onNewEntry,
 }) => {
-  const { t } = useI18n();
+  const { t, dir } = useI18n();
   const { session, hasPermission } = useAuth();
   const canManage = hasPermission('accounting.manage');
 
@@ -24,6 +28,8 @@ export const JournalEntriesListView: React.FC<JournalEntriesListViewProps> = ({
   const [statusFilter, setStatusFilter] = useState<'' | JournalEntryStatusCode>('');
   const [typeFilter, setTypeFilter] = useState<'' | JournalEntryTypeCode>('');
   const [search, setSearch] = useState('');
+  const [error, setError] = useState<string | null>(null);
+  const [confirmCfg, setConfirmCfg] = useState<ConfirmActionConfig | null>(null);
 
   const loadEntries = useCallback(async () => {
     setLoading(true);
@@ -47,6 +53,66 @@ export const JournalEntriesListView: React.FC<JournalEntriesListViewProps> = ({
     void loadEntries();
   }, [loadEntries, session?.active_company?.id, session?.active_branch?.id]);
 
+  const handleExport = (mode: 'excel' | 'print') => {
+    const headers = [
+      t('accounting.entry.number'),
+      t('accounting.entry.date'),
+      t('accounting.entry.branch'),
+      t('accounting.entry.entryType'),
+      t('accounting.entry.currency'),
+      t('accounting.entry.totals'),
+      t('accounting.entry.status'),
+      t('accounting.entry.description'),
+    ];
+    const rows = entries.map((e) => [
+      e.entry_number,
+      e.entry_date,
+      e.branch_name,
+      t(`accounting.entry.types.${e.entry_type}`),
+      e.currency,
+      `${e.total_debit} ${e.currency}`,
+      t(`accounting.entry.statuses.${e.status}`),
+      e.description || '',
+    ]);
+    if (mode === 'excel') {
+      exportTableToExcel('ledar-journal-entries.csv', headers, rows);
+    } else {
+      printTableReport(t('accounting.entry.listTitle'), session?.active_company?.name ?? t('brand.name'), headers, rows, dir);
+    }
+  };
+
+  const handleDuplicate = async (entry: JournalEntryItem) => {
+    setError(null);
+    try {
+      const detail = await apiRequest<JournalEntryItem>(`/api/v1/accounting/entries/${entry.id}/`);
+      const created = await apiRequest<JournalEntryItem>('/api/v1/accounting/entries/', {
+        method: 'POST',
+        body: {
+          entry_date: new Date().toISOString().slice(0, 10),
+          branch_id: detail.branch_id,
+          currency: detail.currency,
+          exchange_rate: detail.exchange_rate,
+          entry_type: 'MANUAL',
+          description: `${detail.entry_number} (نسخة)`,
+          auto_post: false,
+          lines: (detail.lines ?? []).map((l) => ({
+            account_id: l.account_id,
+            party_type: l.party_type,
+            party_name: l.party_name,
+            movement_type: l.movement_type,
+            debit: l.debit,
+            credit: l.credit,
+            description: l.description,
+          })),
+        },
+      });
+      await loadEntries();
+      onOpenEntry(created.id);
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : t('common.error'));
+    }
+  };
+
   return (
     <div data-testid="journal-entries-list-view">
       <div className="ref-page-header">
@@ -65,7 +131,7 @@ export const JournalEntriesListView: React.FC<JournalEntriesListViewProps> = ({
               value={search}
               onChange={(e) => setSearch(e.target.value)}
               placeholder={t('accounting.daily.searchPlaceholder')}
-              style={{ width: 220, backgroundColor: '#ffffff' }}
+              style={{ width: 200, backgroundColor: '#ffffff' }}
             />
           </div>
 
@@ -93,6 +159,12 @@ export const JournalEntriesListView: React.FC<JournalEntriesListViewProps> = ({
             <option value="REVERSED">{t('accounting.entry.statuses.REVERSED')}</option>
           </select>
 
+          <TableToolbarActions
+            onExportExcel={() => handleExport('excel')}
+            onPrintPdf={() => handleExport('print')}
+            testIdPrefix="journal-entries"
+          />
+
           {canManage && (
             <button type="button" className="btn-ref-teal" onClick={onNewEntry}>
               <Plus size={16} />
@@ -101,6 +173,8 @@ export const JournalEntriesListView: React.FC<JournalEntriesListViewProps> = ({
           )}
         </div>
       </div>
+
+      {error && <div className="alert alert-error" style={{ marginBottom: 14 }}>{error}</div>}
 
       <div className="ref-card">
         <div className="table-wrap" style={{ marginTop: 0 }}>
@@ -115,18 +189,19 @@ export const JournalEntriesListView: React.FC<JournalEntriesListViewProps> = ({
                 <th>{t('accounting.entry.totals')}</th>
                 <th>{t('accounting.entry.status')}</th>
                 <th>{t('accounting.entry.description')}</th>
+                <th>{t('tableActions.column')}</th>
               </tr>
             </thead>
             <tbody>
               {loading ? (
                 <tr>
-                  <td colSpan={8} style={{ textAlign: 'center', padding: 28 }}>
+                  <td colSpan={9} style={{ textAlign: 'center', padding: 28 }}>
                     {t('common.loading')}
                   </td>
                 </tr>
               ) : entries.length === 0 ? (
                 <tr>
-                  <td colSpan={8} style={{ textAlign: 'center', padding: 28, color: '#64748b' }}>
+                  <td colSpan={9} style={{ textAlign: 'center', padding: 28, color: '#64748b' }}>
                     {t('accounting.entry.empty')}
                   </td>
                 </tr>
@@ -138,6 +213,7 @@ export const JournalEntriesListView: React.FC<JournalEntriesListViewProps> = ({
                       : e.status === 'REVERSED'
                       ? 'pill-red'
                       : 'pill-amber';
+                  const isDraft = e.status === 'DRAFT';
                   return (
                     <tr
                       key={e.id}
@@ -163,6 +239,109 @@ export const JournalEntriesListView: React.FC<JournalEntriesListViewProps> = ({
                         </span>
                       </td>
                       <td>{e.description || '—'}</td>
+                      <td>
+                        <RowActions
+                          rowTestId={e.entry_number}
+                          actions={[
+                            {
+                              key: 'view',
+                              label: t('tableActions.view'),
+                              icon: <Eye size={14} />,
+                              tone: 'navy',
+                              onClick: () => onOpenEntry(e.id),
+                            },
+                            {
+                              key: 'print',
+                              label: t('tableActions.printPdf'),
+                              icon: <Printer size={14} />,
+                              tone: 'blue',
+                              onClick: () =>
+                                printTableReport(
+                                  `${t('accounting.entry.title')} ${e.entry_number}`,
+                                  session?.active_company?.name ?? t('brand.name'),
+                                  [t('accounting.entry.date'), t('accounting.entry.branch'), t('accounting.entry.totals'), t('accounting.entry.description')],
+                                  [[e.entry_date, e.branch_name, `${e.total_debit} ${e.currency}`, e.description || '']],
+                                  dir
+                                ),
+                            },
+                            {
+                              key: 'reverse',
+                              label: t('tableActions.reverse'),
+                              icon: <RotateCcw size={14} />,
+                              tone: 'amber',
+                              hidden: !canManage || e.status !== 'POSTED',
+                              onClick: () =>
+                                setConfirmCfg({
+                                  title: t('tableActions.confirmReverseTitle'),
+                                  targetName: e.entry_number,
+                                  impact: t('tableActions.impactReverseEntry'),
+                                  confirmLabel: t('tableActions.reverse'),
+                                  tone: 'warning',
+                                  showReason: true,
+                                  onConfirm: async (reason) => {
+                                    setError(null);
+                                    try {
+                                      const rev = await apiRequest<JournalEntryItem>(
+                                        `/api/v1/accounting/entries/${e.id}/reverse/`,
+                                        { method: 'POST', body: { description: reason || undefined } }
+                                      );
+                                      await loadEntries();
+                                      onOpenEntry(rev.id);
+                                    } catch (err) {
+                                      setError(err instanceof ApiError ? err.message : t('common.error'));
+                                    }
+                                  },
+                                }),
+                              testId: `reverse-entry-${e.entry_number}`,
+                            },
+                            {
+                              key: 'duplicate',
+                              label: t('tableActions.duplicate'),
+                              icon: <Copy size={14} />,
+                              tone: 'teal',
+                              hidden: !canManage,
+                              onClick: () => void handleDuplicate(e),
+                            },
+                            {
+                              key: 'edit',
+                              label: t('tableActions.edit'),
+                              icon: <Pencil size={14} />,
+                              tone: 'blue',
+                              hidden: !canManage,
+                              disabled: !isDraft,
+                              disabledReason: t('tableActions.postedImmutable'),
+                              onClick: () => onOpenEntry(e.id),
+                            },
+                            {
+                              key: 'delete',
+                              label: t('tableActions.delete'),
+                              icon: <Trash2 size={14} />,
+                              tone: 'red',
+                              hidden: !canManage,
+                              disabled: !isDraft,
+                              disabledReason: t('tableActions.postedImmutable'),
+                              onClick: () =>
+                                setConfirmCfg({
+                                  title: t('tableActions.confirmDeleteTitle'),
+                                  targetName: e.entry_number,
+                                  impact: t('tableActions.impactDeleteDraft'),
+                                  confirmLabel: t('tableActions.delete'),
+                                  tone: 'danger',
+                                  showReason: true,
+                                  onConfirm: async () => {
+                                    setError(null);
+                                    try {
+                                      await apiRequest(`/api/v1/accounting/entries/${e.id}/`, { method: 'DELETE' });
+                                      await loadEntries();
+                                    } catch (err) {
+                                      setError(err instanceof ApiError ? err.message : t('common.error'));
+                                    }
+                                  },
+                                }),
+                            },
+                          ]}
+                        />
+                      </td>
                     </tr>
                   );
                 })
@@ -171,6 +350,8 @@ export const JournalEntriesListView: React.FC<JournalEntriesListViewProps> = ({
           </table>
         </div>
       </div>
+
+      <ConfirmActionDialog config={confirmCfg} onClose={() => setConfirmCfg(null)} />
     </div>
   );
 };

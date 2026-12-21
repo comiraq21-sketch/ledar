@@ -145,6 +145,7 @@ class PurchaseInvoiceCancelView(APIView):
             company=request.tenant_company,
             membership=request.tenant_membership,
             invoice_id=invoice_id,
+            reason=(request.data or {}).get("reason", ""),
             actor=request.user,
             request=request,
         )
