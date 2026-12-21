@@ -15,13 +15,14 @@ export const BrandLogo: React.FC<BrandLogoProps> = ({
 
   if (variant === 'dark') {
     return (
-      <div className="sidebar-brand-lockup" aria-label={t('brand.name')}>
+      <div className="sidebar-brand-lockup" dir="ltr" aria-label={t('brand.name')}>
         <svg
-          width="172"
+          width="178"
           height="50"
           viewBox="0 0 240 70"
           fill="none"
           xmlns="http://www.w3.org/2000/svg"
+          direction="ltr"
           role="img"
           aria-label={t('brand.name')}
         >
@@ -39,6 +40,8 @@ export const BrandLogo: React.FC<BrandLogoProps> = ({
           <text
             x="78"
             y="38"
+            textAnchor="start"
+            direction="ltr"
             fill="#FFFFFF"
             fontFamily="Inter, system-ui, sans-serif"
             fontSize="30"
@@ -56,6 +59,7 @@ export const BrandLogo: React.FC<BrandLogoProps> = ({
             x="146"
             y="60"
             textAnchor="middle"
+            direction="rtl"
             fill="#F1F5F9"
             fontFamily="'IBM Plex Sans Arabic', sans-serif"
             fontSize="20"

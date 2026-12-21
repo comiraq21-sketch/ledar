@@ -154,7 +154,7 @@ export const AppShell: React.FC = () => {
 
   const renderView = (key: ModuleKey) => {
     if (key === 'dashboard') {
-      return <DashboardView />;
+      return <DashboardView onOpenAccounts={() => openModule('accounts')} />;
     }
     if (key === 'accounts') {
       if (!hasPermission('module.accounts')) {
@@ -192,6 +192,38 @@ export const AppShell: React.FC = () => {
               <X size={18} />
             </button>
           )}
+        </div>
+
+        {/* Company & Branch Card inside Dark Navy Sidebar (matches Dashboard reference) */}
+        <div className="sidebar-company-card">
+          <span className="sidebar-company-icon">
+            <Building2 size={18} />
+          </span>
+          <div style={{ minWidth: 0 }}>
+            <div
+              style={{
+                fontSize: 13,
+                fontWeight: 700,
+                color: '#ffffff',
+                overflow: 'hidden',
+                textOverflow: 'ellipsis',
+                whiteSpace: 'nowrap',
+              }}
+            >
+              {session?.active_company?.name}
+            </div>
+            <div
+              style={{
+                fontSize: 11.5,
+                color: '#cbd5e1',
+                overflow: 'hidden',
+                textOverflow: 'ellipsis',
+                whiteSpace: 'nowrap',
+              }}
+            >
+              {session?.active_branch?.name}
+            </div>
+          </div>
         </div>
 
         <nav className="sidebar-nav">
