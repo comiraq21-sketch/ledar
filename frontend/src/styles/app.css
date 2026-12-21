@@ -1725,12 +1725,22 @@
   .topbar {
     padding: 0 10px;
     height: 56px;
+    gap: 6px;
+    overflow: hidden;
   }
 
   .topbar-search,
   .breadcrumb-bar,
-  .topbar .user-chip {
+  .topbar .user-chip,
+  .topbar .icon-btn,
+  .topbar .context-label {
     display: none;
+  }
+
+  .topbar .branch-select {
+    max-width: 135px;
+    overflow: hidden;
+    text-overflow: ellipsis;
   }
 
   .content-area {
