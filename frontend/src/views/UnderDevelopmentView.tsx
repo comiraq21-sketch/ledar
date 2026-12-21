@@ -4,14 +4,18 @@ import { useI18n } from '../i18n/I18nContext';
 
 interface UnderDevelopmentViewProps {
   sectionKey: string;
+  customLabel?: string;
 }
 
-export const UnderDevelopmentView: React.FC<UnderDevelopmentViewProps> = ({ sectionKey }) => {
+export const UnderDevelopmentView: React.FC<UnderDevelopmentViewProps> = ({
+  sectionKey,
+  customLabel,
+}) => {
   const { t } = useI18n();
-  const sectionLabel = t(`nav.${sectionKey}`);
+  const sectionLabel = customLabel ?? t(`nav.${sectionKey}`);
 
   return (
-    <section className="card placeholder-card" data-testid={`placeholder-${sectionKey}`}>
+    <section className="ref-card placeholder-card" data-testid={`placeholder-${sectionKey}`}>
       <div className="placeholder-badge">
         <Construction size={15} />
         <span>{t('underDevelopment.badge')}</span>

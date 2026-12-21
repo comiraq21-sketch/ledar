@@ -16,15 +16,19 @@ type SettingsSubTab = 'company' | 'branches' | 'users' | 'audit';
 
 interface SettingsViewProps {
   onDirtyChange: (isDirty: boolean) => void;
+  initialSubTab?: SettingsSubTab;
 }
 
 const ROLES: RoleCode[] = ['OWNER', 'MANAGER', 'ACCOUNTANT', 'CASHIER', 'WAREHOUSE_KEEPER', 'VIEWER'];
 
-export const SettingsView: React.FC<SettingsViewProps> = ({ onDirtyChange }) => {
+export const SettingsView: React.FC<SettingsViewProps> = ({
+  onDirtyChange,
+  initialSubTab = 'company',
+}) => {
   const { t } = useI18n();
   const { session, hasPermission, refreshSession } = useAuth();
 
-  const [activeSubTab, setActiveSubTab] = useState<SettingsSubTab>('company');
+  const [activeSubTab, setActiveSubTab] = useState<SettingsSubTab>(initialSubTab);
   const [message, setMessage] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
 
   // Company & Exchange Rate state

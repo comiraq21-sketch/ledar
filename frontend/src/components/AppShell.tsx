@@ -1,9 +1,10 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   BarChart3,
   Bell,
   BookOpen,
   Building2,
+  ChevronDown,
   ChevronLeft,
   ChevronRight,
   HelpCircle,
@@ -27,8 +28,20 @@ import { UnsavedChangesModal } from './UnsavedChangesModal';
 import { DashboardView } from '../views/DashboardView';
 import { UnderDevelopmentView } from '../views/UnderDevelopmentView';
 import { SettingsView } from '../views/SettingsView';
-import { AccountingView } from '../views/accounting/AccountingView';
-import { InventoryView } from '../views/inventory/InventoryView';
+import { ChartOfAccountsView } from '../views/accounting/ChartOfAccountsView';
+import { DailyJournalView } from '../views/accounting/DailyJournalView';
+import { JournalEntriesListView } from '../views/accounting/JournalEntriesListView';
+import { JournalEntryDetailView } from '../views/accounting/JournalEntryDetailView';
+import { NewJournalEntryView } from '../views/accounting/NewJournalEntryView';
+import { ProductsMainView } from '../views/inventory/ProductsMainView';
+import { TransferStockView } from '../views/inventory/TransferStockView';
+import { StocktakeView } from '../views/inventory/StocktakeView';
+import { MovementsView } from '../views/inventory/MovementsView';
+import {
+  CategoriesSubView,
+  LowStockAlertsSubView,
+  WarehousesSubView,
+} from '../views/inventory/WarehousesCategoriesAlertsViews';
 
 export type ModuleKey =
   | 'dashboard'
@@ -41,23 +54,137 @@ export type ModuleKey =
   | 'reports'
   | 'settings';
 
+interface SubNavItem {
+  id: string;
+  labelKey: string;
+  permission?: string;
+}
+
 interface NavSection {
   key: ModuleKey;
   permission: string;
   icon: React.ReactNode;
   iconBg: string;
+  children?: SubNavItem[];
+}
+
+interface OpenTab {
+  id: string;
+  parentModule: ModuleKey;
+  labelKey?: string;
+  customLabel?: string;
 }
 
 const NAV_SECTIONS: NavSection[] = [
   { key: 'dashboard', permission: 'module.dashboard', icon: <LayoutDashboard size={15} />, iconBg: '#0d9488' },
-  { key: 'sales', permission: 'module.sales', icon: <ShoppingCart size={15} />, iconBg: '#2563eb' },
-  { key: 'purchases', permission: 'module.purchases', icon: <ShoppingBag size={15} />, iconBg: '#d97706' },
-  { key: 'inventory', permission: 'module.inventory', icon: <Package size={15} />, iconBg: '#7c3aed' },
-  { key: 'contacts', permission: 'module.contacts', icon: <Users size={15} />, iconBg: '#0891b2' },
-  { key: 'cash_banks', permission: 'module.cash_banks', icon: <Landmark size={15} />, iconBg: '#059669' },
-  { key: 'accounts', permission: 'module.accounts', icon: <BookOpen size={15} />, iconBg: '#0f766e' },
-  { key: 'reports', permission: 'module.reports', icon: <BarChart3 size={15} />, iconBg: '#c99a3b' },
-  { key: 'settings', permission: 'module.settings', icon: <Settings size={15} />, iconBg: '#475569' },
+  {
+    key: 'sales',
+    permission: 'module.sales',
+    icon: <ShoppingCart size={15} />,
+    iconBg: '#2563eb',
+    children: [
+      { id: 'sales.invoices', labelKey: 'nav.sub.sales_invoices' },
+      { id: 'sales.new_invoice', labelKey: 'nav.sub.sales_new_invoice' },
+      { id: 'sales.pos', labelKey: 'nav.sub.sales_pos' },
+      { id: 'sales.returns', labelKey: 'nav.sub.sales_returns' },
+      { id: 'sales.quotes', labelKey: 'nav.sub.sales_quotes' },
+      { id: 'sales.receipts', labelKey: 'nav.sub.sales_receipts' },
+      { id: 'sales.reports', labelKey: 'nav.sub.sales_reports' },
+    ],
+  },
+  {
+    key: 'purchases',
+    permission: 'module.purchases',
+    icon: <ShoppingBag size={15} />,
+    iconBg: '#d97706',
+    children: [
+      { id: 'purchases.invoices', labelKey: 'nav.sub.purchases_invoices' },
+      { id: 'purchases.new_invoice', labelKey: 'nav.sub.purchases_new_invoice' },
+      { id: 'purchases.returns', labelKey: 'nav.sub.purchases_returns' },
+      { id: 'purchases.payments', labelKey: 'nav.sub.purchases_payments' },
+      { id: 'purchases.reports', labelKey: 'nav.sub.purchases_reports' },
+    ],
+  },
+  {
+    key: 'inventory',
+    permission: 'module.inventory',
+    icon: <Package size={15} />,
+    iconBg: '#7c3aed',
+    children: [
+      { id: 'inventory.products', labelKey: 'inventory.subnav.products' },
+      { id: 'inventory.warehouses', labelKey: 'inventory.subnav.warehouses' },
+      { id: 'inventory.transfer', labelKey: 'inventory.subnav.transfer', permission: 'inventory.manage' },
+      { id: 'inventory.stocktake', labelKey: 'inventory.subnav.stocktake' },
+      { id: 'inventory.movements', labelKey: 'inventory.subnav.movements' },
+      { id: 'inventory.categories', labelKey: 'inventory.subnav.categories' },
+      { id: 'inventory.alerts', labelKey: 'inventory.subnav.alerts' },
+    ],
+  },
+  {
+    key: 'contacts',
+    permission: 'module.contacts',
+    icon: <Users size={15} />,
+    iconBg: '#0891b2',
+    children: [
+      { id: 'contacts.customers', labelKey: 'nav.sub.contacts_customers' },
+      { id: 'contacts.suppliers', labelKey: 'nav.sub.contacts_suppliers' },
+      { id: 'contacts.statements', labelKey: 'nav.sub.contacts_statements' },
+      { id: 'contacts.debts', labelKey: 'nav.sub.contacts_debts' },
+    ],
+  },
+  {
+    key: 'cash_banks',
+    permission: 'module.cash_banks',
+    icon: <Landmark size={15} />,
+    iconBg: '#059669',
+    children: [
+      { id: 'cash_banks.safes', labelKey: 'nav.sub.cash_safes' },
+      { id: 'cash_banks.banks', labelKey: 'nav.sub.cash_banks' },
+      { id: 'cash_banks.receipt_vouchers', labelKey: 'nav.sub.cash_receipt_vouchers' },
+      { id: 'cash_banks.payment_vouchers', labelKey: 'nav.sub.cash_payment_vouchers' },
+      { id: 'cash_banks.expenses', labelKey: 'nav.sub.cash_expenses' },
+    ],
+  },
+  {
+    key: 'accounts',
+    permission: 'module.accounts',
+    icon: <BookOpen size={15} />,
+    iconBg: '#0f766e',
+    children: [
+      { id: 'accounts.chart', labelKey: 'accounting.subnav.chart' },
+      { id: 'accounts.entries', labelKey: 'accounting.subnav.entries' },
+      { id: 'accounts.new_entry', labelKey: 'accounting.subnav.newEntry', permission: 'accounting.manage' },
+      { id: 'accounts.daily_journal', labelKey: 'accounting.subnav.dailyJournal' },
+    ],
+  },
+  {
+    key: 'reports',
+    permission: 'module.reports',
+    icon: <BarChart3 size={15} />,
+    iconBg: '#c99a3b',
+    children: [
+      { id: 'reports.sales', labelKey: 'nav.sub.reports_sales' },
+      { id: 'reports.pnl', labelKey: 'nav.sub.reports_pnl' },
+      { id: 'reports.trial_balance', labelKey: 'nav.sub.reports_trial_balance' },
+      { id: 'reports.debts', labelKey: 'nav.sub.reports_debts' },
+      { id: 'reports.inventory', labelKey: 'nav.sub.reports_inventory' },
+    ],
+  },
+  {
+    key: 'settings',
+    permission: 'module.settings',
+    icon: <Settings size={15} />,
+    iconBg: '#475569',
+    children: [
+      { id: 'settings.company', labelKey: 'nav.sub.settings_company' },
+      { id: 'settings.branches', labelKey: 'nav.sub.settings_branches' },
+      { id: 'settings.users', labelKey: 'nav.sub.settings_users', permission: 'user.view' },
+      { id: 'settings.languages_currencies', labelKey: 'nav.sub.settings_languages_currencies' },
+      { id: 'settings.invoices_print', labelKey: 'nav.sub.settings_invoices_print' },
+      { id: 'settings.subscription', labelKey: 'nav.sub.settings_subscription' },
+      { id: 'settings.backup_security', labelKey: 'nav.sub.settings_backup_security', permission: 'audit.view' },
+    ],
+  },
 ];
 
 function getInitials(name: string): string {
@@ -77,11 +204,16 @@ export const AppShell: React.FC = () => {
   const [isMobile, setIsMobile] = useState<boolean>(() => window.innerWidth < 768);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
 
-  // Desktop internal tabs state
-  const [openTabs, setOpenTabs] = useState<ModuleKey[]>(['dashboard']);
-  const [activeTab, setActiveTab] = useState<ModuleKey>('dashboard');
+  // Expanded sidebar submenus
+  const [expandedMenus, setExpandedMenus] = useState<Record<string, boolean>>({});
+
+  // Independent internal tabs (each sub-item opens its own tab!)
+  const [openTabs, setOpenTabs] = useState<OpenTab[]>([
+    { id: 'dashboard', parentModule: 'dashboard', labelKey: 'nav.dashboard' },
+  ]);
+  const [activeTabId, setActiveTabId] = useState<string>('dashboard');
   const [dirtyTabs, setDirtyTabs] = useState<Record<string, boolean>>({});
-  const [pendingCloseTab, setPendingCloseTab] = useState<ModuleKey | null>(null);
+  const [pendingCloseTabId, setPendingCloseTabId] = useState<string | null>(null);
 
   useEffect(() => {
     const mq = window.matchMedia('(max-width: 767px)');
@@ -91,61 +223,88 @@ export const AppShell: React.FC = () => {
     return () => mq.removeEventListener('change', handler);
   }, []);
 
-  const visibleSections = NAV_SECTIONS.filter((sec) => hasPermission(sec.permission));
+  const visibleSections = useMemo(
+    () =>
+      NAV_SECTIONS.filter((sec) => hasPermission(sec.permission)).map((sec) => ({
+        ...sec,
+        children: sec.children?.filter((ch) => !ch.permission || hasPermission(ch.permission)),
+      })),
+    [hasPermission]
+  );
 
-  const openModule = useCallback((key: ModuleKey) => {
-    setOpenTabs((prev) => (prev.includes(key) ? prev : [...prev, key]));
-    setActiveTab(key);
+  const openTab = useCallback((tab: OpenTab) => {
+    setOpenTabs((prev) => (prev.some((item) => item.id === tab.id) ? prev : [...prev, tab]));
+    setActiveTabId(tab.id);
     setMobileMenuOpen(false);
   }, []);
 
+  const openEntryDetailTab = useCallback(
+    (entryId: string, label?: string) => {
+      openTab({
+        id: `entry:${entryId}`,
+        parentModule: 'accounts',
+        customLabel: label || t('accounting.entry.title'),
+      });
+    },
+    [openTab, t]
+  );
+
   const performCloseTab = useCallback(
-    (key: ModuleKey) => {
+    (tabId: string) => {
       setDirtyTabs((prev) => {
         const next = { ...prev };
-        delete next[key];
+        delete next[tabId];
         return next;
       });
       setOpenTabs((prev) => {
-        const next = prev.filter((item) => item !== key);
+        const next = prev.filter((item) => item.id !== tabId);
         if (next.length === 0) {
-          setActiveTab('dashboard');
-          return ['dashboard'];
+          setActiveTabId('dashboard');
+          return [{ id: 'dashboard', parentModule: 'dashboard', labelKey: 'nav.dashboard' }];
         }
-        if (activeTab === key) {
-          const closedIdx = prev.indexOf(key);
+        if (activeTabId === tabId) {
+          const closedIdx = prev.findIndex((item) => item.id === tabId);
           const fallback = next[Math.max(0, closedIdx - 1)] ?? next[0];
-          setActiveTab(fallback);
+          setActiveTabId(fallback.id);
         }
         return next;
       });
     },
-    [activeTab]
+    [activeTabId]
   );
 
   const requestCloseTab = useCallback(
-    (key: ModuleKey) => {
-      if (dirtyTabs[key]) {
-        setPendingCloseTab(key);
+    (tabId: string) => {
+      if (dirtyTabs[tabId]) {
+        setPendingCloseTabId(tabId);
         return;
       }
-      performCloseTab(key);
+      performCloseTab(tabId);
     },
     [dirtyTabs, performCloseTab]
   );
 
-  const makeDirtyHandler = useCallback(
-    (tabKey: ModuleKey) => (dirty: boolean) => {
-      setDirtyTabs((prev) => {
-        if (Boolean(prev[tabKey]) === dirty) return prev;
-        return { ...prev, [tabKey]: dirty };
-      });
-    },
-    []
+  const setTabDirty = useCallback((tabId: string, dirty: boolean) => {
+    setDirtyTabs((prev) => {
+      if (Boolean(prev[tabId]) === dirty) return prev;
+      return { ...prev, [tabId]: dirty };
+    });
+  }, []);
+
+  const getTabLabel = useCallback(
+    (tab: OpenTab) => (tab.labelKey ? t(tab.labelKey) : tab.customLabel ?? tab.id),
+    [t]
   );
 
-  const handleSettingsDirtyChange = useCallback(makeDirtyHandler('settings'), [makeDirtyHandler]);
-  const handleAccountsDirtyChange = useCallback(makeDirtyHandler('accounts'), [makeDirtyHandler]);
+  const activeTabObj = useMemo(
+    () => openTabs.find((tab) => tab.id === activeTabId) ?? openTabs[0],
+    [openTabs, activeTabId]
+  );
+
+  const pendingCloseTabObj = useMemo(
+    () => (pendingCloseTabId ? openTabs.find((tab) => tab.id === pendingCloseTabId) ?? null : null),
+    [openTabs, pendingCloseTabId]
+  );
 
   const availableBranches = session?.available_branches ?? [];
   const availableCompanies = session?.available_companies ?? [];
@@ -154,29 +313,119 @@ export const AppShell: React.FC = () => {
   const userName = session?.user?.full_name ?? '';
   const initials = getInitials(userName);
 
-  const renderView = (key: ModuleKey) => {
-    if (key === 'dashboard') {
-      return <DashboardView onOpenAccounts={() => openModule('accounts')} />;
+  const renderTabContent = (tab: OpenTab) => {
+    const id = tab.id;
+
+    if (id === 'dashboard') {
+      return (
+        <DashboardView
+          onOpenAccounts={() =>
+            openTab({
+              id: 'accounts.daily_journal',
+              parentModule: 'accounts',
+              labelKey: 'accounting.subnav.dailyJournal',
+            })
+          }
+        />
+      );
     }
-    if (key === 'inventory') {
-      if (!hasPermission('module.inventory')) {
-        return <div className="ref-card ref-card-pad alert alert-error">{t('common.accessDenied')}</div>;
-      }
-      return <InventoryView />;
+
+    // Accounting views
+    if (id === 'accounts.chart') return <ChartOfAccountsView />;
+    if (id === 'accounts.daily_journal') {
+      return (
+        <DailyJournalView
+          onOpenEntry={(entryId) => openEntryDetailTab(entryId)}
+          onNewEntry={() =>
+            openTab({
+              id: 'accounts.new_entry',
+              parentModule: 'accounts',
+              labelKey: 'accounting.subnav.newEntry',
+            })
+          }
+        />
+      );
     }
-    if (key === 'accounts') {
-      if (!hasPermission('module.accounts')) {
-        return <div className="ref-card ref-card-pad alert alert-error">{t('common.accessDenied')}</div>;
-      }
-      return <AccountingView onDirtyChange={handleAccountsDirtyChange} />;
+    if (id === 'accounts.entries') {
+      return (
+        <JournalEntriesListView
+          onOpenEntry={(entryId) => openEntryDetailTab(entryId)}
+          onNewEntry={() =>
+            openTab({
+              id: 'accounts.new_entry',
+              parentModule: 'accounts',
+              labelKey: 'accounting.subnav.newEntry',
+            })
+          }
+        />
+      );
     }
-    if (key === 'settings') {
-      if (!hasPermission('module.settings')) {
-        return <div className="ref-card ref-card-pad alert alert-error">{t('common.accessDenied')}</div>;
-      }
-      return <SettingsView onDirtyChange={handleSettingsDirtyChange} />;
+    if (id === 'accounts.new_entry') {
+      return (
+        <NewJournalEntryView
+          onCreated={(entry) => {
+            setTabDirty(id, false);
+            openEntryDetailTab(entry.id, entry.entry_number);
+          }}
+          onDirtyChange={(dirty) => setTabDirty(id, dirty)}
+        />
+      );
     }
-    return <UnderDevelopmentView sectionKey={key} />;
+    if (id.startsWith('entry:')) {
+      const entryId = id.slice('entry:'.length);
+      return (
+        <JournalEntryDetailView
+          entryId={entryId}
+          onBack={() => performCloseTab(id)}
+          onOpenEntry={(otherId) => openEntryDetailTab(otherId)}
+        />
+      );
+    }
+
+    // Inventory views
+    if (id === 'inventory.products') {
+      return (
+        <ProductsMainView
+          onGoTransfer={() =>
+            openTab({
+              id: 'inventory.transfer',
+              parentModule: 'inventory',
+              labelKey: 'inventory.subnav.transfer',
+            })
+          }
+          onGoAlerts={() =>
+            openTab({
+              id: 'inventory.alerts',
+              parentModule: 'inventory',
+              labelKey: 'inventory.subnav.alerts',
+            })
+          }
+        />
+      );
+    }
+    if (id === 'inventory.warehouses') return <WarehousesSubView />;
+    if (id === 'inventory.transfer') return <TransferStockView />;
+    if (id === 'inventory.stocktake') return <StocktakeView />;
+    if (id === 'inventory.movements') return <MovementsView />;
+    if (id === 'inventory.categories') return <CategoriesSubView />;
+    if (id === 'inventory.alerts') return <LowStockAlertsSubView />;
+
+    // Settings views
+    if (id === 'settings.company' || id === 'settings.languages_currencies') {
+      return <SettingsView initialSubTab="company" onDirtyChange={(d) => setTabDirty(id, d)} />;
+    }
+    if (id === 'settings.branches') {
+      return <SettingsView initialSubTab="branches" onDirtyChange={(d) => setTabDirty(id, d)} />;
+    }
+    if (id === 'settings.users') {
+      return <SettingsView initialSubTab="users" onDirtyChange={(d) => setTabDirty(id, d)} />;
+    }
+    if (id === 'settings.backup_security') {
+      return <SettingsView initialSubTab="audit" onDirtyChange={(d) => setTabDirty(id, d)} />;
+    }
+
+    // All unimplemented sub-items open clean Under Development page
+    return <UnderDevelopmentView sectionKey={id} customLabel={getTabLabel(tab)} />;
   };
 
   return (
@@ -202,7 +451,6 @@ export const AppShell: React.FC = () => {
           )}
         </div>
 
-        {/* Company & Branch Card inside Dark Navy Sidebar (matches Dashboard reference) */}
         <div className="sidebar-company-card">
           <span className="sidebar-company-icon">
             <Building2 size={18} />
@@ -236,23 +484,70 @@ export const AppShell: React.FC = () => {
 
         <nav className="sidebar-nav">
           {visibleSections.map((sec) => {
-            const isActive = activeTab === sec.key;
+            const hasChildren = Boolean(sec.children && sec.children.length > 0);
+            const isParentActive = activeTabObj?.parentModule === sec.key;
+            const isExpanded = Boolean(expandedMenus[sec.key]);
+
             return (
-              <button
-                key={sec.key}
-                type="button"
-                className={`nav-item ${isActive ? 'active' : ''}`}
-                onClick={() => openModule(sec.key)}
-                data-testid={`nav-${sec.key}`}
-              >
-                <span className="nav-item-label">
-                  <span className="nav-icon-square" style={{ backgroundColor: sec.iconBg }}>
-                    {sec.icon}
+              <div key={sec.key}>
+                <button
+                  type="button"
+                  className={`nav-item ${isParentActive ? 'active' : ''}`}
+                  onClick={() => {
+                    if (hasChildren) {
+                      setExpandedMenus((prev) => ({ ...prev, [sec.key]: !prev[sec.key] }));
+                    } else {
+                      openTab({ id: sec.key, parentModule: sec.key, labelKey: `nav.${sec.key}` });
+                    }
+                  }}
+                  aria-expanded={hasChildren ? isExpanded : undefined}
+                  data-testid={`nav-${sec.key}`}
+                >
+                  <span className="nav-item-label">
+                    <span className="nav-icon-square" style={{ backgroundColor: sec.iconBg }}>
+                      {sec.icon}
+                    </span>
+                    <span>{t(`nav.${sec.key}`)}</span>
                   </span>
-                  <span>{t(`nav.${sec.key}`)}</span>
-                </span>
-                {isActive && (dir === 'rtl' ? <ChevronLeft size={16} /> : <ChevronRight size={16} />)}
-              </button>
+                  {hasChildren ? (
+                    isExpanded ? (
+                      <ChevronDown size={16} />
+                    ) : dir === 'rtl' ? (
+                      <ChevronLeft size={16} />
+                    ) : (
+                      <ChevronRight size={16} />
+                    )
+                  ) : isParentActive ? (
+                    dir === 'rtl' ? <ChevronLeft size={16} /> : <ChevronRight size={16} />
+                  ) : null}
+                </button>
+
+                {hasChildren && isExpanded && (
+                  <div className="sidebar-submenu" data-testid={`submenu-${sec.key}`}>
+                    {sec.children!.map((sub) => {
+                      const isSubActive = activeTabId === sub.id;
+                      return (
+                        <button
+                          key={sub.id}
+                          type="button"
+                          className={`sidebar-subitem ${isSubActive ? 'active' : ''}`}
+                          onClick={() =>
+                            openTab({
+                              id: sub.id,
+                              parentModule: sec.key,
+                              labelKey: sub.labelKey,
+                            })
+                          }
+                          data-testid={`subnav-${sub.id}`}
+                        >
+                          <span className="sidebar-subdot" />
+                          <span>{t(sub.labelKey)}</span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                )}
+              </div>
             );
           })}
         </nav>
@@ -260,7 +555,7 @@ export const AppShell: React.FC = () => {
         <div className="sidebar-footer">
           <div className="sidebar-version-box">
             <div style={{ fontWeight: 700, color: '#ffffff' }}>
-              {t('common.version')} {session?.app_version ?? '0.2.0-accounting'}
+              {t('common.version')} {session?.app_version ?? '0.3.1-nav-tabs'}
             </div>
             <div style={{ fontSize: 11, color: '#94a3b8', marginTop: 2 }}>
               {session?.build_date ?? '2026-12-21'}
@@ -319,9 +614,13 @@ export const AppShell: React.FC = () => {
             </button>
 
             <div className="breadcrumb-bar" style={{ whiteSpace: 'nowrap' }}>
-              <span>{t('nav.dashboard')}</span>
-              <span>/</span>
-              <strong>{t(`nav.${activeTab}`)}</strong>
+              <span>{t(`nav.${activeTabObj.parentModule}`)}</span>
+              {activeTabObj.id !== activeTabObj.parentModule && (
+                <>
+                  <span>/</span>
+                  <strong>{getTabLabel(activeTabObj)}</strong>
+                </>
+              )}
             </div>
 
             {canSwitchCompany && (
@@ -420,22 +719,22 @@ export const AppShell: React.FC = () => {
           </div>
         </header>
 
-        {/* Desktop-only internal Tabs bar (hidden & unrendered on mobile < 768px) */}
+        {/* Desktop-only internal Tabs bar (each sub-item has its own independent tab) */}
         {!isMobile && (
           <div className="tabs-bar" role="tablist" data-testid="desktop-tabs-bar">
-            {openTabs.map((tabKey) => {
-              const isActive = activeTab === tabKey;
-              const isTabDirty = Boolean(dirtyTabs[tabKey]);
+            {openTabs.map((tab) => {
+              const isActive = activeTabId === tab.id;
+              const isTabDirty = Boolean(dirtyTabs[tab.id]);
               return (
                 <div
-                  key={tabKey}
+                  key={tab.id}
                   role="tab"
                   aria-selected={isActive}
                   className={`tab-item ${isActive ? 'active' : ''}`}
-                  onClick={() => setActiveTab(tabKey)}
-                  data-testid={`tab-${tabKey}`}
+                  onClick={() => setActiveTabId(tab.id)}
+                  data-testid={`tab-${tab.id}`}
                 >
-                  <span>{t(`nav.${tabKey}`)}</span>
+                  <span>{getTabLabel(tab)}</span>
                   {isTabDirty && (
                     <span
                       className="tab-dirty-dot"
@@ -443,15 +742,15 @@ export const AppShell: React.FC = () => {
                       aria-label={t('tabs.unsavedIndicator')}
                     />
                   )}
-                  {tabKey !== 'dashboard' && (
+                  {tab.id !== 'dashboard' && (
                     <button
                       type="button"
                       className="tab-close"
                       aria-label={t('tabs.close')}
-                      data-testid={`close-tab-${tabKey}`}
+                      data-testid={`close-tab-${tab.id}`}
                       onClick={(e) => {
                         e.stopPropagation();
-                        requestCloseTab(tabKey);
+                        requestCloseTab(tab.id);
                       }}
                     >
                       <X size={14} />
@@ -465,25 +764,25 @@ export const AppShell: React.FC = () => {
 
         <main className="content-area">
           {isMobile
-            ? renderView(activeTab)
-            : openTabs.map((tabKey) => (
+            ? renderTabContent(activeTabObj)
+            : openTabs.map((tab) => (
                 <div
-                  key={tabKey}
-                  style={{ display: tabKey === activeTab ? 'block' : 'none' }}
+                  key={tab.id}
+                  style={{ display: tab.id === activeTabId ? 'block' : 'none' }}
                 >
-                  {renderView(tabKey)}
+                  {renderTabContent(tab)}
                 </div>
               ))}
         </main>
       </div>
 
-      {pendingCloseTab && (
+      {pendingCloseTabObj && (
         <UnsavedChangesModal
-          tabLabel={t(`nav.${pendingCloseTab}`)}
-          onCancel={() => setPendingCloseTab(null)}
+          tabLabel={getTabLabel(pendingCloseTabObj)}
+          onCancel={() => setPendingCloseTabId(null)}
           onDiscard={() => {
-            const target = pendingCloseTab;
-            setPendingCloseTab(null);
+            const target = pendingCloseTabObj.id;
+            setPendingCloseTabId(null);
             performCloseTab(target);
           }}
         />
