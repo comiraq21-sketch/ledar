@@ -1,13 +1,18 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import {
   BarChart3,
+  Bell,
   BookOpen,
   Building2,
+  ChevronLeft,
+  ChevronRight,
+  HelpCircle,
   Landmark,
   LayoutDashboard,
   LogOut,
   Menu,
   Package,
+  Search,
   Settings,
   ShoppingBag,
   ShoppingCart,
@@ -22,6 +27,7 @@ import { UnsavedChangesModal } from './UnsavedChangesModal';
 import { DashboardView } from '../views/DashboardView';
 import { UnderDevelopmentView } from '../views/UnderDevelopmentView';
 import { SettingsView } from '../views/SettingsView';
+import { AccountingView } from '../views/accounting/AccountingView';
 
 export type ModuleKey =
   | 'dashboard'
@@ -29,8 +35,8 @@ export type ModuleKey =
   | 'purchases'
   | 'inventory'
   | 'contacts'
-  | 'accounts'
   | 'cash_banks'
+  | 'accounts'
   | 'reports'
   | 'settings';
 
@@ -46,14 +52,24 @@ const NAV_SECTIONS: NavSection[] = [
   { key: 'purchases', permission: 'module.purchases', icon: <ShoppingBag size={18} /> },
   { key: 'inventory', permission: 'module.inventory', icon: <Package size={18} /> },
   { key: 'contacts', permission: 'module.contacts', icon: <Users size={18} /> },
-  { key: 'accounts', permission: 'module.accounts', icon: <BookOpen size={18} /> },
   { key: 'cash_banks', permission: 'module.cash_banks', icon: <Landmark size={18} /> },
+  { key: 'accounts', permission: 'module.accounts', icon: <BookOpen size={18} /> },
   { key: 'reports', permission: 'module.reports', icon: <BarChart3 size={18} /> },
   { key: 'settings', permission: 'module.settings', icon: <Settings size={18} /> },
 ];
 
+function getInitials(name: string): string {
+  const clean = name.replace(/^TEST\s*-\s*/i, '').trim();
+  if (!clean) return 'L';
+  const parts = clean.split(/\s+/);
+  if (parts.length >= 2) {
+    return `${parts[0][0]}${parts[1][0]}`.toUpperCase();
+  }
+  return clean.slice(0, 2).toUpperCase();
+}
+
 export const AppShell: React.FC = () => {
-  const { t } = useI18n();
+  const { t, dir } = useI18n();
   const { session, hasPermission, switchBranch, selectCompany, logout } = useAuth();
 
   const [isMobile, setIsMobile] = useState<boolean>(() => window.innerWidth < 768);
@@ -81,26 +97,29 @@ export const AppShell: React.FC = () => {
     setMobileMenuOpen(false);
   }, []);
 
-  const performCloseTab = useCallback((key: ModuleKey) => {
-    setDirtyTabs((prev) => {
-      const next = { ...prev };
-      delete next[key];
-      return next;
-    });
-    setOpenTabs((prev) => {
-      const next = prev.filter((item) => item !== key);
-      if (next.length === 0) {
-        setActiveTab('dashboard');
-        return ['dashboard'];
-      }
-      if (activeTab === key) {
-        const closedIdx = prev.indexOf(key);
-        const fallback = next[Math.max(0, closedIdx - 1)] ?? next[0];
-        setActiveTab(fallback);
-      }
-      return next;
-    });
-  }, [activeTab]);
+  const performCloseTab = useCallback(
+    (key: ModuleKey) => {
+      setDirtyTabs((prev) => {
+        const next = { ...prev };
+        delete next[key];
+        return next;
+      });
+      setOpenTabs((prev) => {
+        const next = prev.filter((item) => item !== key);
+        if (next.length === 0) {
+          setActiveTab('dashboard');
+          return ['dashboard'];
+        }
+        if (activeTab === key) {
+          const closedIdx = prev.indexOf(key);
+          const fallback = next[Math.max(0, closedIdx - 1)] ?? next[0];
+          setActiveTab(fallback);
+        }
+        return next;
+      });
+    },
+    [activeTab]
+  );
 
   const requestCloseTab = useCallback(
     (key: ModuleKey) => {
@@ -113,25 +132,39 @@ export const AppShell: React.FC = () => {
     [dirtyTabs, performCloseTab]
   );
 
-  const handleSettingsDirtyChange = useCallback((dirty: boolean) => {
-    setDirtyTabs((prev) => {
-      if (Boolean(prev.settings) === dirty) return prev;
-      return { ...prev, settings: dirty };
-    });
-  }, []);
+  const makeDirtyHandler = useCallback(
+    (tabKey: ModuleKey) => (dirty: boolean) => {
+      setDirtyTabs((prev) => {
+        if (Boolean(prev[tabKey]) === dirty) return prev;
+        return { ...prev, [tabKey]: dirty };
+      });
+    },
+    []
+  );
+
+  const handleSettingsDirtyChange = useCallback(makeDirtyHandler('settings'), [makeDirtyHandler]);
+  const handleAccountsDirtyChange = useCallback(makeDirtyHandler('accounts'), [makeDirtyHandler]);
 
   const availableBranches = session?.available_branches ?? [];
   const availableCompanies = session?.available_companies ?? [];
   const canSwitchBranch = availableBranches.length > 1 && session?.branch_scope === 'ALL_BRANCHES';
   const canSwitchCompany = availableCompanies.length > 1;
+  const userName = session?.user?.full_name ?? '';
+  const initials = getInitials(userName);
 
   const renderView = (key: ModuleKey) => {
     if (key === 'dashboard') {
       return <DashboardView />;
     }
+    if (key === 'accounts') {
+      if (!hasPermission('module.accounts')) {
+        return <div className="ref-card ref-card-pad alert alert-error">{t('common.accessDenied')}</div>;
+      }
+      return <AccountingView onDirtyChange={handleAccountsDirtyChange} />;
+    }
     if (key === 'settings') {
       if (!hasPermission('module.settings')) {
-        return <div className="card alert alert-error">{t('common.accessDenied')}</div>;
+        return <div className="ref-card ref-card-pad alert alert-error">{t('common.accessDenied')}</div>;
       }
       return <SettingsView onDirtyChange={handleSettingsDirtyChange} />;
     }
@@ -147,11 +180,12 @@ export const AppShell: React.FC = () => {
 
       <aside className={`sidebar ${mobileMenuOpen ? 'mobile-open' : ''}`} aria-label={t('nav.menu')}>
         <div className="sidebar-brand">
-          <BrandLogo className="sidebar-logo" />
+          <BrandLogo variant="dark" />
           {isMobile && (
             <button
               type="button"
               className="btn btn-ghost btn-sm"
+              style={{ color: '#ffffff' }}
               onClick={() => setMobileMenuOpen(false)}
               aria-label={t('nav.closeMenu')}
             >
@@ -161,22 +195,71 @@ export const AppShell: React.FC = () => {
         </div>
 
         <nav className="sidebar-nav">
-          {visibleSections.map((sec) => (
-            <button
-              key={sec.key}
-              type="button"
-              className={`nav-item ${activeTab === sec.key ? 'active' : ''}`}
-              onClick={() => openModule(sec.key)}
-              data-testid={`nav-${sec.key}`}
-            >
-              {sec.icon}
-              <span>{t(`nav.${sec.key}`)}</span>
-            </button>
-          ))}
+          {visibleSections.map((sec) => {
+            const isActive = activeTab === sec.key;
+            return (
+              <button
+                key={sec.key}
+                type="button"
+                className={`nav-item ${isActive ? 'active' : ''}`}
+                onClick={() => openModule(sec.key)}
+                data-testid={`nav-${sec.key}`}
+              >
+                <span className="nav-item-label">
+                  {sec.icon}
+                  <span>{t(`nav.${sec.key}`)}</span>
+                </span>
+                {isActive && (dir === 'rtl' ? <ChevronLeft size={16} /> : <ChevronRight size={16} />)}
+              </button>
+            );
+          })}
         </nav>
 
         <div className="sidebar-footer">
-          {t('brand.name')} — {t('common.version')} {session?.app_version ?? '0.1.0'}
+          <div className="sidebar-version-box">
+            <div style={{ fontWeight: 700, color: '#ffffff' }}>
+              {t('common.version')} {session?.app_version ?? '0.2.0-accounting'}
+            </div>
+            <div style={{ fontSize: 11, color: '#94a3b8', marginTop: 2 }}>
+              {session?.build_date ?? '2026-12-21'}
+            </div>
+          </div>
+
+          <div className="sidebar-user-row">
+            <div style={{ display: 'flex', alignItems: 'center', gap: 10, minWidth: 0 }}>
+              <span className="avatar-circle">{initials}</span>
+              <div style={{ minWidth: 0 }}>
+                <div
+                  style={{
+                    fontSize: 13,
+                    fontWeight: 700,
+                    color: '#ffffff',
+                    overflow: 'hidden',
+                    textOverflow: 'ellipsis',
+                    whiteSpace: 'nowrap',
+                  }}
+                >
+                  {userName}
+                </div>
+                {session?.role && (
+                  <div style={{ fontSize: 11.5, color: '#94a3b8' }}>
+                    {t(`roles.${session.role}`)}
+                  </div>
+                )}
+              </div>
+            </div>
+            <button
+              type="button"
+              className="icon-btn"
+              style={{ color: '#cbd5e1' }}
+              onClick={() => void logout()}
+              title={t('topbar.logout')}
+              aria-label={t('topbar.logout')}
+              data-testid="logout-btn"
+            >
+              <LogOut size={17} />
+            </button>
+          </div>
         </div>
       </aside>
 
@@ -193,9 +276,14 @@ export const AppShell: React.FC = () => {
               <Menu size={20} />
             </button>
 
+            <div className="breadcrumb-bar">
+              <span>{t('nav.dashboard')}</span>
+              <span>/</span>
+              <strong>{t(`nav.${activeTab}`)}</strong>
+            </div>
+
             <div className="context-pill">
-              <Building2 size={15} color="var(--ledar-navy)" />
-              <span className="context-label">{t('topbar.company')}:</span>
+              <Building2 size={14} color="#0b2142" />
               {canSwitchCompany ? (
                 <select
                   className="branch-select"
@@ -245,28 +333,32 @@ export const AppShell: React.FC = () => {
           </div>
 
           <div className="topbar-end">
-            <LanguageSwitcher />
-
-            <div className="user-chip">
-              <span style={{ fontWeight: 600, color: 'var(--ledar-navy)' }}>
-                {session?.user?.full_name}
-              </span>
-              {session?.role && <span className="role-badge">{t(`roles.${session.role}`)}</span>}
+            <div className="topbar-search">
+              <Search size={14} className="topbar-search-icon" />
+              <input type="text" placeholder={t('common.quickSearch')} aria-label={t('common.quickSearch')} />
             </div>
 
-            <button
-              type="button"
-              className="btn btn-secondary btn-sm"
-              onClick={() => void logout()}
-              data-testid="logout-btn"
-            >
-              <LogOut size={15} />
-              <span>{t('topbar.logout')}</span>
+            <LanguageSwitcher />
+
+            <button type="button" className="icon-btn" aria-label="Notifications">
+              <Bell size={18} />
+              <span className="notif-dot" />
             </button>
+
+            <button type="button" className="icon-btn" aria-label="Help">
+              <HelpCircle size={18} />
+            </button>
+
+            <div className="user-chip" style={{ backgroundColor: '#ffffff', border: '1px solid #e2e8f0' }}>
+              <span className="avatar-circle avatar-circle-navy" style={{ width: 28, height: 28, fontSize: 11 }}>
+                {initials}
+              </span>
+              <span style={{ fontWeight: 700, color: '#0b2142', fontSize: 13 }}>{userName}</span>
+            </div>
           </div>
         </header>
 
-        {/* Desktop-only internal Tabs bar (hidden & unrendered on mobile) */}
+        {/* Desktop-only internal Tabs bar (hidden & unrendered on mobile < 768px) */}
         {!isMobile && (
           <div className="tabs-bar" role="tablist" data-testid="desktop-tabs-bar">
             {openTabs.map((tabKey) => {

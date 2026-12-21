@@ -89,3 +89,124 @@ export interface AuditLogItem {
   ip_address: string | null;
   created_at: string;
 }
+
+export type AccountTypeCode = 'ASSET' | 'LIABILITY' | 'EQUITY' | 'REVENUE' | 'EXPENSE';
+export type NormalBalanceCode = 'DEBIT' | 'CREDIT';
+export type JournalEntryTypeCode = 'MANUAL' | 'OPENING' | 'REVERSAL';
+export type JournalEntryStatusCode = 'DRAFT' | 'POSTED' | 'REVERSED';
+export type PartyTypeCode = 'NONE' | 'CUSTOMER' | 'SUPPLIER' | 'EMPLOYEE' | 'OTHER';
+export type MovementTypeCode =
+  | 'GENERAL'
+  | 'RECEIPT'
+  | 'PAYMENT'
+  | 'SALE'
+  | 'PURCHASE'
+  | 'OPENING'
+  | 'ADJUSTMENT'
+  | 'REVERSAL';
+
+export interface AccountItem {
+  id: string;
+  code: string;
+  name: string;
+  parent_id: string | null;
+  parent_code: string | null;
+  parent_name: string | null;
+  account_type: AccountTypeCode;
+  normal_balance: NormalBalanceCode;
+  is_postable: boolean;
+  is_active: boolean;
+  is_system: boolean;
+  system_code: string | null;
+  debit_total_iqd: string;
+  credit_total_iqd: string;
+  balance_iqd: string;
+}
+
+export interface JournalLineItem {
+  id: string;
+  line_order: number;
+  account_id: string;
+  account_code: string;
+  account_name: string;
+  account_type: AccountTypeCode;
+  party_type: PartyTypeCode;
+  party_name: string;
+  movement_type: MovementTypeCode;
+  debit: string;
+  credit: string;
+  debit_iqd: string;
+  credit_iqd: string;
+  description: string;
+}
+
+export interface JournalEntryItem {
+  id: string;
+  entry_number: string;
+  entry_date: string;
+  branch_id: string;
+  branch_name: string;
+  currency: 'IQD' | 'USD';
+  exchange_rate: string;
+  entry_type: JournalEntryTypeCode;
+  description: string;
+  status: JournalEntryStatusCode;
+  source_module: string;
+  source_reference: string;
+  reversed_entry_id: string | null;
+  reversed_entry_number: string | null;
+  reversal_entry_id: string | null;
+  reversal_entry_number: string | null;
+  created_by_name: string;
+  created_by_email: string;
+  posted_by_name: string | null;
+  posted_at: string | null;
+  created_at: string;
+  total_debit: string;
+  total_credit: string;
+  total_debit_iqd: string;
+  total_credit_iqd: string;
+  lines: JournalLineItem[];
+}
+
+export interface DailyJournalMovement {
+  id: string;
+  entry_id: string;
+  entry_number: string;
+  entry_date: string;
+  time: string;
+  entry_type: JournalEntryTypeCode;
+  entry_status: JournalEntryStatusCode;
+  branch_id: string;
+  branch_name: string;
+  currency: 'IQD' | 'USD';
+  exchange_rate: string;
+  movement_type: MovementTypeCode;
+  account_id: string;
+  account_code: string;
+  account_name: string;
+  account_type: AccountTypeCode;
+  party_type: PartyTypeCode;
+  party_name: string;
+  description: string;
+  debit_iqd: string;
+  credit_iqd: string;
+  debit_usd: string;
+  credit_usd: string;
+  debit_iqd_equivalent: string;
+  credit_iqd_equivalent: string;
+}
+
+export interface DailyJournalResponse {
+  date: string | null;
+  movements_count: number;
+  entries_count: number;
+  totals: {
+    iqd_debit: string;
+    iqd_credit: string;
+    usd_debit: string;
+    usd_credit: string;
+    cash_balance_iqd: string;
+  };
+  movements: DailyJournalMovement[];
+}

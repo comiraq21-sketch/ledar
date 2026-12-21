@@ -21,6 +21,14 @@ class AuditLog(models.Model):
         MEMBERSHIP_UPDATED = "MEMBERSHIP_UPDATED", "Membership Updated"
         COMPANY_SWITCHED = "COMPANY_SWITCHED", "Company Switched"
         BRANCH_SWITCHED = "BRANCH_SWITCHED", "Branch Switched"
+        ACCOUNT_CREATED = "ACCOUNT_CREATED", "Account Created"
+        ACCOUNT_UPDATED = "ACCOUNT_UPDATED", "Account Updated"
+        ACCOUNT_DEACTIVATED = "ACCOUNT_DEACTIVATED", "Account Deactivated"
+        JOURNAL_CREATED = "JOURNAL_CREATED", "Journal Entry Created"
+        JOURNAL_UPDATED = "JOURNAL_UPDATED", "Journal Entry Updated"
+        JOURNAL_DELETED = "JOURNAL_DELETED", "Journal Entry Deleted"
+        JOURNAL_POSTED = "JOURNAL_POSTED", "Journal Entry Posted"
+        JOURNAL_REVERSED = "JOURNAL_REVERSED", "Journal Entry Reversed"
 
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
     company = models.ForeignKey(

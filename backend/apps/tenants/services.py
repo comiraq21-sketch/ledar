@@ -35,6 +35,8 @@ class CompanyService:
             metadata={"name": company.name, "code": company.code},
             request=request,
         )
+        from apps.accounting.services import ChartOfAccountsService
+        ChartOfAccountsService.ensure_default_chart(company=company, actor=actor)
         return company
 
     @staticmethod

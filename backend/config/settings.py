@@ -7,8 +7,8 @@ BASE_DIR = Path(__file__).resolve().parent.parent
 load_dotenv(BASE_DIR / ".env")
 
 APP_NAME = "LEDAR | ليدار"
-APP_VERSION = "0.1.0-foundation"
-BUILD_DATE = "2026-12-20"
+APP_VERSION = "0.2.0-accounting"
+BUILD_DATE = "2026-12-21"
 
 DEBUG = os.getenv("DJANGO_DEBUG", "False").lower() == "true"
 IS_TESTING = "test" in sys.argv
@@ -38,6 +38,7 @@ INSTALLED_APPS = [
     "apps.tenants",
     "apps.accounts",
     "apps.audit",
+    "apps.accounting",
     "apps.seeding",
 ]
 

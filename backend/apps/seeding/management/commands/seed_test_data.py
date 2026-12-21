@@ -4,6 +4,8 @@ from decimal import Decimal
 from django.core.management.base import BaseCommand, CommandError
 from django.db import transaction
 from apps.accounts.models import User
+from apps.accounting.models import Account, JournalEntry, JournalLine
+from apps.accounting.services import ChartOfAccountsService, JournalEntryService
 from apps.audit.models import AuditLog
 from apps.audit.services import AuditService
 from apps.tenants.models import Branch, Company, CompanyMembership, Currency, ExchangeRate
@@ -188,6 +190,128 @@ class Command(BaseCommand):
                     "rate": str(rate.rate),
                     "effective_date": rate.effective_date.isoformat(),
                 },
+            )
+
+        # Phase 02: Default Chart of Accounts + 3 balanced posted TEST entries
+        ChartOfAccountsService.ensure_default_chart(company=company, actor=owner_user)
+        owner_membership = CompanyMembership.objects.get(company=company, user=owner_user)
+        acc_by_sys = {
+            a.system_code: a
+            for a in Account.objects.for_company(company).filter(system_code__isnull=False)
+        }
+        today = date.today()
+
+        seed_entries = [
+            {
+                "source_reference": "TEST-SEED-JE-1",
+                "entry_type": JournalEntry.EntryType.MANUAL,
+                "currency": Currency.IQD,
+                "exchange_rate": "1",
+                "description": "TEST - قيد بيع نقدي وآجل لأسواق الرافدين",
+                "lines": [
+                    {
+                        "account_id": str(acc_by_sys["CASH"].id),
+                        "party_type": JournalLine.PartyType.NONE,
+                        "party_name": "",
+                        "movement_type": JournalLine.MovementType.RECEIPT,
+                        "debit": "1500000.00",
+                        "credit": "0.00",
+                        "description": "TEST - دفعة نقدية",
+                    },
+                    {
+                        "account_id": str(acc_by_sys["AR"].id),
+                        "party_type": JournalLine.PartyType.CUSTOMER,
+                        "party_name": "TEST - أسواق الرافدين",
+                        "movement_type": JournalLine.MovementType.SALE,
+                        "debit": "700000.00",
+                        "credit": "0.00",
+                        "description": "TEST - المتبقي على العميل",
+                    },
+                    {
+                        "account_id": str(acc_by_sys["SALES"].id),
+                        "party_type": JournalLine.PartyType.NONE,
+                        "party_name": "",
+                        "movement_type": JournalLine.MovementType.SALE,
+                        "debit": "0.00",
+                        "credit": "2200000.00",
+                        "description": "TEST - قيمة المبيعات",
+                    },
+                ],
+            },
+            {
+                "source_reference": "TEST-SEED-JE-2",
+                "entry_type": JournalEntry.EntryType.MANUAL,
+                "currency": Currency.USD,
+                "exchange_rate": "1310.000000",
+                "description": "TEST - مبيعات نقدية بالدولار بسعر صرف 1310",
+                "lines": [
+                    {
+                        "account_id": str(acc_by_sys["CASH"].id),
+                        "party_type": JournalLine.PartyType.NONE,
+                        "party_name": "",
+                        "movement_type": JournalLine.MovementType.RECEIPT,
+                        "debit": "100.00",
+                        "credit": "0.00",
+                        "description": "TEST - قبض بالدولار",
+                    },
+                    {
+                        "account_id": str(acc_by_sys["SALES"].id),
+                        "party_type": JournalLine.PartyType.NONE,
+                        "party_name": "",
+                        "movement_type": JournalLine.MovementType.SALE,
+                        "debit": "0.00",
+                        "credit": "100.00",
+                        "description": "TEST - مبيعات بالدولار",
+                    },
+                ],
+            },
+            {
+                "source_reference": "TEST-SEED-JE-3",
+                "entry_type": JournalEntry.EntryType.OPENING,
+                "currency": Currency.IQD,
+                "exchange_rate": "1",
+                "description": "TEST - قيد افتتاحي لرأس المال",
+                "lines": [
+                    {
+                        "account_id": str(acc_by_sys["CASH"].id),
+                        "party_type": JournalLine.PartyType.NONE,
+                        "party_name": "",
+                        "movement_type": JournalLine.MovementType.OPENING,
+                        "debit": "10000000.00",
+                        "credit": "0.00",
+                        "description": "TEST - رصيد الصندوق الافتتاحي",
+                    },
+                    {
+                        "account_id": str(acc_by_sys["CAPITAL"].id),
+                        "party_type": JournalLine.PartyType.NONE,
+                        "party_name": "",
+                        "movement_type": JournalLine.MovementType.OPENING,
+                        "debit": "0.00",
+                        "credit": "10000000.00",
+                        "description": "TEST - رأس المال الافتتاحي",
+                    },
+                ],
+            },
+        ]
+
+        for spec in seed_entries:
+            if JournalEntry.objects.for_company(company).filter(source_reference=spec["source_reference"]).exists():
+                continue
+            JournalEntryService.create_entry(
+                company=company,
+                membership=owner_membership,
+                entry_date=today,
+                branch_id=baghdad.id,
+                currency=spec["currency"],
+                exchange_rate=spec["exchange_rate"],
+                entry_type=spec["entry_type"],
+                description=spec["description"],
+                source_module="TEST_SEED",
+                source_reference=spec["source_reference"],
+                auto_post=True,
+                lines=spec["lines"],
+                actor=owner_user,
+                active_branch=baghdad,
             )
 
         self.stdout.write(self.style.SUCCESS("LEDAR TEST seed data is ready."))
