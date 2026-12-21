@@ -397,6 +397,8 @@ class Command(BaseCommand):
                     actor=owner_user,
                     active_branch=baghdad,
                 )
+
+        if not InventoryDocument.objects.for_company(company).filter(reference_key="TEST-INV-OPN-BGW").exists():
             InventoryMovementService.post_opening_stock(
                 company=company,
                 membership=owner_membership,
