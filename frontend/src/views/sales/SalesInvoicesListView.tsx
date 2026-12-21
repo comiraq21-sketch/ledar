@@ -205,7 +205,7 @@ export const SalesInvoicesListView: React.FC<SalesInvoicesListViewProps> = ({
                     <th className="col-hide-sm">{t('sales.invoices.remaining')}</th>
                   </>
                 )}
-                <th>{t('accounting.entry.status')}</th>
+                <th className="col-hide-sm">{t('accounting.entry.status')}</th>
                 <th className="col-actions">{t('tableActions.column')}</th>
               </tr>
             </thead>
@@ -250,7 +250,7 @@ export const SalesInvoicesListView: React.FC<SalesInvoicesListViewProps> = ({
                           <td dir="ltr" className="num-cell col-hide-sm" style={{ color: '#dc2626' }}>{formatDecimalString(inv.remaining_amount, true)}</td>
                         </>
                       )}
-                      <td><span className={`pill-badge ${cls}`}>{t(`sales.invoices.statuses.${inv.status}`)}</span></td>
+                      <td className="col-hide-sm"><span className={`pill-badge ${cls}`}>{t(`sales.invoices.statuses.${inv.status}`)}</span></td>
                       <td className="col-actions">
                         <RowActions
                           rowTestId={inv.invoice_number}

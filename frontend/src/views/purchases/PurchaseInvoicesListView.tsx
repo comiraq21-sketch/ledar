@@ -275,7 +275,7 @@ export const PurchaseInvoicesListView: React.FC<PurchaseInvoicesListViewProps> =
                 <th>{t('purchases.invoices.total')}</th>
                 <th className="col-hide-sm">{t('purchases.invoices.paid')}</th>
                 <th className="col-hide-sm">{t('purchases.invoices.remaining')}</th>
-                <th>{t('purchases.invoices.status')}</th>
+                <th className="col-hide-sm">{t('purchases.invoices.status')}</th>
                 <th className="col-actions">{t('tableActions.column')}</th>
               </tr>
             </thead>
@@ -313,7 +313,7 @@ export const PurchaseInvoicesListView: React.FC<PurchaseInvoicesListViewProps> =
                     <td dir="ltr" className="num-cell col-hide-sm" style={{ color: Number(inv.remaining_amount) > 0 ? '#dc2626' : '#059669', fontWeight: 700 }}>
                       {formatDecimalString(inv.remaining_amount, true)} {inv.currency}
                     </td>
-                    <td>
+                    <td className="col-hide-sm">
                       <span className={`pill-badge ${statusBadgeClass(inv.status)}`}>
                         {t(`purchases.invoices.statuses.${inv.status}`)}
                       </span>
