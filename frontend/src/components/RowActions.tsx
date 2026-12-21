@@ -1,4 +1,5 @@
-import React, { useCallback, useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { MoreVertical } from 'lucide-react';
 
 export type ActionTone = 'navy' | 'teal' | 'blue' | 'amber' | 'green' | 'red' | 'purple' | 'gray';
@@ -24,44 +25,72 @@ interface RowActionsProps {
 export const RowActions: React.FC<RowActionsProps> = ({ actions, rowTestId }) => {
   const visible = actions.filter((a) => !a.hidden);
   const [open, setOpen] = useState(false);
-  const [menuStyle, setMenuStyle] = useState<React.CSSProperties>({});
+  const [menuStyle, setMenuStyle] = useState<React.CSSProperties>({
+    position: 'fixed',
+    visibility: 'hidden',
+    top: 0,
+    left: 0,
+    zIndex: 400,
+  });
   const btnRef = useRef<HTMLButtonElement>(null);
   const menuRef = useRef<HTMLDivElement>(null);
 
   const positionMenu = useCallback(() => {
     const btn = btnRef.current;
-    if (!btn) return;
-    const rect = btn.getBoundingClientRect();
-    const isRtl = document.documentElement.dir === 'rtl';
-    const menuWidth = 224;
-    const estimatedHeight = Math.min(visible.length * 42 + 16, 360);
+    const menu = menuRef.current;
+    if (!btn || !menu) return;
 
+    const rect = btn.getBoundingClientRect();
+    const isRtl = window.getComputedStyle(btn).direction === 'rtl';
+    const menuWidth = menu.offsetWidth || 224;
+    const naturalHeight = menu.scrollHeight || visible.length * 42 + 12;
+    const maxAllowedHeight = Math.max(160, window.innerHeight - 16);
+    const menuHeight = Math.min(naturalHeight, maxAllowedHeight);
+    const needsScroll = naturalHeight > maxAllowedHeight;
+
+    // Anchor horizontally directly to the clicked button edge
     let left = isRtl ? rect.left : rect.right - menuWidth;
-    if (left < 10) left = 10;
-    if (left + menuWidth > window.innerWidth - 10) {
-      left = Math.max(10, window.innerWidth - menuWidth - 10);
+    if (left + menuWidth > window.innerWidth - 8) {
+      left = Math.max(8, window.innerWidth - menuWidth - 8);
+    }
+    if (left < 8) {
+      left = 8;
     }
 
-    const spaceBelow = window.innerHeight - rect.bottom;
-    const openUpward = spaceBelow < estimatedHeight && rect.top > spaceBelow;
-    const top = openUpward
-      ? Math.max(10, rect.top - estimatedHeight - 6)
-      : Math.min(window.innerHeight - estimatedHeight - 10, rect.bottom + 6);
+    // Anchor vertically right below the button, or flip upward if insufficient space below
+    const spaceBelow = window.innerHeight - rect.bottom - 8;
+    const spaceAbove = rect.top - 8;
+    let top: number;
+    if (spaceBelow >= menuHeight) {
+      top = rect.bottom + 4;
+    } else if (spaceAbove >= menuHeight) {
+      top = rect.top - menuHeight - 4;
+    } else if (spaceBelow >= spaceAbove) {
+      top = Math.min(window.innerHeight - menuHeight - 8, rect.bottom + 4);
+    } else {
+      top = Math.max(8, rect.top - menuHeight - 4);
+    }
 
     setMenuStyle({
       position: 'fixed',
-      top,
-      left,
-      width: menuWidth,
-      maxHeight: Math.min(360, window.innerHeight - 24),
-      overflowY: 'auto',
-      zIndex: 320,
+      top: Math.round(top),
+      left: Math.round(left),
+      minWidth: 216,
+      maxWidth: 'calc(100vw - 16px)',
+      maxHeight: maxAllowedHeight,
+      overflowY: needsScroll ? 'auto' : 'visible',
+      visibility: 'visible',
+      zIndex: 400,
     });
   }, [visible.length]);
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (!open) return;
     positionMenu();
+  }, [open, positionMenu]);
+
+  useEffect(() => {
+    if (!open) return;
     const onPointerDown = (e: MouseEvent | TouchEvent) => {
       const target = e.target as Node;
       if (
@@ -90,9 +119,11 @@ export const RowActions: React.FC<RowActionsProps> = ({ actions, rowTestId }) =>
       window.removeEventListener('scroll', onScrollOrResize, true);
       window.removeEventListener('resize', onScrollOrResize);
     };
-  }, [open, positionMenu]);
+  }, [open]);
 
   if (visible.length === 0) return null;
+
+  const menuDir = btnRef.current ? window.getComputedStyle(btnRef.current).direction : undefined;
 
   return (
     <div
@@ -116,45 +147,48 @@ export const RowActions: React.FC<RowActionsProps> = ({ actions, rowTestId }) =>
         <MoreVertical size={16} />
       </button>
 
-      {open && (
-        <div
-          ref={menuRef}
-          className="row-act-menu-floating"
-          style={menuStyle}
-          role="menu"
-          data-testid={rowTestId ? `row-actions-menu-${rowTestId}` : 'row-actions-menu'}
-        >
-          {visible.map((act) => {
-            const tooltip = act.disabled && act.disabledReason ? act.disabledReason : act.label;
-            return (
-              <button
-                key={act.key}
-                type="button"
-                role="menuitem"
-                className={`row-act-menu-item ${act.disabled ? 'is-disabled' : ''}`}
-                disabled={act.disabled}
-                title={tooltip}
-                onClick={(e) => {
-                  e.stopPropagation();
-                  if (!act.disabled) {
-                    setOpen(false);
-                    act.onClick();
-                  }
-                }}
-                data-testid={act.testId}
-              >
-                <span className={`row-act-menu-icon row-act-${act.tone}`}>{act.icon}</span>
-                <span className="row-act-menu-text">
-                  <span className="row-act-menu-label">{act.label}</span>
-                  {act.disabled && act.disabledReason && (
-                    <span className="row-act-menu-reason">{act.disabledReason}</span>
-                  )}
-                </span>
-              </button>
-            );
-          })}
-        </div>
-      )}
+      {open &&
+        createPortal(
+          <div
+            ref={menuRef}
+            className="row-act-menu-floating"
+            style={menuStyle}
+            dir={menuDir}
+            role="menu"
+            data-testid={rowTestId ? `row-actions-menu-${rowTestId}` : 'row-actions-menu'}
+          >
+            {visible.map((act) => {
+              const tooltip = act.disabled && act.disabledReason ? act.disabledReason : act.label;
+              return (
+                <button
+                  key={act.key}
+                  type="button"
+                  role="menuitem"
+                  className={`row-act-menu-item ${act.disabled ? 'is-disabled' : ''}`}
+                  disabled={act.disabled}
+                  title={tooltip}
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    if (!act.disabled) {
+                      setOpen(false);
+                      act.onClick();
+                    }
+                  }}
+                  data-testid={act.testId}
+                >
+                  <span className={`row-act-menu-icon row-act-${act.tone}`}>{act.icon}</span>
+                  <span className="row-act-menu-text">
+                    <span className="row-act-menu-label">{act.label}</span>
+                    {act.disabled && act.disabledReason && (
+                      <span className="row-act-menu-reason">{act.disabledReason}</span>
+                    )}
+                  </span>
+                </button>
+              );
+            })}
+          </div>,
+          document.body
+        )}
     </div>
   );
 };

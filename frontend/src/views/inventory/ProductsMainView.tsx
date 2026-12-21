@@ -474,7 +474,7 @@ export const ProductsMainView: React.FC<ProductsMainViewProps> = ({
             <thead>
               <tr>
                 <th className="col-hide-sm">{t('inventory.code')}</th>
-                <th className="col-thumb" aria-label={t('productImage.label')} />
+                <th className="col-thumb">{t('productImage.shortLabel')}</th>
                 <th>{t('inventory.name')}</th>
                 <th className="col-hide-md">{t('inventory.category')}</th>
                 {whCols.map((w) => (

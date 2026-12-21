@@ -579,6 +579,7 @@
   },
   "productImage": {
     "label": "Product Image",
+    "shortLabel": "Image",
     "dropHint": "Drag & drop an image here or click to browse (JPG, PNG, WebP)",
     "choose": "Choose Image",
     "replace": "Replace Image",
