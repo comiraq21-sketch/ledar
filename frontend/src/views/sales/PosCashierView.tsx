@@ -13,7 +13,7 @@ import { PrintInvoiceModal } from './PrintInvoiceModal';
 
 interface CartItem {
   product: SellableProductItem;
-  qty: number;
+  qtyInput: string;
 }
 
 export const PosCashierView: React.FC = () => {
@@ -44,32 +44,73 @@ export const PosCashierView: React.FC = () => {
   }, [loadCatalog, session?.active_company?.id, session?.active_branch?.id]);
 
   const addToCart = (prod: SellableProductItem) => {
-    const avail = Math.floor(Number(prod.available_quantity));
-    if (avail <= 0) return;
+    const availScaled = decimalToScaledBigInt(prod.available_quantity);
+    if (availScaled <= 0n) return;
     setCart((prev) => {
       const existing = prev.find((c) => c.product.id === prod.id);
       if (existing) {
-        if (existing.qty + 1 > avail) return prev;
-        return prev.map((c) => (c.product.id === prod.id ? { ...c, qty: c.qty + 1 } : c));
+        const current = decimalToScaledBigInt(existing.qtyInput);
+        const nextScaled = current + 100n;
+        if (nextScaled > availScaled) return prev;
+        return prev.map((c) =>
+          c.product.id === prod.id
+            ? { ...c, qtyInput: formatDecimalString(scaledBigIntToString(nextScaled), true).replace(/,/g, '') }
+            : c
+        );
       }
-      return [...prev, { product: prod, qty: 1 }];
+      return [...prev, { product: prod, qtyInput: '1' }];
     });
   };
 
-  const { totalStr, changeStr } = useMemo(() => {
+  const stepCartQty = (productId: string, delta: number) => {
+    setCart((prev) =>
+      prev
+        .map((c) => {
+          if (c.product.id !== productId) return c;
+          const cur = decimalToScaledBigInt(c.qtyInput);
+          const next = cur + BigInt(delta * 100);
+          const max = decimalToScaledBigInt(c.product.available_quantity);
+          if (next > max) return c;
+          if (next <= 0n) return { ...c, qtyInput: '0' };
+          return { ...c, qtyInput: formatDecimalString(scaledBigIntToString(next), true).replace(/,/g, '') };
+        })
+        .filter((c) => decimalToScaledBigInt(c.qtyInput) > 0n)
+    );
+  };
+
+  const setCartQtyText = (productId: string, rawText: string) => {
+    setCart((prev) => prev.map((c) => (c.product.id === productId ? { ...c, qtyInput: rawText } : c)));
+  };
+
+  const { totalStr, changeStr, invalidCartError } = useMemo(() => {
     let sub = 0n;
+    let invalidMsg: string | null = null;
     for (const c of cart) {
-      sub += decimalToScaledBigInt(c.product.retail_price_iqd) * BigInt(c.qty);
+      const raw = c.qtyInput.trim();
+      const maxAvail = decimalToScaledBigInt(c.product.available_quantity);
+      const validFormat = /^\d+(\.\d{1,3})?$/.test(raw);
+      const qScaled = validFormat ? decimalToScaledBigInt(raw) : 0n;
+      if (!validFormat || qScaled <= 0n || qScaled > maxAvail) {
+        invalidMsg = t('sales.search.invalidQty', {
+          max: formatDecimalString(c.product.available_quantity, true),
+        });
+      } else {
+        sub += (decimalToScaledBigInt(c.product.retail_price_iqd) * qScaled) / 100n;
+      }
     }
     const disc = decimalToScaledBigInt(discount);
     const tot = sub > disc ? sub - disc : 0n;
     const rec = decimalToScaledBigInt(received);
     const chg = rec > tot ? rec - tot : 0n;
-    return { totalStr: scaledBigIntToString(tot), changeStr: scaledBigIntToString(chg) };
-  }, [cart, discount, received]);
+    return {
+      totalStr: scaledBigIntToString(tot),
+      changeStr: scaledBigIntToString(chg),
+      invalidCartError: invalidMsg,
+    };
+  }, [cart, discount, received, t]);
 
   const handleCheckout = async () => {
-    if (cart.length === 0 || !catalog) return;
+    if (cart.length === 0 || !catalog || invalidCartError) return;
     setBusy(true);
     setError(null);
     try {
@@ -88,7 +129,7 @@ export const PosCashierView: React.FC = () => {
           auto_post: true,
           lines: cart.map((c) => ({
             product_id: c.product.id,
-            quantity: String(c.qty),
+            quantity: c.qtyInput.trim(),
             unit_price: c.product.retail_price_iqd,
             line_discount: '0',
           })),
@@ -122,6 +163,11 @@ export const PosCashierView: React.FC = () => {
       </div>
 
       {error && <div className="alert alert-error" style={{ marginBottom: 14 }}>{error}</div>}
+      {invalidCartError && (
+        <div className="alert alert-error" style={{ marginBottom: 14 }} data-testid="pos-qty-error">
+          {invalidCartError}
+        </div>
+      )}
 
       <div className="pos-layout">
         {/* Product Grid */}
@@ -169,7 +215,7 @@ export const PosCashierView: React.FC = () => {
           </div>
         </div>
 
-        {/* Cart Panel */}
+        {/* Cart Panel with Directly Typeable Quantities */}
         <div className="ref-card">
           <div
             style={{
@@ -210,25 +256,24 @@ export const PosCashierView: React.FC = () => {
                     <div style={{ minWidth: 0 }}>
                       <div style={{ fontWeight: 700, color: '#0b2142', fontSize: 13.5 }}>{c.product.name}</div>
                       <div style={{ fontSize: 12, color: '#0d9488' }} dir="ltr">
-                        {formatDecimalString(c.product.retail_price_iqd, true)} × {c.qty}
+                        {formatDecimalString(c.product.retail_price_iqd, true)} {t('common.iqdShort')}
                       </div>
                     </div>
-                    <div style={{ display: 'inline-flex', alignItems: 'center', gap: 5 }}>
-                      <button
-                        type="button"
-                        className="icon-btn"
-                        onClick={() =>
-                          setCart((prev) =>
-                            prev
-                              .map((it) => (it.product.id === c.product.id ? { ...it, qty: it.qty - 1 } : it))
-                              .filter((it) => it.qty > 0)
-                          )
-                        }
-                      >
+                    <div style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}>
+                      <button type="button" className="icon-btn" onClick={() => stepCartQty(c.product.id, -1)}>
                         <Minus size={14} />
                       </button>
-                      <strong dir="ltr">{c.qty}</strong>
-                      <button type="button" className="icon-btn" onClick={() => addToCart(c.product)}>
+                      <input
+                        type="text"
+                        inputMode="decimal"
+                        className="input"
+                        dir="ltr"
+                        value={c.qtyInput}
+                        onChange={(e) => setCartQtyText(c.product.id, e.target.value)}
+                        style={{ width: 64, padding: '5px 6px', textAlign: 'center', fontWeight: 700 }}
+                        data-testid={`pos-cart-qty-${c.product.code}`}
+                      />
+                      <button type="button" className="icon-btn" onClick={() => stepCartQty(c.product.id, 1)}>
                         <Plus size={14} />
                       </button>
                       <button
@@ -268,7 +313,7 @@ export const PosCashierView: React.FC = () => {
             <button
               type="button"
               className="btn-login-emerald"
-              disabled={busy || cart.length === 0}
+              disabled={busy || cart.length === 0 || Boolean(invalidCartError)}
               onClick={() => void handleCheckout()}
               data-testid="pos-checkout-btn"
             >

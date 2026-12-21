@@ -568,6 +568,13 @@
       "noteFooter": "Generated electronically by LEDAR | ليدار Cloud Accounting.",
       "printNow": "Print Now",
       "close": "Close"
+    },
+    "search": {
+      "productPlaceholder": "Search product by name, code, or barcode...",
+      "invoicePlaceholder": "Search invoice by number or customer...",
+      "customerPlaceholder": "Search customer by name or type a new name...",
+      "noResults": "No matching results",
+      "invalidQty": "Quantity must be greater than zero and not exceed available stock ({{max}})."
     }
   }
 }

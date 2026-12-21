@@ -1866,6 +1866,104 @@
   }
 }
 
+/* Professional Instant-Search Combobox (Permanent LEDAR UX Standard) */
+.search-combo-wrap {
+  position: relative;
+  width: 100%;
+}
+
+.search-combo-input-box {
+  position: relative;
+  display: flex;
+  align-items: center;
+}
+
+.search-combo-icon {
+  position: absolute;
+  inset-inline-start: 10px;
+  color: #64748b;
+  pointer-events: none;
+}
+
+.search-combo-input {
+  padding-inline-start: 32px;
+  padding-inline-end: 30px;
+}
+
+.search-combo-clear {
+  position: absolute;
+  inset-inline-end: 6px;
+  border: none;
+  background: transparent;
+  color: #64748b;
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+}
+
+.search-combo-clear:hover {
+  background-color: #e2e8f0;
+  color: #0b2142;
+}
+
+.search-combo-popover {
+  background-color: #ffffff;
+  border: 1px solid #cbd5e1;
+  border-radius: 10px;
+  box-shadow: 0 14px 32px rgba(11, 33, 66, 0.18);
+  max-height: 260px;
+  overflow-y: auto;
+  padding: 5px;
+}
+
+.search-combo-option {
+  width: 100%;
+  border: none;
+  background: transparent;
+  text-align: start;
+  padding: 8px 10px;
+  border-radius: 8px;
+  cursor: pointer;
+  display: block;
+  color: #0f172a;
+}
+
+.search-combo-option.highlighted,
+.search-combo-option:hover {
+  background-color: #e6f7f2;
+}
+
+.search-combo-empty {
+  padding: 12px;
+  text-align: center;
+  font-size: 13px;
+  color: #64748b;
+}
+
+.combo-row-main {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-weight: 700;
+  font-size: 13px;
+  color: #0b2142;
+}
+
+.combo-row-sub {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 11.5px;
+  color: #475569;
+  margin-top: 2px;
+}
+
 /* Mobile Responsive (< 768px): NO tabs, slide-over sidebar */
 .sidebar-backdrop {
   display: none;

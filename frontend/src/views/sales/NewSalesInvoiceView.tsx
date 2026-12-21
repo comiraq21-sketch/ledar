@@ -1,7 +1,8 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { CheckCircle2, Plus, Save, Trash2 } from 'lucide-react';
+import { CheckCircle2, Save, Trash2 } from 'lucide-react';
 import { ApiError, apiRequest } from '../../api/client';
-import type { SalesCatalogResponse, SalesInvoiceItem } from '../../api/types';
+import type { SalesCatalogResponse, SalesInvoiceItem, SellableProductItem } from '../../api/types';
+import { SearchCombobox } from '../../components/SearchCombobox';
 import { useAuth } from '../../context/AuthContext';
 import { useI18n } from '../../i18n/I18nContext';
 import {
@@ -23,6 +24,16 @@ interface NewSalesInvoiceViewProps {
   onDirtyChange: (dirty: boolean) => void;
 }
 
+function makeEmptyLine(): DraftLine {
+  return {
+    key: `${Date.now()}-${Math.random()}`,
+    product_id: '',
+    quantity: '1',
+    unit_price: '0',
+    line_discount: '0',
+  };
+}
+
 export const NewSalesInvoiceView: React.FC<NewSalesInvoiceViewProps> = ({
   onCreated,
   onDirtyChange,
@@ -32,6 +43,7 @@ export const NewSalesInvoiceView: React.FC<NewSalesInvoiceViewProps> = ({
   const canManage = hasPermission('sales.manage');
 
   const [catalog, setCatalog] = useState<SalesCatalogResponse | null>(null);
+  const [knownCustomers, setKnownCustomers] = useState<string[]>([]);
   const [invoiceDate, setInvoiceDate] = useState(() => new Date().toISOString().slice(0, 10));
   const [customerName, setCustomerName] = useState('');
   const [currency, setCurrency] = useState<'IQD' | 'USD'>('IQD');
@@ -41,28 +53,35 @@ export const NewSalesInvoiceView: React.FC<NewSalesInvoiceViewProps> = ({
   const [discountAmount, setDiscountAmount] = useState('0');
   const [paidInput, setPaidInput] = useState('0');
   const [notes, setNotes] = useState('');
-  const [lines, setLines] = useState<DraftLine[]>([
-    { key: '1', product_id: '', quantity: '1', unit_price: '0', line_discount: '0' },
-  ]);
+  const [lines, setLines] = useState<DraftLine[]>(() => [makeEmptyLine()]);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  const loadCatalog = useCallback(async () => {
+  const loadRefs = useCallback(async () => {
     try {
-      const res = await apiRequest<SalesCatalogResponse>('/api/v1/sales/catalog/');
-      setCatalog(res);
+      const [catRes, invRes] = await Promise.all([
+        apiRequest<SalesCatalogResponse>('/api/v1/sales/catalog/'),
+        apiRequest<SalesInvoiceItem[]>('/api/v1/sales/invoices/'),
+      ]);
+      setCatalog(catRes);
+      const uniqueCustomers = Array.from(
+        new Set(invRes.map((i) => i.customer_name).filter((n) => n && n.trim() !== ''))
+      );
+      setKnownCustomers(uniqueCustomers);
     } catch {
       setCatalog(null);
     }
   }, []);
 
   useEffect(() => {
-    void loadCatalog();
-  }, [loadCatalog, session?.active_company?.id, session?.active_branch?.id]);
+    void loadRefs();
+  }, [loadRefs, session?.active_company?.id, session?.active_branch?.id]);
 
+  // Filled lines (trailing empty row is excluded from totals & submission)
+  const filledLines = useMemo(() => lines.filter((l) => l.product_id !== ''), [lines]);
   const isDirty = useMemo(
-    () => customerName.trim() !== '' || lines.some((l) => l.product_id !== ''),
-    [customerName, lines]
+    () => customerName.trim() !== '' || filledLines.length > 0,
+    [customerName, filledLines.length]
   );
 
   const onDirtyRef = useRef(onDirtyChange);
@@ -75,10 +94,44 @@ export const NewSalesInvoiceView: React.FC<NewSalesInvoiceViewProps> = ({
   const products = catalog?.products ?? [];
   const getProd = (pid: string) => products.find((p) => p.id === pid);
 
+  const ensureTrailingEmpty = (nextLines: DraftLine[]): DraftLine[] => {
+    if (nextLines.length === 0) return [makeEmptyLine()];
+    const last = nextLines[nextLines.length - 1];
+    if (last.product_id !== '') {
+      return [...nextLines, makeEmptyLine()];
+    }
+    return nextLines;
+  };
+
+  const selectProduct = (key: string, prod: SellableProductItem) => {
+    let suggested = '0';
+    if (currency === 'USD') {
+      suggested = (priceTier === 'WHOLESALE' ? prod.wholesale_price_usd : prod.retail_price_usd) ?? '0';
+    } else {
+      suggested = priceTier === 'WHOLESALE' ? prod.wholesale_price_iqd : prod.retail_price_iqd;
+    }
+    setLines((prev) => {
+      const updated = prev.map((l) =>
+        l.key === key ? { ...l, product_id: prod.id, unit_price: suggested } : l
+      );
+      return ensureTrailingEmpty(updated);
+    });
+  };
+
+  const clearProduct = (key: string) => {
+    setLines((prev) =>
+      prev.map((l) => (l.key === key ? { ...l, product_id: '', unit_price: '0', line_discount: '0' } : l))
+    );
+  };
+
+  const removeLine = (key: string) => {
+    setLines((prev) => ensureTrailingEmpty(prev.filter((l) => l.key !== key)));
+  };
+
   const { subtotalStr, totalStr, paidStr, remainingStr, hasOverStock } = useMemo(() => {
     let subScaled = 0n;
     let over = false;
-    for (const l of lines) {
+    for (const l of filledLines) {
       const p = products.find((item) => item.id === l.product_id);
       const qScaled = decimalToScaledBigInt(l.quantity);
       const prScaled = decimalToScaledBigInt(l.unit_price);
@@ -105,24 +158,10 @@ export const NewSalesInvoiceView: React.FC<NewSalesInvoiceViewProps> = ({
       remainingStr: scaledBigIntToString(remScaled),
       hasOverStock: over,
     };
-  }, [lines, products, discountAmount, paymentMode, paidInput]);
-
-  const selectProduct = (key: string, productId: string) => {
-    const p = getProd(productId);
-    let suggested = '0';
-    if (p) {
-      if (currency === 'USD') {
-        suggested = (priceTier === 'WHOLESALE' ? p.wholesale_price_usd : p.retail_price_usd) ?? '0';
-      } else {
-        suggested = priceTier === 'WHOLESALE' ? p.wholesale_price_iqd : p.retail_price_iqd;
-      }
-    }
-    setLines((prev) =>
-      prev.map((l) => (l.key === key ? { ...l, product_id: productId, unit_price: suggested } : l))
-    );
-  };
+  }, [filledLines, products, discountAmount, paymentMode, paidInput]);
 
   const handleSubmit = async (autoPost: boolean) => {
+    if (filledLines.length === 0) return;
     setError(null);
     setSubmitting(true);
     try {
@@ -141,7 +180,7 @@ export const NewSalesInvoiceView: React.FC<NewSalesInvoiceViewProps> = ({
           is_pos: false,
           auto_post: autoPost,
           notes: notes.trim(),
-          lines: lines.map((l) => ({
+          lines: filledLines.map((l) => ({
             product_id: l.product_id,
             quantity: l.quantity.trim() || '0',
             unit_price: l.unit_price.trim() || '0',
@@ -176,7 +215,7 @@ export const NewSalesInvoiceView: React.FC<NewSalesInvoiceViewProps> = ({
           <button
             type="button"
             className="btn-ref-outline"
-            disabled={submitting || lines.some((l) => !l.product_id)}
+            disabled={submitting || filledLines.length === 0}
             onClick={() => void handleSubmit(false)}
           >
             <Save size={15} />
@@ -185,7 +224,7 @@ export const NewSalesInvoiceView: React.FC<NewSalesInvoiceViewProps> = ({
           <button
             type="button"
             className="btn-ref-teal"
-            disabled={submitting || hasOverStock || lines.some((l) => !l.product_id)}
+            disabled={submitting || hasOverStock || filledLines.length === 0}
             onClick={() => void handleSubmit(true)}
             data-testid="post-invoice-btn"
           >
@@ -206,12 +245,18 @@ export const NewSalesInvoiceView: React.FC<NewSalesInvoiceViewProps> = ({
         <div className="form-grid">
           <div className="field">
             <label className="field-label">{t('sales.invoices.customer')}</label>
-            <input
-              className="input"
-              value={customerName}
-              onChange={(e) => setCustomerName(e.target.value)}
-              placeholder={t('sales.invoices.customerPlaceholder')}
-              data-testid="invoice-customer-input"
+            <SearchCombobox
+              items={knownCustomers}
+              selectedText={customerName}
+              onSelect={(name) => setCustomerName(name)}
+              onFreeTextChange={(txt) => setCustomerName(txt)}
+              onClear={() => setCustomerName('')}
+              filterFn={(name, q) => name.toLowerCase().includes(q)}
+              getKey={(name) => name}
+              renderOption={(name) => <div className="combo-row-main">{name}</div>}
+              placeholder={t('sales.search.customerPlaceholder')}
+              emptyText={t('sales.search.noResults')}
+              testId="invoice-customer-search"
             />
           </div>
           <div className="field">
@@ -255,13 +300,13 @@ export const NewSalesInvoiceView: React.FC<NewSalesInvoiceViewProps> = ({
         </div>
       </div>
 
-      {/* Lines Table */}
+      {/* Lines Table with Instant-Search Product Combobox & Automatic Empty Row */}
       <div className="ref-card" style={{ marginBottom: 18 }}>
         <div className="table-wrap" style={{ marginTop: 0 }}>
           <table className="navy-table">
             <thead>
               <tr>
-                <th style={{ minWidth: 210 }}>{t('inventory.name')}</th>
+                <th style={{ minWidth: 260 }}>{t('inventory.name')}</th>
                 <th>{t('sales.invoices.available')}</th>
                 <th style={{ width: 100 }}>{t('sales.invoices.qty')}</th>
                 <th style={{ width: 130 }}>{t('sales.invoices.unitPrice')}</th>
@@ -276,23 +321,50 @@ export const NewSalesInvoiceView: React.FC<NewSalesInvoiceViewProps> = ({
                 const qScaled = decimalToScaledBigInt(l.quantity);
                 const prScaled = decimalToScaledBigInt(l.unit_price);
                 const dScaled = decimalToScaledBigInt(l.line_discount);
-                const ltStr = scaledBigIntToString((qScaled * prScaled) / 100n - dScaled);
+                const ltStr = l.product_id
+                  ? scaledBigIntToString((qScaled * prScaled) / 100n - dScaled)
+                  : '0';
+                const isLastEmpty = idx === lines.length - 1 && !l.product_id;
+
                 return (
-                  <tr key={l.key}>
+                  <tr key={l.key} data-testid={`inv-line-row-${idx}`}>
                     <td>
-                      <select
-                        className="select"
-                        value={l.product_id}
-                        onChange={(e) => selectProduct(l.key, e.target.value)}
-                        data-testid={`inv-line-product-${idx}`}
-                      >
-                        <option value="">—</option>
-                        {products.map((prod) => (
-                          <option key={prod.id} value={prod.id}>
-                            {prod.code} — {prod.name}
-                          </option>
-                        ))}
-                      </select>
+                      <SearchCombobox
+                        items={products}
+                        selectedText={p ? `${p.code} — ${p.name}` : ''}
+                        onSelect={(prod) => selectProduct(l.key, prod)}
+                        onClear={() => clearProduct(l.key)}
+                        filterFn={(prod, q) =>
+                          prod.name.toLowerCase().includes(q) ||
+                          prod.code.toLowerCase().includes(q) ||
+                          Boolean(prod.barcode && prod.barcode.toLowerCase().includes(q))
+                        }
+                        getKey={(prod) => prod.id}
+                        renderOption={(prod) => (
+                          <div>
+                            <div className="combo-row-main">
+                              <span>{prod.name}</span>
+                              <span dir="ltr" style={{ color: '#0d9488' }}>
+                                {formatDecimalString(
+                                  priceTier === 'WHOLESALE' ? prod.wholesale_price_iqd : prod.retail_price_iqd,
+                                  true
+                                )}{' '}
+                                {t('common.iqdShort')}
+                              </span>
+                            </div>
+                            <div className="combo-row-sub">
+                              <span dir="ltr">{prod.code}</span>
+                              <span>
+                                {t('sales.invoices.available')}:{' '}
+                                <strong dir="ltr">{formatDecimalString(prod.available_quantity, true)}</strong>
+                              </span>
+                            </div>
+                          </div>
+                        )}
+                        placeholder={t('sales.search.productPlaceholder')}
+                        emptyText={t('sales.search.noResults')}
+                        testId={`inv-line-product-${idx}`}
+                      />
                     </td>
                     <td dir="ltr" className="num-cell">
                       {p ? formatDecimalString(p.available_quantity, true) : '—'}
@@ -302,9 +374,14 @@ export const NewSalesInvoiceView: React.FC<NewSalesInvoiceViewProps> = ({
                         className="input"
                         dir="ltr"
                         inputMode="decimal"
-                        value={l.quantity}
+                        disabled={!l.product_id}
+                        value={l.product_id ? l.quantity : ''}
                         onChange={(e) =>
-                          setLines((prev) => prev.map((it) => (it.key === l.key ? { ...it, quantity: e.target.value } : it)))
+                          setLines((prev) =>
+                            ensureTrailingEmpty(
+                              prev.map((it) => (it.key === l.key ? { ...it, quantity: e.target.value } : it))
+                            )
+                          )
                         }
                         data-testid={`inv-line-qty-${idx}`}
                       />
@@ -314,9 +391,12 @@ export const NewSalesInvoiceView: React.FC<NewSalesInvoiceViewProps> = ({
                         className="input"
                         dir="ltr"
                         inputMode="decimal"
-                        value={l.unit_price}
+                        disabled={!l.product_id}
+                        value={l.product_id ? l.unit_price : ''}
                         onChange={(e) =>
-                          setLines((prev) => prev.map((it) => (it.key === l.key ? { ...it, unit_price: e.target.value } : it)))
+                          setLines((prev) =>
+                            prev.map((it) => (it.key === l.key ? { ...it, unit_price: e.target.value } : it))
+                          )
                         }
                       />
                     </td>
@@ -325,21 +405,25 @@ export const NewSalesInvoiceView: React.FC<NewSalesInvoiceViewProps> = ({
                         className="input"
                         dir="ltr"
                         inputMode="decimal"
-                        value={l.line_discount}
+                        disabled={!l.product_id}
+                        value={l.product_id ? l.line_discount : ''}
                         onChange={(e) =>
-                          setLines((prev) => prev.map((it) => (it.key === l.key ? { ...it, line_discount: e.target.value } : it)))
+                          setLines((prev) =>
+                            prev.map((it) => (it.key === l.key ? { ...it, line_discount: e.target.value } : it))
+                          )
                         }
                       />
                     </td>
                     <td dir="ltr" className="num-cell">
-                      {formatDecimalString(ltStr, true)}
+                      {l.product_id ? formatDecimalString(ltStr, true) : '—'}
                     </td>
                     <td>
-                      {lines.length > 1 && (
+                      {!isLastEmpty && (
                         <button
                           type="button"
                           className="icon-btn"
-                          onClick={() => setLines((prev) => prev.filter((it) => it.key !== l.key))}
+                          onClick={() => removeLine(l.key)}
+                          aria-label={t('accounting.entry.removeLine')}
                         >
                           <Trash2 size={15} color="#dc2626" />
                         </button>
@@ -350,22 +434,6 @@ export const NewSalesInvoiceView: React.FC<NewSalesInvoiceViewProps> = ({
               })}
             </tbody>
           </table>
-        </div>
-
-        <div style={{ padding: '12px 16px', borderTop: '1px solid #eef2f6' }}>
-          <button
-            type="button"
-            className="btn-ref-outline"
-            onClick={() =>
-              setLines((prev) => [
-                ...prev,
-                { key: String(Date.now()), product_id: '', quantity: '1', unit_price: '0', line_discount: '0' },
-              ])
-            }
-          >
-            <Plus size={15} />
-            <span>{t('accounting.entry.addLine')}</span>
-          </button>
         </div>
       </div>
 
