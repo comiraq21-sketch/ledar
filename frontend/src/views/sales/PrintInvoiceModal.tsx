@@ -1,9 +1,14 @@
-import React from 'react';
+import React, { useMemo } from 'react';
 import { Printer, X } from 'lucide-react';
 import type { SalesInvoiceItem } from '../../api/types';
 import { BrandLogo } from '../../components/BrandLogo';
 import { useAuth } from '../../context/AuthContext';
 import { useI18n } from '../../i18n/I18nContext';
+import {
+  buildExternalPreviewDocument,
+  escapeHtmlText,
+  renderExternalTemplate,
+} from '../../utils/externalPrintTemplates';
 import { formatDecimalString } from '../accounting/formatters';
 
 interface PrintInvoiceModalProps {
@@ -17,9 +22,79 @@ export const PrintInvoiceModal: React.FC<PrintInvoiceModalProps> = ({
   mode,
   onClose,
 }) => {
-  const { t } = useI18n();
+  const { t, dir } = useI18n();
   const { session } = useAuth();
   const companyName = session?.active_company?.name ?? t('brand.name');
+
+  const externalInvoiceHtml = useMemo(() => {
+    try {
+      const raw = localStorage.getItem('ledar_print_settings');
+      if (!raw) return null;
+      const parsed = JSON.parse(raw);
+      const inv = parsed?.invoice;
+      if (!inv?.external_template_enabled || !inv?.external_template_html?.trim()) return null;
+      const itemsTable = `<table>
+        <thead><tr>
+          <th>#</th>
+          <th>${escapeHtmlText(t('inventory.name'))}</th>
+          <th>${escapeHtmlText(t('sales.invoices.qty'))}</th>
+          <th>${escapeHtmlText(t('sales.invoices.unitPrice'))}</th>
+          <th>${escapeHtmlText(t('sales.invoices.lineDiscount'))}</th>
+          <th>${escapeHtmlText(t('sales.invoices.lineTotal'))}</th>
+        </tr></thead>
+        <tbody>
+          ${invoice.lines
+            .map(
+              (l, idx) =>
+                `<tr><td>${idx + 1}</td><td>${escapeHtmlText(l.product_name)}</td><td dir="ltr">${escapeHtmlText(
+                  formatDecimalString(l.quantity, true)
+                )}</td><td dir="ltr">${escapeHtmlText(formatDecimalString(l.unit_price, true))}</td><td dir="ltr">${escapeHtmlText(
+                  formatDecimalString(l.line_discount, true)
+                )}</td><td dir="ltr">${escapeHtmlText(formatDecimalString(l.line_total, true))}</td></tr>`
+            )
+            .join('')}
+        </tbody>
+      </table>`;
+      const logoHtml = `<div style="display:inline-flex;align-items:center;gap:6px;padding:6px 10px;border-radius:10px;background:${
+        inv.primary_color || '#0b2142'
+      };color:#fff;font-weight:900;font-size:13px">LEDAR <span style="color:#e2b75b">| ليدار</span></div>`;
+      return renderExternalTemplate(inv.external_template_html, {
+        company_name: companyName,
+        company_logo: logoHtml,
+        company_phone: '',
+        company_address: '',
+        company_tax_id: '',
+        invoice_number: invoice.invoice_number,
+        invoice_date: invoice.invoice_date,
+        branch_name: invoice.branch_name,
+        customer_name: invoice.customer_name,
+        items_table: itemsTable,
+        subtotal: formatDecimalString(invoice.subtotal, true),
+        discount: formatDecimalString(invoice.discount_amount, true),
+        total: formatDecimalString(invoice.total_amount, true),
+        paid: formatDecimalString(invoice.paid_amount, true),
+        remaining: formatDecimalString(invoice.remaining_amount, true),
+        currency: invoice.currency,
+        footer_note: inv.footer_note || t('sales.print.noteFooter'),
+        print_date: new Date().toISOString().slice(0, 10),
+      });
+    } catch {
+      return null;
+    }
+  }, [companyName, invoice, t]);
+
+  const handlePrintNow = () => {
+    if (externalInvoiceHtml) {
+      const win = window.open('', '_blank', 'width=920,height=740');
+      if (win) {
+        win.document.open();
+        win.document.write(buildExternalPreviewDocument(externalInvoiceHtml, dir, invoice.invoice_number, 12, true));
+        win.document.close();
+        return;
+      }
+    }
+    window.print();
+  };
 
   return (
     <div className="modal-backdrop" role="dialog" aria-modal="true" data-testid={`print-modal-${mode}`}>
@@ -35,7 +110,7 @@ export const PrintInvoiceModal: React.FC<PrintInvoiceModalProps> = ({
             {mode === 'A4' ? t('sales.invoices.printA4') : t('sales.invoices.printThermal')}
           </strong>
           <div style={{ display: 'flex', gap: 8 }}>
-            <button type="button" className="btn-ref-teal" onClick={() => window.print()}>
+            <button type="button" className="btn-ref-teal" onClick={handlePrintNow}>
               <Printer size={15} />
               <span>{t('sales.print.printNow')}</span>
             </button>
@@ -46,7 +121,15 @@ export const PrintInvoiceModal: React.FC<PrintInvoiceModalProps> = ({
           </div>
         </div>
 
-        {mode === 'A4' ? (
+        {externalInvoiceHtml ? (
+          <iframe
+            title={invoice.invoice_number}
+            sandbox=""
+            srcDoc={buildExternalPreviewDocument(externalInvoiceHtml, dir, invoice.invoice_number, 10, false)}
+            style={{ width: '100%', minHeight: 540, border: '1px solid #e2e8f0', borderRadius: 10, background: '#fff' }}
+            data-testid="external-invoice-print-frame"
+          />
+        ) : mode === 'A4' ? (
           <div>
             <div
               style={{

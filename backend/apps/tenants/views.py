@@ -3,12 +3,13 @@ from django.http import HttpResponse
 from django.utils import timezone
 from PIL import Image, UnidentifiedImageError
 from rest_framework import status
-from rest_framework.parsers import FormParser, MultiPartParser
+from rest_framework.parsers import FormParser, JSONParser, MultiPartParser
 from rest_framework.response import Response
 from rest_framework.views import APIView
 from apps.core.exceptions import NotFoundServiceError, ValidationServiceError
 from apps.core.permissions import HasActiveTenantContext, require_tenant_permission
 from apps.tenants.models import CompanyBackup
+from apps.tenants.template_sanitizer import parse_uploaded_template_file
 from apps.tenants.serializers import (
     BranchCreateSerializer,
     BranchSerializer,
@@ -98,6 +99,37 @@ class CompanyLogoView(APIView):
         company.logo_updated_at = None
         company.save(update_fields=["logo_data", "logo_content_type", "logo_updated_at", "updated_at"])
         return Response(status=status.HTTP_204_NO_CONTENT)
+
+
+class CompanyPrintTemplateValidateView(APIView):
+    parser_classes = [MultiPartParser, FormParser, JSONParser]
+    permission_classes = [require_tenant_permission("company.manage")]
+
+    def post(self, request):
+        target = request.data.get("target") or "invoice"
+        upload = request.FILES.get("file") or request.FILES.get("template")
+        if upload is not None:
+            result = parse_uploaded_template_file(
+                filename=upload.name,
+                raw_bytes=upload.read(),
+                target=str(target),
+            )
+            return Response(result)
+
+        content = request.data.get("content")
+        filename = request.data.get("filename") or "template.html"
+        if isinstance(content, str):
+            result = parse_uploaded_template_file(
+                filename=str(filename),
+                raw_bytes=content.encode("utf-8"),
+                target=str(target),
+            )
+            return Response(result)
+
+        raise ValidationServiceError(
+            code="MISSING_FILE",
+            message="Template file (.html, .htm, or .json) is required.",
+        )
 
 
 class ExchangeRateListCreateView(APIView):

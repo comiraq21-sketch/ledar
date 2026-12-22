@@ -81,8 +81,10 @@ class CompanyService:
                     changes[field_name] = {"from": getattr(company, field_name), "to": clean_v}
                     setattr(company, field_name, clean_v)
         if isinstance(print_settings, dict):
+            from apps.tenants.template_sanitizer import sanitize_print_settings_payload
+            clean_ps = sanitize_print_settings_payload(print_settings)
             merged = dict(company.print_settings or {})
-            merged.update(print_settings)
+            merged.update(clean_ps)
             company.print_settings = merged
             changes["print_settings"] = True
         if changes:

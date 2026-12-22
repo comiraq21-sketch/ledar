@@ -7,6 +7,7 @@ from apps.tenants.views import (
     BranchDetailView,
     BranchListCreateView,
     CompanyLogoView,
+    CompanyPrintTemplateValidateView,
     CompanySettingsView,
     ExchangeRateListCreateView,
     SubscriptionActivateView,
@@ -16,6 +17,7 @@ from apps.tenants.views import (
 urlpatterns = [
     path("company/", CompanySettingsView.as_view(), name="company-settings"),
     path("company/logo/", CompanyLogoView.as_view(), name="company-logo"),
+    path("company/print-template/validate/", CompanyPrintTemplateValidateView.as_view(), name="company-print-template-validate"),
     path("exchange-rates/", ExchangeRateListCreateView.as_view(), name="exchange-rate-list"),
     path("branches/", BranchListCreateView.as_view(), name="branch-list"),
     path("branches/<uuid:branch_id>/", BranchDetailView.as_view(), name="branch-detail"),

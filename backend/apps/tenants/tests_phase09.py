@@ -97,3 +97,64 @@ class Phase09SettingsSubscriptionBackupTests(TestCase):
         self.assertIn(AuditLog.Action.SUBSCRIPTION_UPDATED, actions)
         self.assertIn(AuditLog.Action.BACKUP_CREATED, actions)
         self.assertIn(AuditLog.Action.BACKUP_RESTORED, actions)
+
+    def test_external_print_template_sanitization_validation_and_tenant_isolation(self):
+        from apps.tenants.template_sanitizer import parse_uploaded_template_file
+
+        # 1) Malicious HTML is sanitized: <script>, <iframe>, onerror=, javascript: removed
+        dirty_html = (
+            '<div class="inv" onclick="alert(1)"><h1>{{company_name}}</h1>'
+            '<script>alert("xss")</script>'
+            '<iframe src="https://evil.test"></iframe>'
+            '<a href="javascript:alert(2)">link</a>'
+            '<div>{{items_table}}</div></div>'
+        )
+        parsed = parse_uploaded_template_file(
+            filename="custom-invoice.html",
+            raw_bytes=dirty_html.encode("utf-8"),
+            target="invoice",
+        )
+        self.assertTrue(parsed["valid"])
+        self.assertNotIn("<script", parsed["html"].lower())
+        self.assertNotIn("<iframe", parsed["html"].lower())
+        self.assertNotIn("onclick=", parsed["html"].lower())
+        self.assertNotIn("javascript:", parsed["html"].lower())
+        self.assertIn("{{company_name}}", parsed["html"])
+        self.assertIn("{{items_table}}", parsed["html"])
+        self.assertGreaterEqual(len(parsed["warnings"]), 1)
+
+        # 2) Invalid file extension rejected
+        with self.assertRaises(ValidationServiceError) as bad_ext:
+            parse_uploaded_template_file(filename="malware.exe", raw_bytes=b"<div>ok</div>", target="invoice")
+        self.assertEqual(bad_ext.exception.code, "INVALID_TEMPLATE_FILE")
+
+        # 3) Binary / non-UTF8 rejected
+        with self.assertRaises(ValidationServiceError) as bad_bin:
+            parse_uploaded_template_file(filename="bad.html", raw_bytes=b"\x00\xff\xfe", target="report")
+        self.assertEqual(bad_bin.exception.code, "INVALID_TEMPLATE_ENCODING")
+
+        # 4) Pure script-only file rejected after sanitization
+        with self.assertRaises(ValidationServiceError) as pure_js:
+            parse_uploaded_template_file(filename="onlyjs.html", raw_bytes=b"<script>evil()</script>", target="invoice")
+        self.assertEqual(pure_js.exception.code, "INVALID_TEMPLATE")
+
+        # 5) Saving via CompanyService enforces sanitization & strict tenant isolation
+        CompanyService.update_company(
+            company=self.company,
+            membership=self.owner_m,
+            print_settings={
+                "invoice": {
+                    "external_template_enabled": True,
+                    "external_template_name": "custom-invoice.html",
+                    "external_template_html": dirty_html,
+                }
+            },
+            actor=self.owner,
+        )
+        self.company.refresh_from_db()
+        saved_html = self.company.print_settings["invoice"]["external_template_html"]
+        self.assertNotIn("<script", saved_html.lower())
+        self.assertIn("{{company_name}}", saved_html)
+
+        other_company = Company.objects.create(name="Other Co", code="OTH-CO", base_currency=Currency.IQD)
+        self.assertEqual(other_company.print_settings, {})

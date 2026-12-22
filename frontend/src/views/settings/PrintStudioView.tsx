@@ -1,17 +1,30 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
   ArrowDown,
   ArrowUp,
   CheckCircle2,
+  Code2,
   Copy,
+  Download,
   FileSpreadsheet,
+  FileUp,
   Printer,
   Receipt,
   RotateCcw,
+  ShieldCheck,
+  Upload,
 } from 'lucide-react';
 import { ApiError, apiRequest } from '../../api/client';
 import { useAuth } from '../../context/AuthContext';
 import { useI18n } from '../../i18n/I18nContext';
+import {
+  buildExternalPreviewDocument,
+  downloadSampleTemplate,
+  escapeHtmlText,
+  INVOICE_TEMPLATE_VARS,
+  renderExternalTemplate,
+  REPORT_TEMPLATE_VARS,
+} from '../../utils/externalPrintTemplates';
 import { printTableReport } from '../../utils/tableExport';
 
 export interface InvoicePrintConfig {
@@ -29,6 +42,9 @@ export interface InvoicePrintConfig {
   columns_order: Array<'code' | 'product' | 'qty' | 'price' | 'total'>;
   footer_note: string;
   language: 'ar' | 'en' | 'ckb';
+  external_template_enabled?: boolean;
+  external_template_name?: string;
+  external_template_html?: string;
 }
 
 export interface ReportPrintConfig {
@@ -43,6 +59,9 @@ export interface ReportPrintConfig {
   margin_mm: number;
   header_note: string;
   footer_note: string;
+  external_template_enabled?: boolean;
+  external_template_name?: string;
+  external_template_html?: string;
 }
 
 export interface PrintSettingsBundle {
@@ -106,7 +125,7 @@ interface CompanyApiResp {
 }
 
 export const PrintStudioView: React.FC = () => {
-  const { t, dir } = useI18n();
+  const { t, dir, language } = useI18n();
   const { hasPermission, refreshSession } = useAuth();
   const canManage = hasPermission('company.manage');
 
@@ -115,7 +134,12 @@ export const PrintStudioView: React.FC = () => {
   const [invCfg, setInvCfg] = useState<InvoicePrintConfig>(DEFAULT_PRINT_SETTINGS.invoice);
   const [repCfg, setRepCfg] = useState<ReportPrintConfig>(DEFAULT_PRINT_SETTINGS.report);
   const [saving, setSaving] = useState(false);
+  const [uploadingExt, setUploadingExt] = useState(false);
+  const [showImportPanel, setShowImportPanel] = useState(false);
+  const [dragActive, setDragActive] = useState(false);
+  const [extWarnings, setExtWarnings] = useState<string[]>([]);
   const [msg, setMsg] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
+  const fileInputRef = useRef<HTMLInputElement | null>(null);
 
   const load = useCallback(async () => {
     try {
@@ -177,12 +201,86 @@ export const PrintStudioView: React.FC = () => {
   };
 
   const handleResetDefault = () => {
+    setExtWarnings([]);
     if (activeTab === 'invoice') {
-      setInvCfg({ ...DEFAULT_PRINT_SETTINGS.invoice });
+      setInvCfg({
+        ...DEFAULT_PRINT_SETTINGS.invoice,
+        external_template_enabled: false,
+        external_template_name: '',
+        external_template_html: '',
+      });
     } else {
-      setRepCfg({ ...DEFAULT_PRINT_SETTINGS.report });
+      setRepCfg({
+        ...DEFAULT_PRINT_SETTINGS.report,
+        external_template_enabled: false,
+        external_template_name: '',
+        external_template_html: '',
+      });
     }
-    setMsg({ type: 'success', text: t('printStudio.resetDone') });
+    setMsg({ type: 'success', text: t('printStudio.externalResetDone') });
+  };
+
+  const handleUploadExternalFile = async (file: File | null | undefined) => {
+    if (!file) return;
+    setUploadingExt(true);
+    setMsg(null);
+    setExtWarnings([]);
+    try {
+      const form = new FormData();
+      form.append('file', file);
+      form.append('target', activeTab);
+      const res = await apiRequest<{
+        valid: boolean;
+        name: string;
+        target: 'invoice' | 'report';
+        html: string;
+        warnings: string[];
+        config_patch?: Record<string, unknown> | null;
+      }>('/api/v1/tenants/company/print-template/validate/', {
+        method: 'POST',
+        body: form,
+      });
+
+      if (res.warnings?.length) {
+        setExtWarnings(res.warnings);
+      }
+
+      if (activeTab === 'invoice') {
+        setInvCfg((prev) => ({
+          ...prev,
+          ...(res.config_patch && typeof res.config_patch === 'object' ? (res.config_patch as Partial<InvoicePrintConfig>) : {}),
+          external_template_enabled: Boolean(res.html),
+          external_template_name: res.name,
+          external_template_html: res.html || '',
+        }));
+      } else {
+        setRepCfg((prev) => ({
+          ...prev,
+          ...(res.config_patch && typeof res.config_patch === 'object' ? (res.config_patch as Partial<ReportPrintConfig>) : {}),
+          external_template_enabled: Boolean(res.html),
+          external_template_name: res.name,
+          external_template_html: res.html || '',
+        }));
+      }
+      setMsg({ type: 'success', text: t('printStudio.importSuccess') });
+    } catch (err) {
+      setMsg({
+        type: 'error',
+        text: err instanceof ApiError ? err.message : t('common.error'),
+      });
+    } finally {
+      setUploadingExt(false);
+      if (fileInputRef.current) fileInputRef.current.value = '';
+    }
+  };
+
+  const handleCopyToken = async (token: string) => {
+    try {
+      await navigator.clipboard.writeText(token);
+    } catch {
+      // ignore clipboard errors
+    }
+    setMsg({ type: 'success', text: `${t('printStudio.variableCopied')} ${token}` });
   };
 
   const moveColumn = (index: number, delta: -1 | 1) => {
@@ -204,9 +302,83 @@ export const PrintStudioView: React.FC = () => {
     total: t('reports.col.total'),
   };
 
+  const buildSampleLogoHtml = (primaryColor: string) =>
+    company?.logo_url
+      ? `<img src="${company.logo_url}" alt="${escapeHtmlText(company.name)}" style="height:38px;max-width:110px;width:auto;object-fit:contain;display:block" />`
+      : `<div style="display:inline-flex;align-items:center;gap:6px;padding:6px 10px;border-radius:10px;background:${primaryColor};color:#ffffff;font-weight:900;font-size:13px;white-space:nowrap"><span>LEDAR</span><span style="color:#e2b75b">| ليدار</span></div>`;
+
+  const renderSampleInvoiceExternalHtml = () => {
+    if (!invCfg.external_template_enabled || !invCfg.external_template_html?.trim()) return '';
+    const itemsTable = `<table>
+      <thead><tr>${invCfg.columns_order.map((c) => `<th>${escapeHtmlText(colLabels[c])}</th>`).join('')}</tr></thead>
+      <tbody>${SAMPLE_LINES.map(
+        (ln) =>
+          `<tr>${invCfg.columns_order
+            .map((c) => `<td>${escapeHtmlText(c === 'product' ? ln.name : ln[c as keyof typeof ln])}</td>`)
+            .join('')}</tr>`
+      ).join('')}</tbody>
+    </table>`;
+    return renderExternalTemplate(invCfg.external_template_html, {
+      company_name: company?.name || 'TEST - شركة ليدار التجريبية',
+      company_logo: invCfg.show_logo ? buildSampleLogoHtml(invCfg.primary_color) : '',
+      company_phone: company?.phone || '0770 123 4567',
+      company_address: company?.address || 'بغداد — المنصور',
+      company_tax_id: company?.tax_number || 'IQ-TAX-2026-0099',
+      invoice_number: 'INV-2026-0001',
+      invoice_date: '2026-12-22',
+      branch_name: 'TEST - فرع بغداد',
+      customer_name: 'TEST - أسواق الرافدين',
+      items_table: itemsTable,
+      subtotal: '1,210,000',
+      discount: '10,000',
+      total: '1,200,000',
+      paid: '1,000,000',
+      remaining: '200,000',
+      currency: 'د.ع',
+      footer_note: invCfg.footer_note,
+      print_date: '2026-12-22',
+    });
+  };
+
+  const renderSampleReportExternalHtml = () => {
+    if (!repCfg.external_template_enabled || !repCfg.external_template_html?.trim()) return '';
+    const tableHtml = `<table>
+      <thead><tr>
+        <th>${escapeHtmlText(t('accounting.chart.code'))}</th>
+        <th>${escapeHtmlText(t('accounting.chart.name'))}</th>
+        <th>${escapeHtmlText(t('reports.debitTotal'))}</th>
+        <th>${escapeHtmlText(t('reports.creditTotal'))}</th>
+      </tr></thead>
+      <tbody>
+        <tr><td dir="ltr">1101</td><td>الصندوق</td><td dir="ltr">13,101,000</td><td dir="ltr">3,580,000</td></tr>
+        <tr><td dir="ltr">1104</td><td>المخزون</td><td dir="ltr">28,290,000</td><td dir="ltr">1,690,000</td></tr>
+        <tr style="font-weight:800;background:#f1f5f9"><td colspan="2">${escapeHtmlText(t('reports.col.total'))}</td><td dir="ltr">45,521,000</td><td dir="ltr">45,521,000</td></tr>
+      </tbody>
+    </table>`;
+    return renderExternalTemplate(repCfg.external_template_html, {
+      company_name: company?.name || 'TEST - شركة ليدار التجريبية',
+      company_logo: repCfg.show_logo ? buildSampleLogoHtml(repCfg.primary_color) : '',
+      company_phone: company?.phone || '0770 123 4567',
+      company_address: company?.address || 'بغداد — المنصور',
+      report_title: t('reports.trialBalanceTitle'),
+      header_note: repCfg.header_note || '',
+      print_date: '2026-12-22',
+      table_html: tableHtml,
+      footer_note: repCfg.footer_note || 'LEDAR | ليدار',
+      page_number: t('printStudio.pageOf'),
+    });
+  };
+
   const handleTestPrintInvoice = () => {
     const win = window.open('', '_blank', 'width=900,height=720');
     if (!win) return;
+    const extRendered = renderSampleInvoiceExternalHtml();
+    if (extRendered) {
+      win.document.open();
+      win.document.write(buildExternalPreviewDocument(extRendered, invDir, 'LEDAR External Invoice Preview', invCfg.margin_mm, true));
+      win.document.close();
+      return;
+    }
     const isThermal = invCfg.template === 'THERMAL_80';
     const px = fontPx(invCfg.font_size);
     const html = `<!doctype html><html dir="${invDir}"><head><meta charset="utf-8" /><title>LEDAR Invoice Preview</title>
@@ -285,6 +457,16 @@ export const PrintStudioView: React.FC = () => {
     </div>
   );
 
+  const activeExtEnabled =
+    activeTab === 'invoice'
+      ? Boolean(invCfg.external_template_enabled && invCfg.external_template_html?.trim())
+      : Boolean(repCfg.external_template_enabled && repCfg.external_template_html?.trim());
+  const activeExtName =
+    activeTab === 'invoice' ? invCfg.external_template_name : repCfg.external_template_name;
+  const activeVars = activeTab === 'invoice' ? INVOICE_TEMPLATE_VARS : REPORT_TEMPLATE_VARS;
+  const invoiceExternalRendered = renderSampleInvoiceExternalHtml();
+  const reportExternalRendered = renderSampleReportExternalHtml();
+
   return (
     <div data-testid="print-studio-view">
       <div className="ref-page-header">
@@ -307,27 +489,182 @@ export const PrintStudioView: React.FC = () => {
         </div>
       </div>
 
-      {/* Two Inner Tabs: Invoice Design & Report Print Design */}
-      <div style={{ display: 'flex', gap: 10, marginBottom: 18, flexWrap: 'wrap' }}>
+      {/* Two Inner Tabs + External Template Import Trigger */}
+      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 10, marginBottom: 16, flexWrap: 'wrap' }}>
+        <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}>
+          <button
+            type="button"
+            className={activeTab === 'invoice' ? 'btn-ref-teal' : 'btn-ref-outline'}
+            onClick={() => { setActiveTab('invoice'); setExtWarnings([]); }}
+            data-testid="print-tab-invoice"
+          >
+            <Receipt size={15} />
+            <span>{t('printStudio.invoiceTab')}</span>
+          </button>
+          <button
+            type="button"
+            className={activeTab === 'report' ? 'btn-ref-teal' : 'btn-ref-outline'}
+            onClick={() => { setActiveTab('report'); setExtWarnings([]); }}
+            data-testid="print-tab-report"
+          >
+            <FileSpreadsheet size={15} />
+            <span>{t('printStudio.reportTab')}</span>
+          </button>
+        </div>
+
         <button
           type="button"
-          className={activeTab === 'invoice' ? 'btn-ref-teal' : 'btn-ref-outline'}
-          onClick={() => setActiveTab('invoice')}
-          data-testid="print-tab-invoice"
+          className={showImportPanel ? 'btn-ref-navy' : 'btn-ref-outline'}
+          onClick={() => setShowImportPanel((v) => !v)}
+          data-testid={activeTab === 'invoice' ? 'import-external-invoice-btn' : 'import-external-report-btn'}
+          style={{ borderColor: '#0d9488', color: showImportPanel ? '#fff' : '#0b2142', fontWeight: 700 }}
         >
-          <Receipt size={15} />
-          <span>{t('printStudio.invoiceTab')}</span>
-        </button>
-        <button
-          type="button"
-          className={activeTab === 'report' ? 'btn-ref-teal' : 'btn-ref-outline'}
-          onClick={() => setActiveTab('report')}
-          data-testid="print-tab-report"
-        >
-          <FileSpreadsheet size={15} />
-          <span>{t('printStudio.reportTab')}</span>
+          <FileUp size={15} />
+          <span>{t('printStudio.importExternalBtn')}</span>
+          {activeExtEnabled && (
+            <span className="pill-badge pill-teal" style={{ fontSize: 10.5, padding: '2px 7px' }}>
+              {t('printStudio.externalActiveBadge')}
+            </span>
+          )}
         </button>
       </div>
+
+      {/* EXTERNAL TEMPLATE IMPORT PANEL */}
+      {showImportPanel && (
+        <div
+          className="ref-card ref-card-pad"
+          style={{ marginBottom: 18, border: '1.5px solid #0d9488', background: '#f8fafc' }}
+          data-testid="external-template-panel"
+        >
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 10, flexWrap: 'wrap', marginBottom: 12 }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+              <Code2 size={18} color="#0d9488" />
+              <strong style={{ color: '#0b2142', fontSize: 14.5 }}>
+                {t('printStudio.importPanelTitle')} — {activeTab === 'invoice' ? t('printStudio.invoiceTab') : t('printStudio.reportTab')}
+              </strong>
+            </div>
+            <button
+              type="button"
+              className="btn-ref-outline"
+              onClick={() => downloadSampleTemplate(activeTab)}
+              data-testid="download-sample-template-btn"
+            >
+              <Download size={14} />
+              <span>{t('printStudio.downloadSample')}</span>
+            </button>
+          </div>
+
+          {/* Drag & Drop Upload Zone */}
+          <div
+            onDragOver={(e) => { e.preventDefault(); setDragActive(true); }}
+            onDragLeave={() => setDragActive(false)}
+            onDrop={(e) => {
+              e.preventDefault();
+              setDragActive(false);
+              void handleUploadExternalFile(e.dataTransfer.files?.[0]);
+            }}
+            onClick={() => fileInputRef.current?.click()}
+            style={{
+              border: `2px dashed ${dragActive ? '#0d9488' : '#94a3b8'}`,
+              background: dragActive ? '#f0fdfa' : '#ffffff',
+              borderRadius: 12,
+              padding: '18px 14px',
+              textAlign: 'center',
+              cursor: 'pointer',
+              marginBottom: 12,
+            }}
+            data-testid="external-template-dropzone"
+          >
+            <input
+              ref={fileInputRef}
+              type="file"
+              accept=".html,.htm,.json"
+              style={{ display: 'none' }}
+              data-testid="external-template-file-input"
+              onChange={(e) => void handleUploadExternalFile(e.target.files?.[0])}
+            />
+            <Upload size={22} color="#0d9488" style={{ marginBottom: 6 }} />
+            <div style={{ fontWeight: 700, color: '#0b2142', fontSize: 13.5 }}>
+              {uploadingExt ? t('common.loading') : t('printStudio.importDropHint')}
+            </div>
+            {activeExtEnabled && activeExtName && (
+              <div style={{ marginTop: 6 }}>
+                <span className="pill-badge pill-teal" data-testid="active-external-template-name">
+                  {t('printStudio.externalActiveBadge')}: {activeExtName}
+                </span>
+              </div>
+            )}
+          </div>
+
+          {/* Security & Tenant Isolation Banner */}
+          <div style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 12, color: '#0f766e', background: '#f0fdfa', border: '1px solid #ccfbf1', borderRadius: 8, padding: '8px 10px', marginBottom: 12 }}>
+            <ShieldCheck size={16} style={{ flexShrink: 0 }} />
+            <span>{t('printStudio.securitySanitized')} {t('printStudio.tenantScopedNote')}</span>
+          </div>
+
+          {extWarnings.length > 0 && (
+            <div className="alert alert-error" style={{ marginBottom: 12, fontSize: 12 }} data-testid="sanitization-warnings">
+              {extWarnings.join(' ')}
+            </div>
+          )}
+
+          {/* Available Template Variables */}
+          <div style={{ marginBottom: 14 }} data-testid="template-variables-list">
+            <div style={{ fontSize: 12.5, fontWeight: 700, color: '#0b2142', marginBottom: 8 }}>
+              {t('printStudio.variablesTitle')}
+            </div>
+            <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
+              {activeVars.map((v) => (
+                <button
+                  key={v.token}
+                  type="button"
+                  onClick={() => void handleCopyToken(v.token)}
+                  style={{
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    gap: 6,
+                    padding: '4px 9px',
+                    borderRadius: 8,
+                    border: '1px solid #cbd5e1',
+                    background: '#ffffff',
+                    fontSize: 11.5,
+                    cursor: 'pointer',
+                    color: '#0b2142',
+                  }}
+                >
+                  <code dir="ltr" style={{ fontWeight: 800, color: '#0d9488' }}>{v.token}</code>
+                  <span style={{ color: '#475569' }}>{language === 'en' ? v.en : language === 'ckb' ? v.ckb : v.ar}</span>
+                </button>
+              ))}
+            </div>
+          </div>
+
+          {/* Action Buttons */}
+          <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}>
+            {canManage && (
+              <button
+                type="button"
+                className="btn-ref-teal"
+                disabled={saving || !activeExtEnabled}
+                onClick={() => void handleSave()}
+                data-testid="save-imported-template-btn"
+              >
+                <CheckCircle2 size={15} />
+                <span>{t('printStudio.saveImported')}</span>
+              </button>
+            )}
+            <button
+              type="button"
+              className="btn-ref-outline"
+              onClick={handleResetDefault}
+              data-testid="reset-external-template-btn"
+            >
+              <RotateCcw size={14} />
+              <span>{t('printStudio.resetDefault')}</span>
+            </button>
+          </div>
+        </div>
+      )}
 
       {msg && (
         <div className={`alert ${msg.type === 'success' ? 'alert-success' : 'alert-error'}`} style={{ marginBottom: 14 }}>
@@ -441,11 +778,30 @@ export const PrintStudioView: React.FC = () => {
 
           {/* LIVE INVOICE PREVIEW (Correctly Proportioned, Never Clipped!) */}
           <div className="ref-card ref-card-pad" style={{ background: '#f1f5f9' }} data-testid="invoice-live-preview">
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12, flexWrap: 'wrap', gap: 8 }}>
               <strong style={{ color: '#0b2142', fontSize: 13.5 }}>{t('settingsP9.printPreview')} ({invCfg.template === 'A4' ? 'A4' : '80mm'})</strong>
-              <span className="pill-badge pill-teal">{invCfg.language.toUpperCase()}</span>
+              <div style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
+                {invoiceExternalRendered && <span className="pill-badge pill-gold">{t('printStudio.externalActiveBadge')}</span>}
+                <span className="pill-badge pill-teal">{invCfg.language.toUpperCase()}</span>
+              </div>
             </div>
 
+            {invoiceExternalRendered ? (
+              <iframe
+                title="External Invoice Live Preview"
+                sandbox=""
+                srcDoc={buildExternalPreviewDocument(invoiceExternalRendered, invDir, 'LEDAR Invoice Preview', invCfg.margin_mm, false)}
+                style={{
+                  width: '100%',
+                  minHeight: 480,
+                  border: '1px solid #cbd5e1',
+                  borderRadius: 10,
+                  background: '#ffffff',
+                  boxShadow: '0 8px 26px rgba(11, 33, 66, 0.12)',
+                }}
+                data-testid="invoice-external-preview-iframe"
+              />
+            ) : (
             <div
               dir={invDir}
               style={{
@@ -545,6 +901,7 @@ export const PrintStudioView: React.FC = () => {
                 {invCfg.footer_note}
               </div>
             </div>
+            )}
           </div>
         </div>
       )}
@@ -626,11 +983,30 @@ export const PrintStudioView: React.FC = () => {
 
           {/* LIVE REPORT PREVIEW */}
           <div className="ref-card ref-card-pad" style={{ background: '#f1f5f9' }} data-testid="report-live-preview">
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12, flexWrap: 'wrap', gap: 8 }}>
               <strong style={{ color: '#0b2142', fontSize: 13.5 }}>{t('printStudio.reportPreviewTitle')}</strong>
-              <span className="pill-badge pill-teal">A4</span>
+              <div style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
+                {reportExternalRendered && <span className="pill-badge pill-gold">{t('printStudio.externalActiveBadge')}</span>}
+                <span className="pill-badge pill-teal">A4</span>
+              </div>
             </div>
 
+            {reportExternalRendered ? (
+              <iframe
+                title="External Report Live Preview"
+                sandbox=""
+                srcDoc={buildExternalPreviewDocument(reportExternalRendered, dir, 'LEDAR Report Preview', repCfg.margin_mm, false)}
+                style={{
+                  width: '100%',
+                  minHeight: 460,
+                  border: '1px solid #cbd5e1',
+                  borderRadius: 10,
+                  background: '#ffffff',
+                  boxShadow: '0 8px 26px rgba(11, 33, 66, 0.12)',
+                }}
+                data-testid="report-external-preview-iframe"
+              />
+            ) : (
             <div
               dir={dir}
               style={{
@@ -699,6 +1075,7 @@ export const PrintStudioView: React.FC = () => {
                 </div>
               )}
             </div>
+            )}
           </div>
         </div>
       )}

@@ -1,3 +1,8 @@
+import {
+  buildExternalPreviewDocument,
+  renderExternalTemplate,
+} from './externalPrintTemplates';
+
 export function exportTableToExcel(
   filename: string,
   headers: string[],
@@ -49,6 +54,9 @@ export function printTableReport(
     margin_mm: 12,
     header_note: '',
     footer_note: 'LEDAR | ليدار',
+    external_template_enabled: false,
+    external_template_html: '',
+    external_template_name: '',
   };
   try {
     const raw = localStorage.getItem('ledar_print_settings');
@@ -65,6 +73,33 @@ export function printTableReport(
       .replace(/&/g, '&amp;')
       .replace(/</g, '&lt;')
       .replace(/>/g, '&gt;');
+  const tableHtml = `<table>
+    <thead><tr>${headers.map((h) => `<th>${esc(h)}</th>`).join('')}</tr></thead>
+    <tbody>
+      ${rows.map((r) => `<tr>${r.map((c) => `<td>${esc(c)}</td>`).join('')}</tr>`).join('')}
+    </tbody>
+  </table>`;
+
+  if (rep.external_template_enabled && rep.external_template_html?.trim()) {
+    const logoHtml = `<div style="display:inline-flex;align-items:center;gap:6px;padding:6px 10px;border-radius:10px;background:${rep.primary_color};color:#fff;font-weight:900;font-size:13px">LEDAR <span style="color:#e2b75b">| ليدار</span></div>`;
+    const rendered = renderExternalTemplate(rep.external_template_html, {
+      company_name: companyName,
+      company_logo: rep.show_logo ? logoHtml : '',
+      company_phone: '',
+      company_address: '',
+      report_title: title,
+      header_note: rep.header_note || '',
+      print_date: new Date().toISOString().slice(0, 10),
+      table_html: tableHtml,
+      footer_note: rep.footer_note || 'LEDAR | ليدار',
+      page_number: '1 / 1',
+    });
+    const extDoc = buildExternalPreviewDocument(rendered, dir, title, Number(rep.margin_mm) || 12, true);
+    win.document.open();
+    win.document.write(extDoc);
+    win.document.close();
+    return;
+  }
   const html = `<!doctype html>
 <html dir="${dir}">
 <head>

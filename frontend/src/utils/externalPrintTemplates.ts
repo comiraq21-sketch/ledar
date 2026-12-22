@@ -1,0 +1,179 @@
+export interface TemplatePlaceholderDef {
+  token: string;
+  ar: string;
+  en: string;
+  ckb: string;
+}
+
+export const INVOICE_TEMPLATE_VARS: TemplatePlaceholderDef[] = [
+  { token: '{{company_name}}', ar: 'اسم الشركة', en: 'Company Name', ckb: 'ناوی کۆمپانیا' },
+  { token: '{{company_logo}}', ar: 'شعار الشركة', en: 'Company Logo', ckb: 'لۆگۆی کۆمپانیا' },
+  { token: '{{company_phone}}', ar: 'هاتف الشركة', en: 'Company Phone', ckb: 'مۆبایلی کۆمپانیا' },
+  { token: '{{company_address}}', ar: 'عنوان الشركة', en: 'Company Address', ckb: 'ناونیشانی کۆمپانیا' },
+  { token: '{{company_tax_id}}', ar: 'الرقم الضريبي', en: 'Tax Number', ckb: 'ژمارەی باج' },
+  { token: '{{invoice_number}}', ar: 'رقم الفاتورة', en: 'Invoice Number', ckb: 'ژمارەی پسوولە' },
+  { token: '{{invoice_date}}', ar: 'تاريخ الفاتورة', en: 'Invoice Date', ckb: 'بەرواری پسوولە' },
+  { token: '{{branch_name}}', ar: 'اسم الفرع', en: 'Branch Name', ckb: 'ناوی لق' },
+  { token: '{{customer_name}}', ar: 'اسم العميل', en: 'Customer Name', ckb: 'ناوی کڕیار' },
+  { token: '{{items_table}}', ar: 'جدول البنود الكامل', en: 'Items Table HTML', ckb: 'خشتەی بابەتەکان' },
+  { token: '{{subtotal}}', ar: 'المجموع الفرعي', en: 'Subtotal', ckb: 'کۆی لاوەکی' },
+  { token: '{{discount}}', ar: 'الخصم', en: 'Discount', ckb: 'داشکاندن' },
+  { token: '{{total}}', ar: 'الإجمالي النهائي', en: 'Grand Total', ckb: 'کۆی گشتی' },
+  { token: '{{paid}}', ar: 'المدفوع', en: 'Paid Amount', ckb: 'دراو' },
+  { token: '{{remaining}}', ar: 'المتبقي', en: 'Remaining', ckb: 'ماوە' },
+  { token: '{{currency}}', ar: 'العملة', en: 'Currency', ckb: 'دراو' },
+  { token: '{{footer_note}}', ar: 'ملاحظة أسفل الفاتورة', en: 'Footer Note', ckb: 'تێبینی خوارەوە' },
+  { token: '{{print_date}}', ar: 'تاريخ الطباعة', en: 'Print Date', ckb: 'بەرواری چاپکردن' },
+];
+
+export const REPORT_TEMPLATE_VARS: TemplatePlaceholderDef[] = [
+  { token: '{{company_name}}', ar: 'اسم الشركة', en: 'Company Name', ckb: 'ناوی کۆمپانیا' },
+  { token: '{{company_logo}}', ar: 'شعار الشركة', en: 'Company Logo', ckb: 'لۆگۆی کۆمپانیا' },
+  { token: '{{company_phone}}', ar: 'هاتف الشركة', en: 'Company Phone', ckb: 'مۆبایلی کۆمپانیا' },
+  { token: '{{company_address}}', ar: 'عنوان الشركة', en: 'Company Address', ckb: 'ناونیشانی کۆمپانیا' },
+  { token: '{{report_title}}', ar: 'عنوان التقرير / السند', en: 'Report / Voucher Title', ckb: 'ناونیشانی ڕاپۆرت / بەڵگەنامە' },
+  { token: '{{header_note}}', ar: 'ملاحظة الترويسة', en: 'Header Note', ckb: 'تێبینی سەرەوە' },
+  { token: '{{print_date}}', ar: 'تاريخ الطباعة', en: 'Print Date', ckb: 'بەرواری چاپکردن' },
+  { token: '{{table_html}}', ar: 'جدول بيانات التقرير', en: 'Report Data Table HTML', ckb: 'خشتەی داتای ڕاپۆرت' },
+  { token: '{{footer_note}}', ar: 'نص التذييل', en: 'Footer Note', ckb: 'دەقی خوارەوە' },
+  { token: '{{page_number}}', ar: 'رقم الصفحة', en: 'Page Number', ckb: 'ژمارەی لاپەڕە' },
+];
+
+export const SAMPLE_INVOICE_EXTERNAL_HTML = `<!doctype html>
+<style>
+  .ledar-ext-inv { font-family: 'IBM Plex Sans Arabic', 'Inter', Arial, sans-serif; color: #0b2142; padding: 18px; background: #fff; }
+  .ledar-ext-hdr { display: flex; justify-content: space-between; align-items: center; gap: 12px; border-bottom: 3px solid #0b2142; padding-bottom: 12px; margin-bottom: 14px; }
+  .ledar-ext-title { font-size: 20px; font-weight: 800; color: #0b2142; margin: 0; }
+  .ledar-ext-meta { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 8px; background: #f0fdfa; border: 1px solid #99f6e4; border-radius: 10px; padding: 10px 14px; margin-bottom: 14px; font-size: 12.5px; }
+  .ledar-ext-inv table { width: 100%; border-collapse: collapse; margin-bottom: 14px; font-size: 12.5px; }
+  .ledar-ext-inv th { background: #0b2142; color: #ffffff; padding: 8px 10px; text-align: start; font-weight: 700; }
+  .ledar-ext-inv td { border-bottom: 1px solid #e2e8f0; padding: 8px 10px; }
+  .ledar-ext-totals { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; background: #f8fafc; border-inline-start: 4px solid #c99a3b; border-radius: 8px; padding: 12px; font-size: 13px; }
+  .ledar-ext-foot { margin-top: 16px; border-top: 1px dashed #cbd5e1; padding-top: 10px; text-align: center; font-size: 11.5px; color: #475569; }
+</style>
+<div class="ledar-ext-inv">
+  <div class="ledar-ext-hdr">
+    <div>
+      <h1 class="ledar-ext-title">{{company_name}}</h1>
+      <div style="font-size:12px;color:#475569;margin-top:4px">{{company_phone}} • {{company_address}}</div>
+      <div style="font-size:11px;color:#64748b">TAX: {{company_tax_id}}</div>
+    </div>
+    <div>{{company_logo}}</div>
+  </div>
+  <div class="ledar-ext-meta">
+    <div><strong>رقم الفاتورة:</strong> <span dir="ltr">{{invoice_number}}</span></div>
+    <div><strong>التاريخ:</strong> <span dir="ltr">{{invoice_date}}</span></div>
+    <div><strong>العميل:</strong> {{customer_name}}</div>
+    <div><strong>الفرع:</strong> {{branch_name}}</div>
+  </div>
+  {{items_table}}
+  <div class="ledar-ext-totals">
+    <div><div style="color:#64748b;font-size:11px">الإجمالي</div><strong dir="ltr">{{total}} {{currency}}</strong></div>
+    <div><div style="color:#64748b;font-size:11px">المدفوع</div><strong style="color:#059669" dir="ltr">{{paid}} {{currency}}</strong></div>
+    <div><div style="color:#64748b;font-size:11px">المتبقي</div><strong style="color:#dc2626" dir="ltr">{{remaining}} {{currency}}</strong></div>
+  </div>
+  <div class="ledar-ext-foot">{{footer_note}} — {{print_date}}</div>
+</div>`;
+
+export const SAMPLE_REPORT_EXTERNAL_HTML = `<!doctype html>
+<style>
+  .ledar-ext-rep { font-family: 'IBM Plex Sans Arabic', 'Inter', Arial, sans-serif; color: #0b2142; padding: 18px; background: #fff; }
+  .ledar-ext-rep-hdr { display: flex; justify-content: space-between; align-items: center; gap: 12px; border-bottom: 3px solid #0d9488; padding-bottom: 12px; margin-bottom: 14px; }
+  .ledar-ext-rep-co { font-size: 18px; font-weight: 800; color: #0b2142; }
+  .ledar-ext-rep-title { font-size: 14px; font-weight: 700; color: #0d9488; margin-top: 4px; }
+  .ledar-ext-rep table { width: 100%; border-collapse: collapse; font-size: 12.5px; }
+  .ledar-ext-rep th { background: #0b2142; color: #fff; padding: 8px 10px; text-align: start; }
+  .ledar-ext-rep td { border-bottom: 1px solid #e2e8f0; padding: 8px 10px; }
+  .ledar-ext-rep tr:nth-child(even) td { background: #f8fafc; }
+  .ledar-ext-rep-foot { margin-top: 16px; border-top: 1px dashed #cbd5e1; padding-top: 8px; display: flex; justify-content: space-between; font-size: 11.5px; color: #475569; }
+</style>
+<div class="ledar-ext-rep">
+  <div class="ledar-ext-rep-hdr">
+    <div>
+      <div class="ledar-ext-rep-co">{{company_name}}</div>
+      <div class="ledar-ext-rep-title">{{report_title}}</div>
+      <div style="font-size:11.5px;color:#64748b;margin-top:2px">{{header_note}}</div>
+    </div>
+    <div style="text-align:end">
+      <div>{{company_logo}}</div>
+      <div style="font-size:11px;color:#64748b;margin-top:4px" dir="ltr">{{print_date}}</div>
+    </div>
+  </div>
+  {{table_html}}
+  <div class="ledar-ext-rep-foot">
+    <span>{{footer_note}}</span>
+    <span>{{page_number}}</span>
+  </div>
+</div>`;
+
+export function escapeHtmlText(v: string | number | null | undefined): string {
+  return String(v ?? '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;');
+}
+
+export function sanitizeTemplateHtmlClient(rawHtml: string): string {
+  return (rawHtml || '')
+    .replace(/<\s*(script|iframe|object|embed|applet|form|frame|frameset)\b[^>]*>[\s\S]*?<\s*\/\s*\1\s*>/gi, '')
+    .replace(/<\s*\/?\s*(script|iframe|object|embed|applet|form|frame|frameset|meta|base|link)\b[^>]*>/gi, '')
+    .replace(/\s+on[a-z0-9_-]+\s*=\s*(?:"[^"]*"|'[^']*'|[^\s>]+)/gi, '')
+    .replace(/(href|src|action|xlink:href)\s*=\s*(["']?)\s*(?:javascript|vbscript|data\s*:\s*text\/html|data\s*:\s*application)[^"'\s>]*\2/gi, '$1="#"')
+    .replace(/(?:@import\b[^;]*;?|expression\s*\([^)]*\)|behavior\s*:[^;"']*;?|-moz-binding\s*:[^;"']*;?)/gi, '');
+}
+
+export function renderExternalTemplate(
+  templateHtml: string,
+  values: Record<string, string>,
+  rawHtmlKeys: string[] = ['items_table', 'table_html', 'company_logo']
+): string {
+  const safeTemplate = sanitizeTemplateHtmlClient(templateHtml);
+  const rawSet = new Set(rawHtmlKeys);
+  return safeTemplate.replace(/\{\{\s*([a-zA-Z0-9_]+)\s*\}\}/g, (_match, key: string) => {
+    const val = values[key] ?? '';
+    return rawSet.has(key) ? val : escapeHtmlText(val);
+  });
+}
+
+export function buildExternalPreviewDocument(
+  renderedBody: string,
+  dir: 'rtl' | 'ltr',
+  title: string,
+  marginMm = 12,
+  autoPrint = false
+): string {
+  return `<!doctype html>
+<html dir="${dir}">
+<head>
+<meta charset="utf-8" />
+<title>${escapeHtmlText(title)}</title>
+<style>
+  @page { margin: ${Number(marginMm) || 12}mm; }
+  html, body { margin: 0; padding: 0; background: #ffffff; font-family: 'IBM Plex Sans Arabic', 'Inter', Arial, sans-serif; color: #0b2142; }
+  img { max-width: 100%; height: auto; }
+</style>
+</head>
+<body>
+${renderedBody}
+${autoPrint ? '<script>window.onload=function(){window.print();};</script>' : ''}
+</body>
+</html>`;
+}
+
+export function downloadSampleTemplate(target: 'invoice' | 'report'): void {
+  const content = target === 'invoice' ? SAMPLE_INVOICE_EXTERNAL_HTML : SAMPLE_REPORT_EXTERNAL_HTML;
+  const filename =
+    target === 'invoice'
+      ? 'ledar-invoice-template-sample.html'
+      : 'ledar-report-template-sample.html';
+  const blob = new Blob([content], { type: 'text/html;charset=utf-8' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = filename;
+  document.body.appendChild(a);
+  a.click();
+  document.body.removeChild(a);
+  URL.revokeObjectURL(url);
+}

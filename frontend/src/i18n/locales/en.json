@@ -1042,6 +1042,19 @@
     "showPrintDate": "Show Print Date",
     "headerNote": "Header Note (optional)",
     "reportPreviewTitle": "Reports & Vouchers Print Preview",
-    "pageOf": "Page 1 of 1"
+    "pageOf": "Page 1 of 1",
+    "importExternalBtn": "Import External Design Template",
+    "importPanelTitle": "Import External Template (HTML/CSS or LEDAR JSON)",
+    "importDropHint": "Drag & drop your template file here, or click to select (.html / .htm / .json)",
+    "chooseTemplateFile": "Choose Template File",
+    "downloadSample": "Download Sample Template",
+    "variablesTitle": "Available Template Placeholders (click to copy)",
+    "variableCopied": "Copied placeholder:",
+    "saveImported": "Save Imported Design",
+    "externalActiveBadge": "External Template Active",
+    "securitySanitized": "Template was security-scanned and sanitized server-side against scripts and unsafe markup.",
+    "importSuccess": "Template imported & previewed live — click 'Save Imported Design' to apply.",
+    "externalResetDone": "Default design restored and external template cleared.",
+    "tenantScopedNote": "This template is isolated to your company only and cannot be seen by any other tenant."
   }
 }
