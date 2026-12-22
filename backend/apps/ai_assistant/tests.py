@@ -91,7 +91,7 @@ class Phase10AIAssistantTests(TestCase):
         )
         StockMovement.objects.create(
             company=self.company, warehouse=wh, product=p_ok,
-            movement_type=StockMovement.MovementType.OPENING, movement_date=date.today(),
+            movement_type=StockMovement.MovementType.OPENING_IN, movement_date=date.today(),
             quantity_in=Decimal("154.000"), quantity_out=Decimal("0.000"),
             unit_cost_iqd=Decimal("30000.00"), created_by=self.owner,
         )
