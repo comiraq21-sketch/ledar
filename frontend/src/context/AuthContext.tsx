@@ -3,6 +3,7 @@ import { apiRequest } from '../api/client';
 import type { SessionPayload } from '../api/types';
 import { useI18n } from '../i18n/I18nContext';
 import type { LanguageCode } from '../i18n/types';
+import { syncCompanyPrintCache } from '../utils/printRenderer';
 
 interface AuthContextValue {
   session: SessionPayload | null;
@@ -28,6 +29,9 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       const userLang = payload?.user?.preferred_language;
       if (userLang === 'ar' || userLang === 'en' || userLang === 'ckb') {
         setLanguage(userLang);
+      }
+      if (payload?.active_company) {
+        syncCompanyPrintCache(payload.active_company);
       }
     },
     [setLanguage]
@@ -78,6 +82,9 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       body: { company_id: companyId },
     });
     setSession(data);
+    if (data.active_company) {
+      syncCompanyPrintCache(data.active_company);
+    }
     return data;
   }, []);
 

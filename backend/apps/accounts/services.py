@@ -319,6 +319,13 @@ class AuthService:
                     "code": active_company.code,
                     "base_currency": active_company.base_currency,
                     "secondary_currency": active_company.secondary_currency,
+                    "phone": active_company.phone,
+                    "address": active_company.address,
+                    "tax_number": active_company.tax_number,
+                    "invoice_footer_note": active_company.invoice_footer_note,
+                    "print_template": active_company.print_template,
+                    "print_settings": active_company.print_settings or {},
+                    "logo_url": active_company.logo_url,
                 }
                 if active_company
                 else None

@@ -18,6 +18,13 @@ export interface CompanySummary {
   branch_scope?: BranchScopeCode;
   base_currency?: string;
   secondary_currency?: string;
+  phone?: string;
+  address?: string;
+  tax_number?: string;
+  invoice_footer_note?: string;
+  print_template?: 'A4' | 'THERMAL_80';
+  print_settings?: Record<string, unknown>;
+  logo_url?: string | null;
 }
 
 export interface BranchSummary {

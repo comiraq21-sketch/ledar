@@ -25,6 +25,10 @@ import {
   renderExternalTemplate,
   REPORT_TEMPLATE_VARS,
 } from '../../utils/externalPrintTemplates';
+import {
+  renderSalesInvoiceDocument,
+  syncCompanyPrintCache,
+} from '../../utils/printRenderer';
 import { printTableReport } from '../../utils/tableExport';
 
 export interface InvoicePrintConfig {
@@ -157,7 +161,7 @@ export const PrintStudioView: React.FC = () => {
       };
       setInvCfg(mergedInv);
       setRepCfg(mergedRep);
-      localStorage.setItem('ledar_print_settings', JSON.stringify({ invoice: mergedInv, report: mergedRep }));
+      syncCompanyPrintCache({ ...res, print_settings: { invoice: mergedInv, report: mergedRep } });
     } catch {
       // ignore
     }
@@ -181,7 +185,12 @@ export const PrintStudioView: React.FC = () => {
           print_settings: bundle,
         },
       });
-      localStorage.setItem('ledar_print_settings', JSON.stringify(bundle));
+      syncCompanyPrintCache({
+        ...(company || { name: t('brand.name') }),
+        print_template: invCfg.template,
+        invoice_footer_note: invCfg.footer_note,
+        print_settings: bundle,
+      });
       await refreshSession();
       setMsg({ type: 'success', text: t('settingsP9.savedSuccess') });
     } catch (err) {
@@ -367,45 +376,56 @@ export const PrintStudioView: React.FC = () => {
   };
 
   const handleTestPrintInvoice = () => {
-    const win = window.open('', '_blank', 'width=900,height=720');
+    const win = window.open('', '_blank', invCfg.template === 'THERMAL_80' ? 'width=420,height=680' : 'width=940,height=760');
     if (!win) return;
-    const extRendered = renderSampleInvoiceExternalHtml();
-    if (extRendered) {
-      win.document.open();
-      win.document.write(buildExternalPreviewDocument(extRendered, invDir, 'LEDAR External Invoice Preview', invCfg.margin_mm, true));
-      win.document.close();
-      return;
-    }
-    const isThermal = invCfg.template === 'THERMAL_80';
-    const px = fontPx(invCfg.font_size);
-    const html = `<!doctype html><html dir="${invDir}"><head><meta charset="utf-8" /><title>LEDAR Invoice Preview</title>
-    <style>
-      @page { size: ${isThermal ? '80mm auto' : 'A4'}; margin: ${invCfg.margin_mm}mm; }
-      body { font-family: 'IBM Plex Sans Arabic', 'Inter', Arial, sans-serif; color: #0b2142; font-size: ${px}px; margin: 0; padding: ${isThermal ? '8px' : '16px'}; }
-      .hdr { display:flex; justify-content:space-between; align-items:center; border-bottom: 2px solid ${invCfg.primary_color}; padding-bottom: 10px; margin-bottom: 12px; }
-      table { width:100%; border-collapse:collapse; margin-top: 10px; }
-      th { background: ${invCfg.primary_color}; color: #fff; padding: 7px 8px; text-align: start; font-size: ${px - 0.5}px; }
-      td { border-bottom: 1px solid #e2e8f0; padding: 7px 8px; }
-      .totals { margin-top: 12px; border-top: 2px solid ${invCfg.accent_color}; padding-top: 8px; display:flex; justify-content:space-between; font-weight:800; }
-      .foot { margin-top: 16px; border-top: 1px dashed #cbd5e1; padding-top: 8px; text-align:center; color:#475569; font-size: ${px - 1}px; }
-    </style></head><body>
-      <div class="hdr">
-        <div>
-          <div style="font-weight:800;font-size:${px + 4}px;color:${invCfg.primary_color}">${company?.name || 'LEDAR | ليدار'}</div>
-          ${invCfg.show_company_info ? `<div style="color:#475569">${company?.phone || ''} • ${company?.address || ''}</div>` : ''}
-          ${invCfg.show_tax_number && company?.tax_number ? `<div style="color:#64748b">TAX: ${company.tax_number}</div>` : ''}
-        </div>
-        ${invCfg.show_logo ? `<div style="font-weight:900;font-size:18px;color:${invCfg.primary_color}">LEDAR <span style="color:${invCfg.accent_color}">| ليدار</span></div>` : ''}
-      </div>
-      <table>
-        <thead><tr>${invCfg.columns_order.map((c) => `<th>${colLabels[c]}</th>`).join('')}</tr></thead>
-        <tbody>${SAMPLE_LINES.map((ln) => `<tr>${invCfg.columns_order.map((c) => `<td>${c === 'product' ? ln.name : ln[c as keyof typeof ln]}</td>`).join('')}</tr>`).join('')}</tbody>
-      </table>
-      <div class="totals"><span>${t('reports.col.total')}: 1,200,000 IQD</span><span>${t('reports.paid')}: 1,000,000</span><span style="color:#dc2626">${t('reports.remaining')}: 200,000</span></div>
-      ${invCfg.show_signature ? `<div style="margin-top:26px;display:flex;justify-content:space-between"><span>${t('printStudio.sellerSig')}: __________</span><span>${t('printStudio.receiverSig')}: __________</span></div>` : ''}
-      <div class="foot">${invCfg.footer_note}</div>
-      <script>window.onload=function(){window.print();};</script>
-    </body></html>`;
+    const html = renderSalesInvoiceDocument(
+      {
+        invoice_number: 'INV-2026-0001',
+        invoice_date: '2026-12-22',
+        status_label: t('sales.status.POSTED'),
+        customer_name: 'TEST - أسواق الرافدين',
+        branch_name: 'TEST - فرع بغداد',
+        currency: 'د.ع',
+        subtotal: '1,210,000',
+        discount: '10,000',
+        total: '1,200,000',
+        paid: '1,000,000',
+        remaining: '200,000',
+        lines: SAMPLE_LINES,
+      },
+      {
+        name: company?.name || 'TEST - شركة ليدار التجريبية',
+        phone: company?.phone || '0770 123 4567',
+        address: company?.address || 'بغداد — المنصور',
+        tax_number: company?.tax_number || 'IQ-TAX-2026-0099',
+        logo_url: company?.logo_url ?? null,
+      },
+      invCfg,
+      {
+        invoiceTitle: t('sales.print.invoiceTitle'),
+        invoiceNumber: t('reports.col.invoiceNumber'),
+        date: t('accounting.entry.date'),
+        status: t('common.status'),
+        customer: t('sales.invoices.customer'),
+        branch: t('common.branch'),
+        currency: t('accounting.entry.currency'),
+        subtotal: t('sales.invoices.subtotal'),
+        discount: t('sales.invoices.discount'),
+        total: t('sales.invoices.total'),
+        paid: t('sales.invoices.paid'),
+        remaining: t('sales.invoices.remaining'),
+        sellerSig: t('printStudio.sellerSig'),
+        receiverSig: t('printStudio.receiverSig'),
+        cols: {
+          code: colLabels.code,
+          product: colLabels.product,
+          qty: colLabels.qty,
+          price: colLabels.price,
+          total: colLabels.total,
+        },
+      },
+      { autoPrint: true }
+    );
     win.document.open();
     win.document.write(html);
     win.document.close();
