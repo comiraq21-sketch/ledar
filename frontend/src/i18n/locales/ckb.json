@@ -867,7 +867,21 @@
     "byCategory": "پوختە بەپێی پۆل",
     "customerPlaceholder": "فلتەری کڕیار...",
     "supplierPlaceholder": "فلتەری دابینکەر...",
-    "closeDetail": "داخستنی وردەکاری"
+    "closeDetail": "داخستنی وردەکاری",
+    "col": {
+      "total": "کۆی گشتی",
+      "entryNumber": "ژمارەی قەید",
+      "invoiceNumber": "ژمارەی پسوولە",
+      "customer": "کڕیار",
+      "supplier": "دابینکەر",
+      "invoiceTotal": "کۆی گشتی",
+      "paid": "پارەدراو",
+      "image": "وێنە",
+      "code": "کۆد",
+      "productName": "بەرهەم",
+      "qtyTotal": "کۆی بڕ",
+      "avgCost": "تێکڕای تێچوو"
+    }
   },
   "mobile": {
     "home": "سەرەکی",

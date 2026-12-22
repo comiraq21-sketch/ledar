@@ -867,7 +867,21 @@
     "byCategory": "Summary by Category",
     "customerPlaceholder": "Filter customer...",
     "supplierPlaceholder": "Filter supplier...",
-    "closeDetail": "Close Details"
+    "closeDetail": "Close Details",
+    "col": {
+      "total": "Total",
+      "entryNumber": "Entry No.",
+      "invoiceNumber": "Invoice No.",
+      "customer": "Customer",
+      "supplier": "Supplier",
+      "invoiceTotal": "Total",
+      "paid": "Paid",
+      "image": "Image",
+      "code": "Code",
+      "productName": "Product",
+      "qtyTotal": "Total Qty",
+      "avgCost": "Avg Cost"
+    }
   },
   "mobile": {
     "home": "Home",

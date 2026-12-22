@@ -168,7 +168,7 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
       headers = [t('accounting.chart.code'), t('accounting.chart.name'), t('reports.debitTotal'), t('reports.creditTotal'), t('reports.balanceDebit'), t('reports.balanceCredit')];
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
       rows = (data.rows ?? []).map((r: any) => [r.code, r.name, r.debit, r.credit, r.balance_debit, r.balance_credit]);
-      rows.push(['', t('common.total'), data.totals?.total_debit ?? '0', data.totals?.total_credit ?? '0', data.totals?.total_balance_debit ?? '0', data.totals?.total_balance_credit ?? '0']);
+      rows.push(['', t('reports.col.total'), data.totals?.total_debit ?? '0', data.totals?.total_credit ?? '0', data.totals?.total_balance_debit ?? '0', data.totals?.total_balance_credit ?? '0']);
     } else if (kind === 'pnl') {
       headers = [t('accounting.entry.description'), t('treasury.amount')];
       rows = [
@@ -183,18 +183,18 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
         [t('reports.netProfit'), data.net_profit],
       ];
     } else if (kind === 'sales') {
-      headers = [t('sales.invoiceNumber'), t('accounting.entry.date'), t('accounting.entry.branch'), t('sales.customer'), t('sales.total'), t('sales.paid'), t('sales.remaining')];
+      headers = [t('reports.col.invoiceNumber'), t('accounting.entry.date'), t('accounting.entry.branch'), t('reports.col.customer'), t('reports.col.invoiceTotal'), t('reports.col.paid'), t('sales.remaining')];
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
       rows = (data.invoices ?? []).map((i: any) => [i.invoice_number, i.invoice_date, i.branch_name, i.customer_name, `${i.total_amount} ${i.currency}`, `${i.paid_amount} ${i.currency}`, `${i.remaining_amount} ${i.currency}`]);
     } else if (kind === 'purchases') {
-      headers = [t('purchases.invoiceNumber'), t('accounting.entry.date'), t('accounting.entry.branch'), t('purchases.supplier'), t('sales.total'), t('reports.paid'), t('sales.remaining')];
+      headers = [t('reports.col.invoiceNumber'), t('accounting.entry.date'), t('accounting.entry.branch'), t('reports.col.supplier'), t('reports.col.invoiceTotal'), t('reports.paid'), t('sales.remaining')];
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
       rows = (data.invoices ?? []).map((i: any) => [i.invoice_number, i.invoice_date, i.branch_name, i.supplier_name, `${i.total_amount} ${i.currency}`, `${i.paid_amount} ${i.currency}`, `${i.remaining_amount} ${i.currency}`]);
     } else if (kind === 'inventory') {
-      headers = [t('inventory.product.code'), t('inventory.product.name'), t('inventory.table.total'), t('inventory.table.avgCost'), t('reports.totalValue')];
+      headers = [t('reports.col.code'), t('reports.col.productName'), t('reports.col.qtyTotal'), t('reports.col.avgCost'), t('reports.totalValue')];
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
       rows = (data.products ?? []).map((p: any) => [p.code, p.name, p.total_quantity, p.average_cost_iqd, p.total_value_iqd]);
-      rows.push(['', t('common.total'), data.totals?.total_quantity ?? '0', '', data.totals?.total_value_iqd ?? '0']);
+      rows.push(['', t('reports.col.total'), data.totals?.total_quantity ?? '0', '', data.totals?.total_value_iqd ?? '0']);
     } else if (kind === 'cash_banks') {
       headers = [t('accounting.chart.code'), t('treasury.cashAccount'), t('accounting.entry.branch'), t('accounting.entry.currency'), t('reports.periodIn'), t('reports.periodOut'), t('reports.currentBalance')];
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -348,7 +348,7 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
                 </tbody>
                 <tfoot>
                   <tr style={{ background: '#f1f5f9', fontWeight: 800 }}>
-                    <td colSpan={2}>{t('common.total')}</td>
+                    <td colSpan={2}>{t('reports.col.total')}</td>
                     <td dir="ltr" className="num-cell">{formatDecimalString(data.totals.total_debit, true)}</td>
                     <td dir="ltr" className="num-cell">{formatDecimalString(data.totals.total_credit, true)}</td>
                     <td dir="ltr" className="num-cell" style={{ color: '#059669' }}>{formatDecimalString(data.totals.total_balance_debit, true)}</td>
@@ -507,11 +507,11 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
               <table className="navy-table">
                 <thead>
                   <tr>
-                    <th>{t('sales.invoiceNumber')}</th>
+                    <th>{t('reports.col.invoiceNumber')}</th>
                     <th>{t('accounting.entry.date')}</th>
                     <th>{t('accounting.entry.branch')}</th>
-                    <th>{kind === 'sales' ? t('sales.customer') : t('purchases.supplier')}</th>
-                    <th>{t('sales.total')}</th>
+                    <th>{kind === 'sales' ? t('reports.col.customer') : t('reports.col.supplier')}</th>
+                    <th>{t('reports.col.invoiceTotal')}</th>
                     <th>{kind === 'sales' ? t('reports.collected') : t('reports.paid')}</th>
                     <th>{t('reports.remaining')}</th>
                   </tr>
@@ -562,7 +562,7 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
                   </div>
                   <div style={{ fontWeight: 700, marginBottom: 6 }}>{kind === 'sales' ? inv.customer_name : inv.supplier_name}</div>
                   <div className="mobile-card-grid">
-                    <div><span>{t('sales.total')}</span><strong dir="ltr">{formatDecimalString(inv.total_amount, true)} {inv.currency}</strong></div>
+                    <div><span>{t('reports.col.invoiceTotal')}</span><strong dir="ltr">{formatDecimalString(inv.total_amount, true)} {inv.currency}</strong></div>
                     <div><span>{t('reports.remaining')}</span><strong dir="ltr" style={{ color: '#dc2626' }}>{formatDecimalString(inv.remaining_amount, true)}</strong></div>
                   </div>
                 </div>
@@ -586,7 +586,7 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
             <div className="kpi-card">
               <div className="kpi-icon" style={{ background: '#0d9488' }}><Package size={20} color="#fff" /></div>
               <div className="kpi-body">
-                <div className="kpi-label">{t('inventory.table.total')}</div>
+                <div className="kpi-label">{t('reports.col.qtyTotal')}</div>
                 <div className="kpi-value" dir="ltr">{formatDecimalString(data.totals.total_quantity, true)}</div>
               </div>
             </div>
@@ -604,13 +604,13 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
               <table className="navy-table">
                 <thead>
                   <tr>
-                    <th style={{ width: 64 }}>{t('inventory.product.imageLabel')}</th>
-                    <th>{t('inventory.product.code')}</th>
-                    <th>{t('inventory.product.name')}</th>
+                    <th style={{ width: 64 }}>{t('reports.col.image')}</th>
+                    <th>{t('reports.col.code')}</th>
+                    <th>{t('reports.col.productName')}</th>
                     {/* eslint-disable-next-line @typescript-eslint/no-explicit-any */}
                     {(data.warehouses ?? []).map((w: any) => <th key={w.id}>{w.name}</th>)}
-                    <th>{t('inventory.table.total')}</th>
-                    <th>{t('inventory.table.avgCost')}</th>
+                    <th>{t('reports.col.qtyTotal')}</th>
+                    <th>{t('reports.col.avgCost')}</th>
                     <th>{t('reports.totalValue')}</th>
                     <th>{t('accounting.entry.status')}</th>
                   </tr>
@@ -645,7 +645,7 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
                 </tbody>
                 <tfoot>
                   <tr style={{ background: '#f1f5f9', fontWeight: 800 }}>
-                    <td colSpan={3 + (data.warehouses?.length ?? 0)}>{t('common.total')}</td>
+                    <td colSpan={3 + (data.warehouses?.length ?? 0)}>{t('reports.col.total')}</td>
                     <td dir="ltr" className="num-cell">{formatDecimalString(data.totals.total_quantity, true)}</td>
                     <td />
                     <td dir="ltr" className="num-cell">{formatDecimalString(data.totals.total_value_iqd, true)} {t('common.iqdShort')}</td>
@@ -669,7 +669,7 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
                     </span>
                   </div>
                   <div className="mobile-card-grid">
-                    <div><span>{t('inventory.table.total')}</span><strong dir="ltr">{formatDecimalString(p.total_quantity, true)}</strong></div>
+                    <div><span>{t('reports.col.qtyTotal')}</span><strong dir="ltr">{formatDecimalString(p.total_quantity, true)}</strong></div>
                     <div><span>{t('reports.totalValue')}</span><strong dir="ltr">{formatDecimalString(p.total_value_iqd, true)} {t('common.iqdShort')}</strong></div>
                   </div>
                 </div>
@@ -923,7 +923,7 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
                   <thead>
                     <tr>
                       <th>{t('accounting.entry.date')}</th>
-                      <th>{t('accounting.entry.entryNumber')}</th>
+                      <th>{t('reports.col.entryNumber')}</th>
                       <th>{t('accounting.entry.description')}</th>
                       <th>{t('reports.debitTotal')}</th>
                       <th>{t('reports.creditTotal')}</th>

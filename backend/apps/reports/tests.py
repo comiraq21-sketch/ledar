@@ -83,6 +83,21 @@ class ReportsPhase08Tests(TestCase):
         self.assertEqual(exp["totals"]["total_iqd"], "100000.00")
         self.assertEqual(len(exp["categories"]), 5)
 
+        cb = ReportsService.cash_banks_report(company=self.company, membership=self.owner_m)
+        self.assertEqual(cb["totals_by_currency"]["IQD"]["balance"], "900000.00")
+
+        debts = ReportsService.debts_report(company=self.company, membership=self.owner_m)
+        self.assertIn("summary", debts)
+
+        inv = ReportsService.inventory_report(company=self.company, membership=self.owner_m)
+        self.assertIn("totals", inv)
+
+        sales = ReportsService.sales_report(company=self.company, membership=self.owner_m)
+        self.assertIn("totals_by_currency", sales)
+
+        purch = ReportsService.purchases_report(company=self.company, membership=self.owner_m)
+        self.assertIn("totals_by_currency", purch)
+
         # Empty period returns zero without error
         tb_empty = ReportsService.trial_balance(
             company=self.company, membership=self.owner_m, date_from=date(2020, 1, 1), date_to=date(2020, 1, 31)

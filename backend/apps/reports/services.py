@@ -2,7 +2,7 @@ from datetime import date
 from decimal import Decimal, ROUND_HALF_UP
 from django.db.models import Q
 from apps.accounting.models import Account, JournalEntry, JournalLine
-from apps.contacts.services import ContactLedgerService
+from apps.contacts.services import ContactService
 from apps.core.exceptions import NotFoundServiceError, PermissionDeniedError
 from apps.core.permissions import membership_has_permission
 from apps.inventory.models import Warehouse
@@ -674,7 +674,7 @@ class ReportsService:
                 date_from=date_from,
                 date_to=date_to,
             )
-            full_bal = CashBankService.compute_account_balance(company=company, account=acc)
+            full_bal = CashBankService.get_account_balance(company=company, membership=membership, account=acc)
             in_val = Decimal(st["total_in"])
             out_val = Decimal(st["total_out"])
             totals_by_currency[acc.currency]["inflows"] += in_val
@@ -695,7 +695,7 @@ class ReportsService:
                     "period_out": _q2(out_val),
                     "period_net": _q2(in_val - out_val),
                     "current_balance": _q2(full_bal),
-                    "movements_count": len(st["movements"]),
+                    "movements_count": len(st.get("lines", [])),
                 }
             )
 
@@ -726,7 +726,7 @@ class ReportsService:
         currency: str | None = None,
     ) -> dict:
         _assert_reports_permission(membership)
-        data = ContactLedgerService.debts_overview(company=company, membership=membership)
+        data = ContactService.get_debts_overview(company=company, membership=membership)
         curr_filter = currency if currency in (Currency.IQD, Currency.USD) else "ALL"
         return {
             "currency_filter": curr_filter,

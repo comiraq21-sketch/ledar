@@ -867,7 +867,21 @@
     "byCategory": "ملخص حسب التصنيف",
     "customerPlaceholder": "بحث بالعميل...",
     "supplierPlaceholder": "بحث بالمورد...",
-    "closeDetail": "إغلاق التفاصيل"
+    "closeDetail": "إغلاق التفاصيل",
+    "col": {
+      "total": "الإجمالي",
+      "entryNumber": "رقم القيد",
+      "invoiceNumber": "رقم الفاتورة",
+      "customer": "العميل",
+      "supplier": "المورد",
+      "invoiceTotal": "الإجمالي",
+      "paid": "المدفوع",
+      "image": "الصورة",
+      "code": "الكود",
+      "productName": "المنتج",
+      "qtyTotal": "الكمية الإجمالية",
+      "avgCost": "متوسط التكلفة"
+    }
   },
   "mobile": {
     "home": "الرئيسية",
