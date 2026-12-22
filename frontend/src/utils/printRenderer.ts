@@ -42,8 +42,26 @@ export interface ReportPrintConfig {
   external_template_html?: string;
 }
 
+export interface ThermalPrintConfig {
+  primary_color: string;
+  show_logo: boolean;
+  show_company_info: boolean;
+  show_tax_number: boolean;
+  show_barcode: boolean;
+  show_cashier: boolean;
+  show_customer: boolean;
+  show_payment_method: boolean;
+  font_size: 'sm' | 'md' | 'lg';
+  footer_note: string;
+  language: 'ar' | 'en' | 'ckb';
+  external_template_enabled?: boolean;
+  external_template_name?: string;
+  external_template_html?: string;
+}
+
 export interface PrintSettingsBundle {
   invoice: InvoicePrintConfig;
+  thermal: ThermalPrintConfig;
   report: ReportPrintConfig;
 }
 
@@ -163,6 +181,22 @@ export const DEFAULT_PRINT_SETTINGS: PrintSettingsBundle = {
     external_template_name: '',
     external_template_html: '',
   },
+  thermal: {
+    primary_color: '#0b2142',
+    show_logo: true,
+    show_company_info: true,
+    show_tax_number: true,
+    show_barcode: true,
+    show_cashier: true,
+    show_customer: true,
+    show_payment_method: true,
+    font_size: 'md',
+    footer_note: 'شكراً لتعاملكم معنا — أهلاً بكم دائماً.',
+    language: 'ar',
+    external_template_enabled: false,
+    external_template_name: '',
+    external_template_html: '',
+  },
   report: {
     primary_color: '#0b2142',
     accent_color: '#0d9488',
@@ -193,12 +227,17 @@ export function mergePrintSettings(
     ...(companyPs.invoice || {}),
     ...(override?.invoice || {}),
   };
+  const thermal: ThermalPrintConfig = {
+    ...DEFAULT_PRINT_SETTINGS.thermal,
+    ...(companyPs.thermal || {}),
+    ...(override?.thermal || {}),
+  };
   const rep: ReportPrintConfig = {
     ...DEFAULT_PRINT_SETTINGS.report,
     ...(companyPs.report || {}),
     ...(override?.report || {}),
   };
-  return { invoice: inv, report: rep };
+  return { invoice: inv, thermal, report: rep };
 }
 
 export function syncCompanyPrintCache(company?: CompanyPrintProfile | null): void {
@@ -847,12 +886,181 @@ export function renderReportDocument(
 }
 
 /**
+ * SINGLE SOURCE OF TRUTH for dedicated 80mm Thermal POS & Sales Receipts.
+ * Driven strictly by the dedicated ThermalPrintConfig tab (never hijacked by A4 external templates).
+ */
+export function renderThermalSalesReceiptDocument(
+  invoice: PrintableInvoiceData,
+  company: CompanyPrintProfile,
+  cfg: ThermalPrintConfig,
+  labels: PrintableInvoiceLabels,
+  options: { autoPrint?: boolean } = {}
+): string {
+  const dir: 'rtl' | 'ltr' = cfg.language === 'en' ? 'ltr' : 'rtl';
+  const thermalPx = Math.max(11, fontSizePx(cfg.font_size) - 0.5);
+  const logoHtml = cfg.show_logo ? buildConstrainedLogoHtml(company, cfg.primary_color, true) : '';
+  const nowTime =
+    invoice.invoice_time ||
+    new Date().toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' });
+  const barcodeHtml = cfg.show_barcode ? buildThermalBarcodeSvg(invoice.invoice_number) : '';
+
+  const itemsListHtml = `<div class="t-items">
+    ${invoice.lines
+      .map(
+        (ln) => `<div class="t-item">
+          <div class="t-item-name">${escapeHtmlText(ln.name)}</div>
+          <div class="t-item-calc">
+            <span dir="ltr" style="unicode-bidi:isolate">${escapeHtmlText(ln.qty)} × ${escapeHtmlText(ln.price)}</span>
+            <strong dir="ltr" style="unicode-bidi:isolate">${escapeHtmlText(ln.total)}</strong>
+          </div>
+        </div>`
+      )
+      .join('')}
+  </div>`;
+
+  if (cfg.external_template_enabled && cfg.external_template_html?.trim()) {
+    const rendered = renderExternalTemplate(
+      cfg.external_template_html,
+      {
+        company_name: company.name || 'LEDAR | ليدار',
+        company_logo: logoHtml,
+        company_phone: company.phone || '',
+        company_address: company.address || '',
+        company_tax_id: company.tax_number || '',
+        invoice_number: invoice.invoice_number,
+        invoice_date: `${invoice.invoice_date} ${nowTime}`,
+        cashier_name: cfg.show_cashier ? invoice.cashier_name || '' : '',
+        customer_name: cfg.show_customer ? invoice.customer_name : '',
+        branch_name: invoice.branch_name,
+        status: invoice.status_label,
+        items_list: itemsListHtml,
+        items_table: itemsListHtml,
+        subtotal: `${invoice.subtotal} ${invoice.currency}`,
+        discount: `${invoice.discount} ${invoice.currency}`,
+        total: `${invoice.total} ${invoice.currency}`,
+        paid: `${invoice.paid} ${invoice.currency}`,
+        remaining: `${invoice.remaining} ${invoice.currency}`,
+        payment_method: cfg.show_payment_method ? invoice.payment_method || '' : '',
+        barcode_svg: barcodeHtml,
+        footer_note: cfg.footer_note || '',
+      },
+      ['items_list', 'items_table', 'company_logo', 'barcode_svg']
+    );
+    return `<!doctype html>
+<html dir="${dir}">
+<head>
+<meta charset="utf-8" />
+<title>${escapeHtmlText(invoice.invoice_number)}</title>
+<style>
+  @page { size: 80mm auto; margin: 2mm; }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; padding: 0; background: #fff; color: #000; overflow-x: hidden; font-family: 'IBM Plex Sans Arabic', 'Inter', Arial, sans-serif; }
+  .t-items { border-bottom: 1.5px dashed #000; padding-bottom: 6px; margin-bottom: 6px; display: flex; flex-direction: column; gap: 6px; }
+  .t-item { border-bottom: 1px dotted #94a3b8; padding-bottom: 4px; }
+  .t-item:last-child { border-bottom: none; padding-bottom: 0; }
+  .t-item-name { font-weight: 800; word-break: break-word; }
+  .t-item-calc { display: flex; justify-content: space-between; margin-top: 2px; font-variant-numeric: tabular-nums; }
+</style>
+</head>
+<body>${rendered}<div style="height:6mm;page-break-after:always"></div>${
+      options.autoPrint ? '<script>window.onload=function(){window.print();};</script>' : ''
+    }</body></html>`;
+  }
+
+  const phoneHtml = company.phone
+    ? `<span dir="ltr" style="unicode-bidi:isolate;display:inline-block">${escapeHtmlText(company.phone)}</span>`
+    : '';
+  const addrHtml = company.address ? `<span>${escapeHtmlText(company.address)}</span>` : '';
+  const infoRowHtml =
+    cfg.show_company_info && (phoneHtml || addrHtml)
+      ? `<div class="t-sub">${[phoneHtml, addrHtml].filter(Boolean).join(' • ')}</div>`
+      : '';
+
+  return `<!doctype html>
+<html dir="${dir}">
+<head>
+<meta charset="utf-8" />
+<title>${escapeHtmlText(invoice.invoice_number)}</title>
+<style>
+  @page { size: 80mm auto; margin: 2mm; }
+  * { box-sizing: border-box; }
+  html, body {
+    margin: 0;
+    padding: 0;
+    background: #ffffff;
+    color: #000000;
+    overflow-x: hidden;
+    font-family: 'IBM Plex Sans Arabic', 'Inter', Arial, sans-serif;
+    font-size: ${thermalPx}px;
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+  }
+  .thermal-roll {
+    width: 76mm;
+    max-width: 100%;
+    margin: 0 auto;
+    padding: 6px 8px;
+    background: #ffffff;
+    color: #000000;
+    line-height: 1.45;
+  }
+  .t-head { text-align: center; border-bottom: 1.5px dashed #000; padding-bottom: 8px; margin-bottom: 8px; }
+  .t-co { font-weight: 900; font-size: ${thermalPx + 2.5}px; color: #000; word-break: break-word; }
+  .t-sub { font-size: ${Math.max(10, thermalPx - 1)}px; color: #1e293b; margin-top: 2px; word-break: break-word; }
+  .t-meta { border-bottom: 1px dashed #000; padding-bottom: 7px; margin-bottom: 7px; display: flex; flex-direction: column; gap: 3px; font-size: ${Math.max(10.5, thermalPx - 0.5)}px; }
+  .t-kv { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; }
+  .t-items { border-bottom: 1.5px dashed #000; padding-bottom: 7px; margin-bottom: 7px; display: flex; flex-direction: column; gap: 6px; }
+  .t-item { border-bottom: 1px dotted #94a3b8; padding-bottom: 5px; }
+  .t-item:last-child { border-bottom: none; padding-bottom: 0; }
+  .t-item-name { font-weight: 800; color: #000; word-break: break-word; }
+  .t-item-calc { display: flex; justify-content: space-between; align-items: center; margin-top: 2px; font-size: ${Math.max(10.5, thermalPx - 0.5)}px; font-variant-numeric: tabular-nums; }
+  .t-totals { display: flex; flex-direction: column; gap: 4px; font-variant-numeric: tabular-nums; }
+  .t-grand { display: flex; justify-content: space-between; align-items: center; font-weight: 900; font-size: ${thermalPx + 2}px; border-top: 1.5px solid #000; border-bottom: 1.5px solid #000; padding: 5px 0; margin: 3px 0; }
+  .t-foot { margin-top: 9px; border-top: 1px dashed #000; padding-top: 7px; text-align: center; font-size: ${Math.max(10, thermalPx - 1)}px; font-weight: 600; color: #000; }
+  .t-cut-feed { height: 6mm; page-break-after: always; }
+</style>
+</head>
+<body>
+  <div class="thermal-roll">
+    <div class="t-head">
+      ${logoHtml ? `<div style="display:flex;justify-content:center;margin-bottom:5px">${logoHtml}</div>` : ''}
+      <div class="t-co">${escapeHtmlText(company.name)}</div>
+      ${infoRowHtml}
+      ${cfg.show_tax_number && company.tax_number ? `<div class="t-sub" dir="ltr" style="unicode-bidi:isolate">TAX: ${escapeHtmlText(company.tax_number)}</div>` : ''}
+    </div>
+    <div class="t-meta">
+      <div class="t-kv"><span>${escapeHtmlText(labels.invoiceNumber)}:</span><strong dir="ltr">${escapeHtmlText(invoice.invoice_number)}</strong></div>
+      <div class="t-kv"><span>${escapeHtmlText(labels.date)}:</span><span dir="ltr">${escapeHtmlText(invoice.invoice_date)} ${escapeHtmlText(nowTime)}</span></div>
+      ${cfg.show_cashier && invoice.cashier_name ? `<div class="t-kv"><span>${escapeHtmlText(labels.cashier || 'الكاشير')}:</span><span>${escapeHtmlText(invoice.cashier_name)}</span></div>` : ''}
+      ${cfg.show_customer ? `<div class="t-kv"><span>${escapeHtmlText(labels.customer)}:</span><span>${escapeHtmlText(invoice.customer_name)}</span></div>` : ''}
+      <div class="t-kv"><span>${escapeHtmlText(labels.branch)}:</span><span>${escapeHtmlText(invoice.branch_name)}</span></div>
+      <div class="t-kv"><span>${escapeHtmlText(labels.status)}:</span><strong>${escapeHtmlText(invoice.status_label)}</strong></div>
+    </div>
+    ${itemsListHtml}
+    <div class="t-totals">
+      <div class="t-kv"><span>${escapeHtmlText(labels.subtotal)}</span><span dir="ltr">${escapeHtmlText(invoice.subtotal)} ${escapeHtmlText(invoice.currency)}</span></div>
+      <div class="t-kv"><span>${escapeHtmlText(labels.discount)}</span><span dir="ltr">${escapeHtmlText(invoice.discount)} ${escapeHtmlText(invoice.currency)}</span></div>
+      <div class="t-grand"><span>${escapeHtmlText(labels.total)}</span><span dir="ltr">${escapeHtmlText(invoice.total)} ${escapeHtmlText(invoice.currency)}</span></div>
+      <div class="t-kv" style="font-weight:700"><span>${escapeHtmlText(labels.paid)}</span><span dir="ltr">${escapeHtmlText(invoice.paid)} ${escapeHtmlText(invoice.currency)}</span></div>
+      <div class="t-kv" style="font-weight:700"><span>${escapeHtmlText(labels.remaining)}</span><span dir="ltr">${escapeHtmlText(invoice.remaining)} ${escapeHtmlText(invoice.currency)}</span></div>
+      ${cfg.show_payment_method && invoice.payment_method ? `<div class="t-kv"><span>${escapeHtmlText(labels.paymentMethod || 'طريقة الدفع')}:</span><strong>${escapeHtmlText(invoice.payment_method)}</strong></div>` : ''}
+    </div>
+    ${barcodeHtml}
+    ${cfg.footer_note ? `<div class="t-foot">${escapeHtmlText(cfg.footer_note)}</div>` : ''}
+    <div class="t-cut-feed"></div>
+  </div>
+  ${options.autoPrint ? '<script>window.onload=function(){window.print();};</script>' : ''}
+</body>
+</html>`;
+}
+
+/**
  * SINGLE SOURCE OF TRUTH for 80mm Thermal Receipt & Payment Vouchers.
  */
 export function renderThermalVoucherDocument(
   voucher: PrintableVoucherThermalData,
   company: CompanyPrintProfile,
-  cfg: InvoicePrintConfig,
+  cfg: ThermalPrintConfig,
   labels: PrintableVoucherThermalLabels,
   options: { dir?: 'rtl' | 'ltr'; autoPrint?: boolean } = {}
 ): string {
@@ -863,6 +1071,14 @@ export function renderThermalVoucherDocument(
     voucher.voucher_time ||
     new Date().toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' });
   const barcodeHtml = cfg.show_barcode ? buildThermalBarcodeSvg(voucher.voucher_number) : '';
+  const phoneHtml = company.phone
+    ? `<span dir="ltr" style="unicode-bidi:isolate;display:inline-block">${escapeHtmlText(company.phone)}</span>`
+    : '';
+  const addrHtml = company.address ? `<span>${escapeHtmlText(company.address)}</span>` : '';
+  const infoRowHtml =
+    cfg.show_company_info && (phoneHtml || addrHtml)
+      ? `<div class="t-sub">${[phoneHtml, addrHtml].filter(Boolean).join(' • ')}</div>`
+      : '';
 
   return `<!doctype html>
 <html dir="${dir}">
@@ -877,6 +1093,7 @@ export function renderThermalVoucherDocument(
     padding: 0;
     background: #ffffff;
     color: #000000;
+    overflow-x: hidden;
     font-family: 'IBM Plex Sans Arabic', 'Inter', Arial, sans-serif;
     font-size: ${px}px;
   }
@@ -899,16 +1116,12 @@ export function renderThermalVoucherDocument(
       ${logoHtml ? `<div style="display:flex;justify-content:center;margin-bottom:5px">${logoHtml}</div>` : ''}
       <div class="t-co">${escapeHtmlText(company.name)}</div>
       <div class="t-type">${escapeHtmlText(voucher.voucher_type_label)}</div>
-      ${
-        cfg.show_company_info && (company.phone || company.address)
-          ? `<div class="t-sub">${escapeHtmlText([company.phone, company.address].filter(Boolean).join(' • '))}</div>`
-          : ''
-      }
+      ${infoRowHtml}
     </div>
     <div class="t-meta">
       <div class="t-kv"><span>${escapeHtmlText(labels.voucherNumber)}:</span><strong dir="ltr">${escapeHtmlText(voucher.voucher_number)}</strong></div>
       <div class="t-kv"><span>${escapeHtmlText(labels.date)}:</span><span dir="ltr">${escapeHtmlText(voucher.voucher_date)} ${escapeHtmlText(nowTime)}</span></div>
-      ${voucher.cashier_name ? `<div class="t-kv"><span>${escapeHtmlText(labels.cashier)}:</span><span>${escapeHtmlText(voucher.cashier_name)}</span></div>` : ''}
+      ${cfg.show_cashier && voucher.cashier_name ? `<div class="t-kv"><span>${escapeHtmlText(labels.cashier)}:</span><span>${escapeHtmlText(voucher.cashier_name)}</span></div>` : ''}
       <div class="t-kv"><span>${escapeHtmlText(labels.party)}:</span><span>${escapeHtmlText(voucher.party_name)}</span></div>
       <div class="t-kv"><span>${escapeHtmlText(labels.cashAccount)}:</span><span>${escapeHtmlText(voucher.cash_account_name)}</span></div>
       ${voucher.status_label ? `<div class="t-kv"><span>${escapeHtmlText(labels.status)}:</span><strong>${escapeHtmlText(voucher.status_label)}</strong></div>` : ''}

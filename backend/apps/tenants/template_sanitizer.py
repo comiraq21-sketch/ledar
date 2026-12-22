@@ -5,7 +5,7 @@ from apps.core.exceptions import ValidationServiceError
 
 MAX_TEMPLATE_BYTES = 250 * 1024  # 250 KB
 ALLOWED_EXTENSIONS = {".html", ".htm", ".json"}
-VALID_TARGETS = {"invoice", "report"}
+VALID_TARGETS = {"invoice", "thermal", "report"}
 
 _DANGEROUS_BLOCK_RE = re.compile(
     r"<\s*(script|iframe|object|embed|applet|form|frame|frameset)\b[^>]*>.*?<\s*/\s*\1\s*>",
@@ -77,7 +77,7 @@ def sanitize_external_template_html(raw_html: str) -> tuple[str, list[str]]:
 def parse_uploaded_template_file(*, filename: str, raw_bytes: bytes, target: str) -> dict:
     clean_target = (target or "invoice").strip().lower()
     if clean_target not in VALID_TARGETS:
-        raise ValidationServiceError(code="INVALID_TARGET", message="Template target must be 'invoice' or 'report'.")
+        raise ValidationServiceError(code="INVALID_TARGET", message="Template target must be 'invoice', 'thermal', or 'report'.")
 
     safe_name = os.path.basename((filename or "").strip())
     ext = os.path.splitext(safe_name)[1].lower()
@@ -162,7 +162,7 @@ def parse_uploaded_template_file(*, filename: str, raw_bytes: bytes, target: str
 def sanitize_print_settings_payload(print_settings: dict) -> dict:
     """Enforce server-side sanitization on any external template HTML persisted in Company.print_settings."""
     sanitized = dict(print_settings)
-    for section in ("invoice", "report"):
+    for section in ("invoice", "thermal", "report"):
         sec_val = sanitized.get(section)
         if isinstance(sec_val, dict):
             sec_copy = dict(sec_val)

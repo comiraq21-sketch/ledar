@@ -1068,6 +1068,13 @@
     "payCash": "Cash",
     "payPartial": "Partial",
     "payCredit": "Credit",
-    "reprintLastThermal": "Reprint 80mm Thermal Receipt"
+    "reprintLastThermal": "Reprint 80mm Thermal Receipt",
+    "thermalTab": "POS Thermal 80mm Design",
+    "thermalPreviewTitle": "Thermal POS Receipt Preview (80mm)",
+    "showCashier": "Show Cashier Name",
+    "showCustomer": "Show Customer Name",
+    "showPaymentMethod": "Show Payment Method",
+    "thankYouNote": "Receipt Thank-You Note",
+    "testPrintThermal": "Test Print 80mm Receipt"
   }
 }

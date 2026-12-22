@@ -25,10 +25,14 @@ import {
   INVOICE_TEMPLATE_VARS,
   renderExternalTemplate,
   REPORT_TEMPLATE_VARS,
+  THERMAL_TEMPLATE_VARS,
 } from '../../utils/externalPrintTemplates';
 import {
+  DEFAULT_PRINT_SETTINGS as UNIFIED_DEFAULTS,
   renderSalesInvoiceDocument,
+  renderThermalSalesReceiptDocument,
   syncCompanyPrintCache,
+  type ThermalPrintConfig,
 } from '../../utils/printRenderer';
 import { printTableReport } from '../../utils/tableExport';
 
@@ -71,6 +75,7 @@ export interface ReportPrintConfig {
 
 export interface PrintSettingsBundle {
   invoice: InvoicePrintConfig;
+  thermal?: ThermalPrintConfig;
   report: ReportPrintConfig;
 }
 
@@ -134,9 +139,10 @@ export const PrintStudioView: React.FC = () => {
   const { hasPermission, refreshSession } = useAuth();
   const canManage = hasPermission('company.manage');
 
-  const [activeTab, setActiveTab] = useState<'invoice' | 'report'>('invoice');
+  const [activeTab, setActiveTab] = useState<'invoice' | 'thermal' | 'report'>('invoice');
   const [company, setCompany] = useState<CompanyApiResp | null>(null);
   const [invCfg, setInvCfg] = useState<InvoicePrintConfig>(DEFAULT_PRINT_SETTINGS.invoice);
+  const [thermalCfg, setThermalCfg] = useState<ThermalPrintConfig>(UNIFIED_DEFAULTS.thermal);
   const [repCfg, setRepCfg] = useState<ReportPrintConfig>(DEFAULT_PRINT_SETTINGS.report);
   const [saving, setSaving] = useState(false);
   const [uploadingExt, setUploadingExt] = useState(false);
@@ -156,13 +162,18 @@ export const PrintStudioView: React.FC = () => {
         footer_note: res.invoice_footer_note || DEFAULT_PRINT_SETTINGS.invoice.footer_note,
         ...(res.print_settings?.invoice || {}),
       };
+      const mergedThermal: ThermalPrintConfig = {
+        ...UNIFIED_DEFAULTS.thermal,
+        ...(res.print_settings?.thermal || {}),
+      };
       const mergedRep: ReportPrintConfig = {
         ...DEFAULT_PRINT_SETTINGS.report,
         ...(res.print_settings?.report || {}),
       };
       setInvCfg(mergedInv);
+      setThermalCfg(mergedThermal);
       setRepCfg(mergedRep);
-      syncCompanyPrintCache({ ...res, print_settings: { invoice: mergedInv, report: mergedRep } });
+      syncCompanyPrintCache({ ...res, print_settings: { invoice: mergedInv, thermal: mergedThermal, report: mergedRep } });
     } catch {
       // ignore
     }
@@ -176,7 +187,7 @@ export const PrintStudioView: React.FC = () => {
     if (!canManage) return;
     setSaving(true);
     setMsg(null);
-    const bundle: PrintSettingsBundle = { invoice: invCfg, report: repCfg };
+    const bundle: PrintSettingsBundle = { invoice: invCfg, thermal: thermalCfg, report: repCfg };
     try {
       await apiRequest('/api/v1/tenants/company/', {
         method: 'PATCH',
@@ -203,7 +214,7 @@ export const PrintStudioView: React.FC = () => {
 
   const handleCopyDesign = async () => {
     try {
-      await navigator.clipboard.writeText(JSON.stringify({ invoice: invCfg, report: repCfg }, null, 2));
+      await navigator.clipboard.writeText(JSON.stringify({ invoice: invCfg, thermal: thermalCfg, report: repCfg }, null, 2));
       setMsg({ type: 'success', text: t('printStudio.copied') });
     } catch {
       setMsg({ type: 'success', text: t('printStudio.copied') });
@@ -215,6 +226,13 @@ export const PrintStudioView: React.FC = () => {
     if (activeTab === 'invoice') {
       setInvCfg({
         ...DEFAULT_PRINT_SETTINGS.invoice,
+        external_template_enabled: false,
+        external_template_name: '',
+        external_template_html: '',
+      });
+    } else if (activeTab === 'thermal') {
+      setThermalCfg({
+        ...UNIFIED_DEFAULTS.thermal,
         external_template_enabled: false,
         external_template_name: '',
         external_template_html: '',
@@ -256,6 +274,14 @@ export const PrintStudioView: React.FC = () => {
         setInvCfg((prev) => ({
           ...prev,
           ...(res.config_patch && typeof res.config_patch === 'object' ? (res.config_patch as Partial<InvoicePrintConfig>) : {}),
+          external_template_enabled: Boolean(res.html),
+          external_template_name: res.name,
+          external_template_html: res.html || '',
+        }));
+      } else if (activeTab === 'thermal') {
+        setThermalCfg((prev) => ({
+          ...prev,
+          ...(res.config_patch && typeof res.config_patch === 'object' ? (res.config_patch as Partial<ThermalPrintConfig>) : {}),
           external_template_enabled: Boolean(res.html),
           external_template_name: res.name,
           external_template_html: res.html || '',
@@ -485,12 +511,86 @@ export const PrintStudioView: React.FC = () => {
   const activeExtEnabled =
     activeTab === 'invoice'
       ? Boolean(invCfg.external_template_enabled && invCfg.external_template_html?.trim())
+      : activeTab === 'thermal'
+      ? Boolean(thermalCfg.external_template_enabled && thermalCfg.external_template_html?.trim())
       : Boolean(repCfg.external_template_enabled && repCfg.external_template_html?.trim());
   const activeExtName =
-    activeTab === 'invoice' ? invCfg.external_template_name : repCfg.external_template_name;
-  const activeVars = activeTab === 'invoice' ? INVOICE_TEMPLATE_VARS : REPORT_TEMPLATE_VARS;
+    activeTab === 'invoice'
+      ? invCfg.external_template_name
+      : activeTab === 'thermal'
+      ? thermalCfg.external_template_name
+      : repCfg.external_template_name;
+  const activeVars =
+    activeTab === 'invoice'
+      ? INVOICE_TEMPLATE_VARS
+      : activeTab === 'thermal'
+      ? THERMAL_TEMPLATE_VARS
+      : REPORT_TEMPLATE_VARS;
   const invoiceExternalRendered = renderSampleInvoiceExternalHtml();
   const reportExternalRendered = renderSampleReportExternalHtml();
+
+  const buildThermalSampleDoc = (autoPrint: boolean) =>
+    renderThermalSalesReceiptDocument(
+      {
+        invoice_number: 'INV-2026-0001',
+        invoice_date: '2026-12-22',
+        invoice_time: '14:35',
+        cashier_name: 'TEST - مالك الشركة',
+        payment_method: t('printStudio.payPartial'),
+        status_label: t('sales.invoices.statuses.POSTED'),
+        customer_name: 'TEST - أسواق الرافدين',
+        branch_name: 'TEST - فرع بغداد',
+        currency: 'IQD',
+        subtotal: '1,210,000',
+        discount: '10,000',
+        total: '1,200,000',
+        paid: '1,000,000',
+        remaining: '200,000',
+        lines: SAMPLE_LINES,
+      },
+      {
+        name: company?.name || 'TEST - شركة ليدار التجريبية',
+        phone: company?.phone || '0770 123 4567',
+        address: company?.address || 'بغداد — المنصور',
+        tax_number: company?.tax_number || 'IQ-TAX-2026-0099',
+        logo_url: company?.logo_url ?? null,
+      },
+      thermalCfg,
+      {
+        invoiceTitle: t('sales.print.invoiceTitle'),
+        invoiceNumber: t('reports.col.invoiceNumber'),
+        date: t('accounting.entry.date'),
+        cashier: t('printStudio.cashierLabel'),
+        paymentMethod: t('printStudio.paymentMethodLabel'),
+        status: t('printStudio.statusLabel'),
+        customer: t('sales.invoices.customer'),
+        branch: t('printStudio.branchLabel'),
+        currency: t('accounting.entry.currency'),
+        subtotal: t('sales.invoices.subtotal'),
+        discount: t('sales.invoices.discount'),
+        total: t('sales.invoices.total'),
+        paid: t('sales.invoices.paid'),
+        remaining: t('sales.invoices.remaining'),
+        sellerSig: t('printStudio.sellerSig'),
+        receiverSig: t('printStudio.receiverSig'),
+        cols: {
+          code: colLabels.code,
+          product: colLabels.product,
+          qty: colLabels.qty,
+          price: colLabels.price,
+          total: colLabels.total,
+        },
+      },
+      { autoPrint }
+    );
+
+  const handleTestPrintThermal = () => {
+    const win = window.open('', '_blank', 'width=400,height=660');
+    if (!win) return;
+    win.document.open();
+    win.document.write(buildThermalSampleDoc(true));
+    win.document.close();
+  };
 
   return (
     <div data-testid="print-studio-view">
@@ -514,7 +614,7 @@ export const PrintStudioView: React.FC = () => {
         </div>
       </div>
 
-      {/* Two Inner Tabs + External Template Import Trigger */}
+      {/* Three Inner Tabs + External Template Import Trigger */}
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 10, marginBottom: 16, flexWrap: 'wrap' }}>
         <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}>
           <button
@@ -525,6 +625,15 @@ export const PrintStudioView: React.FC = () => {
           >
             <Receipt size={15} />
             <span>{t('printStudio.invoiceTab')}</span>
+          </button>
+          <button
+            type="button"
+            className={activeTab === 'thermal' ? 'btn-ref-teal' : 'btn-ref-outline'}
+            onClick={() => { setActiveTab('thermal'); setExtWarnings([]); }}
+            data-testid="print-tab-thermal"
+          >
+            <Printer size={15} />
+            <span>{t('printStudio.thermalTab')}</span>
           </button>
           <button
             type="button"
@@ -541,7 +650,13 @@ export const PrintStudioView: React.FC = () => {
           type="button"
           className={showImportPanel ? 'btn-ref-teal' : 'btn-ref-outline'}
           onClick={() => setShowImportPanel((v) => !v)}
-          data-testid={activeTab === 'invoice' ? 'import-external-invoice-btn' : 'import-external-report-btn'}
+          data-testid={
+            activeTab === 'invoice'
+              ? 'import-external-invoice-btn'
+              : activeTab === 'thermal'
+              ? 'import-external-thermal-btn'
+              : 'import-external-report-btn'
+          }
           style={showImportPanel ? { fontWeight: 700 } : { borderColor: '#0d9488', color: '#0b2142', fontWeight: 700 }}
         >
           <FileUp size={15} />
@@ -565,7 +680,12 @@ export const PrintStudioView: React.FC = () => {
             <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
               <Code2 size={18} color="#0d9488" />
               <strong style={{ color: '#0b2142', fontSize: 14.5 }}>
-                {t('printStudio.importPanelTitle')} — {activeTab === 'invoice' ? t('printStudio.invoiceTab') : t('printStudio.reportTab')}
+                {t('printStudio.importPanelTitle')} —{' '}
+                {activeTab === 'invoice'
+                  ? t('printStudio.invoiceTab')
+                  : activeTab === 'thermal'
+                  ? t('printStudio.thermalTab')
+                  : t('printStudio.reportTab')}
               </strong>
             </div>
             <button
@@ -1000,7 +1120,138 @@ export const PrintStudioView: React.FC = () => {
         </div>
       )}
 
-      {/* TAB 2: REPORTS & VOUCHERS PRINT DESIGN */}
+      {/* TAB 2: DEDICATED POS THERMAL 80MM DESIGN */}
+      {activeTab === 'thermal' && (
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 300px), 1fr))', gap: 18, alignItems: 'start', maxWidth: '100%' }}>
+          {/* Thermal Controls Panel */}
+          <div className="ref-card ref-card-pad" style={{ display: 'flex', flexDirection: 'column', gap: 14, minWidth: 0, maxWidth: '100%' }}>
+            <div className="form-grid" style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(140px, 1fr))', gap: 10 }}>
+              <div className="field" style={{ marginBottom: 0 }}>
+                <label className="field-label">{t('printStudio.invoiceLanguage')}</label>
+                <select
+                  className="select"
+                  value={thermalCfg.language}
+                  onChange={(e) => setThermalCfg({ ...thermalCfg, language: e.target.value as 'ar' | 'en' | 'ckb' })}
+                >
+                  <option value="ar">العربية (RTL)</option>
+                  <option value="en">English (LTR)</option>
+                  <option value="ckb">کوردی (RTL)</option>
+                </select>
+              </div>
+              <div className="field" style={{ marginBottom: 0 }}>
+                <label className="field-label">{t('printStudio.fontSize')}</label>
+                <select
+                  className="select"
+                  value={thermalCfg.font_size}
+                  onChange={(e) => setThermalCfg({ ...thermalCfg, font_size: e.target.value as 'sm' | 'md' | 'lg' })}
+                  data-testid="thermal-font-size-select"
+                >
+                  <option value="sm">{t('printStudio.sizeSm')}</option>
+                  <option value="md">{t('printStudio.sizeMd')}</option>
+                  <option value="lg">{t('printStudio.sizeLg')}</option>
+                </select>
+              </div>
+            </div>
+
+            <div>
+              <label className="field-label">{t('printStudio.brandColors')}</label>
+              <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
+                {COLOR_PRESETS.map((p) => (
+                  <button
+                    key={p.name}
+                    type="button"
+                    className="btn-ref-outline"
+                    style={{ padding: '4px 9px', fontSize: 11.5 }}
+                    onClick={() => setThermalCfg({ ...thermalCfg, primary_color: p.primary })}
+                  >
+                    <span style={{ width: 10, height: 10, borderRadius: '50%', background: p.primary, display: 'inline-block' }} />
+                    <span>{p.name}</span>
+                  </button>
+                ))}
+                <input
+                  type="color"
+                  value={thermalCfg.primary_color}
+                  onChange={(e) => setThermalCfg({ ...thermalCfg, primary_color: e.target.value })}
+                />
+              </div>
+            </div>
+
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(150px, 1fr))', gap: 8, fontSize: 13 }}>
+              {([
+                ['show_logo', t('printStudio.showLogo')],
+                ['show_company_info', t('printStudio.showCompanyInfo')],
+                ['show_tax_number', t('printStudio.showTaxNumber')],
+                ['show_barcode', t('printStudio.showBarcode')],
+                ['show_cashier', t('printStudio.showCashier')],
+                ['show_customer', t('printStudio.showCustomer')],
+                ['show_payment_method', t('printStudio.showPaymentMethod')],
+              ] as const).map(([key, lbl]) => (
+                <label key={key} style={{ display: 'inline-flex', alignItems: 'center', gap: 6, cursor: 'pointer', fontWeight: 600 }}>
+                  <input
+                    type="checkbox"
+                    checked={Boolean(thermalCfg[key])}
+                    onChange={(e) => setThermalCfg({ ...thermalCfg, [key]: e.target.checked })}
+                    data-testid={`thermal-toggle-${key}`}
+                  />
+                  <span>{lbl}</span>
+                </label>
+              ))}
+            </div>
+
+            <div className="field" style={{ marginBottom: 0 }}>
+              <label className="field-label">{t('printStudio.thankYouNote')}</label>
+              <textarea
+                className="input"
+                rows={2}
+                value={thermalCfg.footer_note}
+                onChange={(e) => setThermalCfg({ ...thermalCfg, footer_note: e.target.value })}
+                data-testid="thermal-footer-note-input"
+              />
+            </div>
+
+            <button
+              type="button"
+              className="btn-ref-outline"
+              onClick={handleTestPrintThermal}
+              data-testid="test-print-thermal-btn"
+            >
+              <Printer size={15} /> <span>{t('printStudio.testPrintThermal')}</span>
+            </button>
+          </div>
+
+          {/* LIVE NARROW 80MM THERMAL ROLL PREVIEW */}
+          <div className="ref-card ref-card-pad" style={{ background: '#f1f5f9', minWidth: 0, maxWidth: '100%' }} data-testid="thermal-live-preview">
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12, flexWrap: 'wrap', gap: 8 }}>
+              <strong style={{ color: '#0b2142', fontSize: 13.5 }}>{t('printStudio.thermalPreviewTitle')}</strong>
+              <div style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
+                {thermalCfg.external_template_enabled && thermalCfg.external_template_html?.trim() && (
+                  <span className="pill-badge pill-gold">{t('printStudio.externalActiveBadge')}</span>
+                )}
+                <span className="pill-badge pill-teal">80mm</span>
+              </div>
+            </div>
+
+            <div style={{ display: 'flex', justifyContent: 'center' }}>
+              <iframe
+                title="Dedicated Thermal 80mm Preview"
+                sandbox=""
+                srcDoc={buildThermalSampleDoc(false)}
+                style={{
+                  width: 'min(316px, 100%)',
+                  minHeight: 560,
+                  border: '1px solid #cbd5e1',
+                  borderRadius: 10,
+                  background: '#ffffff',
+                  boxShadow: '0 10px 28px rgba(11, 33, 66, 0.14)',
+                }}
+                data-testid="thermal-studio-preview-iframe"
+              />
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* TAB 3: REPORTS & VOUCHERS PRINT DESIGN */}
       {activeTab === 'report' && (
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 300px), 1fr))', gap: 18, alignItems: 'start', maxWidth: '100%' }}>
           {/* Report Controls */}

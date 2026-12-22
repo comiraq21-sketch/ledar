@@ -1068,6 +1068,13 @@
     "payCash": "نەختینە",
     "payPartial": "پارەدانی بەشێکی",
     "payCredit": "قەرز",
-    "reprintLastThermal": "دووبارە چاپکردنی پسوولەی گەرمی 80mm"
+    "reprintLastThermal": "دووبارە چاپکردنی پسوولەی گەرمی 80mm",
+    "thermalTab": "دیزاینی پسوولەی کاشێر 80mm",
+    "thermalPreviewTitle": "پێشبینینی پسوولەی گەرمی کاشێر (80mm)",
+    "showCashier": "پیشاندانی ناوی کاشێر",
+    "showCustomer": "پیشاندانی ناوی کڕیار",
+    "showPaymentMethod": "پیشاندانی شێوازی پارەدان",
+    "thankYouNote": "تێبینی سوپاس لە خوارەوەی پسوولە",
+    "testPrintThermal": "تاقیکردنەوەی چاپی گەرمی 80mm"
   }
 }

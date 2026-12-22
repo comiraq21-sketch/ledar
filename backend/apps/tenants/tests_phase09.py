@@ -158,3 +158,13 @@ class Phase09SettingsSubscriptionBackupTests(TestCase):
 
         other_company = Company.objects.create(name="Other Co", code="OTH-CO", base_currency=Currency.IQD)
         self.assertEqual(other_company.print_settings, {})
+
+        # 6) Thermal 80mm target validation & sanitization works independently
+        parsed_thermal = parse_uploaded_template_file(
+            filename="pos-80mm.html",
+            raw_bytes=b'<div>{{company_name}}<script>bad()</script>{{items_table}}</div>',
+            target="thermal",
+        )
+        self.assertTrue(parsed_thermal["valid"])
+        self.assertEqual(parsed_thermal["target"], "thermal")
+        self.assertNotIn("<script", parsed_thermal["html"].lower())

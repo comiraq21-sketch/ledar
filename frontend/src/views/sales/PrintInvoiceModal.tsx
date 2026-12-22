@@ -8,6 +8,7 @@ import {
   getStoredPrintSettings,
   mergePrintSettings,
   renderSalesInvoiceDocument,
+  renderThermalSalesReceiptDocument,
 } from '../../utils/printRenderer';
 import { formatDecimalString } from '../accounting/formatters';
 
@@ -115,14 +116,24 @@ export const PrintInvoiceModal: React.FC<PrintInvoiceModalProps> = ({
       },
     };
 
-    const modeOverride = mode === 'THERMAL' ? 'THERMAL_80' : 'A4';
+    if (mode === 'THERMAL') {
+      return {
+        previewDoc: renderThermalSalesReceiptDocument(printableInvoice, companyProfile, merged.thermal, labels, {
+          autoPrint: false,
+        }),
+        printDoc: renderThermalSalesReceiptDocument(printableInvoice, companyProfile, merged.thermal, labels, {
+          autoPrint: true,
+        }),
+      };
+    }
+
     return {
       previewDoc: renderSalesInvoiceDocument(printableInvoice, companyProfile, merged.invoice, labels, {
-        modeOverride,
+        modeOverride: 'A4',
         autoPrint: false,
       }),
       printDoc: renderSalesInvoiceDocument(printableInvoice, companyProfile, merged.invoice, labels, {
-        modeOverride,
+        modeOverride: 'A4',
         autoPrint: true,
       }),
     };

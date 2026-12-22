@@ -202,7 +202,7 @@ export const TreasuryVouchersView: React.FC<TreasuryVouchersViewProps> = ({
     const win = window.open('', '_blank', 'width=400,height=640');
     if (!win) return;
     const company = getStoredCompanyProfile(session?.active_company?.name ?? t('brand.name'));
-    const invCfg = getStoredPrintSettings().invoice;
+    const thermalCfg = getStoredPrintSettings().thermal;
     const html = renderThermalVoucherDocument(
       {
         voucher_number: v.voucher_number,
@@ -217,7 +217,7 @@ export const TreasuryVouchersView: React.FC<TreasuryVouchersViewProps> = ({
         status_label: t(`treasury.statuses.${v.status}`),
       },
       { ...company, name: session?.active_company?.name ?? company.name },
-      invCfg,
+      thermalCfg,
       {
         voucherNumber: t('treasury.voucherNumber'),
         date: t('treasury.voucherDate'),

@@ -27,6 +27,58 @@ export const INVOICE_TEMPLATE_VARS: TemplatePlaceholderDef[] = [
   { token: '{{print_date}}', ar: 'تاريخ الطباعة', en: 'Print Date', ckb: 'بەرواری چاپکردن' },
 ];
 
+export const THERMAL_TEMPLATE_VARS: TemplatePlaceholderDef[] = [
+  { token: '{{company_name}}', ar: 'اسم الشركة', en: 'Company Name', ckb: 'ناوی کۆمپانیا' },
+  { token: '{{company_logo}}', ar: 'شعار الشركة', en: 'Company Logo', ckb: 'لۆگۆی کۆمپانیا' },
+  { token: '{{company_phone}}', ar: 'هاتف الشركة', en: 'Company Phone', ckb: 'مۆبایلی کۆمپانیا' },
+  { token: '{{company_address}}', ar: 'عنوان الشركة', en: 'Company Address', ckb: 'ناونیشانی کۆمپانیا' },
+  { token: '{{company_tax_id}}', ar: 'الرقم الضريبي', en: 'Tax Number', ckb: 'ژمارەی باج' },
+  { token: '{{invoice_number}}', ar: 'رقم الفاتورة', en: 'Invoice Number', ckb: 'ژمارەی پسوولە' },
+  { token: '{{invoice_date}}', ar: 'التاريخ والوقت', en: 'Date & Time', ckb: 'بەروار و کات' },
+  { token: '{{cashier_name}}', ar: 'اسم الكاشير', en: 'Cashier Name', ckb: 'ناوی کاشێر' },
+  { token: '{{customer_name}}', ar: 'اسم العميل', en: 'Customer Name', ckb: 'ناوی کڕیار' },
+  { token: '{{branch_name}}', ar: 'الفرع', en: 'Branch', ckb: 'لق' },
+  { token: '{{status}}', ar: 'حالة الفاتورة', en: 'Status', ckb: 'دۆخ' },
+  { token: '{{items_list}}', ar: 'قائمة البنود (سطرين لكل بند)', en: 'Items List (2-line)', ckb: 'لیستی بابەتەکان' },
+  { token: '{{subtotal}}', ar: 'المجموع الفرعي', en: 'Subtotal', ckb: 'کۆی لاوەکی' },
+  { token: '{{discount}}', ar: 'الخصم', en: 'Discount', ckb: 'داشکاندن' },
+  { token: '{{total}}', ar: 'الإجمالي النهائي', en: 'Grand Total', ckb: 'کۆی گشتی' },
+  { token: '{{paid}}', ar: 'المدفوع', en: 'Paid', ckb: 'دراو' },
+  { token: '{{remaining}}', ar: 'المتبقي', en: 'Remaining', ckb: 'ماوە' },
+  { token: '{{payment_method}}', ar: 'طريقة الدفع', en: 'Payment Method', ckb: 'شێوازی پارەدان' },
+  { token: '{{barcode_svg}}', ar: 'باركود رقم الفاتورة', en: 'Invoice Barcode SVG', ckb: 'بارکۆدی پسوولە' },
+  { token: '{{footer_note}}', ar: 'ملاحظة الشكر', en: 'Thank-You Note', ckb: 'تێبینی سوپاس' },
+];
+
+export const SAMPLE_THERMAL_EXTERNAL_HTML = `<!doctype html>
+<style>
+  .ledar-pos-80 { width: 76mm; max-width: 100%; margin: 0 auto; font-family: 'IBM Plex Sans Arabic', 'Inter', Arial, sans-serif; color: #000; font-size: 12px; line-height: 1.45; padding: 6px; }
+  .ledar-pos-hdr { text-align: center; border-bottom: 1.5px dashed #000; padding-bottom: 8px; margin-bottom: 8px; }
+  .ledar-pos-kv { display: flex; justify-content: space-between; gap: 6px; font-size: 11.5px; }
+  .ledar-pos-tot { border-top: 1.5px solid #000; border-bottom: 1.5px solid #000; padding: 5px 0; margin: 5px 0; font-weight: 900; font-size: 14px; display: flex; justify-content: space-between; }
+  .ledar-pos-foot { text-align: center; border-top: 1px dashed #000; margin-top: 8px; padding-top: 6px; font-size: 11px; }
+</style>
+<div class="ledar-pos-80">
+  <div class="ledar-pos-hdr">
+    <div style="display:flex;justify-content:center;margin-bottom:5px">{{company_logo}}</div>
+    <div style="font-weight:900;font-size:14.5px">{{company_name}}</div>
+    <div style="font-size:11px"><span dir="ltr" style="unicode-bidi:isolate">{{company_phone}}</span> • {{company_address}}</div>
+  </div>
+  <div style="border-bottom:1px dashed #000;padding-bottom:6px;margin-bottom:6px">
+    <div class="ledar-pos-kv"><span>رقم الفاتورة:</span><strong dir="ltr">{{invoice_number}}</strong></div>
+    <div class="ledar-pos-kv"><span>التاريخ:</span><span dir="ltr">{{invoice_date}}</span></div>
+    <div class="ledar-pos-kv"><span>الكاشير:</span><span>{{cashier_name}}</span></div>
+    <div class="ledar-pos-kv"><span>العميل:</span><span>{{customer_name}}</span></div>
+  </div>
+  {{items_list}}
+  <div class="ledar-pos-tot"><span>الإجمالي</span><span dir="ltr">{{total}}</span></div>
+  <div class="ledar-pos-kv"><span>المدفوع:</span><strong dir="ltr">{{paid}}</strong></div>
+  <div class="ledar-pos-kv"><span>المتبقي:</span><strong dir="ltr">{{remaining}}</strong></div>
+  <div class="ledar-pos-kv"><span>طريقة الدفع:</span><strong>{{payment_method}}</strong></div>
+  {{barcode_svg}}
+  <div class="ledar-pos-foot">{{footer_note}}</div>
+</div>`;
+
 export const REPORT_TEMPLATE_VARS: TemplatePlaceholderDef[] = [
   { token: '{{company_name}}', ar: 'اسم الشركة', en: 'Company Name', ckb: 'ناوی کۆمپانیا' },
   { token: '{{company_logo}}', ar: 'شعار الشركة', en: 'Company Logo', ckb: 'لۆگۆی کۆمپانیا' },
@@ -191,11 +243,18 @@ ${autoPrint ? '<script>window.onload=function(){window.print();};</script>' : ''
 </html>`;
 }
 
-export function downloadSampleTemplate(target: 'invoice' | 'report'): void {
-  const content = target === 'invoice' ? SAMPLE_INVOICE_EXTERNAL_HTML : SAMPLE_REPORT_EXTERNAL_HTML;
+export function downloadSampleTemplate(target: 'invoice' | 'thermal' | 'report'): void {
+  const content =
+    target === 'invoice'
+      ? SAMPLE_INVOICE_EXTERNAL_HTML
+      : target === 'thermal'
+      ? SAMPLE_THERMAL_EXTERNAL_HTML
+      : SAMPLE_REPORT_EXTERNAL_HTML;
   const filename =
     target === 'invoice'
       ? 'ledar-invoice-template-sample.html'
+      : target === 'thermal'
+      ? 'ledar-thermal-80mm-template-sample.html'
       : 'ledar-report-template-sample.html';
   const blob = new Blob([content], { type: 'text/html;charset=utf-8' });
   const url = URL.createObjectURL(blob);
