@@ -150,11 +150,8 @@ export const PosCashierView: React.FC = () => {
     }
   };
 
-  if (!canPos) {
-    return <div className="ref-card ref-card-pad alert alert-error">{t('common.accessDenied')}</div>;
-  }
-
   useEffect(() => {
+    if (!canPos) return;
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'F9') {
         e.preventDefault();
@@ -167,7 +164,11 @@ export const PosCashierView: React.FC = () => {
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [busy, cart.length, invalidCartError, lastCompletedInvoice]);
+  }, [busy, canPos, cart.length, invalidCartError, lastCompletedInvoice]);
+
+  if (!canPos) {
+    return <div className="ref-card ref-card-pad alert alert-error">{t('common.accessDenied')}</div>;
+  }
 
   return (
     <div data-testid="pos-cashier-view">
