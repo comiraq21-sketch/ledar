@@ -1062,6 +1062,12 @@
     "statusPOSTED": "مرحّلة",
     "statusCANCELLED": "ملغاة",
     "statusPARTIALLY_RETURNED": "مرتجعة جزئياً",
-    "statusRETURNED": "مرتجعة كلياً"
+    "statusRETURNED": "مرتجعة كلياً",
+    "cashierLabel": "الكاشير",
+    "paymentMethodLabel": "طريقة الدفع",
+    "payCash": "نقدي",
+    "payPartial": "دفع جزئي",
+    "payCredit": "آجل",
+    "reprintLastThermal": "إعادة طباعة الإيصال الحراري 80mm"
   }
 }

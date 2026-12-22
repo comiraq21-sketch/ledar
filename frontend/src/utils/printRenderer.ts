@@ -71,6 +71,9 @@ export interface PrintableInvoiceLine {
 export interface PrintableInvoiceData {
   invoice_number: string;
   invoice_date: string;
+  invoice_time?: string;
+  cashier_name?: string;
+  payment_method?: string;
   status_label: string;
   customer_name: string;
   branch_name: string;
@@ -89,6 +92,9 @@ export interface PrintableInvoiceLabels {
   invoiceTitle: string;
   invoiceNumber: string;
   date: string;
+  time?: string;
+  cashier?: string;
+  paymentMethod?: string;
   status: string;
   customer: string;
   branch: string;
@@ -101,6 +107,31 @@ export interface PrintableInvoiceLabels {
   sellerSig: string;
   receiverSig: string;
   cols: Record<'code' | 'product' | 'qty' | 'price' | 'total', string>;
+}
+
+export interface PrintableVoucherThermalData {
+  voucher_number: string;
+  voucher_type_label: string;
+  voucher_date: string;
+  voucher_time?: string;
+  cashier_name?: string;
+  party_name: string;
+  cash_account_name: string;
+  amount: string;
+  currency: string;
+  description?: string;
+  status_label?: string;
+}
+
+export interface PrintableVoucherThermalLabels {
+  voucherNumber: string;
+  date: string;
+  cashier: string;
+  party: string;
+  cashAccount: string;
+  amount: string;
+  description: string;
+  status: string;
 }
 
 export interface PrintableReportData {
@@ -121,7 +152,7 @@ export const DEFAULT_PRINT_SETTINGS: PrintSettingsBundle = {
     show_company_info: true,
     show_tax_number: true,
     show_product_image: true,
-    show_barcode: false,
+    show_barcode: true,
     show_signature: true,
     font_size: 'md',
     margin_mm: 14,
@@ -240,6 +271,37 @@ export function buildConstrainedLogoHtml(
   return `<div style="display:inline-flex;align-items:center;gap:6px;padding:${compact ? '4px 8px' : '6px 11px'};border-radius:10px;background:${primaryColor};color:#ffffff;font-weight:900;font-size:${
     compact ? 11.5 : 13
   }px;letter-spacing:0.4px;white-space:nowrap;flex-shrink:0"><span>LEDAR</span><span style="color:#e2b75b">| ليدار</span></div>`;
+}
+
+/**
+ * Generates a crisp inline SVG barcode for 80mm thermal receipts (zero external dependencies).
+ */
+export function buildThermalBarcodeSvg(code: string): string {
+  const clean = (code || 'LEDAR').trim();
+  const bars: string[] = [];
+  let x = 6;
+  // Start guard
+  bars.push(`<rect x="${x}" y="2" width="2" height="36" fill="#000"/>`);
+  x += 4;
+  bars.push(`<rect x="${x}" y="2" width="1" height="36" fill="#000"/>`);
+  x += 3;
+  for (let i = 0; i < clean.length; i++) {
+    const ch = clean.charCodeAt(i);
+    for (let bit = 0; bit < 4; bit++) {
+      const w = ((ch >> bit) & 1) ? 2.4 : 1.2;
+      bars.push(`<rect x="${x.toFixed(1)}" y="2" width="${w}" height="32" fill="#000"/>`);
+      x += w + (((ch >> (bit + 1)) & 1) ? 1.8 : 1.1);
+    }
+  }
+  // End guard
+  bars.push(`<rect x="${x.toFixed(1)}" y="2" width="1" height="36" fill="#000"/>`);
+  x += 3;
+  bars.push(`<rect x="${x.toFixed(1)}" y="2" width="2" height="36" fill="#000"/>`);
+  const totalW = Math.max(140, Math.ceil(x + 8));
+  return `<div style="margin-top:10px;padding-top:8px;border-top:1px dashed #000;text-align:center">
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${totalW} 40" width="210" height="38" style="max-width:100%;height:38px;display:block;margin:0 auto">${bars.join('')}</svg>
+    <div dir="ltr" style="font-family:monospace;font-size:11px;font-weight:700;letter-spacing:1.2px;color:#000;margin-top:3px">${escapeHtmlText(clean)}</div>
+  </div>`;
 }
 
 /**
@@ -363,65 +425,125 @@ export function renderSalesInvoiceDocument(
     );
   }
 
-  // Built-in LEDAR Thermal 80mm layout
+  // Built-in LEDAR Professional 80mm Thermal Receipt layout
   if (isThermal) {
-    const thermalBody = `<div style="max-width:302px;margin:0 auto;padding:12px;font-family:'IBM Plex Sans Arabic','Inter',Arial,sans-serif;font-size:${Math.max(
-      10.5,
-      px - 1
-    )}px;color:#0b2142;background:#ffffff">
-      <div style="text-align:center;border-bottom:2px dashed ${cfg.primary_color};padding-bottom:10px;margin-bottom:10px">
-        ${logoHtml ? `<div style="display:flex;justify-content:center;margin-bottom:6px">${logoHtml}</div>` : ''}
-        <div style="font-weight:800;font-size:${px + 2.5}px;color:${cfg.primary_color}">${escapeHtmlText(company.name)}</div>
+    const nowTime =
+      invoice.invoice_time ||
+      new Date().toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' });
+    const thermalPx = Math.max(11, px - 0.5);
+    const barcodeHtml = cfg.show_barcode ? buildThermalBarcodeSvg(invoice.invoice_number) : '';
+    const thermalBody = `<div class="thermal-roll">
+      <div class="t-head">
+        ${logoHtml ? `<div style="display:flex;justify-content:center;margin-bottom:5px">${logoHtml}</div>` : ''}
+        <div class="t-co">${escapeHtmlText(company.name)}</div>
         ${
           cfg.show_company_info && (company.phone || company.address)
-            ? `<div style="font-size:10.5px;color:#475569;margin-top:2px">${escapeHtmlText(
+            ? `<div class="t-sub">${escapeHtmlText(
                 [company.phone, company.address].filter(Boolean).join(' • ')
               )}</div>`
             : ''
         }
         ${
           cfg.show_tax_number && company.tax_number
-            ? `<div style="font-size:10px;color:#64748b" dir="ltr">TAX: ${escapeHtmlText(company.tax_number)}</div>`
+            ? `<div class="t-sub" dir="ltr">TAX: ${escapeHtmlText(company.tax_number)}</div>`
             : ''
         }
       </div>
-      <div style="background:#f8fafc;border-radius:6px;padding:7px 8px;margin-bottom:8px;font-size:11px;display:flex;flex-direction:column;gap:3px">
-        <div style="display:flex;justify-content:space-between"><strong>${escapeHtmlText(labels.invoiceNumber)}:</strong><span dir="ltr" style="font-weight:700">${escapeHtmlText(invoice.invoice_number)}</span></div>
-        <div style="display:flex;justify-content:space-between"><strong>${escapeHtmlText(labels.date)}:</strong><span dir="ltr">${escapeHtmlText(invoice.invoice_date)}</span></div>
-        <div style="display:flex;justify-content:space-between"><strong>${escapeHtmlText(labels.status)}:</strong><span>${escapeHtmlText(invoice.status_label)}</span></div>
-        <div style="display:flex;justify-content:space-between"><strong>${escapeHtmlText(labels.customer)}:</strong><span>${escapeHtmlText(invoice.customer_name)}</span></div>
-        <div style="display:flex;justify-content:space-between"><strong>${escapeHtmlText(labels.branch)}:</strong><span>${escapeHtmlText(invoice.branch_name)}</span></div>
+
+      <div class="t-meta">
+        <div class="t-kv"><span>${escapeHtmlText(labels.invoiceNumber)}:</span><strong dir="ltr">${escapeHtmlText(invoice.invoice_number)}</strong></div>
+        <div class="t-kv"><span>${escapeHtmlText(labels.date)}:</span><span dir="ltr">${escapeHtmlText(invoice.invoice_date)} ${escapeHtmlText(nowTime)}</span></div>
+        ${
+          invoice.cashier_name
+            ? `<div class="t-kv"><span>${escapeHtmlText(labels.cashier || 'الكاشير')}:</span><span>${escapeHtmlText(invoice.cashier_name)}</span></div>`
+            : ''
+        }
+        <div class="t-kv"><span>${escapeHtmlText(labels.customer)}:</span><span>${escapeHtmlText(invoice.customer_name)}</span></div>
+        <div class="t-kv"><span>${escapeHtmlText(labels.branch)}:</span><span>${escapeHtmlText(invoice.branch_name)}</span></div>
+        <div class="t-kv"><span>${escapeHtmlText(labels.status)}:</span><strong>${escapeHtmlText(invoice.status_label)}</strong></div>
       </div>
-      <div style="border-top:1px dashed #64748b;border-bottom:1px dashed #64748b;padding:6px 0;margin-bottom:8px">
+
+      <div class="t-items">
         ${invoice.lines
           .map(
-            (ln) =>
-              `<div style="display:flex;justify-content:space-between;gap:6px;margin-bottom:5px;font-size:11.5px"><div><strong>${escapeHtmlText(
-                ln.name
-              )}</strong><div style="font-size:10px;color:#64748b" dir="ltr">${escapeHtmlText(ln.qty)} × ${escapeHtmlText(
-                ln.price
-              )}</div></div><strong dir="ltr" style="white-space:nowrap">${escapeHtmlText(ln.total)}</strong></div>`
+            (ln) => `<div class="t-item">
+              <div class="t-item-name">${escapeHtmlText(ln.name)}</div>
+              <div class="t-item-calc">
+                <span dir="ltr">${escapeHtmlText(ln.qty)} × ${escapeHtmlText(ln.price)}</span>
+                <strong dir="ltr">${escapeHtmlText(ln.total)}</strong>
+              </div>
+            </div>`
           )
           .join('')}
       </div>
-      <div style="display:flex;flex-direction:column;gap:4px;font-size:12px">
-        <div style="display:flex;justify-content:space-between"><span>${escapeHtmlText(labels.subtotal)}</span><span dir="ltr">${escapeHtmlText(invoice.subtotal)} ${escapeHtmlText(invoice.currency)}</span></div>
-        <div style="display:flex;justify-content:space-between"><span>${escapeHtmlText(labels.discount)}</span><span dir="ltr">${escapeHtmlText(invoice.discount)} ${escapeHtmlText(invoice.currency)}</span></div>
-        <div style="display:flex;justify-content:space-between;font-weight:800;font-size:13.5px;border-top:1.5px solid ${cfg.accent_color};padding-top:5px;margin-top:2px"><span>${escapeHtmlText(labels.total)}</span><span dir="ltr">${escapeHtmlText(invoice.total)} ${escapeHtmlText(invoice.currency)}</span></div>
-        <div style="display:flex;justify-content:space-between;color:#059669;font-weight:700"><span>${escapeHtmlText(labels.paid)}</span><span dir="ltr">${escapeHtmlText(invoice.paid)} ${escapeHtmlText(invoice.currency)}</span></div>
-        <div style="display:flex;justify-content:space-between;color:#dc2626;font-weight:700"><span>${escapeHtmlText(labels.remaining)}</span><span dir="ltr">${escapeHtmlText(invoice.remaining)} ${escapeHtmlText(invoice.currency)}</span></div>
+
+      <div class="t-totals">
+        <div class="t-kv"><span>${escapeHtmlText(labels.subtotal)}</span><span dir="ltr">${escapeHtmlText(invoice.subtotal)} ${escapeHtmlText(invoice.currency)}</span></div>
+        <div class="t-kv"><span>${escapeHtmlText(labels.discount)}</span><span dir="ltr">${escapeHtmlText(invoice.discount)} ${escapeHtmlText(invoice.currency)}</span></div>
+        <div class="t-grand"><span>${escapeHtmlText(labels.total)}</span><span dir="ltr">${escapeHtmlText(invoice.total)} ${escapeHtmlText(invoice.currency)}</span></div>
+        <div class="t-kv" style="font-weight:700"><span>${escapeHtmlText(labels.paid)}</span><span dir="ltr">${escapeHtmlText(invoice.paid)} ${escapeHtmlText(invoice.currency)}</span></div>
+        <div class="t-kv" style="font-weight:700"><span>${escapeHtmlText(labels.remaining)}</span><span dir="ltr">${escapeHtmlText(invoice.remaining)} ${escapeHtmlText(invoice.currency)}</span></div>
+        ${
+          invoice.payment_method
+            ? `<div class="t-kv"><span>${escapeHtmlText(labels.paymentMethod || 'طريقة الدفع')}:</span><strong>${escapeHtmlText(invoice.payment_method)}</strong></div>`
+            : ''
+        }
       </div>
+
+      ${barcodeHtml}
+
       ${
         cfg.footer_note
-          ? `<div style="margin-top:10px;border-top:1px dashed #cbd5e1;padding-top:7px;text-align:center;font-size:10.5px;color:#475569">${escapeHtmlText(
-              cfg.footer_note
-            )}</div>`
+          ? `<div class="t-foot">${escapeHtmlText(cfg.footer_note)}</div>`
           : ''
       }
+      <div class="t-cut-feed"></div>
     </div>`;
-    return `<!doctype html><html dir="${dir}"><head><meta charset="utf-8" /><title>${escapeHtmlText(
-      invoice.invoice_number
-    )}</title><style>@page{size:80mm auto;margin:3mm;}html,body{margin:0;padding:0;background:#fff;}</style></head><body>${thermalBody}${
+
+    return `<!doctype html>
+<html dir="${dir}">
+<head>
+<meta charset="utf-8" />
+<title>${escapeHtmlText(invoice.invoice_number)}</title>
+<style>
+  @page { size: 80mm auto; margin: 2mm; }
+  * { box-sizing: border-box; }
+  html, body {
+    margin: 0;
+    padding: 0;
+    background: #ffffff;
+    color: #000000;
+    font-family: 'IBM Plex Sans Arabic', 'Inter', Arial, sans-serif;
+    font-size: ${thermalPx}px;
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+  }
+  .thermal-roll {
+    width: 76mm;
+    max-width: 100%;
+    margin: 0 auto;
+    padding: 6px 8px;
+    background: #ffffff;
+    color: #000000;
+    line-height: 1.45;
+  }
+  .t-head { text-align: center; border-bottom: 1.5px dashed #000; padding-bottom: 8px; margin-bottom: 8px; }
+  .t-co { font-weight: 900; font-size: ${thermalPx + 2.5}px; color: #000; }
+  .t-sub { font-size: ${Math.max(10, thermalPx - 1)}px; color: #1e293b; margin-top: 2px; }
+  .t-meta { border-bottom: 1px dashed #000; padding-bottom: 7px; margin-bottom: 7px; display: flex; flex-direction: column; gap: 3px; font-size: ${Math.max(10.5, thermalPx - 0.5)}px; }
+  .t-kv { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; }
+  .t-items { border-bottom: 1.5px dashed #000; padding-bottom: 7px; margin-bottom: 7px; display: flex; flex-direction: column; gap: 6px; }
+  .t-item { border-bottom: 1px dotted #94a3b8; padding-bottom: 5px; }
+  .t-item:last-child { border-bottom: none; padding-bottom: 0; }
+  .t-item-name { font-weight: 800; color: #000; word-break: break-word; }
+  .t-item-calc { display: flex; justify-content: space-between; align-items: center; margin-top: 2px; font-size: ${Math.max(10.5, thermalPx - 0.5)}px; font-variant-numeric: tabular-nums; }
+  .t-totals { display: flex; flex-direction: column; gap: 4px; font-variant-numeric: tabular-nums; }
+  .t-grand { display: flex; justify-content: space-between; align-items: center; font-weight: 900; font-size: ${thermalPx + 2}px; border-top: 1.5px solid #000; border-bottom: 1.5px solid #000; padding: 5px 0; margin: 3px 0; }
+  .t-foot { margin-top: 9px; border-top: 1px dashed #000; padding-top: 7px; text-align: center; font-size: ${Math.max(10, thermalPx - 1)}px; font-weight: 600; color: #000; }
+  .t-cut-feed { height: 6mm; page-break-after: always; }
+</style>
+</head>
+<body>${thermalBody}${
       options.autoPrint ? '<script>window.onload=function(){window.print();};</script>' : ''
     }</body></html>`;
   }
@@ -718,6 +840,84 @@ export function renderReportDocument(
           </div>`
         : ''
     }
+  </div>
+  ${options.autoPrint ? '<script>window.onload=function(){window.print();};</script>' : ''}
+</body>
+</html>`;
+}
+
+/**
+ * SINGLE SOURCE OF TRUTH for 80mm Thermal Receipt & Payment Vouchers.
+ */
+export function renderThermalVoucherDocument(
+  voucher: PrintableVoucherThermalData,
+  company: CompanyPrintProfile,
+  cfg: InvoicePrintConfig,
+  labels: PrintableVoucherThermalLabels,
+  options: { dir?: 'rtl' | 'ltr'; autoPrint?: boolean } = {}
+): string {
+  const dir = options.dir || (cfg.language === 'en' ? 'ltr' : 'rtl');
+  const px = Math.max(11, fontSizePx(cfg.font_size) - 0.5);
+  const logoHtml = cfg.show_logo ? buildConstrainedLogoHtml(company, cfg.primary_color, true) : '';
+  const nowTime =
+    voucher.voucher_time ||
+    new Date().toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' });
+  const barcodeHtml = cfg.show_barcode ? buildThermalBarcodeSvg(voucher.voucher_number) : '';
+
+  return `<!doctype html>
+<html dir="${dir}">
+<head>
+<meta charset="utf-8" />
+<title>${escapeHtmlText(voucher.voucher_type_label)} ${escapeHtmlText(voucher.voucher_number)}</title>
+<style>
+  @page { size: 80mm auto; margin: 2mm; }
+  * { box-sizing: border-box; }
+  html, body {
+    margin: 0;
+    padding: 0;
+    background: #ffffff;
+    color: #000000;
+    font-family: 'IBM Plex Sans Arabic', 'Inter', Arial, sans-serif;
+    font-size: ${px}px;
+  }
+  .thermal-roll { width: 76mm; max-width: 100%; margin: 0 auto; padding: 6px 8px; line-height: 1.45; }
+  .t-head { text-align: center; border-bottom: 1.5px dashed #000; padding-bottom: 8px; margin-bottom: 8px; }
+  .t-co { font-weight: 900; font-size: ${px + 2.5}px; }
+  .t-type { font-weight: 800; font-size: ${px + 1}px; margin-top: 3px; }
+  .t-sub { font-size: ${Math.max(10, px - 1)}px; color: #1e293b; margin-top: 2px; }
+  .t-meta { border-bottom: 1px dashed #000; padding-bottom: 7px; margin-bottom: 8px; display: flex; flex-direction: column; gap: 3px; }
+  .t-kv { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; }
+  .t-amount { text-align: center; border: 1.5px solid #000; border-radius: 6px; padding: 8px; margin: 8px 0; font-weight: 900; font-size: ${px + 3}px; font-variant-numeric: tabular-nums; }
+  .t-desc { font-size: ${Math.max(10.5, px - 0.5)}px; padding: 4px 0; }
+  .t-foot { margin-top: 9px; border-top: 1px dashed #000; padding-top: 7px; text-align: center; font-size: ${Math.max(10, px - 1)}px; font-weight: 600; }
+  .t-cut-feed { height: 6mm; page-break-after: always; }
+</style>
+</head>
+<body>
+  <div class="thermal-roll">
+    <div class="t-head">
+      ${logoHtml ? `<div style="display:flex;justify-content:center;margin-bottom:5px">${logoHtml}</div>` : ''}
+      <div class="t-co">${escapeHtmlText(company.name)}</div>
+      <div class="t-type">${escapeHtmlText(voucher.voucher_type_label)}</div>
+      ${
+        cfg.show_company_info && (company.phone || company.address)
+          ? `<div class="t-sub">${escapeHtmlText([company.phone, company.address].filter(Boolean).join(' • '))}</div>`
+          : ''
+      }
+    </div>
+    <div class="t-meta">
+      <div class="t-kv"><span>${escapeHtmlText(labels.voucherNumber)}:</span><strong dir="ltr">${escapeHtmlText(voucher.voucher_number)}</strong></div>
+      <div class="t-kv"><span>${escapeHtmlText(labels.date)}:</span><span dir="ltr">${escapeHtmlText(voucher.voucher_date)} ${escapeHtmlText(nowTime)}</span></div>
+      ${voucher.cashier_name ? `<div class="t-kv"><span>${escapeHtmlText(labels.cashier)}:</span><span>${escapeHtmlText(voucher.cashier_name)}</span></div>` : ''}
+      <div class="t-kv"><span>${escapeHtmlText(labels.party)}:</span><span>${escapeHtmlText(voucher.party_name)}</span></div>
+      <div class="t-kv"><span>${escapeHtmlText(labels.cashAccount)}:</span><span>${escapeHtmlText(voucher.cash_account_name)}</span></div>
+      ${voucher.status_label ? `<div class="t-kv"><span>${escapeHtmlText(labels.status)}:</span><strong>${escapeHtmlText(voucher.status_label)}</strong></div>` : ''}
+    </div>
+    <div class="t-amount" dir="ltr">${escapeHtmlText(voucher.amount)} ${escapeHtmlText(voucher.currency)}</div>
+    ${voucher.description ? `<div class="t-desc"><strong>${escapeHtmlText(labels.description)}:</strong> ${escapeHtmlText(voucher.description)}</div>` : ''}
+    ${barcodeHtml}
+    ${cfg.footer_note ? `<div class="t-foot">${escapeHtmlText(cfg.footer_note)}</div>` : ''}
+    <div class="t-cut-feed"></div>
   </div>
   ${options.autoPrint ? '<script>window.onload=function(){window.print();};</script>' : ''}
 </body>

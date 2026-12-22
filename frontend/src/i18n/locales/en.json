@@ -1062,6 +1062,12 @@
     "statusPOSTED": "Posted",
     "statusCANCELLED": "Cancelled",
     "statusPARTIALLY_RETURNED": "Partially Returned",
-    "statusRETURNED": "Fully Returned"
+    "statusRETURNED": "Fully Returned",
+    "cashierLabel": "Cashier",
+    "paymentMethodLabel": "Payment Method",
+    "payCash": "Cash",
+    "payPartial": "Partial",
+    "payCredit": "Credit",
+    "reprintLastThermal": "Reprint 80mm Thermal Receipt"
   }
 }

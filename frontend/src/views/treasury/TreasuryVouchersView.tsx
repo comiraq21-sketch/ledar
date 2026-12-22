@@ -16,6 +16,11 @@ import { SearchCombobox } from '../../components/SearchCombobox';
 import { TableToolbarActions } from '../../components/TableToolbarActions';
 import { useAuth } from '../../context/AuthContext';
 import { useI18n } from '../../i18n/I18nContext';
+import {
+  getStoredCompanyProfile,
+  getStoredPrintSettings,
+  renderThermalVoucherDocument,
+} from '../../utils/printRenderer';
 import { exportTableToExcel, printTableReport } from '../../utils/tableExport';
 import { formatDecimalString } from '../accounting/formatters';
 
@@ -191,6 +196,43 @@ export const TreasuryVouchersView: React.FC<TreasuryVouchersViewProps> = ({
     ]);
     if (out === 'excel') exportTableToExcel(`ledar-${mode.toLowerCase()}s.csv`, headers, rows);
     else printTableReport(title, session?.active_company?.name ?? t('brand.name'), headers, rows, dir);
+  };
+
+  const printVoucherThermal = (v: TreasuryVoucherItem) => {
+    const win = window.open('', '_blank', 'width=400,height=640');
+    if (!win) return;
+    const company = getStoredCompanyProfile(session?.active_company?.name ?? t('brand.name'));
+    const invCfg = getStoredPrintSettings().invoice;
+    const html = renderThermalVoucherDocument(
+      {
+        voucher_number: v.voucher_number,
+        voucher_type_label: title,
+        voucher_date: v.voucher_date,
+        cashier_name: session?.user?.full_name || '',
+        party_name: v.contact_name || v.expense_category_name || '—',
+        cash_account_name: v.cash_account_name,
+        amount: formatDecimalString(v.amount, true),
+        currency: v.currency,
+        description: v.description,
+        status_label: t(`treasury.statuses.${v.status}`),
+      },
+      { ...company, name: session?.active_company?.name ?? company.name },
+      invCfg,
+      {
+        voucherNumber: t('treasury.voucherNumber'),
+        date: t('treasury.voucherDate'),
+        cashier: t('printStudio.cashierLabel'),
+        party: mode === 'EXPENSE' ? t('treasury.expenseCategory') : t('treasury.party'),
+        cashAccount: t('treasury.cashAccount'),
+        amount: t('treasury.amount'),
+        description: t('treasury.description'),
+        status: t('accounting.entry.status'),
+      },
+      { dir, autoPrint: true }
+    );
+    win.document.open();
+    win.document.write(html);
+    win.document.close();
   };
 
   const shareWhatsApp = (v: TreasuryVoucherItem) => {
@@ -434,6 +476,13 @@ export const TreasuryVouchersView: React.FC<TreasuryVouchersViewProps> = ({
                             tone: 'teal',
                             hidden: !v.journal_entry_id,
                             onClick: () => v.journal_entry_id && onOpenJournalEntry?.(v.journal_entry_id, v.journal_entry_number ?? undefined),
+                          },
+                          {
+                            key: 'print-thermal',
+                            label: t('sales.invoices.printThermal'),
+                            icon: <Printer size={14} />,
+                            tone: 'teal',
+                            onClick: () => printVoucherThermal(v),
                           },
                           {
                             key: 'print',

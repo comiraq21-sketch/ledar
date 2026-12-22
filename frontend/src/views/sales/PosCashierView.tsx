@@ -30,6 +30,7 @@ export const PosCashierView: React.FC = () => {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [completedInvoice, setCompletedInvoice] = useState<SalesInvoiceItem | null>(null);
+  const [lastCompletedInvoice, setLastCompletedInvoice] = useState<SalesInvoiceItem | null>(null);
 
   const loadCatalog = useCallback(async () => {
     try {
@@ -140,6 +141,7 @@ export const PosCashierView: React.FC = () => {
       setDiscount('0');
       setReceived('');
       setCompletedInvoice(inv);
+      setLastCompletedInvoice(inv);
       await loadCatalog();
     } catch (err) {
       setError(err instanceof ApiError ? err.message : t('common.error'));
@@ -151,6 +153,21 @@ export const PosCashierView: React.FC = () => {
   if (!canPos) {
     return <div className="ref-card ref-card-pad alert alert-error">{t('common.accessDenied')}</div>;
   }
+
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'F9') {
+        e.preventDefault();
+        if (cart.length > 0 && !busy && !invalidCartError) {
+          void handleCheckout();
+        } else if (lastCompletedInvoice) {
+          setCompletedInvoice(lastCompletedInvoice);
+        }
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [busy, cart.length, invalidCartError, lastCompletedInvoice]);
 
   return (
     <div data-testid="pos-cashier-view">
@@ -188,7 +205,22 @@ export const PosCashierView: React.FC = () => {
           <div className="pos-products-grid">
             {(catalog?.products ?? []).map((p) => {
               const availNum = Number(p.available_quantity);
-              return (
+              useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'F9') {
+        e.preventDefault();
+        if (cart.length > 0 && !busy && !invalidCartError) {
+          void handleCheckout();
+        } else if (lastCompletedInvoice) {
+          setCompletedInvoice(lastCompletedInvoice);
+        }
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [busy, cart.length, invalidCartError, lastCompletedInvoice]);
+
+  return (
                 <button
                   key={p.id}
                   type="button"
@@ -325,8 +357,20 @@ export const PosCashierView: React.FC = () => {
               data-testid="pos-checkout-btn"
             >
               <Printer size={17} />
-              <span>{t('sales.pos.completeSale')}</span>
+              <span>{t('sales.pos.completeSale')} (F9)</span>
             </button>
+            {lastCompletedInvoice && (
+              <button
+                type="button"
+                className="btn-ref-outline"
+                style={{ width: '100%', marginTop: 8, justifyContent: 'center' }}
+                onClick={() => setCompletedInvoice(lastCompletedInvoice)}
+                data-testid="pos-reprint-thermal-btn"
+              >
+                <Printer size={15} />
+                <span>{t('printStudio.reprintLastThermal')} ({lastCompletedInvoice.invoice_number})</span>
+              </button>
+            )}
           </div>
         </div>
       </div>

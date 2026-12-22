@@ -1062,6 +1062,12 @@
     "statusPOSTED": "تۆمارکراو",
     "statusCANCELLED": "هەڵوەشێنراو",
     "statusPARTIALLY_RETURNED": "بەشێکی گەڕێنراوە",
-    "statusRETURNED": "بە تەواوی گەڕێنراوە"
+    "statusRETURNED": "بە تەواوی گەڕێنراوە",
+    "cashierLabel": "کاشێر",
+    "paymentMethodLabel": "شێوازی پارەدان",
+    "payCash": "نەختینە",
+    "payPartial": "پارەدانی بەشێکی",
+    "payCredit": "قەرز",
+    "reprintLastThermal": "دووبارە چاپکردنی پسوولەی گەرمی 80mm"
   }
 }

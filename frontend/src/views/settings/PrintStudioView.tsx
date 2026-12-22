@@ -826,6 +826,75 @@ export const PrintStudioView: React.FC = () => {
                 }}
                 data-testid="invoice-external-preview-iframe"
               />
+            ) : invCfg.template === 'THERMAL_80' ? (
+              <div style={{ display: 'flex', justifyContent: 'center' }}>
+                <iframe
+                  title="Thermal 80mm Live Preview"
+                  sandbox=""
+                  srcDoc={renderSalesInvoiceDocument(
+                    {
+                      invoice_number: 'INV-2026-0001',
+                      invoice_date: '2026-12-22',
+                      invoice_time: '14:35',
+                      cashier_name: 'TEST - مالك الشركة',
+                      payment_method: t('printStudio.payPartial'),
+                      status_label: t('sales.invoices.statuses.POSTED'),
+                      customer_name: 'TEST - أسواق الرافدين',
+                      branch_name: 'TEST - فرع بغداد',
+                      currency: 'د.ع',
+                      subtotal: '1,210,000',
+                      discount: '10,000',
+                      total: '1,200,000',
+                      paid: '1,000,000',
+                      remaining: '200,000',
+                      lines: SAMPLE_LINES,
+                    },
+                    {
+                      name: company?.name || 'TEST - شركة ليدار التجريبية',
+                      phone: company?.phone || '0770 123 4567',
+                      address: company?.address || 'بغداد — المنصور',
+                      tax_number: company?.tax_number || 'IQ-TAX-2026-0099',
+                      logo_url: company?.logo_url ?? null,
+                    },
+                    invCfg,
+                    {
+                      invoiceTitle: t('sales.print.invoiceTitle'),
+                      invoiceNumber: t('reports.col.invoiceNumber'),
+                      date: t('accounting.entry.date'),
+                      cashier: t('printStudio.cashierLabel'),
+                      paymentMethod: t('printStudio.paymentMethodLabel'),
+                      status: t('printStudio.statusLabel'),
+                      customer: t('sales.invoices.customer'),
+                      branch: t('printStudio.branchLabel'),
+                      currency: t('accounting.entry.currency'),
+                      subtotal: t('sales.invoices.subtotal'),
+                      discount: t('sales.invoices.discount'),
+                      total: t('sales.invoices.total'),
+                      paid: t('sales.invoices.paid'),
+                      remaining: t('sales.invoices.remaining'),
+                      sellerSig: t('printStudio.sellerSig'),
+                      receiverSig: t('printStudio.receiverSig'),
+                      cols: {
+                        code: colLabels.code,
+                        product: colLabels.product,
+                        qty: colLabels.qty,
+                        price: colLabels.price,
+                        total: colLabels.total,
+                      },
+                    },
+                    { modeOverride: 'THERMAL_80', autoPrint: false }
+                  )}
+                  style={{
+                    width: 'min(324px, 100%)',
+                    minHeight: 540,
+                    border: '1px solid #cbd5e1',
+                    borderRadius: 10,
+                    background: '#ffffff',
+                    boxShadow: '0 8px 26px rgba(11, 33, 66, 0.14)',
+                  }}
+                  data-testid="thermal-live-preview-iframe"
+                />
+              </div>
             ) : (
             <div
               dir={invDir}
@@ -833,8 +902,8 @@ export const PrintStudioView: React.FC = () => {
                 background: '#ffffff',
                 borderRadius: 10,
                 boxShadow: '0 8px 26px rgba(11, 33, 66, 0.12)',
-                padding: invCfg.template === 'THERMAL_80' ? 14 : Math.max(14, invCfg.margin_mm + 6),
-                maxWidth: invCfg.template === 'THERMAL_80' ? 310 : '100%',
+                padding: Math.max(14, invCfg.margin_mm + 6),
+                maxWidth: '100%',
                 margin: '0 auto',
                 fontSize: fontPx(invCfg.font_size),
                 color: '#0b2142',

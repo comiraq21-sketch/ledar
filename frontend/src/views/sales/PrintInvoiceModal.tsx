@@ -53,9 +53,21 @@ export const PrintInvoiceModal: React.FC<PrintInvoiceModalProps> = ({
       ? mergePrintSettings(companyProfile)
       : storedSettings;
 
+    const paidNum = Number(invoice.paid_amount || 0);
+    const remNum = Number(invoice.remaining_amount || 0);
+    const paymentMethodLabel =
+      remNum <= 0
+        ? t('printStudio.payCash')
+        : paidNum > 0
+        ? t('printStudio.payPartial')
+        : t('printStudio.payCredit');
+
     const printableInvoice = {
       invoice_number: invoice.invoice_number,
       invoice_date: invoice.invoice_date,
+      invoice_time: new Date().toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' }),
+      cashier_name: session?.user?.full_name || '',
+      payment_method: paymentMethodLabel,
       status_label: statusLabel,
       customer_name: invoice.customer_name,
       branch_name: invoice.branch_name,
@@ -81,6 +93,8 @@ export const PrintInvoiceModal: React.FC<PrintInvoiceModalProps> = ({
       invoiceTitle: t('sales.print.invoiceTitle'),
       invoiceNumber: t('reports.col.invoiceNumber'),
       date: t('accounting.entry.date'),
+      cashier: t('printStudio.cashierLabel'),
+      paymentMethod: t('printStudio.paymentMethodLabel'),
       status: t('printStudio.statusLabel'),
       customer: t('sales.invoices.customer'),
       branch: t('printStudio.branchLabel'),
