@@ -1,0 +1,70 @@
+import io
+from django.core.files.uploadedfile import SimpleUploadedFile
+from django.test import TestCase
+from PIL import Image
+from apps.accounts.models import User
+from apps.ai_assistant.services import AIAssistantService
+from apps.audit.models import AuditLog
+from apps.core.exceptions import PermissionDeniedError
+from apps.purchases.models import PurchaseInvoice
+from apps.tenants.models import Branch, Company, CompanyMembership, CompanySubscription, Currency
+from apps.tenants.subscription_backup import SubscriptionService
+
+
+class Phase10AIAssistantTests(TestCase):
+    def setUp(self):
+        self.owner = User.objects.create_user(email="owner.ai@test.local", password="Password123456!", full_name="Owner AI")
+        self.viewer = User.objects.create_user(email="viewer.ai@test.local", password="Password123456!", full_name="Viewer AI")
+        self.company = Company.objects.create(name="AI Co", code="AI-CO", base_currency=Currency.IQD)
+        self.br1 = Branch.objects.create(company=self.company, name="Baghdad", code="BGW")
+        self.owner_m = CompanyMembership.objects.create(
+            user=self.owner, company=self.company, role=CompanyMembership.Role.OWNER,
+            branch_scope=CompanyMembership.BranchScope.ALL_BRANCHES,
+        )
+        self.viewer_m = CompanyMembership.objects.create(
+            user=self.viewer, company=self.company, role=CompanyMembership.Role.VIEWER,
+            branch_scope=CompanyMembership.BranchScope.ALL_BRANCHES,
+        )
+
+    def test_plan_gating_basic_blocked_and_pro_allowed_human_in_loop(self):
+        # BASIC plan must be rejected by API
+        SubscriptionService.activate_plan(
+            company=self.company, membership=self.owner_m, plan_code=CompanySubscription.PlanCode.BASIC,
+            duration_months=12, actor=self.owner, active_branch=self.br1,
+        )
+        with self.assertRaises(PermissionDeniedError) as ctx:
+            AIAssistantService.ask_report_assistant(
+                company=self.company, membership=self.owner_m, question="ما هي الديون؟", actor=self.owner
+            )
+        self.assertEqual(ctx.exception.code, "PLAN_UPGRADE_REQUIRED")
+
+        # Upgrade to PRO -> AI works
+        SubscriptionService.activate_plan(
+            company=self.company, membership=self.owner_m, plan_code=CompanySubscription.PlanCode.PRO,
+            duration_months=12, actor=self.owner, active_branch=self.br1,
+        )
+        ans = AIAssistantService.ask_report_assistant(
+            company=self.company, membership=self.owner_m, question="ما هو متبقي العميل والمورد؟", actor=self.owner
+        )
+        self.assertEqual(ans["report_tab"], "reports.debts")
+        self.assertIn("metrics", ans)
+
+        # OCR image -> returns draft ONLY, creates ZERO PurchaseInvoices before human approval
+        buf = io.BytesIO()
+        Image.new("RGB", (200, 120), color=(240, 240, 240)).save(buf, format="PNG")
+        upload = SimpleUploadedFile("test_inv.png", buf.getvalue(), content_type="image/png")
+        draft = AIAssistantService.read_invoice_image_to_draft(
+            company=self.company, membership=self.owner_m, upload=upload, actor=self.owner, active_branch=self.br1
+        )
+        self.assertFalse(draft["auto_saved"])
+        self.assertEqual(PurchaseInvoice.objects.for_company(self.company).count(), 0)
+
+        # Alerts, purchase suggestions, anomalies all return structured data without error
+        self.assertIn("alerts", AIAssistantService.get_smart_alerts(company=self.company, membership=self.owner_m))
+        self.assertIn("suggestions", AIAssistantService.get_purchase_suggestions(company=self.company, membership=self.owner_m))
+        self.assertIn("anomalies", AIAssistantService.get_anomalies(company=self.company, membership=self.owner_m))
+
+        # Audit log recorded AI_QUERY and AI_INVOICE_OCR
+        actions = set(AuditLog.objects.for_company(self.company).values_list("action", flat=True))
+        self.assertIn(AuditLog.Action.AI_QUERY, actions)
+        self.assertIn(AuditLog.Action.AI_INVOICE_OCR, actions)

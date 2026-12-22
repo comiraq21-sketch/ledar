@@ -2452,24 +2452,176 @@ html[dir="ltr"] .daily-table td[dir="ltr"] {
   background-color: #f4f8fc;
 }
 
-/* Global Date Input Fix: crisp, legible, non-reversed in RTL (ar/ckb) and LTR (en) */
-input[type='date'] {
+/* Shared Custom DateField (Root-cause fix replacing native RTL-broken date inputs) */
+.ledar-date-field {
+  position: relative;
+  display: inline-flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 158px;
+}
+
+.ledar-date-label {
+  font-size: 11px;
+  font-weight: 700;
+  color: #475569;
+  line-height: 1.2;
+}
+
+.ledar-date-input-wrap {
+  display: inline-flex;
+  align-items: center;
+  background: #ffffff;
+  border: 1px solid #cbd5e1;
+  border-radius: 10px;
+  height: 38px;
+  padding-inline: 6px;
+  gap: 4px;
+  transition: border-color 0.15s ease, box-shadow 0.15s ease;
+}
+
+.ledar-date-input-wrap:focus-within {
+  border-color: #0d9488;
+  box-shadow: 0 0 0 3px rgba(13, 148, 136, 0.14);
+}
+
+.ledar-date-cal-btn,
+.ledar-date-clear-btn {
+  border: none;
+  background: transparent;
+  color: #475569;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 4px;
+  border-radius: 6px;
+  cursor: pointer;
+  flex-shrink: 0;
+}
+
+.ledar-date-cal-btn:hover,
+.ledar-date-clear-btn:hover {
+  background: #f1f5f9;
+  color: #0b2142;
+}
+
+.ledar-date-input {
+  border: none !important;
+  outline: none !important;
+  background: transparent !important;
+  width: 104px;
+  min-width: 96px;
+  font-size: 13px;
+  font-weight: 600;
+  color: #0b2142;
   direction: ltr !important;
   unicode-bidi: isolate;
   text-align: left !important;
   font-variant-numeric: tabular-nums;
-  min-width: 152px;
-  padding-inline: 10px;
   font-family: 'Inter', 'IBM Plex Sans Arabic', sans-serif;
 }
 
-input[type='date']::-webkit-datetime-edit {
-  direction: ltr;
-  text-align: left;
-  padding: 0;
+.ledar-date-input::placeholder {
+  color: #94a3b8;
+  font-weight: 500;
 }
 
-input[type='date']::-webkit-calendar-picker-indicator {
+.ledar-date-popover {
+  position: absolute;
+  top: calc(100% + 6px);
+  inset-inline-start: 0;
+  z-index: 260;
+  width: 264px;
+  background: #ffffff;
+  border: 1px solid #cbd5e1;
+  border-radius: 14px;
+  box-shadow: 0 14px 36px rgba(11, 33, 66, 0.18);
+  padding: 12px;
+}
+
+.ledar-date-pop-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 10px;
+}
+
+.ledar-date-pop-title {
+  font-weight: 800;
+  font-size: 13.5px;
+  color: #0b2142;
+}
+
+.ledar-date-nav-btn {
+  width: 28px;
+  height: 28px;
+  border-radius: 8px;
+  border: 1px solid #e2e8f0;
+  background: #f8fafc;
+  color: #0b2142;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
   cursor: pointer;
-  opacity: 0.78;
+}
+
+.ledar-date-weekdays,
+.ledar-date-days {
+  display: grid;
+  grid-template-columns: repeat(7, 1fr);
+  gap: 3px;
+  text-align: center;
+}
+
+.ledar-date-weekdays span {
+  font-size: 11px;
+  font-weight: 700;
+  color: #64748b;
+  padding-bottom: 4px;
+}
+
+.ledar-date-day {
+  height: 30px;
+  border: none;
+  border-radius: 8px;
+  background: transparent;
+  color: #0b2142;
+  font-size: 12.5px;
+  font-weight: 600;
+  cursor: pointer;
+  font-variant-numeric: tabular-nums;
+}
+
+.ledar-date-day:hover {
+  background: #e6f7f5;
+  color: #0f766e;
+}
+
+.ledar-date-day.selected {
+  background: #0d9488;
+  color: #ffffff;
+  font-weight: 800;
+}
+
+.ledar-date-pop-foot {
+  display: flex;
+  justify-content: space-between;
+  margin-top: 10px;
+  padding-top: 8px;
+  border-top: 1px solid #e2e8f0;
+}
+
+.ledar-date-foot-btn {
+  border: none;
+  background: #f1f5f9;
+  color: #0b2142;
+  font-size: 12px;
+  font-weight: 700;
+  padding: 5px 10px;
+  border-radius: 7px;
+  cursor: pointer;
+}
+
+.ledar-date-foot-btn:hover {
+  background: #e2e8f0;
 }

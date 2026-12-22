@@ -62,6 +62,10 @@ class AuditLog(models.Model):
         BACKUP_CREATED = "BACKUP_CREATED", "Backup Created"
         BACKUP_RESTORED = "BACKUP_RESTORED", "Backup Restored"
         BRANCH_DELETED = "BRANCH_DELETED", "Branch Deleted"
+        AI_QUERY = "AI_QUERY", "AI Report Assistant Query"
+        AI_INVOICE_OCR = "AI_INVOICE_OCR", "AI Invoice OCR Draft"
+        AI_SUGGESTION_APPROVED = "AI_SUGGESTION_APPROVED", "AI Suggestion Approved"
+        AI_SUGGESTION_REJECTED = "AI_SUGGESTION_REJECTED", "AI Suggestion Rejected"
 
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
     company = models.ForeignKey(

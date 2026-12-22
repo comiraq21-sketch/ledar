@@ -41,6 +41,8 @@ ROLE_PERMISSIONS = {
         "treasury.receipt",
         "treasury.cancel",
         "reports.view",
+        "ai.view",
+        "ai.manage",
         "module.dashboard",
         "module.sales",
         "module.purchases",
@@ -49,6 +51,7 @@ ROLE_PERMISSIONS = {
         "module.accounts",
         "module.cash_banks",
         "module.reports",
+        "module.ai",
         "module.settings",
     },
     "MANAGER": {
@@ -85,6 +88,8 @@ ROLE_PERMISSIONS = {
         "treasury.receipt",
         "treasury.cancel",
         "reports.view",
+        "ai.view",
+        "ai.manage",
         "module.dashboard",
         "module.sales",
         "module.purchases",
@@ -93,6 +98,7 @@ ROLE_PERMISSIONS = {
         "module.accounts",
         "module.cash_banks",
         "module.reports",
+        "module.ai",
         "module.settings",
     },
     "ACCOUNTANT": {
@@ -120,6 +126,8 @@ ROLE_PERMISSIONS = {
         "treasury.receipt",
         "treasury.cancel",
         "reports.view",
+        "ai.view",
+        "ai.manage",
         "module.dashboard",
         "module.sales",
         "module.purchases",
@@ -128,6 +136,7 @@ ROLE_PERMISSIONS = {
         "module.accounts",
         "module.cash_banks",
         "module.reports",
+        "module.ai",
         "module.settings",
     },
     "CASHIER": {
@@ -176,6 +185,7 @@ ROLE_PERMISSIONS = {
         "contacts.view",
         "treasury.view",
         "reports.view",
+        "ai.view",
         "module.dashboard",
         "module.sales",
         "module.purchases",
@@ -184,6 +194,7 @@ ROLE_PERMISSIONS = {
         "module.accounts",
         "module.cash_banks",
         "module.reports",
+        "module.ai",
     },
 }
 

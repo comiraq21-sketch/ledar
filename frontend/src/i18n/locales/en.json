@@ -56,6 +56,7 @@
     "accounts": "Accounts",
     "cash_banks": "Cash & Banks",
     "reports": "Reports",
+    "ai": "AI Assistant",
     "settings": "Settings",
     "menu": "Menu",
     "closeMenu": "Close Menu",
@@ -96,7 +97,12 @@
       "settings_invoices_print": "Invoices & Printing",
       "settings_subscription": "Subscription & Plans",
       "settings_backup_security": "Backup & Security",
-      "settings_audit": "Audit Log"
+      "settings_audit": "Audit Log",
+      "ai_assistant": "Report Assistant",
+      "ai_ocr": "Invoice Image Reader",
+      "ai_alerts": "Smart Alerts",
+      "ai_purchase_suggestions": "Purchase Suggestions",
+      "ai_anomalies": "Anomaly Detection"
     }
   },
   "topbar": {
@@ -948,5 +954,41 @@
     "auditAction": "Action",
     "auditActor": "User",
     "auditTarget": "Document / Module"
+  },
+  "ai": {
+    "dateFrom": "From Date",
+    "dateTo": "To Date",
+    "proOnlyTitle": "AI Assistant is available on Pro & Enterprise Plans",
+    "proOnlyDesc": "Upgrade your subscription to unlock the Report Assistant, Invoice Image Reader, Smart Alerts, Purchase Suggestions, and Anomaly Detection.",
+    "upgradeBtn": "Upgrade to Pro",
+    "humanInLoopNotice": "Safety rule: AI only suggests drafts. Posting, payments, and deletions always require explicit human approval.",
+    "assistantTitle": "AI Report Assistant",
+    "askPlaceholder": "Ask about sales, debts, inventory, expenses, or profit...",
+    "askBtn": "Ask Assistant",
+    "sourceLabel": "Accounting Source",
+    "openReport": "Open Full Report",
+    "quickQ1": "What are the current customer & supplier balances?",
+    "quickQ2": "What is the current inventory value?",
+    "quickQ3": "What are the sales and net profit?",
+    "quickQ4": "What are the total expenses?",
+    "ocrTitle": "Purchase Invoice Image Reader (Draft)",
+    "ocrUpload": "Upload Invoice Image (JPG / PNG / WebP)",
+    "ocrHint": "Extracts supplier, items, and totals into an editable draft for human review — never auto-saved or auto-posted.",
+    "ocrDraftTitle": "Extracted Invoice Draft for Review",
+    "approveDraft": "Approve & Create Draft Invoice",
+    "rejectDraft": "Reject Draft",
+    "draftApproved": "Draft purchase invoice {{number}} created (unposted, awaiting review).",
+    "draftRejected": "Draft rejected and recorded in audit log.",
+    "alertsTitle": "Smart Alerts",
+    "noAlerts": "No critical smart alerts at the moment — everything looks healthy.",
+    "suggestionsTitle": "Purchase & Replenishment Suggestions",
+    "noSuggestions": "All products are currently above their reorder level.",
+    "sold30d": "Sold (30d)",
+    "suggestedQty": "Suggested Qty",
+    "estCost": "Est. Cost",
+    "createPurchaseDraft": "Create Draft Order",
+    "anomaliesTitle": "Error & Anomaly Detection",
+    "noAnomalies": "No duplicate entries or anomalies detected.",
+    "openItem": "Open Document"
   }
 }

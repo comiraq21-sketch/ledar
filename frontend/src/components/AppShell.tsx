@@ -17,6 +17,7 @@ import {
   Settings,
   ShoppingBag,
   ShoppingCart,
+  Sparkles,
   Users,
   X,
 } from 'lucide-react';
@@ -56,6 +57,7 @@ import { DebtsOverviewView } from '../views/contacts/DebtsOverviewView';
 import { CashBanksView } from '../views/treasury/CashBanksView';
 import { TreasuryVouchersView } from '../views/treasury/TreasuryVouchersView';
 import { ReportsView } from '../views/reports/ReportsView';
+import { AIAssistantView } from '../views/ai/AIAssistantView';
 import {
   AuditLogEnhancedView,
   BackupSecurityView,
@@ -78,6 +80,7 @@ export type ModuleKey =
   | 'cash_banks'
   | 'accounts'
   | 'reports'
+  | 'ai'
   | 'settings';
 
 interface SubNavItem {
@@ -197,6 +200,19 @@ const NAV_SECTIONS: NavSection[] = [
       { id: 'reports.cash_banks', labelKey: 'nav.sub.reports_cash_banks', permission: 'reports.view' },
       { id: 'reports.debts', labelKey: 'nav.sub.reports_debts', permission: 'reports.view' },
       { id: 'reports.expenses', labelKey: 'nav.sub.reports_expenses', permission: 'reports.view' },
+    ],
+  },
+  {
+    key: 'ai',
+    permission: 'module.ai',
+    icon: <Sparkles size={15} />,
+    iconBg: '#7c3aed',
+    children: [
+      { id: 'ai.assistant', labelKey: 'nav.sub.ai_assistant', permission: 'ai.view' },
+      { id: 'ai.ocr', labelKey: 'nav.sub.ai_ocr', permission: 'ai.view' },
+      { id: 'ai.alerts', labelKey: 'nav.sub.ai_alerts', permission: 'ai.view' },
+      { id: 'ai.purchase_suggestions', labelKey: 'nav.sub.ai_purchase_suggestions', permission: 'ai.view' },
+      { id: 'ai.anomalies', labelKey: 'nav.sub.ai_anomalies', permission: 'ai.view' },
     ],
   },
   {
@@ -708,6 +724,31 @@ export const AppShell: React.FC = () => {
           onOpenSalesInvoice={(invId, label) => openTab({ id: `sales_invoice:${invId}`, parentModule: 'sales', customLabel: label ?? t('sales.invoiceDetail') })}
           onOpenPurchaseInvoice={(pinvId, label) => openTab({ id: `purchase_invoice:${pinvId}`, parentModule: 'purchases', customLabel: label ?? t('purchases.invoiceDetail') })}
           onOpenContactCard={(cid, cname) => openTab({ id: `contact:${cid}`, parentModule: 'contacts', customLabel: cname })}
+        />
+      );
+    }
+
+    // AI Assistant views (Phase 10 — PRO/Enterprise only)
+    const aiMap: Record<string, 'assistant' | 'ocr' | 'alerts' | 'purchase_suggestions' | 'anomalies'> = {
+      'ai.assistant': 'assistant',
+      'ai.ocr': 'ocr',
+      'ai.alerts': 'alerts',
+      'ai.purchase_suggestions': 'purchase_suggestions',
+      'ai.anomalies': 'anomalies',
+    };
+    if (aiMap[id]) {
+      return (
+        <AIAssistantView
+          key={id}
+          mode={aiMap[id]}
+          onNavigateTab={(targetId, customLbl) => {
+            const parentMod = (targetId.split('.')[0] as ModuleKey) || 'reports';
+            openTab({
+              id: targetId,
+              parentModule: targetId.startsWith('contact:') ? 'contacts' : targetId.startsWith('entry:') ? 'accounts' : parentMod,
+              customLabel: customLbl,
+            });
+          }}
         />
       );
     }

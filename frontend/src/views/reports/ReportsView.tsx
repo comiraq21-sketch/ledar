@@ -13,6 +13,7 @@ import {
 } from 'lucide-react';
 import { ApiError, apiRequest } from '../../api/client';
 import type { ExpenseCategoryItem } from '../../api/types';
+import { DateField } from '../../components/DateField';
 import { ProductThumbnail } from '../../components/ProductThumbnail';
 import { TableToolbarActions } from '../../components/TableToolbarActions';
 import { useAuth } from '../../context/AuthContext';
@@ -226,8 +227,8 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
         <div className="ref-toolbar">
           {kind !== 'inventory' && kind !== 'debts' && (
             <>
-              <input type="date" className="input" style={{ width: 'auto' }} dir="ltr" value={dateFrom} onChange={(e) => setDateFrom(e.target.value)} data-testid="report-date-from" />
-              <input type="date" className="input" style={{ width: 'auto' }} dir="ltr" value={dateTo} onChange={(e) => setDateTo(e.target.value)} data-testid="report-date-to" />
+              <DateField value={dateFrom} onChange={setDateFrom} placeholder={t('ai.dateFrom')} testId="report-date-from" />
+              <DateField value={dateTo} onChange={setDateTo} placeholder={t('ai.dateTo')} testId="report-date-to" />
             </>
           )}
           {!isSingleBranch && kind !== 'debts' && (

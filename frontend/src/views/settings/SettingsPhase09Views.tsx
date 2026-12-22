@@ -15,6 +15,7 @@ import {
 import { ApiError, apiRequest, apiUpload } from '../../api/client';
 import type { AuditLogItem } from '../../api/types';
 import { BrandLogo } from '../../components/BrandLogo';
+import { DateField } from '../../components/DateField';
 import { TableToolbarActions } from '../../components/TableToolbarActions';
 import { useAuth } from '../../context/AuthContext';
 import { useI18n } from '../../i18n/I18nContext';
@@ -709,8 +710,8 @@ export const AuditLogEnhancedView: React.FC = () => {
         </div>
         <div className="ref-toolbar">
           <input className="input" style={{ width: 200 }} placeholder={t('settingsP9.auditSearch')} value={search} onChange={(e) => setSearch(e.target.value)} />
-          <input type="date" className="input" style={{ width: 'auto' }} value={dateFrom} onChange={(e) => setDateFrom(e.target.value)} />
-          <input type="date" className="input" style={{ width: 'auto' }} value={dateTo} onChange={(e) => setDateTo(e.target.value)} />
+          <DateField value={dateFrom} onChange={setDateFrom} placeholder={t('ai.dateFrom')} testId="audit-date-from" />
+          <DateField value={dateTo} onChange={setDateTo} placeholder={t('ai.dateTo')} testId="audit-date-to" />
           <select className="select" style={{ width: 'auto' }} value={actionFilter} onChange={(e) => setActionFilter(e.target.value)}>
             <option value="">{t('settingsP9.allActions')}</option>
             <option value="LOGIN_SUCCESS">LOGIN_SUCCESS</option>

@@ -10,6 +10,7 @@ import type {
   TreasuryVoucherItem,
 } from '../../api/types';
 import { ConfirmActionDialog, type ConfirmActionConfig } from '../../components/ConfirmActionDialog';
+import { DateField } from '../../components/DateField';
 import { RowActions } from '../../components/RowActions';
 import { SearchCombobox } from '../../components/SearchCombobox';
 import { TableToolbarActions } from '../../components/TableToolbarActions';
@@ -213,8 +214,8 @@ export const TreasuryVouchersView: React.FC<TreasuryVouchersViewProps> = ({
           </p>
         </div>
         <div className="ref-toolbar">
-          <input type="date" className="input" style={{ width: 'auto' }} dir="ltr" value={dateFrom} onChange={(e) => setDateFrom(e.target.value)} />
-          <input type="date" className="input" style={{ width: 'auto' }} dir="ltr" value={dateTo} onChange={(e) => setDateTo(e.target.value)} />
+          <DateField value={dateFrom} onChange={setDateFrom} placeholder={t('ai.dateFrom')} />
+          <DateField value={dateTo} onChange={setDateTo} placeholder={t('ai.dateTo')} />
           {mode === 'EXPENSE' && (
             <select
               className="select"
