@@ -587,8 +587,17 @@ export function renderSalesInvoiceDocument(
     }</body></html>`;
   }
 
-  // Built-in LEDAR A4 layout — IDENTICAL between Settings Preview and Actual Invoice Print/PDF!
-  const companyInfoLine = [company.phone, company.address].filter(Boolean).join(' • ');
+  // Built-in LEDAR A4 layout — 100% IDENTICAL between Settings Preview and Actual Invoice Print/PDF!
+  const marginMm = Number(cfg.margin_mm) || 14;
+  const a4Px = px + 1;
+  const phoneHtml = company.phone
+    ? `<span dir="ltr" style="unicode-bidi:isolate;display:inline-block">${escapeHtmlText(company.phone)}</span>`
+    : '';
+  const addrHtml = company.address ? `<span>${escapeHtmlText(company.address)}</span>` : '';
+  const companyInfoHtml =
+    cfg.show_company_info && (phoneHtml || addrHtml)
+      ? `<div class="co-info">${[phoneHtml, addrHtml].filter(Boolean).join(' • ')}</div>`
+      : '';
   const branchText = invoice.warehouse_name
     ? `${invoice.branch_name} — ${invoice.warehouse_name}`
     : invoice.branch_name;
@@ -599,86 +608,111 @@ export function renderSalesInvoiceDocument(
 <meta charset="utf-8" />
 <title>${escapeHtmlText(labels.invoiceTitle)} ${escapeHtmlText(invoice.invoice_number)}</title>
 <style>
-  @page { size: A4; margin: ${Number(cfg.margin_mm) || 14}mm; }
+  @page { size: A4 portrait; margin: ${marginMm}mm; }
   * { box-sizing: border-box; }
   html, body {
     margin: 0;
     padding: 0;
+    width: 100%;
+    min-height: 100%;
     background: #ffffff;
     font-family: 'IBM Plex Sans Arabic', 'Inter', Arial, sans-serif;
     color: #0b2142;
-    font-size: ${px}px;
+    font-size: ${a4Px}px;
+    line-height: 1.5;
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
   }
   .sheet {
-    padding: ${options.autoPrint ? '4px' : `${Math.max(14, (Number(cfg.margin_mm) || 14) + 4)}px`};
+    width: 100%;
+    min-height: 100vh;
+    padding: ${options.autoPrint ? '0' : `${Math.max(16, marginMm + 4)}px`};
     background: #ffffff;
-    max-width: 100%;
+    display: flex;
+    flex-direction: column;
+  }
+  @media print {
+    html, body { width: 100%; height: auto; }
+    .sheet {
+      width: 100%;
+      min-height: calc(297mm - ${marginMm * 2}mm);
+      padding: 0;
+    }
   }
   .hdr {
     display: flex;
     justify-content: space-between;
     align-items: center;
-    gap: 14px;
-    border-bottom: 2.5px solid ${cfg.primary_color};
-    padding-bottom: 12px;
-    margin-bottom: 14px;
+    gap: 16px;
+    border-bottom: 3px solid ${cfg.primary_color};
+    padding-bottom: 14px;
+    margin-bottom: 16px;
     flex-wrap: wrap;
   }
   .co-block { min-width: 0; flex: 1; }
-  .co-name { font-weight: 800; font-size: ${px + 4.5}px; color: ${cfg.primary_color}; line-height: 1.3; }
-  .co-info { font-size: 11.5px; color: #475569; margin-top: 3px; }
-  .co-tax { font-size: 11px; color: #64748b; margin-top: 2px; }
+  .co-name { font-weight: 800; font-size: ${a4Px + 6}px; color: ${cfg.primary_color}; line-height: 1.3; }
+  .co-info { font-size: ${a4Px - 1}px; color: #475569; margin-top: 4px; }
+  .co-tax { font-size: ${a4Px - 1.5}px; color: #64748b; margin-top: 3px; }
   .meta-bar {
     display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(145px, 1fr));
-    gap: 8px 14px;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 10px 16px;
     background: #f8fafc;
-    border: 1px solid #e2e8f0;
-    border-radius: 9px;
-    padding: 10px 12px;
-    margin-bottom: 14px;
-    font-size: ${px - 0.5}px;
+    border: 1px solid #cbd5e1;
+    border-radius: 10px;
+    padding: 12px 14px;
+    margin-bottom: 18px;
+    font-size: ${a4Px - 0.5}px;
+  }
+  @media (max-width: 520px) {
+    .meta-bar { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   }
   .status-pill {
     display: inline-block;
-    padding: 2px 8px;
+    padding: 2px 9px;
     border-radius: 999px;
     background: ${cfg.accent_color};
     color: #ffffff;
-    font-size: 11px;
+    font-size: ${a4Px - 2}px;
     font-weight: 700;
   }
-  table { width: 100%; border-collapse: collapse; font-size: ${px - 0.5}px; margin-bottom: 14px; border: 1px solid #e2e8f0; }
+  table { width: 100%; border-collapse: collapse; font-size: ${a4Px - 0.5}px; margin-bottom: 18px; border: 1px solid #cbd5e1; }
+  table th, table td { padding: 9px 10px !important; }
   tr:nth-child(even) td { background: #f8fafc; }
   .summary-grid {
-    margin-top: 12px;
-    padding: 11px 14px;
-    border-radius: 9px;
+    margin-top: 8px;
+    padding: 14px 16px;
+    border-radius: 10px;
     background: #f8fafc;
-    border: 1px solid #e2e8f0;
-    border-inline-start: 4px solid ${cfg.accent_color};
+    border: 1px solid #cbd5e1;
+    border-inline-start: 5px solid ${cfg.accent_color};
     display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(110px, 1fr));
-    gap: 10px;
-    font-size: ${px}px;
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+    gap: 12px;
+    font-size: ${a4Px}px;
   }
-  .sum-lbl { color: #64748b; font-size: 11px; display: block; margin-bottom: 2px; }
-  .sum-val { font-weight: 800; font-variant-numeric: tabular-nums; }
+  @media (max-width: 560px) {
+    .summary-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  }
+  .sum-lbl { color: #64748b; font-size: ${a4Px - 2}px; display: block; margin-bottom: 3px; }
+  .sum-val { font-weight: 800; font-variant-numeric: tabular-nums; unicode-bidi: isolate; display: inline-block; }
+  .sheet-spacer { flex: 1; min-height: 24px; }
   .sigs {
     display: flex;
     justify-content: space-between;
-    gap: 20px;
-    margin-top: 26px;
-    padding-top: 10px;
-    font-size: 12px;
-    color: #475569;
+    gap: 24px;
+    margin-top: 24px;
+    padding-top: 12px;
+    font-size: ${a4Px - 0.5}px;
+    color: #334155;
+    font-weight: 600;
   }
   .foot {
     margin-top: 16px;
-    border-top: 1px dashed #cbd5e1;
-    padding-top: 9px;
+    border-top: 1.5px dashed #cbd5e1;
+    padding-top: 10px;
     text-align: center;
-    font-size: 11.5px;
+    font-size: ${a4Px - 1.5}px;
     color: #475569;
   }
 </style>
@@ -688,19 +722,19 @@ export function renderSalesInvoiceDocument(
     <div class="hdr">
       <div class="co-block">
         <div class="co-name">${escapeHtmlText(company.name || 'LEDAR | ليدار')}</div>
-        ${cfg.show_company_info && companyInfoLine ? `<div class="co-info">${escapeHtmlText(companyInfoLine)}</div>` : ''}
-        ${cfg.show_tax_number && company.tax_number ? `<div class="co-tax" dir="ltr">TAX: ${escapeHtmlText(company.tax_number)}</div>` : ''}
+        ${companyInfoHtml}
+        ${cfg.show_tax_number && company.tax_number ? `<div class="co-tax"><span dir="ltr" style="unicode-bidi:isolate">TAX: ${escapeHtmlText(company.tax_number)}</span></div>` : ''}
       </div>
       ${logoHtml ? `<div style="flex-shrink:0">${logoHtml}</div>` : ''}
     </div>
 
     <div class="meta-bar">
-      <div><strong>${escapeHtmlText(labels.invoiceNumber)}:</strong> <span dir="ltr" style="font-weight:800;color:${cfg.primary_color}">${escapeHtmlText(invoice.invoice_number)}</span></div>
-      <div><strong>${escapeHtmlText(labels.date)}:</strong> <span dir="ltr">${escapeHtmlText(invoice.invoice_date)}</span></div>
+      <div><strong>${escapeHtmlText(labels.invoiceNumber)}:</strong> <span dir="ltr" style="unicode-bidi:isolate;font-weight:800;color:${cfg.primary_color}">${escapeHtmlText(invoice.invoice_number)}</span></div>
+      <div><strong>${escapeHtmlText(labels.date)}:</strong> <span dir="ltr" style="unicode-bidi:isolate">${escapeHtmlText(invoice.invoice_date)}</span></div>
       <div><strong>${escapeHtmlText(labels.status)}:</strong> <span class="status-pill">${escapeHtmlText(invoice.status_label)}</span></div>
       <div><strong>${escapeHtmlText(labels.customer)}:</strong> ${escapeHtmlText(invoice.customer_name)}</div>
       <div><strong>${escapeHtmlText(labels.branch)}:</strong> ${escapeHtmlText(branchText)}</div>
-      <div><strong>${escapeHtmlText(labels.currency)}:</strong> <span dir="ltr">${escapeHtmlText(invoice.currency)}</span></div>
+      <div><strong>${escapeHtmlText(labels.currency)}:</strong> <span dir="ltr" style="unicode-bidi:isolate">${escapeHtmlText(invoice.currency)}</span></div>
     </div>
 
     ${itemsTableHtml}
@@ -712,6 +746,8 @@ export function renderSalesInvoiceDocument(
       <div><span class="sum-lbl">${escapeHtmlText(labels.paid)}</span><span class="sum-val" style="color:#059669" dir="ltr">${escapeHtmlText(invoice.paid)} ${escapeHtmlText(invoice.currency)}</span></div>
       <div><span class="sum-lbl">${escapeHtmlText(labels.remaining)}</span><span class="sum-val" style="color:#dc2626" dir="ltr">${escapeHtmlText(invoice.remaining)} ${escapeHtmlText(invoice.currency)}</span></div>
     </div>
+
+    <div class="sheet-spacer"></div>
 
     ${
       cfg.show_signature
@@ -803,7 +839,16 @@ export function renderReportDocument(
     );
   }
 
-  const companyInfoLine = [company.phone, company.address].filter(Boolean).join(' • ');
+  const marginMm = Number(cfg.margin_mm) || 12;
+  const a4Px = px + 1;
+  const phoneHtml = company.phone
+    ? `<span dir="ltr" style="unicode-bidi:isolate;display:inline-block">${escapeHtmlText(company.phone)}</span>`
+    : '';
+  const addrHtml = company.address ? `<span>${escapeHtmlText(company.address)}</span>` : '';
+  const companyInfoHtml =
+    phoneHtml || addrHtml
+      ? `<div class="rep-note">${[phoneHtml, addrHtml].filter(Boolean).join(' • ')}</div>`
+      : '';
 
   return `<!doctype html>
 <html dir="${dir}">
@@ -811,43 +856,62 @@ export function renderReportDocument(
 <meta charset="utf-8" />
 <title>${escapeHtmlText(report.title)}</title>
 <style>
-  @page { size: A4; margin: ${Number(cfg.margin_mm) || 12}mm; }
+  @page { size: A4 portrait; margin: ${marginMm}mm; }
   * { box-sizing: border-box; }
   html, body {
     margin: 0;
     padding: 0;
+    width: 100%;
+    min-height: 100%;
     background: #ffffff;
     font-family: 'IBM Plex Sans Arabic', 'Inter', Arial, sans-serif;
     color: #0b2142;
-    font-size: ${px}px;
+    font-size: ${a4Px}px;
+    line-height: 1.5;
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
   }
   .sheet {
-    padding: ${options.autoPrint ? '4px' : `${Math.max(14, (Number(cfg.margin_mm) || 12) + 4)}px`};
+    width: 100%;
+    min-height: 100vh;
+    padding: ${options.autoPrint ? '0' : `${Math.max(16, marginMm + 4)}px`};
     background: #ffffff;
+    display: flex;
+    flex-direction: column;
+  }
+  @media print {
+    html, body { width: 100%; height: auto; }
+    .sheet {
+      width: 100%;
+      min-height: calc(297mm - ${marginMm * 2}mm);
+      padding: 0;
+    }
   }
   .hdr {
     display: flex;
     justify-content: space-between;
     align-items: center;
-    gap: 12px;
-    border-bottom: 2.5px solid ${cfg.primary_color};
-    padding-bottom: 10px;
-    margin-bottom: 14px;
+    gap: 14px;
+    border-bottom: 3px solid ${cfg.primary_color};
+    padding-bottom: 12px;
+    margin-bottom: 16px;
     flex-wrap: wrap;
   }
-  .co-name { font-weight: 800; font-size: ${px + 4}px; color: ${cfg.primary_color}; }
-  .rep-title { font-weight: 700; font-size: ${px + 1}px; color: ${cfg.accent_color}; margin-top: 3px; }
-  .rep-note { font-size: 11px; color: #64748b; margin-top: 2px; }
-  table { width: 100%; border-collapse: collapse; font-size: ${px - 0.5}px; border: 1px solid #e2e8f0; }
+  .co-name { font-weight: 800; font-size: ${a4Px + 5}px; color: ${cfg.primary_color}; }
+  .rep-title { font-weight: 700; font-size: ${a4Px + 1.5}px; color: ${cfg.accent_color}; margin-top: 3px; }
+  .rep-note { font-size: ${a4Px - 1.5}px; color: #64748b; margin-top: 3px; }
+  table { width: 100%; border-collapse: collapse; font-size: ${a4Px - 0.5}px; border: 1px solid #cbd5e1; }
+  table th, table td { padding: 9px 10px !important; }
   tr:nth-child(even) td { background: #f8fafc; }
+  .sheet-spacer { flex: 1; min-height: 20px; }
   .foot {
     margin-top: 16px;
-    border-top: 1px dashed #cbd5e1;
-    padding-top: 8px;
+    border-top: 1.5px dashed #cbd5e1;
+    padding-top: 9px;
     display: flex;
     justify-content: space-between;
     align-items: center;
-    font-size: 11px;
+    font-size: ${a4Px - 1.5}px;
     color: #475569;
   }
 </style>
@@ -860,17 +924,18 @@ export function renderReportDocument(
             <div style="min-width:0;flex:1">
               <div class="co-name">${escapeHtmlText(company.name || 'LEDAR | ليدار')}</div>
               <div class="rep-title">${escapeHtmlText(report.title)}</div>
-              ${companyInfoLine ? `<div class="rep-note">${escapeHtmlText(companyInfoLine)}</div>` : ''}
+              ${companyInfoHtml}
               ${cfg.header_note ? `<div class="rep-note">${escapeHtmlText(cfg.header_note)}</div>` : ''}
             </div>
             <div style="display:flex;flex-direction:column;align-items:flex-end;gap:4px;flex-shrink:0">
               ${logoHtml}
-              ${cfg.show_print_date ? `<span style="font-size:11px;color:#64748b" dir="ltr">${escapeHtmlText(printDate)}</span>` : ''}
+              ${cfg.show_print_date ? `<span style="font-size:11.5px;color:#64748b;unicode-bidi:isolate" dir="ltr">${escapeHtmlText(printDate)}</span>` : ''}
             </div>
           </div>`
         : ''
     }
     ${tableHtml}
+    <div class="sheet-spacer"></div>
     ${
       cfg.show_footer
         ? `<div class="foot">

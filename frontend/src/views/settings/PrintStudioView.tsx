@@ -29,6 +29,7 @@ import {
 } from '../../utils/externalPrintTemplates';
 import {
   DEFAULT_PRINT_SETTINGS as UNIFIED_DEFAULTS,
+  renderReportDocument,
   renderSalesInvoiceDocument,
   renderThermalSalesReceiptDocument,
   syncCompanyPrintCache,
@@ -324,7 +325,6 @@ export const PrintStudioView: React.FC = () => {
     setInvCfg({ ...invCfg, columns_order: next });
   };
 
-  const fontPx = (sz: 'sm' | 'md' | 'lg') => (sz === 'sm' ? 11.5 : sz === 'lg' ? 14 : 12.5);
   const invDir: 'rtl' | 'ltr' = invCfg.language === 'en' ? 'ltr' : 'rtl';
 
   const colLabels: Record<string, string> = {
@@ -479,34 +479,6 @@ export const PrintStudioView: React.FC = () => {
       dir
     );
   };
-
-  const logoElement = company?.logo_url ? (
-    <img
-      src={company.logo_url}
-      alt={company.name}
-      style={{ height: 38, maxWidth: 110, width: 'auto', objectFit: 'contain', display: 'block' }}
-    />
-  ) : (
-    <div
-      style={{
-        display: 'inline-flex',
-        alignItems: 'center',
-        gap: 6,
-        padding: '6px 10px',
-        borderRadius: 10,
-        background: activeTab === 'invoice' ? invCfg.primary_color : repCfg.primary_color,
-        color: '#ffffff',
-        fontWeight: 900,
-        fontSize: 13,
-        letterSpacing: 0.4,
-        whiteSpace: 'nowrap',
-      }}
-      data-testid="preview-logo-badge"
-    >
-      <span>LEDAR</span>
-      <span style={{ color: '#e2b75b' }}>| ليدار</span>
-    </div>
-  );
 
   const activeExtEnabled =
     activeTab === 'invoice'
@@ -1016,105 +988,67 @@ export const PrintStudioView: React.FC = () => {
                 />
               </div>
             ) : (
-            <div
-              dir={invDir}
-              style={{
-                background: '#ffffff',
-                borderRadius: 10,
-                boxShadow: '0 8px 26px rgba(11, 33, 66, 0.12)',
-                padding: Math.max(14, invCfg.margin_mm + 6),
-                maxWidth: '100%',
-                margin: '0 auto',
-                fontSize: fontPx(invCfg.font_size),
-                color: '#0b2142',
-                overflow: 'hidden',
-              }}
-            >
-              {/* Header */}
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 10, borderBottom: `2px solid ${invCfg.primary_color}`, paddingBottom: 10, marginBottom: 12, flexWrap: 'wrap' }}>
-                <div style={{ minWidth: 0 }}>
-                  <div style={{ fontWeight: 800, fontSize: fontPx(invCfg.font_size) + 3, color: invCfg.primary_color }}>
-                    {company?.name || 'TEST - شركة ليدار التجريبية'}
-                  </div>
-                  {invCfg.show_company_info && (
-                    <div style={{ fontSize: 11, color: '#475569', marginTop: 2 }}>
-                      <span dir="ltr">{company?.phone || '0770 123 4567'}</span> • {company?.address || 'بغداد — المنصور'}
-                    </div>
-                  )}
-                  {invCfg.show_tax_number && (
-                    <div style={{ fontSize: 10.5, color: '#64748b' }} dir="ltr">
-                      TAX: {company?.tax_number || 'IQ-TAX-2026-0099'}
-                    </div>
-                  )}
-                </div>
-                {invCfg.show_logo && <div style={{ flexShrink: 0 }}>{logoElement}</div>}
-              </div>
-
-              {/* Invoice Meta */}
-              <div style={{ display: 'flex', justifyContent: 'space-between', flexWrap: 'wrap', gap: 8, background: '#f8fafc', padding: '8px 10px', borderRadius: 8, marginBottom: 12, fontSize: 11.5 }}>
-                <div><strong>{t('reports.col.invoiceNumber')}:</strong> <span dir="ltr">INV-2026-0001</span></div>
-                <div><strong>{t('accounting.entry.date')}:</strong> <span dir="ltr">2026-12-22</span></div>
-                <div><strong>{t('reports.col.customer')}:</strong> TEST - أسواق الرافدين</div>
-              </div>
-
-              {/* Items Table */}
-              <div style={{ overflowX: 'auto' }}>
-                <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: fontPx(invCfg.font_size) - 0.5 }}>
-                  <thead>
-                    <tr>
-                      {invCfg.columns_order.map((c) => (
-                        <th key={c} style={{ background: invCfg.primary_color, color: '#ffffff', padding: '7px 8px', textAlign: 'start', fontWeight: 700, whiteSpace: 'nowrap' }}>
-                          {colLabels[c]}
-                        </th>
-                      ))}
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {SAMPLE_LINES.map((ln) => (
-                      <tr key={ln.code} style={{ borderBottom: '1px solid #e2e8f0' }}>
-                        {invCfg.columns_order.map((c) => (
-                          <td key={c} style={{ padding: '7px 8px', verticalAlign: 'middle' }} dir={c === 'product' ? invDir : 'ltr'}>
-                            {c === 'product' ? (
-                              <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-                                {invCfg.show_product_image && (
-                                  <span style={{ width: 22, height: 22, borderRadius: 5, background: '#e2e8f0', display: 'inline-flex', alignItems: 'center', justifyContent: 'center', fontSize: 10, fontWeight: 800, color: invCfg.primary_color, flexShrink: 0 }}>
-                                    P
-                                  </span>
-                                )}
-                                <div>
-                                  <div style={{ fontWeight: 700 }}>{ln.name}</div>
-                                  {invCfg.show_barcode && <div style={{ fontSize: 10, color: '#64748b', fontFamily: 'monospace' }} dir="ltr">|||| {ln.barcode}</div>}
-                                </div>
-                              </div>
-                            ) : (
-                              <span style={{ fontWeight: c === 'total' ? 800 : 500 }}>{ln[c as keyof typeof ln]}</span>
-                            )}
-                          </td>
-                        ))}
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-
-              {/* Summary Box */}
-              <div style={{ marginTop: 12, padding: '10px 12px', borderRadius: 8, background: '#f8fafc', borderInlineStart: `4px solid ${invCfg.accent_color}`, display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 8, fontSize: 12 }}>
-                <div><span style={{ color: '#64748b' }}>{t('reports.col.total')}</span><div style={{ fontWeight: 800 }} dir="ltr">1,200,000 د.ع</div></div>
-                <div><span style={{ color: '#64748b' }}>{t('reports.paid')}</span><div style={{ fontWeight: 800, color: '#059669' }} dir="ltr">1,000,000 د.ع</div></div>
-                <div><span style={{ color: '#64748b' }}>{t('reports.remaining')}</span><div style={{ fontWeight: 800, color: '#dc2626' }} dir="ltr">200,000 د.ع</div></div>
-              </div>
-
-              {invCfg.show_signature && (
-                <div style={{ display: 'flex', justifyContent: 'space-between', marginTop: 18, paddingTop: 10, fontSize: 11.5, color: '#475569' }}>
-                  <span>{t('printStudio.sellerSig')}: ____________</span>
-                  <span>{t('printStudio.receiverSig')}: ____________</span>
-                </div>
-              )}
-
-              <div style={{ marginTop: 14, borderTop: '1px dashed #cbd5e1', paddingTop: 8, textAlign: 'center', fontSize: 11, color: '#475569' }}>
-                {invCfg.footer_note}
-              </div>
-            </div>
+              <iframe
+                title="A4 Invoice Live Preview"
+                sandbox=""
+                srcDoc={renderSalesInvoiceDocument(
+                  {
+                    invoice_number: 'INV-2026-0001',
+                    invoice_date: '2026-12-22',
+                    status_label: t('sales.invoices.statuses.POSTED'),
+                    customer_name: 'TEST - أسواق الرافدين',
+                    branch_name: 'TEST - فرع بغداد',
+                    currency: 'IQD',
+                    subtotal: '1,210,000',
+                    discount: '10,000',
+                    total: '1,200,000',
+                    paid: '1,000,000',
+                    remaining: '200,000',
+                    lines: SAMPLE_LINES,
+                  },
+                  {
+                    name: company?.name || 'TEST - شركة ليدار التجريبية',
+                    phone: company?.phone || '0770 123 4567',
+                    address: company?.address || 'بغداد — المنصور',
+                    tax_number: company?.tax_number || 'IQ-TAX-2026-0099',
+                    logo_url: company?.logo_url ?? null,
+                  },
+                  invCfg,
+                  {
+                    invoiceTitle: t('sales.print.invoiceTitle'),
+                    invoiceNumber: t('reports.col.invoiceNumber'),
+                    date: t('accounting.entry.date'),
+                    status: t('printStudio.statusLabel'),
+                    customer: t('sales.invoices.customer'),
+                    branch: t('printStudio.branchLabel'),
+                    currency: t('accounting.entry.currency'),
+                    subtotal: t('sales.invoices.subtotal'),
+                    discount: t('sales.invoices.discount'),
+                    total: t('sales.invoices.total'),
+                    paid: t('sales.invoices.paid'),
+                    remaining: t('sales.invoices.remaining'),
+                    sellerSig: t('printStudio.sellerSig'),
+                    receiverSig: t('printStudio.receiverSig'),
+                    cols: {
+                      code: colLabels.code,
+                      product: colLabels.product,
+                      qty: colLabels.qty,
+                      price: colLabels.price,
+                      total: colLabels.total,
+                    },
+                  },
+                  { modeOverride: 'A4', autoPrint: false }
+                )}
+                style={{
+                  width: '100%',
+                  minHeight: 560,
+                  border: '1px solid #cbd5e1',
+                  borderRadius: 10,
+                  background: '#ffffff',
+                  boxShadow: '0 8px 26px rgba(11, 33, 66, 0.12)',
+                }}
+                data-testid="invoice-studio-preview-iframe"
+              />
             )}
           </div>
         </div>
@@ -1352,74 +1286,45 @@ export const PrintStudioView: React.FC = () => {
                 data-testid="report-external-preview-iframe"
               />
             ) : (
-            <div
-              dir={dir}
-              style={{
-                background: '#ffffff',
-                borderRadius: 10,
-                boxShadow: '0 8px 26px rgba(11, 33, 66, 0.12)',
-                padding: Math.max(14, repCfg.margin_mm + 6),
-                fontSize: fontPx(repCfg.font_size),
-                color: '#0b2142',
-              }}
-            >
-              {repCfg.show_header && (
-                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 10, borderBottom: `2px solid ${repCfg.primary_color}`, paddingBottom: 10, marginBottom: 12, flexWrap: 'wrap' }}>
-                  <div>
-                    <div style={{ fontWeight: 800, fontSize: fontPx(repCfg.font_size) + 3, color: repCfg.primary_color }}>
-                      {company?.name || 'TEST - شركة ليدار التجريبية'}
-                    </div>
-                    <div style={{ fontSize: 12, fontWeight: 700, color: repCfg.accent_color, marginTop: 2 }}>
-                      {t('reports.trialBalanceTitle')}
-                    </div>
-                    {repCfg.header_note && <div style={{ fontSize: 11, color: '#64748b', marginTop: 2 }}>{repCfg.header_note}</div>}
-                  </div>
-                  <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-end', gap: 4 }}>
-                    {repCfg.show_logo && logoElement}
-                    {repCfg.show_print_date && <span style={{ fontSize: 11, color: '#64748b' }} dir="ltr">2026-12-22</span>}
-                  </div>
-                </div>
-              )}
-
-              <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: fontPx(repCfg.font_size) - 0.5 }}>
-                <thead>
-                  <tr>
-                    <th style={{ background: repCfg.primary_color, color: '#fff', padding: '7px 8px', textAlign: 'start' }}>{t('accounting.chart.code')}</th>
-                    <th style={{ background: repCfg.primary_color, color: '#fff', padding: '7px 8px', textAlign: 'start' }}>{t('accounting.chart.name')}</th>
-                    <th style={{ background: repCfg.primary_color, color: '#fff', padding: '7px 8px', textAlign: 'start' }}>{t('reports.debitTotal')}</th>
-                    <th style={{ background: repCfg.primary_color, color: '#fff', padding: '7px 8px', textAlign: 'start' }}>{t('reports.creditTotal')}</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  <tr style={{ borderBottom: '1px solid #e2e8f0' }}>
-                    <td style={{ padding: '7px 8px' }} dir="ltr">1101</td>
-                    <td style={{ padding: '7px 8px', fontWeight: 700 }}>الصندوق</td>
-                    <td style={{ padding: '7px 8px' }} dir="ltr">13,101,000</td>
-                    <td style={{ padding: '7px 8px' }} dir="ltr">3,580,000</td>
-                  </tr>
-                  <tr style={{ borderBottom: '1px solid #e2e8f0', background: '#f8fafc' }}>
-                    <td style={{ padding: '7px 8px' }} dir="ltr">1104</td>
-                    <td style={{ padding: '7px 8px', fontWeight: 700 }}>المخزون</td>
-                    <td style={{ padding: '7px 8px' }} dir="ltr">28,290,000</td>
-                    <td style={{ padding: '7px 8px' }} dir="ltr">1,690,000</td>
-                  </tr>
-                </tbody>
-                <tfoot>
-                  <tr style={{ background: '#f1f5f9', fontWeight: 800 }}>
-                    <td colSpan={2} style={{ padding: '7px 8px' }}>{t('reports.col.total')}</td>
-                    <td style={{ padding: '7px 8px' }} dir="ltr">45,521,000</td>
-                    <td style={{ padding: '7px 8px' }} dir="ltr">45,521,000</td>
-                  </tr>
-                </tfoot>
-              </table>
-
-              {repCfg.show_footer && (
-                <div style={{ marginTop: 14, borderTop: '1px dashed #cbd5e1', paddingTop: 8, display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontSize: 11, color: '#475569' }}>
-                  <span>{repCfg.footer_note}</span>
-                  {repCfg.show_page_numbers && <span>{t('printStudio.pageOf')}</span>}
-                </div>
-              )}
-            </div>
+              <iframe
+                title="A4 Report Live Preview"
+                sandbox=""
+                srcDoc={renderReportDocument(
+                  {
+                    title: t('reports.trialBalanceTitle'),
+                    headers: [
+                      t('accounting.chart.code'),
+                      t('accounting.chart.name'),
+                      t('reports.debitTotal'),
+                      t('reports.creditTotal'),
+                    ],
+                    rows: [
+                      ['1101', 'الصندوق', '13,101,000', '3,580,000'],
+                      ['1104', 'المخزون', '28,290,000', '1,690,000'],
+                      ['', t('reports.col.total'), '45,521,000', '45,521,000'],
+                    ],
+                    printDate: '2026-12-22',
+                    pageLabel: t('printStudio.pageOf'),
+                  },
+                  {
+                    name: company?.name || 'TEST - شركة ليدار التجريبية',
+                    phone: company?.phone || '0770 123 4567',
+                    address: company?.address || 'بغداد — المنصور',
+                    logo_url: company?.logo_url ?? null,
+                  },
+                  repCfg,
+                  { dir, autoPrint: false }
+                )}
+                style={{
+                  width: '100%',
+                  minHeight: 500,
+                  border: '1px solid #cbd5e1',
+                  borderRadius: 10,
+                  background: '#ffffff',
+                  boxShadow: '0 8px 26px rgba(11, 33, 66, 0.12)',
+                }}
+                data-testid="report-studio-preview-iframe"
+              />
             )}
           </div>
         </div>

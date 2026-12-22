@@ -231,8 +231,18 @@ export function buildExternalPreviewDocument(
 <meta charset="utf-8" />
 <title>${escapeHtmlText(title)}</title>
 <style>
-  @page { margin: ${Number(marginMm) || 12}mm; }
-  html, body { margin: 0; padding: 0; background: #ffffff; font-family: 'IBM Plex Sans Arabic', 'Inter', Arial, sans-serif; color: #0b2142; }
+  @page { size: A4 portrait; margin: ${Number(marginMm) || 12}mm; }
+  * { box-sizing: border-box; }
+  html, body {
+    margin: 0;
+    padding: 0;
+    width: 100%;
+    background: #ffffff;
+    font-family: 'IBM Plex Sans Arabic', 'Inter', Arial, sans-serif;
+    color: #0b2142;
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+  }
   img { max-width: 100%; height: auto; }
 </style>
 </head>
