@@ -2187,6 +2187,8 @@ html[dir="ltr"] .daily-table td[dir="ltr"] {
   .login-split-page {
     grid-template-columns: 1fr !important;
     min-height: 100dvh;
+    background: linear-gradient(180deg, #0b2142 0%, #0b2142 150px, #f1f5f9 150px, #f1f5f9 100%);
+    overflow-x: hidden;
   }
 
   .login-hero-panel {
@@ -2194,17 +2196,52 @@ html[dir="ltr"] .daily-table td[dir="ltr"] {
   }
 
   .login-form-panel {
-    padding: 20px 16px !important;
+    padding: 14px 16px 24px !important;
     min-height: 100dvh;
-    justify-content: center !important;
+    background: transparent !important;
+    justify-content: flex-start !important;
+    gap: 16px;
+  }
+
+  .login-form-topbar {
+    display: flex !important;
+    align-items: center;
+    justify-content: space-between;
+    width: 100%;
+    padding: 4px 0;
+  }
+
+  .login-mobile-logo {
+    display: flex !important;
+    align-items: center;
+    background: #ffffff;
+    padding: 6px 12px;
+    border-radius: 12px;
+    box-shadow: 0 4px 14px rgba(0, 0, 0, 0.16);
   }
 
   .login-form-box {
     max-width: 100% !important;
     width: 100% !important;
-    padding: 22px 18px !important;
-    border-radius: 16px !important;
-    box-shadow: 0 10px 30px rgba(11, 33, 66, 0.12) !important;
+    background: #ffffff !important;
+    padding: 24px 18px !important;
+    border-radius: 18px !important;
+    box-shadow: 0 12px 32px rgba(11, 33, 66, 0.14) !important;
+  }
+
+  .btn-login-emerald {
+    min-height: 48px !important;
+    font-size: 16px !important;
+  }
+
+  /* Mobile POS & Invoice one-thumb ergonomics */
+  .pos-products-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+    gap: 10px !important;
+  }
+
+  .pos-product-card {
+    padding: 10px !important;
   }
 
   /* Dedicated Mobile Cards instead of wide desktop tables */

@@ -387,7 +387,7 @@ export const TreasuryVouchersView: React.FC<TreasuryVouchersViewProps> = ({
 
       {/* Vouchers Table */}
       <div className="ref-card">
-        <div className="table-wrap" style={{ marginTop: 0 }}>
+        <div className="table-wrap desktop-table-only" style={{ marginTop: 0 }}>
           <table className="navy-table">
             <thead>
               <tr>
@@ -486,6 +486,40 @@ export const TreasuryVouchersView: React.FC<TreasuryVouchersViewProps> = ({
               )}
             </tbody>
           </table>
+        </div>
+
+        {/* Dedicated Mobile Voucher Cards */}
+        <div className="mobile-cards-list" data-testid={`mobile-${mode.toLowerCase()}-cards`}>
+          {vouchers.length === 0 ? (
+            <div className="mobile-empty">{t('common.noData')}</div>
+          ) : (
+            vouchers.map((v) => (
+              <div key={v.id} className="mobile-data-card">
+                <div className="mobile-card-top">
+                  <span className="pill-doc" dir="ltr">{v.voucher_number}</span>
+                  <span className={`pill-badge ${v.status === 'POSTED' ? 'pill-green' : 'pill-red'}`}>
+                    {t(`treasury.statuses.${v.status}`)}
+                  </span>
+                </div>
+                <div style={{ fontWeight: 700, color: '#0b2142', marginBottom: 4 }}>
+                  {mode === 'EXPENSE' ? (v.expense_category_name ?? '—') : (v.contact_name ?? '—')}
+                </div>
+                {v.description && <div style={{ fontSize: 12, color: '#64748b', marginBottom: 6 }}>{v.description}</div>}
+                <div className="mobile-card-grid">
+                  <div>
+                    <span>{t('treasury.voucherDate')}</span>
+                    <strong dir="ltr">{v.voucher_date}</strong>
+                  </div>
+                  <div>
+                    <span>{t('treasury.amount')}</span>
+                    <strong dir="ltr" style={{ color: mode === 'RECEIPT' ? '#059669' : '#dc2626' }}>
+                      {formatDecimalString(v.amount, true)} {v.currency}
+                    </strong>
+                  </div>
+                </div>
+              </div>
+            ))
+          )}
         </div>
       </div>
 

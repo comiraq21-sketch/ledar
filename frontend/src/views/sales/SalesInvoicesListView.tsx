@@ -190,7 +190,7 @@ export const SalesInvoicesListView: React.FC<SalesInvoicesListViewProps> = ({
       {error && <div className="alert alert-error" style={{ marginBottom: 14 }}>{error}</div>}
 
       <div className="ref-card">
-        <div className="table-wrap" style={{ marginTop: 0 }}>
+        <div className="table-wrap desktop-table-only" style={{ marginTop: 0 }}>
           <table className="navy-table">
             <thead>
               <tr>
@@ -375,6 +375,59 @@ export const SalesInvoicesListView: React.FC<SalesInvoicesListViewProps> = ({
               )}
             </tbody>
           </table>
+        </div>
+
+        {/* Dedicated Mobile Sales Invoice Cards */}
+        <div className="mobile-cards-list" data-testid="mobile-sales-cards">
+          {loading ? (
+            <div className="mobile-empty">{t('common.loading')}</div>
+          ) : invoices.length === 0 ? (
+            <div className="mobile-empty">{t('sales.invoices.empty')}</div>
+          ) : (
+            invoices.map((inv) => {
+              const cls =
+                inv.status === 'POSTED'
+                  ? 'pill-green'
+                  : inv.status === 'CANCELLED'
+                  ? 'pill-red'
+                  : 'pill-amber';
+              return (
+                <div
+                  key={inv.id}
+                  className="mobile-data-card"
+                  onClick={() => onOpenInvoice(inv.id, inv.invoice_number)}
+                  data-testid={`mobile-sales-card-${inv.invoice_number}`}
+                >
+                  <div className="mobile-card-top">
+                    <span className="pill-doc" dir="ltr">{inv.invoice_number}</span>
+                    <span className={`pill-badge ${cls}`}>{t(`sales.invoices.statuses.${inv.status}`)}</span>
+                  </div>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 6 }}>
+                    <strong style={{ color: '#0b2142', fontSize: 14 }}>{inv.customer_name}</strong>
+                    <span dir="ltr" style={{ fontSize: 12, color: '#64748b' }}>{inv.invoice_date}</span>
+                  </div>
+                  {canViewPrices && (
+                    <div className="mobile-card-grid">
+                      <div>
+                        <span>{t('sales.invoices.total')}</span>
+                        <strong dir="ltr">{formatDecimalString(inv.total_amount, true)} {inv.currency}</strong>
+                      </div>
+                      <div>
+                        <span>{t('sales.invoices.paid')}</span>
+                        <strong dir="ltr" style={{ color: '#059669' }}>{formatDecimalString(inv.paid_amount, true)}</strong>
+                      </div>
+                      <div>
+                        <span>{t('sales.invoices.remaining')}</span>
+                        <strong dir="ltr" style={{ color: Number(inv.remaining_amount) > 0 ? '#dc2626' : '#059669' }}>
+                          {formatDecimalString(inv.remaining_amount, true)}
+                        </strong>
+                      </div>
+                    </div>
+                  )}
+                </div>
+              );
+            })
+          )}
         </div>
       </div>
 
