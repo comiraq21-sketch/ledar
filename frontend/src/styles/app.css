@@ -2829,55 +2829,166 @@ html[dir="ltr"] .daily-table td[dir="ltr"] {
   color: #dc2626;
 }
 
+.profile-popover {
+  width: min(312px, calc(100vw - 24px));
+  border-radius: 16px;
+  overflow: hidden;
+  border: 1px solid rgba(11, 33, 66, 0.14);
+  box-shadow: 0 18px 44px rgba(11, 33, 66, 0.22);
+  animation: ledarPopIn 0.18s cubic-bezier(0.16, 1, 0.3, 1);
+  transform-origin: top center;
+}
+
 .profile-pop-head {
   display: flex;
   align-items: center;
-  gap: 10px;
-  padding: 14px;
-  background: #f8fafc;
-  border-bottom: 1px solid #e2e8f0;
+  gap: 12px;
+  padding: 16px 15px;
+  background: linear-gradient(135deg, #0b2142 0%, #133463 62%, #0f4c5c 100%);
+  border-bottom: 2px solid rgba(226, 183, 91, 0.45);
+}
+
+.profile-pop-avatar {
+  width: 46px;
+  height: 46px;
+  border-radius: 50%;
+  background: linear-gradient(135deg, #0d9488 0%, #0f766e 100%);
+  border: 2px solid rgba(226, 183, 91, 0.85);
+  color: #ffffff;
+  font-weight: 800;
+  font-size: 16px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.24);
+}
+
+.profile-pop-name {
+  font-weight: 800;
+  color: #ffffff;
+  font-size: 14px;
+  line-height: 1.3;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.profile-pop-email {
+  font-size: 11.5px;
+  color: #cbd5e1;
+  margin-top: 2px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.profile-pop-badges {
+  display: flex;
+  gap: 6px;
+  margin-top: 7px;
+  flex-wrap: wrap;
+}
+
+.profile-head-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 9px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 1.4;
+}
+
+.profile-head-badge.badge-teal {
+  background: #0d9488;
+  color: #ffffff;
+}
+
+.profile-head-badge.badge-gold {
+  background: #e2b75b;
+  color: #0b2142;
 }
 
 .profile-pop-menu {
-  padding: 8px;
+  padding: 10px;
   display: flex;
   flex-direction: column;
-  gap: 2px;
+  gap: 4px;
+  background: #ffffff;
 }
 
 .profile-menu-item {
   width: 100%;
   border: none;
   background: transparent;
-  padding: 9px 10px;
-  border-radius: 9px;
+  padding: 8px 10px;
+  border-radius: 11px;
   display: flex;
   align-items: center;
   gap: 10px;
   font-size: 13px;
-  font-weight: 600;
+  font-weight: 700;
   color: #0b2142;
   cursor: pointer;
   text-align: start;
+  transition: background 0.16s ease, transform 0.16s ease;
 }
 
 .profile-menu-item:hover {
   background: #f1f5f9;
+  transform: translateX(-2px);
+}
+
+[dir='ltr'] .profile-menu-item:hover {
+  transform: translateX(2px);
+}
+
+.profile-item-icon {
+  width: 30px;
+  height: 30px;
+  border-radius: 9px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  box-shadow: 0 3px 8px rgba(11, 33, 66, 0.14);
+}
+
+.profile-item-label {
+  flex: 1;
+  min-width: 0;
+}
+
+.profile-menu-divider {
+  border-top: 1px solid #e2e8f0;
+  margin: 6px 2px;
 }
 
 .profile-menu-item.danger {
   color: #dc2626;
+  background: #fff5f5;
 }
 
 .profile-menu-item.danger:hover {
-  background: #fef2f2;
+  background: #fee2e2;
 }
 
 .profile-lang-row {
   display: flex;
   align-items: center;
   justify-content: space-between;
+  gap: 8px;
   padding: 8px 10px;
+  border-radius: 11px;
+  background: #f8fafc;
+  border: 1px solid #e2e8f0;
+  margin-top: 2px;
+}
+
+.profile-lang-group {
+  display: inline-flex;
+  gap: 4px;
 }
 
 .profile-lang-pill {
@@ -2885,16 +2996,187 @@ html[dir="ltr"] .daily-table td[dir="ltr"] {
   background: #ffffff;
   color: #334155;
   font-size: 11.5px;
-  font-weight: 700;
-  padding: 3px 8px;
-  border-radius: 6px;
+  font-weight: 800;
+  padding: 4px 9px;
+  border-radius: 8px;
   cursor: pointer;
+  transition: all 0.15s ease;
+}
+
+.profile-lang-pill:hover {
+  border-color: #0d9488;
+  color: #0d9488;
 }
 
 .profile-lang-pill.active {
   background: #0d9488;
   border-color: #0d9488;
   color: #ffffff;
+  box-shadow: 0 2px 6px rgba(13, 148, 136, 0.35);
+}
+
+/* My Account Modal — Luxury LEDAR Card */
+.account-modal-card {
+  width: min(460px, calc(100vw - 24px));
+  max-height: 92vh;
+  overflow-y: auto;
+  background: #ffffff;
+  border-radius: 18px;
+  box-shadow: 0 24px 56px rgba(11, 33, 66, 0.3);
+  border: 1px solid rgba(11, 33, 66, 0.12);
+  animation: ledarModalIn 0.2s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.account-modal-hero {
+  position: relative;
+  padding: 24px 20px 20px;
+  text-align: center;
+  background: linear-gradient(135deg, #0b2142 0%, #143668 58%, #0d5c63 100%);
+  border-bottom: 3px solid #e2b75b;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+}
+
+.account-modal-close {
+  position: absolute;
+  top: 12px;
+  inset-inline-end: 12px;
+  width: 34px;
+  height: 34px;
+  border-radius: 10px;
+  border: 1px solid rgba(255, 255, 255, 0.24);
+  background: rgba(255, 255, 255, 0.12);
+  color: #ffffff;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  transition: background 0.15s ease;
+}
+
+.account-modal-close:hover {
+  background: rgba(255, 255, 255, 0.24);
+}
+
+.account-modal-avatar {
+  width: 68px;
+  height: 68px;
+  border-radius: 50%;
+  background: linear-gradient(135deg, #0d9488 0%, #0f766e 100%);
+  border: 3px solid #e2b75b;
+  color: #ffffff;
+  font-weight: 900;
+  font-size: 24px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  box-shadow: 0 8px 22px rgba(0, 0, 0, 0.28);
+  margin-bottom: 10px;
+}
+
+.account-modal-name {
+  margin: 0;
+  color: #ffffff;
+  font-size: 18px;
+  font-weight: 800;
+}
+
+.account-modal-email {
+  color: #cbd5e1;
+  font-size: 12.5px;
+  margin-top: 3px;
+}
+
+.account-modal-hero-badges {
+  display: flex;
+  gap: 8px;
+  margin-top: 10px;
+  flex-wrap: wrap;
+  justify-content: center;
+}
+
+.account-modal-body {
+  padding: 16px 18px;
+  background: #f8fafc;
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+}
+
+.account-info-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 12px;
+  background: #ffffff;
+  border: 1px solid #e2e8f0;
+  border-radius: 12px;
+  box-shadow: 0 2px 6px rgba(11, 33, 66, 0.04);
+}
+
+.account-info-icon {
+  width: 34px;
+  height: 34px;
+  border-radius: 10px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  box-shadow: 0 3px 8px rgba(11, 33, 66, 0.14);
+}
+
+.account-info-text {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  flex: 1;
+}
+
+.account-info-label {
+  font-size: 11px;
+  font-weight: 700;
+  color: #64748b;
+}
+
+.account-info-value {
+  font-size: 13.5px;
+  font-weight: 800;
+  color: #0b2142;
+  overflow-wrap: anywhere;
+}
+
+.account-modal-footer {
+  padding: 14px 18px;
+  background: #ffffff;
+  border-top: 1px solid #e2e8f0;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+@keyframes ledarPopIn {
+  from {
+    opacity: 0;
+    transform: translateY(-6px) scale(0.97);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes ledarModalIn {
+  from {
+    opacity: 0;
+    transform: translateY(10px) scale(0.96);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
 }
 
 .notif-toast {

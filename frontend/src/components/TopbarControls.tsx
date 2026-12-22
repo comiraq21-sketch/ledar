@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
   AlertTriangle,
   Bell,
+  Building2,
   Check,
   CheckCheck,
   Crown,
@@ -11,6 +12,9 @@ import {
   KeyRound,
   LogIn,
   LogOut,
+  Mail,
+  MapPin,
+  ShieldCheck,
   Sparkles,
   Trash2,
   User,
@@ -390,15 +394,15 @@ export const TopbarControls: React.FC<TopbarControlsProps> = ({
       {profileOpen && (
         <div className="topbar-popover profile-popover" dir={dir} data-testid="profile-dropdown">
           <div className="profile-pop-head">
-            <span className="avatar-circle avatar-circle-navy" style={{ width: 38, height: 38, fontSize: 14 }}>
+            <span className="profile-pop-avatar">
               {initials}
             </span>
-            <div style={{ minWidth: 0 }}>
-              <div style={{ fontWeight: 800, color: '#0b2142', fontSize: 14 }}>{userName}</div>
-              <div style={{ fontSize: 11.5, color: '#64748b' }} dir="ltr">{session?.user?.email}</div>
-              <div style={{ display: 'flex', gap: 6, marginTop: 4, flexWrap: 'wrap' }}>
-                {session?.role && <span className="pill-badge pill-teal">{t(`roles.${session.role}`)}</span>}
-                {session?.active_branch && <span className="pill-badge pill-gold">{session.active_branch.name}</span>}
+            <div style={{ minWidth: 0, flex: 1 }}>
+              <div className="profile-pop-name">{userName}</div>
+              <div className="profile-pop-email" dir="ltr">{session?.user?.email}</div>
+              <div className="profile-pop-badges">
+                {session?.role && <span className="profile-head-badge badge-teal">{t(`roles.${session.role}`)}</span>}
+                {session?.active_branch && <span className="profile-head-badge badge-gold">{session.active_branch.name}</span>}
               </div>
             </div>
           </div>
@@ -410,8 +414,10 @@ export const TopbarControls: React.FC<TopbarControlsProps> = ({
               onClick={() => { setProfileOpen(false); setAccountModalOpen(true); }}
               data-testid="profile-my-account-btn"
             >
-              <User size={15} />
-              <span>{t('topbarMenu.myAccount')}</span>
+              <span className="profile-item-icon" style={{ background: '#2563eb' }}>
+                <User size={15} color="#ffffff" />
+              </span>
+              <span className="profile-item-label">{t('topbarMenu.myAccount')}</span>
             </button>
             <button
               type="button"
@@ -419,8 +425,10 @@ export const TopbarControls: React.FC<TopbarControlsProps> = ({
               onClick={() => { setProfileOpen(false); setPwMsg(null); setPwModalOpen(true); }}
               data-testid="profile-change-pw-btn"
             >
-              <KeyRound size={15} />
-              <span>{t('topbarMenu.changePassword')}</span>
+              <span className="profile-item-icon" style={{ background: '#d97706' }}>
+                <KeyRound size={15} color="#ffffff" />
+              </span>
+              <span className="profile-item-label">{t('topbarMenu.changePassword')}</span>
             </button>
             <button
               type="button"
@@ -428,8 +436,10 @@ export const TopbarControls: React.FC<TopbarControlsProps> = ({
               onClick={toggleMute}
               data-testid="profile-sound-toggle-btn"
             >
-              {muted ? <VolumeX size={15} color="#dc2626" /> : <Volume2 size={15} color="#0d9488" />}
-              <span>{muted ? t('topbarMenu.soundMuted') : t('topbarMenu.soundEnabled')}</span>
+              <span className="profile-item-icon" style={{ background: muted ? '#dc2626' : '#0d9488' }}>
+                {muted ? <VolumeX size={15} color="#ffffff" /> : <Volume2 size={15} color="#ffffff" />}
+              </span>
+              <span className="profile-item-label">{muted ? t('topbarMenu.soundMuted') : t('topbarMenu.soundEnabled')}</span>
             </button>
             <button
               type="button"
@@ -437,15 +447,20 @@ export const TopbarControls: React.FC<TopbarControlsProps> = ({
               onClick={() => void handleTestSound()}
               data-testid="profile-test-sound-btn"
             >
-              <Bell size={15} color="#0d9488" />
-              <span>{t('topbarMenu.testSound')}</span>
+              <span className="profile-item-icon" style={{ background: '#7c3aed' }}>
+                <Bell size={15} color="#ffffff" />
+              </span>
+              <span className="profile-item-label">{t('topbarMenu.testSound')}</span>
             </button>
 
             <div className="profile-lang-row">
-              <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6, fontSize: 12.5, color: '#475569', fontWeight: 600 }}>
-                <Globe size={14} /> {t('languages.label')}
+              <span style={{ display: 'inline-flex', alignItems: 'center', gap: 10, fontSize: 13, color: '#0b2142', fontWeight: 700 }}>
+                <span className="profile-item-icon" style={{ background: '#0b2142' }}>
+                  <Globe size={15} color="#ffffff" />
+                </span>
+                <span>{t('languages.label')}</span>
               </span>
-              <div style={{ display: 'inline-flex', gap: 4 }}>
+              <div className="profile-lang-group">
                 {(['ar', 'en', 'ckb'] as LanguageCode[]).map((lc) => (
                   <button
                     key={lc}
@@ -459,15 +474,17 @@ export const TopbarControls: React.FC<TopbarControlsProps> = ({
               </div>
             </div>
 
-            <div style={{ borderTop: '1px solid #e2e8f0', margin: '4px 0' }} />
+            <div className="profile-menu-divider" />
             <button
               type="button"
               className="profile-menu-item danger"
               onClick={() => { setProfileOpen(false); setLogoutConfirmOpen(true); }}
               data-testid="profile-logout-btn"
             >
-              <LogOut size={15} />
-              <span>{t('topbar.logout')}</span>
+              <span className="profile-item-icon" style={{ background: '#dc2626' }}>
+                <LogOut size={15} color="#ffffff" />
+              </span>
+              <span className="profile-item-label">{t('topbar.logout')}</span>
             </button>
           </div>
         </div>
@@ -502,18 +519,96 @@ export const TopbarControls: React.FC<TopbarControlsProps> = ({
 
       {/* My Account Modal */}
       {accountModalOpen && (
-        <div className="modal-backdrop" onClick={() => setAccountModalOpen(false)}>
-          <div className="modal-card" style={{ maxWidth: 440 }} onClick={(e) => e.stopPropagation()}>
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 14 }}>
-              <h3 className="card-title" style={{ margin: 0 }}>{t('topbarMenu.myAccount')}</h3>
-              <button type="button" className="topbar-mini-btn" onClick={() => setAccountModalOpen(false)}><X size={16} /></button>
+        <div className="modal-backdrop" onClick={() => setAccountModalOpen(false)} data-testid="my-account-modal">
+          <div className="account-modal-card" dir={dir} onClick={(e) => e.stopPropagation()}>
+            <div className="account-modal-hero">
+              <button
+                type="button"
+                className="account-modal-close"
+                onClick={() => setAccountModalOpen(false)}
+                aria-label={t('sales.print.close')}
+                data-testid="account-modal-close-btn"
+              >
+                <X size={17} />
+              </button>
+              <div className="account-modal-avatar">{initials}</div>
+              <h3 className="account-modal-name">{userName}</h3>
+              <div className="account-modal-email" dir="ltr">{session?.user?.email}</div>
+              <div className="account-modal-hero-badges">
+                {session?.role && <span className="profile-head-badge badge-teal">{t(`roles.${session.role}`)}</span>}
+                {session?.active_branch && <span className="profile-head-badge badge-gold">{session.active_branch.name}</span>}
+              </div>
             </div>
-            <div style={{ display: 'flex', flexDirection: 'column', gap: 10, fontSize: 13.5 }}>
-              <div><strong>{t('contacts.name')}:</strong> {userName}</div>
-              <div><strong>{t('login.email')}:</strong> <span dir="ltr">{session?.user?.email}</span></div>
-              <div><strong>{t('dashboard.currentCompany')}:</strong> {session?.active_company?.name}</div>
-              <div><strong>{t('dashboard.currentBranch')}:</strong> {session?.active_branch?.name}</div>
-              <div><strong>{t('dashboard.yourRole')}:</strong> {session?.role ? t(`roles.${session.role}`) : '—'}</div>
+
+            <div className="account-modal-body">
+              <div className="account-info-row">
+                <span className="account-info-icon" style={{ background: '#2563eb' }}>
+                  <User size={16} color="#ffffff" />
+                </span>
+                <div className="account-info-text">
+                  <span className="account-info-label">{t('contacts.name')}</span>
+                  <span className="account-info-value">{userName}</span>
+                </div>
+              </div>
+
+              <div className="account-info-row">
+                <span className="account-info-icon" style={{ background: '#0d9488' }}>
+                  <Mail size={16} color="#ffffff" />
+                </span>
+                <div className="account-info-text">
+                  <span className="account-info-label">{t('login.email')}</span>
+                  <span className="account-info-value" dir="ltr">{session?.user?.email || '—'}</span>
+                </div>
+              </div>
+
+              <div className="account-info-row">
+                <span className="account-info-icon" style={{ background: '#0b2142' }}>
+                  <Building2 size={16} color="#ffffff" />
+                </span>
+                <div className="account-info-text">
+                  <span className="account-info-label">{t('dashboard.currentCompany')}</span>
+                  <span className="account-info-value">{session?.active_company?.name || '—'}</span>
+                </div>
+              </div>
+
+              <div className="account-info-row">
+                <span className="account-info-icon" style={{ background: '#d97706' }}>
+                  <MapPin size={16} color="#ffffff" />
+                </span>
+                <div className="account-info-text">
+                  <span className="account-info-label">{t('dashboard.currentBranch')}</span>
+                  <span className="account-info-value">{session?.active_branch?.name || '—'}</span>
+                </div>
+              </div>
+
+              <div className="account-info-row">
+                <span className="account-info-icon" style={{ background: '#7c3aed' }}>
+                  <ShieldCheck size={16} color="#ffffff" />
+                </span>
+                <div className="account-info-text">
+                  <span className="account-info-label">{t('dashboard.yourRole')}</span>
+                  <span className="account-info-value">{session?.role ? t(`roles.${session.role}`) : '—'}</span>
+                </div>
+              </div>
+            </div>
+
+            <div className="account-modal-footer">
+              <button
+                type="button"
+                className="btn-ref-teal"
+                onClick={() => { setAccountModalOpen(false); setPwMsg(null); setPwModalOpen(true); }}
+                data-testid="account-modal-change-pw-btn"
+              >
+                <KeyRound size={15} />
+                <span>{t('topbarMenu.changePassword')}</span>
+              </button>
+              <button
+                type="button"
+                className="btn-ref-outline"
+                onClick={() => setAccountModalOpen(false)}
+              >
+                <span>{t('sales.print.close')}</span>
+              </button>
             </div>
           </div>
         </div>
