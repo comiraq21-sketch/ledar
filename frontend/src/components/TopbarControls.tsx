@@ -24,6 +24,7 @@ import { useAuth } from '../context/AuthContext';
 import { useI18n } from '../i18n/I18nContext';
 import type { LanguageCode } from '../i18n/types';
 import {
+  initNotificationAudioUnlock,
   isNotificationSoundMuted,
   playNotificationChime,
   setNotificationSoundMuted,
@@ -91,6 +92,11 @@ export const TopbarControls: React.FC<TopbarControlsProps> = ({
   const [notifOpen, setNotifOpen] = useState(false);
   const [profileOpen, setProfileOpen] = useState(false);
   const [muted, setMuted] = useState<boolean>(() => isNotificationSoundMuted());
+  const [soundTestStatus, setSoundTestStatus] = useState<string | null>(null);
+
+  useEffect(() => {
+    initNotificationAudioUnlock();
+  }, []);
 
   const [unreadCount, setUnreadCount] = useState(0);
   const [notifications, setNotifications] = useState<NotificationItem[]>([]);
@@ -131,7 +137,7 @@ export const TopbarControls: React.FC<TopbarControlsProps> = ({
         res.notifications.forEach((n) => seenIdsRef.current.add(n.id));
         if (brandNew) {
           setToast(brandNew);
-          playNotificationChime(false);
+          void playNotificationChime(false);
           window.setTimeout(() => setToast((cur) => (cur?.id === brandNew.id ? null : cur)), 6500);
         }
       }
@@ -176,8 +182,14 @@ export const TopbarControls: React.FC<TopbarControlsProps> = ({
     setMuted(next);
     setNotificationSoundMuted(next);
     if (!next) {
-      playNotificationChime(true);
+      void playNotificationChime(true);
     }
+  };
+
+  const handleTestSound = async () => {
+    const played = await playNotificationChime(true);
+    setSoundTestStatus(played ? t('topbarMenu.soundPlayed') : t('topbarMenu.soundBlocked'));
+    window.setTimeout(() => setSoundTestStatus(null), 2600);
   };
 
   const handleOpenNotification = async (n: NotificationItem) => {
@@ -296,6 +308,17 @@ export const TopbarControls: React.FC<TopbarControlsProps> = ({
               <button
                 type="button"
                 className="topbar-mini-btn"
+                style={{ width: 'auto', paddingInline: 8, gap: 4, fontSize: 11.5, fontWeight: 700, color: '#0b2142' }}
+                onClick={() => void handleTestSound()}
+                title={t('topbarMenu.testSound')}
+                data-testid="notif-test-sound-btn"
+              >
+                <Volume2 size={13} color="#0d9488" />
+                <span>{t('topbarMenu.testSound')}</span>
+              </button>
+              <button
+                type="button"
+                className="topbar-mini-btn"
                 onClick={toggleMute}
                 title={muted ? t('topbarMenu.unmuteSound') : t('topbarMenu.muteSound')}
                 data-testid="notif-mute-btn"
@@ -315,6 +338,11 @@ export const TopbarControls: React.FC<TopbarControlsProps> = ({
               )}
             </div>
           </div>
+          {soundTestStatus && (
+            <div style={{ padding: '6px 14px', background: '#ecfdf5', color: '#065f46', fontSize: 12, fontWeight: 700, borderBottom: '1px solid #a7f3d0' }} data-testid="sound-test-status">
+              ♪ {soundTestStatus}
+            </div>
+          )}
 
           <div className="notif-list">
             {notifications.length === 0 ? (
@@ -402,6 +430,15 @@ export const TopbarControls: React.FC<TopbarControlsProps> = ({
             >
               {muted ? <VolumeX size={15} color="#dc2626" /> : <Volume2 size={15} color="#0d9488" />}
               <span>{muted ? t('topbarMenu.soundMuted') : t('topbarMenu.soundEnabled')}</span>
+            </button>
+            <button
+              type="button"
+              className="profile-menu-item"
+              onClick={() => void handleTestSound()}
+              data-testid="profile-test-sound-btn"
+            >
+              <Bell size={15} color="#0d9488" />
+              <span>{t('topbarMenu.testSound')}</span>
             </button>
 
             <div className="profile-lang-row">
