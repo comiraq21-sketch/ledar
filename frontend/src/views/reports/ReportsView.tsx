@@ -200,9 +200,9 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
       rows = (data.accounts ?? []).map((a: any) => [a.code, a.name, a.branch_name, a.currency, a.period_in, a.period_out, a.current_balance]);
     } else if (kind === 'debts') {
-      headers = [t('contacts.code'), t('contacts.name'), t('contacts.debts.partyType'), t('contacts.debts.oldestDoc'), t('contacts.debts.dueDate'), t('contacts.balance')];
+      headers = [t('contacts.code'), t('contacts.name'), t('contacts.debts.partyType'), t('contacts.debts.oldestDoc'), t('contacts.debts.dueDate'), t('reports.currentBalance')];
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      rows = (data.items ?? []).map((d: any) => [d.code, d.name, d.contact_type, d.oldest_doc_number ?? '', d.due_date ?? '', `${d.balance_iqd} IQD`]);
+      rows = (data.debts ?? data.items ?? []).map((d: any) => [d.code, d.name, d.contact_type, d.oldest_doc_number ?? '', d.due_date ?? '', `${d.balance_iqd} IQD`]);
     } else if (kind === 'expenses') {
       headers = [t('treasury.voucherNumber'), t('treasury.voucherDate'), t('treasury.expenseCategory'), t('treasury.cashAccount'), t('treasury.amount'), t('treasury.description')];
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -783,12 +783,12 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
                     <th>{t('contacts.debts.partyType')}</th>
                     <th>{t('contacts.debts.oldestDoc')}</th>
                     <th>{t('contacts.debts.dueDate')}</th>
-                    <th>{t('contacts.balance')}</th>
+                    <th>{t('reports.currentBalance')}</th>
                   </tr>
                 </thead>
                 <tbody>
                   {/* eslint-disable-next-line @typescript-eslint/no-explicit-any */}
-                  {(data.items ?? []).map((d: any) => (
+                  {(data.debts ?? data.items ?? []).map((d: any) => (
                     <tr key={d.id} style={{ cursor: 'pointer' }} onClick={() => onOpenContactCard?.(d.id, d.name)}>
                       <td><span className="pill-doc" dir="ltr">{d.code}</span></td>
                       <td style={{ fontWeight: 700 }}>{d.name}</td>
@@ -809,7 +809,7 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
             </div>
             <div className="mobile-cards-list">
               {/* eslint-disable-next-line @typescript-eslint/no-explicit-any */}
-              {(data.items ?? []).map((d: any) => (
+              {(data.debts ?? data.items ?? []).map((d: any) => (
                 <div key={d.id} className="mobile-data-card" onClick={() => onOpenContactCard?.(d.id, d.name)}>
                   <div className="mobile-card-top">
                     <strong>{d.name}</strong>
@@ -819,7 +819,7 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
                   </div>
                   <div className="mobile-card-grid">
                     <div><span>{t('contacts.debts.oldestDoc')}</span><strong dir="ltr">{d.oldest_doc_number ?? '—'}</strong></div>
-                    <div><span>{t('contacts.balance')}</span><strong dir="ltr">{formatDecimalString(d.balance_iqd, true)} {t('common.iqdShort')}</strong></div>
+                    <div><span>{t('reports.currentBalance')}</span><strong dir="ltr">{formatDecimalString(d.balance_iqd, true)} {t('common.iqdShort')}</strong></div>
                   </div>
                 </div>
               ))}
