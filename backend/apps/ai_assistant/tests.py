@@ -83,7 +83,7 @@ class Phase10AIAssistantTests(TestCase):
         unit = UnitOfMeasure.objects.for_company(self.company).first()
         wh = Warehouse.objects.for_company(self.company).first()
         doc = InventoryDocument.objects.create(
-            company=self.company, branch=self.br1, doc_number="TEST-OPN-AI-1",
+            company=self.company, branch=self.br1, document_number="TEST-OPN-AI-1",
             doc_type=InventoryDocument.DocType.OPENING, doc_date=date.today(),
             warehouse=wh, created_by=self.owner,
         )
