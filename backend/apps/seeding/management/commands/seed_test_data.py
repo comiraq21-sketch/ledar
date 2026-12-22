@@ -747,7 +747,7 @@ class Command(BaseCommand):
             email="viewer2.test@ledar.local",
             defaults={"full_name": "TEST - مشاهد تقارير إضافي", "preferred_language": User.Language.AR},
         )
-        viewer2.set_password(test_password)
+        viewer2.set_password(seed_password)
         viewer2.save()
         CompanyMembership.objects.get_or_create(
             company=company,
