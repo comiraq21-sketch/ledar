@@ -1055,6 +1055,13 @@
     "securitySanitized": "تم فحص القالب وتنظيفه أمنياً في الخادم من أي سكربت أو كود غير آمن.",
     "importSuccess": "تم استيراد القالب ومعاينته بنجاح — اضغط «حفظ التصميم المستورد» لتثبيته.",
     "externalResetDone": "تمت استعادة التصميم الافتراضي وإلغاء القالب الخارجي.",
-    "tenantScopedNote": "هذا القالب محفوظ لشركتك فقط ولا يمكن لأي شركة أخرى رؤيته."
+    "tenantScopedNote": "هذا القالب محفوظ لشركتك فقط ولا يمكن لأي شركة أخرى رؤيته.",
+    "statusLabel": "الحالة",
+    "branchLabel": "الفرع",
+    "statusDRAFT": "مسودة",
+    "statusPOSTED": "مرحّلة",
+    "statusCANCELLED": "ملغاة",
+    "statusPARTIALLY_RETURNED": "مرتجعة جزئياً",
+    "statusRETURNED": "مرتجعة كلياً"
   }
 }
