@@ -25,6 +25,7 @@ interface TreasuryVouchersViewProps {
 
 interface VouchersListResponse {
   summary: { count: number; total_iqd: string; total_usd: string };
+  categories?: ExpenseCategoryItem[];
   vouchers: TreasuryVoucherItem[];
 }
 
@@ -74,6 +75,9 @@ export const TreasuryVouchersView: React.FC<TreasuryVouchersViewProps> = ({
       ]);
       setData(vRes);
       setAccounts(accRes.accounts);
+      if (Array.isArray(vRes.categories) && vRes.categories.length > 0) {
+        setCategories(vRes.categories);
+      }
       if (!cashAccountId && accRes.accounts.length > 0) {
         setCashAccountId(accRes.accounts[0].id);
       }
@@ -92,9 +96,11 @@ export const TreasuryVouchersView: React.FC<TreasuryVouchersViewProps> = ({
         ]);
         setContacts(cRes.contacts);
         setPurchaseInvoices(pinvRes.invoices.filter((i) => Number(i.remaining_amount) > 0 && i.status !== 'CANCELLED' && i.status !== 'DRAFT'));
-      } else {
+      } else if (!vRes.categories || vRes.categories.length === 0) {
         const cats = await apiRequest<ExpenseCategoryItem[]>('/api/v1/treasury/expense-categories/').catch(() => []);
-        setCategories(cats);
+        if (Array.isArray(cats) && cats.length > 0) {
+          setCategories(cats);
+        }
       }
     } catch (err) {
       setError(err instanceof ApiError ? err.message : t('common.error'));
@@ -210,7 +216,13 @@ export const TreasuryVouchersView: React.FC<TreasuryVouchersViewProps> = ({
           <input type="date" className="input" style={{ width: 'auto' }} dir="ltr" value={dateFrom} onChange={(e) => setDateFrom(e.target.value)} />
           <input type="date" className="input" style={{ width: 'auto' }} dir="ltr" value={dateTo} onChange={(e) => setDateTo(e.target.value)} />
           {mode === 'EXPENSE' && (
-            <select className="select" style={{ width: 'auto' }} value={catFilter} onChange={(e) => setCatFilter(e.target.value)}>
+            <select
+              className="select"
+              style={{ width: 'auto', minWidth: 140 }}
+              value={catFilter}
+              onChange={(e) => setCatFilter(e.target.value)}
+              data-testid="expense-category-filter"
+            >
               <option value="">{t('common.all')}</option>
               {categories.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
             </select>

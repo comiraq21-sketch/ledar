@@ -469,7 +469,7 @@ export const ProductsMainView: React.FC<ProductsMainViewProps> = ({
           </div>
         </div>
 
-        <div className="table-wrap" style={{ marginTop: 0 }}>
+        <div className="table-wrap desktop-table-only" style={{ marginTop: 0 }}>
           <table className="navy-table">
             <thead>
               <tr>
@@ -631,6 +631,61 @@ export const ProductsMainView: React.FC<ProductsMainViewProps> = ({
               )}
             </tbody>
           </table>
+        </div>
+
+        {/* Dedicated Mobile Product Cards */}
+        <div className="mobile-cards-list" data-testid="mobile-products-cards">
+          {loading ? (
+            <div className="mobile-empty">{t('common.loading')}</div>
+          ) : products.length === 0 ? (
+            <div className="mobile-empty">{t('inventory.movements.empty')}</div>
+          ) : (
+            products.map((p) => {
+              const statusCls =
+                p.stock_status === 'IN_STOCK'
+                  ? 'pill-green'
+                  : p.stock_status === 'LOW_STOCK'
+                  ? 'pill-amber'
+                  : 'pill-red';
+              return (
+                <div key={p.id} className="mobile-data-card" data-testid={`mobile-product-card-${p.code}`}>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 8 }}>
+                    <ProductThumbnail src={p.image_url} name={p.name} size="sm" />
+                    <div style={{ flex: 1, minWidth: 0 }}>
+                      <div style={{ fontWeight: 800, color: '#0b2142', fontSize: 14, lineHeight: 1.3 }}>{p.name}</div>
+                      <div style={{ display: 'flex', alignItems: 'center', gap: 6, marginTop: 4, flexWrap: 'wrap' }}>
+                        <span className="pill-doc" dir="ltr">{p.code}</span>
+                        <span className={`pill-badge ${statusCls}`}>{t(`inventory.statuses.${p.stock_status}`)}</span>
+                      </div>
+                    </div>
+                    <RowActions
+                      rowTestId={`m-${p.code}`}
+                      actions={[
+                        { key: 'edit', label: t('tableActions.edit'), icon: <Pencil size={14} />, tone: 'blue', hidden: !canManage, onClick: () => openEditModal(p) },
+                        { key: 'duplicate', label: t('tableActions.duplicate'), icon: <Copy size={14} />, tone: 'teal', hidden: !canManage, onClick: () => openDuplicateModal(p) },
+                        { key: 'toggle', label: p.is_active ? t('tableActions.deactivate') : t('tableActions.activate'), icon: <Power size={14} />, tone: 'amber', hidden: !canManage, onClick: () => handleToggleProduct(p) },
+                        { key: 'delete', label: t('tableActions.delete'), icon: <Trash2 size={14} />, tone: 'red', hidden: !canManage, onClick: () => handleDeleteProduct(p) },
+                      ]}
+                    />
+                  </div>
+                  <div className="mobile-card-grid">
+                    <div>
+                      <span>{t('inventory.table.total')}</span>
+                      <strong dir="ltr">{formatDecimalString(p.total_quantity, true)}</strong>
+                    </div>
+                    <div>
+                      <span>{t('inventory.table.retailPrice')}</span>
+                      <strong dir="ltr">{formatDecimalString(p.retail_price_iqd, true)} {t('common.iqdShort')}</strong>
+                    </div>
+                    <div>
+                      <span>{t('inventory.table.stockValue')}</span>
+                      <strong dir="ltr">{formatDecimalString(p.total_value_iqd, true)} {t('common.iqdShort')}</strong>
+                    </div>
+                  </div>
+                </div>
+              );
+            })
+          )}
         </div>
       </div>
 

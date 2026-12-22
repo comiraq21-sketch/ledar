@@ -1,0 +1,836 @@
+from datetime import date
+from decimal import Decimal, ROUND_HALF_UP
+from django.db.models import Q
+from apps.accounting.models import Account, JournalEntry, JournalLine
+from apps.contacts.services import ContactLedgerService
+from apps.core.exceptions import NotFoundServiceError, PermissionDeniedError
+from apps.core.permissions import membership_has_permission
+from apps.inventory.models import Warehouse
+from apps.inventory.services import ProductService
+from apps.purchases.models import PurchaseInvoice, PurchaseReturn
+from apps.sales.models import SalesInvoice, SalesReturn
+from apps.tenants.models import Branch, Company, CompanyMembership, Currency
+from apps.treasury.models import ExpenseCategory, TreasuryVoucher
+from apps.treasury.services import CashBankService, TreasurySetupService
+
+TWO_PLACES = Decimal("0.01")
+ZERO = Decimal("0.00")
+
+
+def _q2(val: Decimal) -> str:
+    return str(val.quantize(TWO_PLACES, rounding=ROUND_HALF_UP))
+
+
+def _resolve_branch_filter(
+    *, company: Company, membership: CompanyMembership, branch_id=None
+):
+    """Enforce single-branch membership isolation and optional branch filter."""
+    if membership.branch_scope == CompanyMembership.BranchScope.SINGLE_BRANCH:
+        return membership.assigned_branch_id
+    if branch_id:
+        exists = Branch.objects.for_company(company).filter(id=branch_id).exists()
+        if exists:
+            return branch_id
+    return None
+
+
+def _assert_reports_permission(membership: CompanyMembership) -> None:
+    if not membership_has_permission(membership, "reports.view"):
+        raise PermissionDeniedError(message="Not allowed to view reports.")
+
+
+class ReportsService:
+    # ------------------------------------------------------------------
+    # 1) Trial Balance + Account Movements drill-down
+    # ------------------------------------------------------------------
+    @staticmethod
+    def trial_balance(
+        *,
+        company: Company,
+        membership: CompanyMembership,
+        date_from: date | None = None,
+        date_to: date | None = None,
+        branch_id=None,
+        currency: str | None = None,
+    ) -> dict:
+        _assert_reports_permission(membership)
+        eff_branch_id = _resolve_branch_filter(company=company, membership=membership, branch_id=branch_id)
+        curr_filter = currency if currency in (Currency.IQD, Currency.USD) else "ALL"
+
+        accounts = list(
+            Account.objects.for_company(company)
+            .filter(is_active=True)
+            .order_by("code")
+        )
+        lines_qs = (
+            JournalLine.objects.filter(
+                entry__company=company,
+                entry__status=JournalEntry.Status.POSTED,
+            )
+            .select_related("account", "entry")
+        )
+        if eff_branch_id:
+            lines_qs = lines_qs.filter(entry__branch_id=eff_branch_id)
+        if date_from:
+            lines_qs = lines_qs.filter(entry__entry_date__gte=date_from)
+        if date_to:
+            lines_qs = lines_qs.filter(entry__entry_date__lte=date_to)
+        if curr_filter in (Currency.IQD, Currency.USD):
+            lines_qs = lines_qs.filter(entry__currency=curr_filter)
+
+        totals_by_acc: dict = {}
+        for ln in lines_qs:
+            acc_id = ln.account_id
+            if acc_id not in totals_by_acc:
+                totals_by_acc[acc_id] = [ZERO, ZERO]
+            if curr_filter == Currency.USD:
+                totals_by_acc[acc_id][0] += ln.debit
+                totals_by_acc[acc_id][1] += ln.credit
+            else:
+                totals_by_acc[acc_id][0] += ln.debit_iqd
+                totals_by_acc[acc_id][1] += ln.credit_iqd
+
+        rows = []
+        total_debit = ZERO
+        total_credit = ZERO
+        total_bal_debit = ZERO
+        total_bal_credit = ZERO
+
+        for acc in accounts:
+            dr, cr = totals_by_acc.get(acc.id, [ZERO, ZERO])
+            if dr == ZERO and cr == ZERO and not acc.is_postable:
+                continue
+            net = dr - cr
+            bal_dr = net if net > ZERO else ZERO
+            bal_cr = -net if net < ZERO else ZERO
+            total_debit += dr
+            total_credit += cr
+            total_bal_debit += bal_dr
+            total_bal_credit += bal_cr
+            rows.append(
+                {
+                    "account_id": str(acc.id),
+                    "code": acc.code,
+                    "name": acc.name,
+                    "account_type": acc.account_type,
+                    "normal_balance": acc.normal_balance,
+                    "is_postable": acc.is_postable,
+                    "debit": _q2(dr),
+                    "credit": _q2(cr),
+                    "balance_debit": _q2(bal_dr),
+                    "balance_credit": _q2(bal_cr),
+                    "net_balance": _q2(net),
+                }
+            )
+
+        diff = (total_debit - total_credit).quantize(TWO_PLACES, rounding=ROUND_HALF_UP)
+        bal_diff = (total_bal_debit - total_bal_credit).quantize(TWO_PLACES, rounding=ROUND_HALF_UP)
+        display_currency = Currency.USD if curr_filter == Currency.USD else Currency.IQD
+
+        return {
+            "currency": display_currency,
+            "currency_filter": curr_filter,
+            "date_from": date_from.isoformat() if date_from else None,
+            "date_to": date_to.isoformat() if date_to else None,
+            "branch_id": str(eff_branch_id) if eff_branch_id else None,
+            "rows": rows,
+            "totals": {
+                "total_debit": _q2(total_debit),
+                "total_credit": _q2(total_credit),
+                "difference": _q2(diff),
+                "is_balanced": diff == ZERO and bal_diff == ZERO,
+                "total_balance_debit": _q2(total_bal_debit),
+                "total_balance_credit": _q2(total_bal_credit),
+            },
+        }
+
+    @staticmethod
+    def account_movements(
+        *,
+        company: Company,
+        membership: CompanyMembership,
+        account_id,
+        date_from: date | None = None,
+        date_to: date | None = None,
+        branch_id=None,
+        currency: str | None = None,
+    ) -> dict:
+        _assert_reports_permission(membership)
+        eff_branch_id = _resolve_branch_filter(company=company, membership=membership, branch_id=branch_id)
+        curr_filter = currency if currency in (Currency.IQD, Currency.USD) else "ALL"
+
+        acc = Account.objects.for_company(company).filter(id=account_id).first()
+        if acc is None:
+            raise NotFoundServiceError(code="ACCOUNT_NOT_FOUND", message="Account not found.")
+
+        lines_qs = (
+            JournalLine.objects.filter(
+                entry__company=company,
+                entry__status=JournalEntry.Status.POSTED,
+                account=acc,
+            )
+            .select_related("entry", "entry__branch")
+            .order_by("entry__entry_date", "entry__created_at", "line_order")
+        )
+        if eff_branch_id:
+            lines_qs = lines_qs.filter(entry__branch_id=eff_branch_id)
+        if date_from:
+            lines_qs = lines_qs.filter(entry__entry_date__gte=date_from)
+        if date_to:
+            lines_qs = lines_qs.filter(entry__entry_date__lte=date_to)
+        if curr_filter in (Currency.IQD, Currency.USD):
+            lines_qs = lines_qs.filter(entry__currency=curr_filter)
+
+        running = ZERO
+        total_dr = ZERO
+        total_cr = ZERO
+        movements = []
+        for ln in lines_qs:
+            dr = ln.debit if curr_filter == Currency.USD else ln.debit_iqd
+            cr = ln.credit if curr_filter == Currency.USD else ln.credit_iqd
+            total_dr += dr
+            total_cr += cr
+            if acc.normal_balance == Account.NormalBalance.CREDIT:
+                running += cr - dr
+            else:
+                running += dr - cr
+            movements.append(
+                {
+                    "id": str(ln.id),
+                    "entry_id": str(ln.entry_id),
+                    "entry_number": ln.entry.entry_number,
+                    "entry_date": ln.entry.entry_date.isoformat(),
+                    "branch_name": ln.entry.branch.name,
+                    "currency": ln.entry.currency,
+                    "party_name": ln.party_name,
+                    "description": ln.description or ln.entry.description,
+                    "debit": _q2(dr),
+                    "credit": _q2(cr),
+                    "running_balance": _q2(running),
+                }
+            )
+
+        return {
+            "account": {
+                "id": str(acc.id),
+                "code": acc.code,
+                "name": acc.name,
+                "account_type": acc.account_type,
+                "normal_balance": acc.normal_balance,
+            },
+            "currency": Currency.USD if curr_filter == Currency.USD else Currency.IQD,
+            "total_debit": _q2(total_dr),
+            "total_credit": _q2(total_cr),
+            "closing_balance": _q2(running),
+            "movements": movements,
+        }
+
+    # ------------------------------------------------------------------
+    # 2) Profit & Loss (Income Statement)
+    # ------------------------------------------------------------------
+    @staticmethod
+    def profit_loss(
+        *,
+        company: Company,
+        membership: CompanyMembership,
+        date_from: date | None = None,
+        date_to: date | None = None,
+        branch_id=None,
+        currency: str | None = None,
+    ) -> dict:
+        _assert_reports_permission(membership)
+        eff_branch_id = _resolve_branch_filter(company=company, membership=membership, branch_id=branch_id)
+        curr_filter = currency if currency in (Currency.IQD, Currency.USD) else "ALL"
+        display_currency = Currency.USD if curr_filter == Currency.USD else Currency.IQD
+
+        lines_qs = (
+            JournalLine.objects.filter(
+                entry__company=company,
+                entry__status=JournalEntry.Status.POSTED,
+                account__account_type__in=[Account.AccountType.REVENUE, Account.AccountType.EXPENSE],
+            )
+            .select_related("account", "entry")
+        )
+        if eff_branch_id:
+            lines_qs = lines_qs.filter(entry__branch_id=eff_branch_id)
+        if date_from:
+            lines_qs = lines_qs.filter(entry__entry_date__gte=date_from)
+        if date_to:
+            lines_qs = lines_qs.filter(entry__entry_date__lte=date_to)
+        if curr_filter in (Currency.IQD, Currency.USD):
+            lines_qs = lines_qs.filter(entry__currency=curr_filter)
+
+        gross_sales = ZERO
+        sales_returns = ZERO
+        other_revenue = ZERO
+        cogs = ZERO
+        total_opex_gl = ZERO
+
+        sales_acc_id = None
+        cogs_acc_id = None
+        expenses_acc_id = None
+
+        for ln in lines_qs:
+            dr = ln.debit if curr_filter == Currency.USD else ln.debit_iqd
+            cr = ln.credit if curr_filter == Currency.USD else ln.credit_iqd
+            sys_code = ln.account.system_code
+            if ln.account.account_type == Account.AccountType.REVENUE:
+                if sys_code == "SALES":
+                    sales_acc_id = str(ln.account_id)
+                    if cr > ZERO:
+                        gross_sales += cr
+                    if dr > ZERO:
+                        sales_returns += dr
+                else:
+                    other_revenue += cr - dr
+            elif ln.account.account_type == Account.AccountType.EXPENSE:
+                if sys_code == "COGS":
+                    cogs_acc_id = str(ln.account_id)
+                    cogs += dr - cr
+                elif sys_code == "PURCHASES":
+                    continue
+                else:
+                    if sys_code == "EXPENSES":
+                        expenses_acc_id = str(ln.account_id)
+                    total_opex_gl += dr - cr
+
+        # Break down operating expenses by ExpenseCategory from posted EXPENSE vouchers
+        v_qs = TreasuryVoucher.objects.for_company(company).filter(
+            voucher_type=TreasuryVoucher.VoucherType.EXPENSE,
+            status=TreasuryVoucher.Status.POSTED,
+        ).select_related("expense_category")
+        if eff_branch_id:
+            v_qs = v_qs.filter(branch_id=eff_branch_id)
+        if date_from:
+            v_qs = v_qs.filter(voucher_date__gte=date_from)
+        if date_to:
+            v_qs = v_qs.filter(voucher_date__lte=date_to)
+        if curr_filter in (Currency.IQD, Currency.USD):
+            v_qs = v_qs.filter(currency=curr_filter)
+
+        cat_totals: dict[str, dict] = {}
+        voucher_exp_sum = ZERO
+        for v in v_qs:
+            amt = v.amount if curr_filter == Currency.USD else v.amount_iqd
+            voucher_exp_sum += amt
+            cid = str(v.expense_category_id) if v.expense_category_id else "UNCAT"
+            cname = v.expense_category.name if v.expense_category else "أخرى"
+            if cid not in cat_totals:
+                cat_totals[cid] = {"category_id": cid, "category_name": cname, "amount": ZERO}
+            cat_totals[cid]["amount"] += amt
+
+        expense_breakdown = [
+            {
+                "category_id": item["category_id"],
+                "category_name": item["category_name"],
+                "amount": _q2(item["amount"]),
+                "account_id": expenses_acc_id,
+            }
+            for item in cat_totals.values()
+        ]
+        other_gl_exp = (total_opex_gl - voucher_exp_sum).quantize(TWO_PLACES, rounding=ROUND_HALF_UP)
+        if other_gl_exp != ZERO:
+            expense_breakdown.append(
+                {
+                    "category_id": "GL_OTHER",
+                    "category_name": "مصروفات وتسويات أخرى (قيود)",
+                    "amount": _q2(other_gl_exp),
+                    "account_id": expenses_acc_id,
+                }
+            )
+
+        net_sales = gross_sales - sales_returns
+        gross_profit = net_sales + other_revenue - cogs
+        net_profit = gross_profit - total_opex_gl
+
+        return {
+            "currency": display_currency,
+            "currency_filter": curr_filter,
+            "date_from": date_from.isoformat() if date_from else None,
+            "date_to": date_to.isoformat() if date_to else None,
+            "branch_id": str(eff_branch_id) if eff_branch_id else None,
+            "gross_sales": _q2(gross_sales),
+            "sales_returns": _q2(sales_returns),
+            "net_sales": _q2(net_sales),
+            "other_revenue": _q2(other_revenue),
+            "cogs": _q2(cogs),
+            "gross_profit": _q2(gross_profit),
+            "total_expenses": _q2(total_opex_gl),
+            "net_profit": _q2(net_profit),
+            "sales_account_id": sales_acc_id,
+            "cogs_account_id": cogs_acc_id,
+            "expenses_account_id": expenses_acc_id,
+            "expense_breakdown": expense_breakdown,
+        }
+
+    # ------------------------------------------------------------------
+    # 3) Sales Report
+    # ------------------------------------------------------------------
+    @staticmethod
+    def sales_report(
+        *,
+        company: Company,
+        membership: CompanyMembership,
+        date_from: date | None = None,
+        date_to: date | None = None,
+        branch_id=None,
+        currency: str | None = None,
+        customer_name: str | None = None,
+        product_id=None,
+    ) -> dict:
+        _assert_reports_permission(membership)
+        eff_branch_id = _resolve_branch_filter(company=company, membership=membership, branch_id=branch_id)
+        curr_filter = currency if currency in (Currency.IQD, Currency.USD) else "ALL"
+
+        inv_qs = (
+            SalesInvoice.objects.for_company(company)
+            .exclude(status__in=[SalesInvoice.Status.DRAFT, SalesInvoice.Status.CANCELLED])
+            .select_related("branch", "warehouse")
+            .prefetch_related("lines__product")
+        )
+        ret_qs = SalesReturn.objects.for_company(company).select_related("invoice", "branch")
+
+        if eff_branch_id:
+            inv_qs = inv_qs.filter(branch_id=eff_branch_id)
+            ret_qs = ret_qs.filter(branch_id=eff_branch_id)
+        if date_from:
+            inv_qs = inv_qs.filter(invoice_date__gte=date_from)
+            ret_qs = ret_qs.filter(return_date__gte=date_from)
+        if date_to:
+            inv_qs = inv_qs.filter(invoice_date__lte=date_to)
+            ret_qs = ret_qs.filter(return_date__lte=date_to)
+        if curr_filter in (Currency.IQD, Currency.USD):
+            inv_qs = inv_qs.filter(currency=curr_filter)
+            ret_qs = ret_qs.filter(invoice__currency=curr_filter)
+        if customer_name:
+            term = customer_name.strip()
+            inv_qs = inv_qs.filter(customer_name__icontains=term)
+            ret_qs = ret_qs.filter(invoice__customer_name__icontains=term)
+        if product_id:
+            inv_qs = inv_qs.filter(lines__product_id=product_id).distinct()
+            ret_qs = ret_qs.filter(lines__product_id=product_id).distinct()
+
+        totals = {
+            "IQD": {"gross": ZERO, "returns": ZERO, "net": ZERO, "collected": ZERO, "remaining": ZERO, "count": 0},
+            "USD": {"gross": ZERO, "returns": ZERO, "net": ZERO, "collected": ZERO, "remaining": ZERO, "count": 0},
+        }
+        rows = []
+        for inv in inv_qs.order_by("-invoice_date", "-created_at"):
+            c = inv.currency
+            totals[c]["gross"] += inv.total_amount
+            totals[c]["collected"] += inv.paid_amount
+            totals[c]["remaining"] += inv.remaining_amount
+            totals[c]["count"] += 1
+            rows.append(
+                {
+                    "id": str(inv.id),
+                    "invoice_number": inv.invoice_number,
+                    "invoice_date": inv.invoice_date.isoformat(),
+                    "branch_name": inv.branch.name,
+                    "customer_name": inv.customer_name,
+                    "currency": inv.currency,
+                    "is_pos": inv.is_pos,
+                    "status": inv.status,
+                    "total_amount": _q2(inv.total_amount),
+                    "paid_amount": _q2(inv.paid_amount),
+                    "remaining_amount": _q2(inv.remaining_amount),
+                }
+            )
+
+        for ret in ret_qs:
+            c = ret.invoice.currency
+            totals[c]["returns"] += ret.total_amount
+
+        for c in ("IQD", "USD"):
+            totals[c]["net"] = totals[c]["gross"] - totals[c]["returns"]
+
+        return {
+            "date_from": date_from.isoformat() if date_from else None,
+            "date_to": date_to.isoformat() if date_to else None,
+            "branch_id": str(eff_branch_id) if eff_branch_id else None,
+            "currency_filter": curr_filter,
+            "totals_by_currency": {
+                c: {
+                    "count": totals[c]["count"],
+                    "gross": _q2(totals[c]["gross"]),
+                    "returns": _q2(totals[c]["returns"]),
+                    "net": _q2(totals[c]["net"]),
+                    "collected": _q2(totals[c]["collected"]),
+                    "remaining": _q2(totals[c]["remaining"]),
+                }
+                for c in ("IQD", "USD")
+            },
+            "invoices": rows,
+        }
+
+    # ------------------------------------------------------------------
+    # 4) Purchases Report
+    # ------------------------------------------------------------------
+    @staticmethod
+    def purchases_report(
+        *,
+        company: Company,
+        membership: CompanyMembership,
+        date_from: date | None = None,
+        date_to: date | None = None,
+        branch_id=None,
+        currency: str | None = None,
+        supplier_name: str | None = None,
+        product_id=None,
+    ) -> dict:
+        _assert_reports_permission(membership)
+        eff_branch_id = _resolve_branch_filter(company=company, membership=membership, branch_id=branch_id)
+        curr_filter = currency if currency in (Currency.IQD, Currency.USD) else "ALL"
+
+        inv_qs = (
+            PurchaseInvoice.objects.for_company(company)
+            .exclude(status__in=[PurchaseInvoice.Status.DRAFT, PurchaseInvoice.Status.CANCELLED])
+            .select_related("branch", "warehouse")
+            .prefetch_related("lines__product")
+        )
+        ret_qs = PurchaseReturn.objects.for_company(company).select_related("invoice", "branch")
+
+        if eff_branch_id:
+            inv_qs = inv_qs.filter(branch_id=eff_branch_id)
+            ret_qs = ret_qs.filter(branch_id=eff_branch_id)
+        if date_from:
+            inv_qs = inv_qs.filter(invoice_date__gte=date_from)
+            ret_qs = ret_qs.filter(return_date__gte=date_from)
+        if date_to:
+            inv_qs = inv_qs.filter(invoice_date__lte=date_to)
+            ret_qs = ret_qs.filter(return_date__lte=date_to)
+        if curr_filter in (Currency.IQD, Currency.USD):
+            inv_qs = inv_qs.filter(currency=curr_filter)
+            ret_qs = ret_qs.filter(invoice__currency=curr_filter)
+        if supplier_name:
+            term = supplier_name.strip()
+            inv_qs = inv_qs.filter(supplier_name__icontains=term)
+            ret_qs = ret_qs.filter(invoice__supplier_name__icontains=term)
+        if product_id:
+            inv_qs = inv_qs.filter(lines__product_id=product_id).distinct()
+            ret_qs = ret_qs.filter(lines__product_id=product_id).distinct()
+
+        totals = {
+            "IQD": {"gross": ZERO, "returns": ZERO, "net": ZERO, "paid": ZERO, "remaining": ZERO, "count": 0},
+            "USD": {"gross": ZERO, "returns": ZERO, "net": ZERO, "paid": ZERO, "remaining": ZERO, "count": 0},
+        }
+        rows = []
+        for inv in inv_qs.order_by("-invoice_date", "-created_at"):
+            c = inv.currency
+            totals[c]["gross"] += inv.total_amount
+            totals[c]["paid"] += inv.paid_amount
+            totals[c]["remaining"] += inv.remaining_amount
+            totals[c]["count"] += 1
+            rows.append(
+                {
+                    "id": str(inv.id),
+                    "invoice_number": inv.invoice_number,
+                    "supplier_invoice_number": inv.supplier_invoice_number,
+                    "invoice_date": inv.invoice_date.isoformat(),
+                    "branch_name": inv.branch.name,
+                    "supplier_name": inv.supplier_name,
+                    "currency": inv.currency,
+                    "status": inv.status,
+                    "total_amount": _q2(inv.total_amount),
+                    "paid_amount": _q2(inv.paid_amount),
+                    "remaining_amount": _q2(inv.remaining_amount),
+                }
+            )
+
+        for ret in ret_qs:
+            c = ret.invoice.currency
+            totals[c]["returns"] += ret.total_amount
+
+        for c in ("IQD", "USD"):
+            totals[c]["net"] = totals[c]["gross"] - totals[c]["returns"]
+
+        return {
+            "date_from": date_from.isoformat() if date_from else None,
+            "date_to": date_to.isoformat() if date_to else None,
+            "branch_id": str(eff_branch_id) if eff_branch_id else None,
+            "currency_filter": curr_filter,
+            "totals_by_currency": {
+                c: {
+                    "count": totals[c]["count"],
+                    "gross": _q2(totals[c]["gross"]),
+                    "returns": _q2(totals[c]["returns"]),
+                    "net": _q2(totals[c]["net"]),
+                    "paid": _q2(totals[c]["paid"]),
+                    "remaining": _q2(totals[c]["remaining"]),
+                }
+                for c in ("IQD", "USD")
+            },
+            "invoices": rows,
+        }
+
+    # ------------------------------------------------------------------
+    # 5) Inventory Report (exact match to ProductService.list_products_with_stock)
+    # ------------------------------------------------------------------
+    @staticmethod
+    def inventory_report(
+        *,
+        company: Company,
+        membership: CompanyMembership,
+        branch_id=None,
+        warehouse_id=None,
+        category_id=None,
+        low_stock_only: bool = False,
+        search: str | None = None,
+    ) -> dict:
+        _assert_reports_permission(membership)
+        eff_branch_id = _resolve_branch_filter(company=company, membership=membership, branch_id=branch_id)
+        data = ProductService.list_products_with_stock(
+            company=company,
+            membership=membership,
+            warehouse_id=warehouse_id,
+            category_id=category_id,
+            search=search,
+        )
+        warehouses = data["warehouses"]
+        if eff_branch_id:
+            branch_wh_ids = set(
+                str(wid)
+                for wid in Warehouse.objects.for_company(company)
+                .filter(branch_id=eff_branch_id)
+                .values_list("id", flat=True)
+            )
+            warehouses = [w for w in warehouses if w["id"] in branch_wh_ids]
+        allowed_wh_ids = {w["id"] for w in warehouses}
+
+        products = []
+        total_qty = ZERO
+        total_val = ZERO
+        low_count = 0
+        for p in data["products"]:
+            wh_stocks = [ws for ws in p["warehouse_stocks"] if ws["warehouse_id"] in allowed_wh_ids]
+            qty_sum = sum((Decimal(str(ws["quantity"])) for ws in wh_stocks), ZERO)
+            avg_cost = Decimal(str(p["average_cost_iqd"]))
+            val = (
+                Decimal(str(p["total_value_iqd"]))
+                if not eff_branch_id
+                else (qty_sum * avg_cost).quantize(TWO_PLACES, rounding=ROUND_HALF_UP)
+            )
+            is_low = p["stock_status"] in ("LOW_STOCK", "OUT_OF_STOCK")
+            if low_stock_only and not is_low:
+                continue
+            if is_low:
+                low_count += 1
+            total_qty += qty_sum
+            total_val += val
+            products.append(
+                {
+                    **p,
+                    "warehouse_stocks": wh_stocks,
+                    "total_quantity": _q2(qty_sum),
+                    "total_value_iqd": _q2(val),
+                }
+            )
+
+        return {
+            "warehouses": warehouses,
+            "products": products,
+            "totals": {
+                "product_count": len(products),
+                "total_quantity": _q2(total_qty),
+                "total_value_iqd": _q2(total_val),
+                "low_stock_count": low_count,
+            },
+        }
+
+    # ------------------------------------------------------------------
+    # 6) Cash & Banks Report (exact match to Phase 07)
+    # ------------------------------------------------------------------
+    @staticmethod
+    def cash_banks_report(
+        *,
+        company: Company,
+        membership: CompanyMembership,
+        date_from: date | None = None,
+        date_to: date | None = None,
+        branch_id=None,
+        currency: str | None = None,
+    ) -> dict:
+        _assert_reports_permission(membership)
+        eff_branch_id = _resolve_branch_filter(company=company, membership=membership, branch_id=branch_id)
+        curr_filter = currency if currency in (Currency.IQD, Currency.USD) else "ALL"
+
+        TreasurySetupService.ensure_defaults(company=company)
+        qs = CashBankService.allowed_accounts_qs(company=company, membership=membership)
+        if eff_branch_id:
+            qs = qs.filter(branch_id=eff_branch_id)
+        if curr_filter in (Currency.IQD, Currency.USD):
+            qs = qs.filter(currency=curr_filter)
+
+        totals_by_currency = {
+            "IQD": {"inflows": ZERO, "outflows": ZERO, "balance": ZERO},
+            "USD": {"inflows": ZERO, "outflows": ZERO, "balance": ZERO},
+        }
+        accounts = []
+        for acc in qs.order_by("kind", "branch__name", "currency", "code"):
+            st = CashBankService.build_account_statement(
+                company=company,
+                membership=membership,
+                account=acc,
+                date_from=date_from,
+                date_to=date_to,
+            )
+            full_bal = CashBankService.compute_account_balance(company=company, account=acc)
+            in_val = Decimal(st["total_in"])
+            out_val = Decimal(st["total_out"])
+            totals_by_currency[acc.currency]["inflows"] += in_val
+            totals_by_currency[acc.currency]["outflows"] += out_val
+            totals_by_currency[acc.currency]["balance"] += full_bal
+            accounts.append(
+                {
+                    "id": str(acc.id),
+                    "code": acc.code,
+                    "name": acc.name,
+                    "kind": acc.kind,
+                    "bank_name": acc.bank_name,
+                    "account_number": acc.account_number,
+                    "branch_id": str(acc.branch_id),
+                    "branch_name": acc.branch.name,
+                    "currency": acc.currency,
+                    "period_in": _q2(in_val),
+                    "period_out": _q2(out_val),
+                    "period_net": _q2(in_val - out_val),
+                    "current_balance": _q2(full_bal),
+                    "movements_count": len(st["movements"]),
+                }
+            )
+
+        return {
+            "date_from": date_from.isoformat() if date_from else None,
+            "date_to": date_to.isoformat() if date_to else None,
+            "branch_id": str(eff_branch_id) if eff_branch_id else None,
+            "currency_filter": curr_filter,
+            "totals_by_currency": {
+                c: {
+                    "inflows": _q2(totals_by_currency[c]["inflows"]),
+                    "outflows": _q2(totals_by_currency[c]["outflows"]),
+                    "balance": _q2(totals_by_currency[c]["balance"]),
+                }
+                for c in ("IQD", "USD")
+            },
+            "accounts": accounts,
+        }
+
+    # ------------------------------------------------------------------
+    # 7) Debts & Receivables/Payables Report (exact match to Phase 06)
+    # ------------------------------------------------------------------
+    @staticmethod
+    def debts_report(
+        *,
+        company: Company,
+        membership: CompanyMembership,
+        currency: str | None = None,
+    ) -> dict:
+        _assert_reports_permission(membership)
+        data = ContactLedgerService.debts_overview(company=company, membership=membership)
+        curr_filter = currency if currency in (Currency.IQD, Currency.USD) else "ALL"
+        return {
+            "currency_filter": curr_filter,
+            **data,
+        }
+
+    # ------------------------------------------------------------------
+    # 8) Expenses Report (exact match to Phase 07 Expenses)
+    # ------------------------------------------------------------------
+    @staticmethod
+    def expenses_report(
+        *,
+        company: Company,
+        membership: CompanyMembership,
+        date_from: date | None = None,
+        date_to: date | None = None,
+        branch_id=None,
+        currency: str | None = None,
+        expense_category_id=None,
+    ) -> dict:
+        _assert_reports_permission(membership)
+        eff_branch_id = _resolve_branch_filter(company=company, membership=membership, branch_id=branch_id)
+        curr_filter = currency if currency in (Currency.IQD, Currency.USD) else "ALL"
+
+        TreasurySetupService.ensure_defaults(company=company)
+        all_cats = list(
+            ExpenseCategory.objects.for_company(company).filter(is_active=True).order_by("code")
+        )
+
+        qs = (
+            TreasuryVoucher.objects.for_company(company)
+            .filter(
+                voucher_type=TreasuryVoucher.VoucherType.EXPENSE,
+                status=TreasuryVoucher.Status.POSTED,
+            )
+            .select_related("branch", "cash_account", "expense_category", "journal_entry")
+            .order_by("-voucher_date", "-created_at")
+        )
+        if eff_branch_id:
+            qs = qs.filter(branch_id=eff_branch_id)
+        if date_from:
+            qs = qs.filter(voucher_date__gte=date_from)
+        if date_to:
+            qs = qs.filter(voucher_date__lte=date_to)
+        if curr_filter in (Currency.IQD, Currency.USD):
+            qs = qs.filter(currency=curr_filter)
+        if expense_category_id:
+            qs = qs.filter(expense_category_id=expense_category_id)
+
+        by_cat: dict[str, dict] = {}
+        total_iqd = ZERO
+        total_usd = ZERO
+        items = []
+
+        for v in qs:
+            cid = str(v.expense_category_id) if v.expense_category_id else "UNCAT"
+            cname = v.expense_category.name if v.expense_category else "أخرى"
+            if cid not in by_cat:
+                by_cat[cid] = {"category_id": cid, "category_name": cname, "count": 0, "total_iqd": ZERO, "total_usd": ZERO}
+            by_cat[cid]["count"] += 1
+            if v.currency == Currency.IQD:
+                by_cat[cid]["total_iqd"] += v.amount
+                total_iqd += v.amount
+            else:
+                by_cat[cid]["total_usd"] += v.amount
+                total_usd += v.amount
+
+            items.append(
+                {
+                    "id": str(v.id),
+                    "voucher_number": v.voucher_number,
+                    "voucher_date": v.voucher_date.isoformat(),
+                    "branch_name": v.branch.name,
+                    "cash_account_name": v.cash_account.name,
+                    "expense_category_id": cid,
+                    "expense_category_name": cname,
+                    "currency": v.currency,
+                    "amount": _q2(v.amount),
+                    "description": v.description,
+                    "journal_entry_id": str(v.journal_entry_id) if v.journal_entry_id else None,
+                    "journal_entry_number": v.journal_entry.entry_number if v.journal_entry_id else None,
+                }
+            )
+
+        return {
+            "date_from": date_from.isoformat() if date_from else None,
+            "date_to": date_to.isoformat() if date_to else None,
+            "branch_id": str(eff_branch_id) if eff_branch_id else None,
+            "currency_filter": curr_filter,
+            "categories": [{"id": str(c.id), "code": c.code, "name": c.name} for c in all_cats],
+            "by_category": [
+                {
+                    "category_id": c["category_id"],
+                    "category_name": c["category_name"],
+                    "count": c["count"],
+                    "total_iqd": _q2(c["total_iqd"]),
+                    "total_usd": _q2(c["total_usd"]),
+                }
+                for c in by_cat.values()
+            ],
+            "totals": {
+                "count": len(items),
+                "total_iqd": _q2(total_iqd),
+                "total_usd": _q2(total_usd),
+            },
+            "expenses": items,
+        }

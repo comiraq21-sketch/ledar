@@ -55,6 +55,7 @@ import { AccountStatementView } from '../views/contacts/AccountStatementView';
 import { DebtsOverviewView } from '../views/contacts/DebtsOverviewView';
 import { CashBanksView } from '../views/treasury/CashBanksView';
 import { TreasuryVouchersView } from '../views/treasury/TreasuryVouchersView';
+import { ReportsView } from '../views/reports/ReportsView';
 import { PosCashierView } from '../views/sales/PosCashierView';
 import {
   CustomerReceiptsView,
@@ -182,11 +183,14 @@ const NAV_SECTIONS: NavSection[] = [
     icon: <BarChart3 size={15} />,
     iconBg: '#c99a3b',
     children: [
-      { id: 'reports.sales', labelKey: 'nav.sub.reports_sales' },
-      { id: 'reports.pnl', labelKey: 'nav.sub.reports_pnl' },
-      { id: 'reports.trial_balance', labelKey: 'nav.sub.reports_trial_balance' },
-      { id: 'reports.debts', labelKey: 'nav.sub.reports_debts' },
-      { id: 'reports.inventory', labelKey: 'nav.sub.reports_inventory' },
+      { id: 'reports.trial_balance', labelKey: 'nav.sub.reports_trial_balance', permission: 'reports.view' },
+      { id: 'reports.pnl', labelKey: 'nav.sub.reports_pnl', permission: 'reports.view' },
+      { id: 'reports.sales', labelKey: 'nav.sub.reports_sales', permission: 'reports.view' },
+      { id: 'reports.purchases', labelKey: 'nav.sub.reports_purchases', permission: 'reports.view' },
+      { id: 'reports.inventory', labelKey: 'nav.sub.reports_inventory', permission: 'reports.view' },
+      { id: 'reports.cash_banks', labelKey: 'nav.sub.reports_cash_banks', permission: 'reports.view' },
+      { id: 'reports.debts', labelKey: 'nav.sub.reports_debts', permission: 'reports.view' },
+      { id: 'reports.expenses', labelKey: 'nav.sub.reports_expenses', permission: 'reports.view' },
     ],
   },
   {
@@ -660,19 +664,45 @@ export const AppShell: React.FC = () => {
 
     // Cash & Banks views (Phase 07)
     if (id === 'cash_banks.safes') {
-      return <CashBanksView kind="CASHBOX" onOpenJournalEntry={(jeId, label) => openEntryDetailTab(jeId, label)} />;
+      return <CashBanksView key="safes" kind="CASHBOX" onOpenJournalEntry={(jeId, label) => openEntryDetailTab(jeId, label)} />;
     }
     if (id === 'cash_banks.banks') {
-      return <CashBanksView kind="BANK" onOpenJournalEntry={(jeId, label) => openEntryDetailTab(jeId, label)} />;
+      return <CashBanksView key="banks" kind="BANK" onOpenJournalEntry={(jeId, label) => openEntryDetailTab(jeId, label)} />;
     }
     if (id === 'cash_banks.receipt_vouchers') {
-      return <TreasuryVouchersView mode="RECEIPT" onOpenJournalEntry={(jeId, label) => openEntryDetailTab(jeId, label)} />;
+      return <TreasuryVouchersView key="receipt" mode="RECEIPT" onOpenJournalEntry={(jeId, label) => openEntryDetailTab(jeId, label)} />;
     }
     if (id === 'cash_banks.payment_vouchers') {
-      return <TreasuryVouchersView mode="PAYMENT" onOpenJournalEntry={(jeId, label) => openEntryDetailTab(jeId, label)} />;
+      return <TreasuryVouchersView key="payment" mode="PAYMENT" onOpenJournalEntry={(jeId, label) => openEntryDetailTab(jeId, label)} />;
     }
     if (id === 'cash_banks.expenses') {
-      return <TreasuryVouchersView mode="EXPENSE" onOpenJournalEntry={(jeId, label) => openEntryDetailTab(jeId, label)} />;
+      return <TreasuryVouchersView key="expense" mode="EXPENSE" onOpenJournalEntry={(jeId, label) => openEntryDetailTab(jeId, label)} />;
+    }
+
+    // Reports views (Phase 08)
+    const reportMap: Record<string, 'trial_balance' | 'pnl' | 'sales' | 'purchases' | 'inventory' | 'cash_banks' | 'debts' | 'expenses'> = {
+      'reports.trial_balance': 'trial_balance',
+      'reports.pnl': 'pnl',
+      'reports.sales': 'sales',
+      'sales.reports': 'sales',
+      'reports.purchases': 'purchases',
+      'purchases.reports': 'purchases',
+      'reports.inventory': 'inventory',
+      'reports.cash_banks': 'cash_banks',
+      'reports.debts': 'debts',
+      'reports.expenses': 'expenses',
+    };
+    if (reportMap[id]) {
+      return (
+        <ReportsView
+          key={id}
+          kind={reportMap[id]}
+          onOpenJournalEntry={(jeId, label) => openEntryDetailTab(jeId, label)}
+          onOpenSalesInvoice={(invId, label) => openTab({ id: `sales_invoice:${invId}`, parentModule: 'sales', customLabel: label ?? t('sales.invoiceDetail') })}
+          onOpenPurchaseInvoice={(pinvId, label) => openTab({ id: `purchase_invoice:${pinvId}`, parentModule: 'purchases', customLabel: label ?? t('purchases.invoiceDetail') })}
+          onOpenContactCard={(cid, cname) => openTab({ id: `contact:${cid}`, parentModule: 'contacts', customLabel: cname })}
+        />
+      );
     }
 
     // Settings views
@@ -1051,6 +1081,63 @@ export const AppShell: React.FC = () => {
                 </div>
               ))}
         </main>
+
+        {/* Dedicated Mobile Bottom Navigation Bar */}
+        {isMobile && (
+          <nav className="mobile-bottom-nav" aria-label={t('nav.menu')} data-testid="mobile-bottom-nav">
+            <button
+              type="button"
+              className={`mbn-item ${activeTabId === 'dashboard' ? 'active' : ''}`}
+              onClick={() => openTab({ id: 'dashboard', parentModule: 'dashboard', labelKey: 'nav.dashboard' })}
+              data-testid="mbn-dashboard"
+            >
+              <LayoutDashboard size={20} />
+              <span>{t('mobile.home')}</span>
+            </button>
+            {hasPermission('module.sales') && (
+              <button
+                type="button"
+                className={`mbn-item ${activeTabId === 'sales.invoices' ? 'active' : ''}`}
+                onClick={() => openTab({ id: 'sales.invoices', parentModule: 'sales', labelKey: 'nav.sub.sales_invoices' })}
+                data-testid="mbn-sales"
+              >
+                <ShoppingCart size={20} />
+                <span>{t('mobile.sales')}</span>
+              </button>
+            )}
+            {hasPermission('sales.pos') && (
+              <button
+                type="button"
+                className={`mbn-item ${activeTabId === 'sales.pos' ? 'active' : ''}`}
+                onClick={() => openTab({ id: 'sales.pos', parentModule: 'sales', labelKey: 'nav.sub.sales_pos' })}
+                data-testid="mbn-pos"
+              >
+                <ShoppingBag size={20} />
+                <span>{t('mobile.pos')}</span>
+              </button>
+            )}
+            {hasPermission('module.inventory') && (
+              <button
+                type="button"
+                className={`mbn-item ${activeTabId === 'inventory.products' ? 'active' : ''}`}
+                onClick={() => openTab({ id: 'inventory.products', parentModule: 'inventory', labelKey: 'inventory.subnav.products' })}
+                data-testid="mbn-inventory"
+              >
+                <Package size={20} />
+                <span>{t('mobile.inventory')}</span>
+              </button>
+            )}
+            <button
+              type="button"
+              className={`mbn-item ${mobileMenuOpen ? 'active' : ''}`}
+              onClick={() => setMobileMenuOpen((v) => !v)}
+              data-testid="mbn-more"
+            >
+              <Menu size={20} />
+              <span>{t('mobile.more')}</span>
+            </button>
+          </nav>
+        )}
       </div>
 
       {pendingCloseTabObj && (

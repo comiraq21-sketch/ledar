@@ -12,6 +12,7 @@ urlpatterns = [
     path("api/v1/purchases/", include("apps.purchases.urls")),
     path("api/v1/contacts/", include("apps.contacts.urls")),
     path("api/v1/treasury/", include("apps.treasury.urls")),
+    path("api/v1/reports/", include("apps.reports.urls")),
 ]
 
 handler404 = custom_404_view

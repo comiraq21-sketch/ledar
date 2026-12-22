@@ -1,0 +1,957 @@
+import React, { useCallback, useEffect, useState } from 'react';
+import {
+  AlertTriangle,
+  ArrowDownLeft,
+  ArrowUpRight,
+  BookOpen,
+  CheckCircle2,
+  Landmark,
+  Package,
+  Scale,
+  TrendingUp,
+  X,
+} from 'lucide-react';
+import { ApiError, apiRequest } from '../../api/client';
+import type { ExpenseCategoryItem } from '../../api/types';
+import { ProductThumbnail } from '../../components/ProductThumbnail';
+import { TableToolbarActions } from '../../components/TableToolbarActions';
+import { useAuth } from '../../context/AuthContext';
+import { useI18n } from '../../i18n/I18nContext';
+import { exportTableToExcel, printTableReport } from '../../utils/tableExport';
+import { formatDecimalString } from '../accounting/formatters';
+
+export type ReportKind =
+  | 'trial_balance'
+  | 'pnl'
+  | 'sales'
+  | 'purchases'
+  | 'inventory'
+  | 'cash_banks'
+  | 'debts'
+  | 'expenses';
+
+interface ReportsViewProps {
+  kind: ReportKind;
+  onOpenJournalEntry?: (entryId: string, label?: string) => void;
+  onOpenSalesInvoice?: (invoiceId: string, label?: string) => void;
+  onOpenPurchaseInvoice?: (invoiceId: string, label?: string) => void;
+  onOpenContactCard?: (contactId: string, label?: string) => void;
+}
+
+interface AccountMovementsResp {
+  account: { id: string; code: string; name: string; account_type: string; normal_balance: string };
+  currency: string;
+  total_debit: string;
+  total_credit: string;
+  closing_balance: string;
+  movements: Array<{
+    id: string;
+    entry_id: string;
+    entry_number: string;
+    entry_date: string;
+    branch_name: string;
+    currency: string;
+    party_name: string;
+    description: string;
+    debit: string;
+    credit: string;
+    running_balance: string;
+  }>;
+}
+
+export const ReportsView: React.FC<ReportsViewProps> = ({
+  kind,
+  onOpenJournalEntry,
+  onOpenSalesInvoice,
+  onOpenPurchaseInvoice,
+  onOpenContactCard,
+}) => {
+  const { t, dir } = useI18n();
+  const { session } = useAuth();
+  const branches = session?.available_branches ?? [];
+  const isSingleBranch = session?.branch_scope === 'SINGLE_BRANCH';
+
+  const [dateFrom, setDateFrom] = useState('');
+  const [dateTo, setDateTo] = useState('');
+  const [branchId, setBranchId] = useState('');
+  const [currency, setCurrency] = useState<'ALL' | 'IQD' | 'USD'>('ALL');
+  const [partyFilter, setPartyFilter] = useState('');
+  const [lowStockOnly, setLowStockOnly] = useState(false);
+  const [catFilter, setCatFilter] = useState('');
+
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const [data, setData] = useState<any>(null);
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  // Drill-down modal/panel for account movements
+  const [accMovements, setAccMovements] = useState<AccountMovementsResp | null>(null);
+  const [accMovLoading, setAccMovLoading] = useState(false);
+
+  const endpointMap: Record<ReportKind, string> = {
+    trial_balance: '/api/v1/reports/trial-balance/',
+    pnl: '/api/v1/reports/profit-loss/',
+    sales: '/api/v1/reports/sales/',
+    purchases: '/api/v1/reports/purchases/',
+    inventory: '/api/v1/reports/inventory/',
+    cash_banks: '/api/v1/reports/cash-banks/',
+    debts: '/api/v1/reports/debts/',
+    expenses: '/api/v1/reports/expenses/',
+  };
+
+  const titleMap: Record<ReportKind, string> = {
+    trial_balance: t('reports.trialBalanceTitle'),
+    pnl: t('reports.pnlTitle'),
+    sales: t('reports.salesTitle'),
+    purchases: t('reports.purchasesTitle'),
+    inventory: t('reports.inventoryTitle'),
+    cash_banks: t('reports.cashBanksTitle'),
+    debts: t('reports.debtsTitle'),
+    expenses: t('reports.expensesTitle'),
+  };
+
+  const loadReport = useCallback(async () => {
+    setLoading(true);
+    setError(null);
+    try {
+      const qs = new URLSearchParams();
+      if (dateFrom) qs.set('date_from', dateFrom);
+      if (dateTo) qs.set('date_to', dateTo);
+      if (branchId) qs.set('branch_id', branchId);
+      if (currency !== 'ALL') qs.set('currency', currency);
+      if (kind === 'sales' && partyFilter.trim()) qs.set('customer_name', partyFilter.trim());
+      if (kind === 'purchases' && partyFilter.trim()) qs.set('supplier_name', partyFilter.trim());
+      if (kind === 'inventory' && lowStockOnly) qs.set('low_stock_only', 'true');
+      if (kind === 'expenses' && catFilter) qs.set('expense_category_id', catFilter);
+      const qStr = qs.toString();
+      const res = await apiRequest<unknown>(`${endpointMap[kind]}${qStr ? `?${qStr}` : ''}`);
+      setData(res);
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : t('common.error'));
+    } finally {
+      setLoading(false);
+    }
+  }, [kind, dateFrom, dateTo, branchId, currency, partyFilter, lowStockOnly, catFilter, t]);
+
+  useEffect(() => {
+    void loadReport();
+  }, [loadReport, session?.active_company?.id]);
+
+  const openAccountMovements = async (accountId: string | null | undefined) => {
+    if (!accountId) return;
+    setAccMovLoading(true);
+    try {
+      const qs = new URLSearchParams();
+      if (dateFrom) qs.set('date_from', dateFrom);
+      if (dateTo) qs.set('date_to', dateTo);
+      if (branchId) qs.set('branch_id', branchId);
+      if (currency !== 'ALL') qs.set('currency', currency);
+      const res = await apiRequest<AccountMovementsResp>(
+        `/api/v1/reports/account-movements/${accountId}/${qs.toString() ? `?${qs.toString()}` : ''}`
+      );
+      setAccMovements(res);
+    } catch {
+      // ignore
+    } finally {
+      setAccMovLoading(false);
+    }
+  };
+
+  const handleExport = (out: 'excel' | 'print') => {
+    if (!data) return;
+    const companyName = session?.active_company?.name ?? t('brand.name');
+    const title = titleMap[kind];
+    let headers: string[] = [];
+    let rows: string[][] = [];
+
+    if (kind === 'trial_balance') {
+      headers = [t('accounting.chart.code'), t('accounting.chart.name'), t('reports.debitTotal'), t('reports.creditTotal'), t('reports.balanceDebit'), t('reports.balanceCredit')];
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      rows = (data.rows ?? []).map((r: any) => [r.code, r.name, r.debit, r.credit, r.balance_debit, r.balance_credit]);
+      rows.push(['', t('common.total'), data.totals?.total_debit ?? '0', data.totals?.total_credit ?? '0', data.totals?.total_balance_debit ?? '0', data.totals?.total_balance_credit ?? '0']);
+    } else if (kind === 'pnl') {
+      headers = [t('accounting.entry.description'), t('treasury.amount')];
+      rows = [
+        [t('reports.grossSales'), data.gross_sales],
+        [t('reports.salesReturns'), `-${data.sales_returns}`],
+        [t('reports.netSales'), data.net_sales],
+        [t('reports.cogs'), `-${data.cogs}`],
+        [t('reports.grossProfit'), data.gross_profit],
+        // eslint-disable-next-line @typescript-eslint/no-explicit-any
+        ...(data.expense_breakdown ?? []).map((e: any) => [e.category_name, `-${e.amount}`]),
+        [t('reports.operatingExpenses'), `-${data.total_expenses}`],
+        [t('reports.netProfit'), data.net_profit],
+      ];
+    } else if (kind === 'sales') {
+      headers = [t('sales.invoiceNumber'), t('accounting.entry.date'), t('accounting.entry.branch'), t('sales.customer'), t('sales.total'), t('sales.paid'), t('sales.remaining')];
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      rows = (data.invoices ?? []).map((i: any) => [i.invoice_number, i.invoice_date, i.branch_name, i.customer_name, `${i.total_amount} ${i.currency}`, `${i.paid_amount} ${i.currency}`, `${i.remaining_amount} ${i.currency}`]);
+    } else if (kind === 'purchases') {
+      headers = [t('purchases.invoiceNumber'), t('accounting.entry.date'), t('accounting.entry.branch'), t('purchases.supplier'), t('sales.total'), t('reports.paid'), t('sales.remaining')];
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      rows = (data.invoices ?? []).map((i: any) => [i.invoice_number, i.invoice_date, i.branch_name, i.supplier_name, `${i.total_amount} ${i.currency}`, `${i.paid_amount} ${i.currency}`, `${i.remaining_amount} ${i.currency}`]);
+    } else if (kind === 'inventory') {
+      headers = [t('inventory.product.code'), t('inventory.product.name'), t('inventory.table.total'), t('inventory.table.avgCost'), t('reports.totalValue')];
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      rows = (data.products ?? []).map((p: any) => [p.code, p.name, p.total_quantity, p.average_cost_iqd, p.total_value_iqd]);
+      rows.push(['', t('common.total'), data.totals?.total_quantity ?? '0', '', data.totals?.total_value_iqd ?? '0']);
+    } else if (kind === 'cash_banks') {
+      headers = [t('accounting.chart.code'), t('treasury.cashAccount'), t('accounting.entry.branch'), t('accounting.entry.currency'), t('reports.periodIn'), t('reports.periodOut'), t('reports.currentBalance')];
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      rows = (data.accounts ?? []).map((a: any) => [a.code, a.name, a.branch_name, a.currency, a.period_in, a.period_out, a.current_balance]);
+    } else if (kind === 'debts') {
+      headers = [t('contacts.code'), t('contacts.name'), t('contacts.debts.partyType'), t('contacts.debts.oldestDoc'), t('contacts.debts.dueDate'), t('contacts.balance')];
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      rows = (data.items ?? []).map((d: any) => [d.code, d.name, d.contact_type, d.oldest_doc_number ?? '', d.due_date ?? '', `${d.balance_iqd} IQD`]);
+    } else if (kind === 'expenses') {
+      headers = [t('treasury.voucherNumber'), t('treasury.voucherDate'), t('treasury.expenseCategory'), t('treasury.cashAccount'), t('treasury.amount'), t('treasury.description')];
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      rows = (data.expenses ?? []).map((e: any) => [e.voucher_number, e.voucher_date, e.expense_category_name, e.cash_account_name, `${e.amount} ${e.currency}`, e.description]);
+    }
+
+    if (out === 'excel') exportTableToExcel(`ledar-report-${kind}.csv`, headers, rows);
+    else printTableReport(title, companyName, headers, rows, dir);
+  };
+
+  return (
+    <div data-testid={`report-${kind}-view`}>
+      <div className="ref-page-header">
+        <div>
+          <h1 className="ref-page-title">{titleMap[kind]}</h1>
+          <p className="card-subtitle" style={{ marginTop: 4 }}>
+            {session?.active_company?.name}
+            {(kind === 'trial_balance' || kind === 'pnl') && ` • ${t('reports.clickRowDetail')}`}
+          </p>
+        </div>
+        <div className="ref-toolbar">
+          {kind !== 'inventory' && kind !== 'debts' && (
+            <>
+              <input type="date" className="input" style={{ width: 'auto' }} dir="ltr" value={dateFrom} onChange={(e) => setDateFrom(e.target.value)} data-testid="report-date-from" />
+              <input type="date" className="input" style={{ width: 'auto' }} dir="ltr" value={dateTo} onChange={(e) => setDateTo(e.target.value)} data-testid="report-date-to" />
+            </>
+          )}
+          {!isSingleBranch && kind !== 'debts' && (
+            <select className="select" style={{ width: 'auto', minWidth: 130 }} value={branchId} onChange={(e) => setBranchId(e.target.value)} data-testid="report-branch-filter">
+              <option value="">{t('reports.allBranches')}</option>
+              {branches.map((b) => (
+                <option key={b.id} value={b.id}>{b.name}</option>
+              ))}
+            </select>
+          )}
+          {kind !== 'inventory' && (
+            <select className="select" style={{ width: 'auto', minWidth: 120 }} value={currency} onChange={(e) => setCurrency(e.target.value as 'ALL' | 'IQD' | 'USD')} data-testid="report-currency-filter">
+              <option value="ALL">{t('reports.allCurrencies')}</option>
+              <option value="IQD">IQD</option>
+              <option value="USD">USD</option>
+            </select>
+          )}
+          {(kind === 'sales' || kind === 'purchases') && (
+            <input
+              className="input"
+              style={{ width: 170 }}
+              placeholder={kind === 'sales' ? t('reports.customerPlaceholder') : t('reports.supplierPlaceholder')}
+              value={partyFilter}
+              onChange={(e) => setPartyFilter(e.target.value)}
+            />
+          )}
+          {kind === 'inventory' && (
+            <label style={{ display: 'inline-flex', alignItems: 'center', gap: 6, fontSize: 13, fontWeight: 600, cursor: 'pointer' }}>
+              <input type="checkbox" checked={lowStockOnly} onChange={(e) => setLowStockOnly(e.target.checked)} />
+              <span>{t('reports.lowStockOnly')}</span>
+            </label>
+          )}
+          {kind === 'expenses' && (
+            <select
+              className="select"
+              style={{ width: 'auto', minWidth: 140 }}
+              value={catFilter}
+              onChange={(e) => setCatFilter(e.target.value)}
+              data-testid="report-expense-cat-filter"
+            >
+              <option value="">{t('common.all')}</option>
+              {(data?.categories ?? []).map((c: ExpenseCategoryItem) => (
+                <option key={c.id} value={c.id}>{c.name}</option>
+              ))}
+            </select>
+          )}
+          <TableToolbarActions
+            onExportExcel={() => handleExport('excel')}
+            onPrintPdf={() => handleExport('print')}
+            testIdPrefix={`report-${kind}`}
+          />
+        </div>
+      </div>
+
+      {error && <div className="alert alert-error" style={{ marginBottom: 14 }}>{error}</div>}
+      {loading && !data && <div className="ref-card ref-card-pad" style={{ textAlign: 'center', color: '#64748b' }}>{t('common.loading')}</div>}
+
+      {/* 1) TRIAL BALANCE */}
+      {kind === 'trial_balance' && data && (
+        <>
+          <div className="kpi-grid" style={{ marginBottom: 18 }}>
+            <div className="kpi-card">
+              <div className="kpi-icon" style={{ background: '#2563eb' }}><Scale size={20} color="#fff" /></div>
+              <div className="kpi-body">
+                <div className="kpi-label">{t('reports.debitTotal')}</div>
+                <div className="kpi-value" dir="ltr" data-testid="tb-total-debit">{formatDecimalString(data.totals.total_debit, true)} {data.currency}</div>
+              </div>
+            </div>
+            <div className="kpi-card">
+              <div className="kpi-icon" style={{ background: '#0d9488' }}><Scale size={20} color="#fff" /></div>
+              <div className="kpi-body">
+                <div className="kpi-label">{t('reports.creditTotal')}</div>
+                <div className="kpi-value" dir="ltr" data-testid="tb-total-credit">{formatDecimalString(data.totals.total_credit, true)} {data.currency}</div>
+              </div>
+            </div>
+            <div className="kpi-card">
+              <div className="kpi-icon" style={{ background: data.totals.is_balanced ? '#059669' : '#dc2626' }}>
+                <CheckCircle2 size={20} color="#fff" />
+              </div>
+              <div className="kpi-body">
+                <div className="kpi-label">{t('reports.difference')}</div>
+                <div className="kpi-value" dir="ltr" style={{ color: data.totals.is_balanced ? '#059669' : '#dc2626' }} data-testid="tb-balance-status">
+                  {formatDecimalString(data.totals.difference, true)} ({data.totals.is_balanced ? t('reports.balanced') : t('reports.unbalanced')})
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <div className="ref-card">
+            <div className="table-wrap desktop-table-only" style={{ marginTop: 0 }}>
+              <table className="navy-table">
+                <thead>
+                  <tr>
+                    <th>{t('accounting.chart.code')}</th>
+                    <th>{t('accounting.chart.name')}</th>
+                    <th>{t('reports.debitTotal')}</th>
+                    <th>{t('reports.creditTotal')}</th>
+                    <th>{t('reports.balanceDebit')}</th>
+                    <th>{t('reports.balanceCredit')}</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {data.rows.length === 0 ? (
+                    <tr><td colSpan={6} style={{ textAlign: 'center', padding: 24, color: '#64748b' }}>{t('reports.emptyPeriod')}</td></tr>
+                  ) : (
+                    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+                    data.rows.map((r: any) => (
+                      <tr key={r.account_id} style={{ cursor: 'pointer' }} onClick={() => void openAccountMovements(r.account_id)}>
+                        <td dir="ltr"><span className="pill-doc">{r.code}</span></td>
+                        <td style={{ fontWeight: 700, color: '#0b2142' }}>{r.name}</td>
+                        <td dir="ltr" className="num-cell">{Number(r.debit) > 0 ? formatDecimalString(r.debit, true) : '—'}</td>
+                        <td dir="ltr" className="num-cell">{Number(r.credit) > 0 ? formatDecimalString(r.credit, true) : '—'}</td>
+                        <td dir="ltr" className="num-cell" style={{ color: '#059669', fontWeight: 700 }}>{Number(r.balance_debit) > 0 ? formatDecimalString(r.balance_debit, true) : '—'}</td>
+                        <td dir="ltr" className="num-cell" style={{ color: '#b45309', fontWeight: 700 }}>{Number(r.balance_credit) > 0 ? formatDecimalString(r.balance_credit, true) : '—'}</td>
+                      </tr>
+                    ))
+                  )}
+                </tbody>
+                <tfoot>
+                  <tr style={{ background: '#f1f5f9', fontWeight: 800 }}>
+                    <td colSpan={2}>{t('common.total')}</td>
+                    <td dir="ltr" className="num-cell">{formatDecimalString(data.totals.total_debit, true)}</td>
+                    <td dir="ltr" className="num-cell">{formatDecimalString(data.totals.total_credit, true)}</td>
+                    <td dir="ltr" className="num-cell" style={{ color: '#059669' }}>{formatDecimalString(data.totals.total_balance_debit, true)}</td>
+                    <td dir="ltr" className="num-cell" style={{ color: '#b45309' }}>{formatDecimalString(data.totals.total_balance_credit, true)}</td>
+                  </tr>
+                </tfoot>
+              </table>
+            </div>
+            {/* Mobile cards */}
+            <div className="mobile-cards-list">
+              {/* eslint-disable-next-line @typescript-eslint/no-explicit-any */}
+              {data.rows.length === 0 ? <div className="mobile-empty">{t('reports.emptyPeriod')}</div> : data.rows.map((r: any) => (
+                <div key={r.account_id} className="mobile-data-card" onClick={() => void openAccountMovements(r.account_id)}>
+                  <div className="mobile-card-top">
+                    <span className="pill-doc" dir="ltr">{r.code}</span>
+                    <strong>{r.name}</strong>
+                  </div>
+                  <div className="mobile-card-grid">
+                    <div><span>{t('reports.debitTotal')}</span><strong dir="ltr">{formatDecimalString(r.debit, true)}</strong></div>
+                    <div><span>{t('reports.creditTotal')}</span><strong dir="ltr">{formatDecimalString(r.credit, true)}</strong></div>
+                  </div>
+                </div>
+              ))}
+            </div>
+          </div>
+        </>
+      )}
+
+      {/* 2) PROFIT & LOSS */}
+      {kind === 'pnl' && data && (
+        <>
+          <div className="kpi-grid" style={{ marginBottom: 18 }}>
+            <div className="kpi-card">
+              <div className="kpi-icon" style={{ background: '#059669' }}><TrendingUp size={20} color="#fff" /></div>
+              <div className="kpi-body">
+                <div className="kpi-label">{t('reports.netSales')}</div>
+                <div className="kpi-value" dir="ltr">{formatDecimalString(data.net_sales, true)} {data.currency}</div>
+              </div>
+            </div>
+            <div className="kpi-card">
+              <div className="kpi-icon" style={{ background: '#2563eb' }}><Scale size={20} color="#fff" /></div>
+              <div className="kpi-body">
+                <div className="kpi-label">{t('reports.grossProfit')}</div>
+                <div className="kpi-value" dir="ltr">{formatDecimalString(data.gross_profit, true)} {data.currency}</div>
+              </div>
+            </div>
+            <div className="kpi-card">
+              <div className="kpi-icon" style={{ background: '#dc2626' }}><ArrowUpRight size={20} color="#fff" /></div>
+              <div className="kpi-body">
+                <div className="kpi-label">{t('reports.operatingExpenses')}</div>
+                <div className="kpi-value" dir="ltr" style={{ color: '#dc2626' }}>{formatDecimalString(data.total_expenses, true)} {data.currency}</div>
+              </div>
+            </div>
+            <div className="kpi-card">
+              <div className="kpi-icon" style={{ background: Number(data.net_profit) >= 0 ? '#0d9488' : '#dc2626' }}><CheckCircle2 size={20} color="#fff" /></div>
+              <div className="kpi-body">
+                <div className="kpi-label">{t('reports.netProfit')}</div>
+                <div className="kpi-value" dir="ltr" style={{ color: Number(data.net_profit) >= 0 ? '#059669' : '#dc2626' }} data-testid="pnl-net-profit">
+                  {formatDecimalString(data.net_profit, true)} {data.currency}
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <div className="ref-card">
+            <div className="table-wrap" style={{ marginTop: 0 }}>
+              <table className="navy-table">
+                <thead>
+                  <tr>
+                    <th>{t('accounting.entry.description')}</th>
+                    <th>{t('treasury.amount')} ({data.currency})</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr style={{ cursor: 'pointer' }} onClick={() => void openAccountMovements(data.sales_account_id)}>
+                    <td style={{ fontWeight: 700 }}>{t('reports.grossSales')}</td>
+                    <td dir="ltr" className="num-cell" style={{ color: '#059669', fontWeight: 700 }}>{formatDecimalString(data.gross_sales, true)}</td>
+                  </tr>
+                  <tr style={{ cursor: 'pointer' }} onClick={() => void openAccountMovements(data.sales_account_id)}>
+                    <td>{t('reports.salesReturns')}</td>
+                    <td dir="ltr" className="num-cell" style={{ color: '#dc2626' }}>({formatDecimalString(data.sales_returns, true)})</td>
+                  </tr>
+                  <tr style={{ background: '#f8fafc', fontWeight: 800 }}>
+                    <td>{t('reports.netSales')}</td>
+                    <td dir="ltr" className="num-cell">{formatDecimalString(data.net_sales, true)}</td>
+                  </tr>
+                  <tr style={{ cursor: 'pointer' }} onClick={() => void openAccountMovements(data.cogs_account_id)}>
+                    <td>{t('reports.cogs')}</td>
+                    <td dir="ltr" className="num-cell" style={{ color: '#dc2626' }}>({formatDecimalString(data.cogs, true)})</td>
+                  </tr>
+                  <tr style={{ background: '#ecfdf5', fontWeight: 800 }}>
+                    <td>{t('reports.grossProfit')}</td>
+                    <td dir="ltr" className="num-cell" style={{ color: '#059669' }}>{formatDecimalString(data.gross_profit, true)}</td>
+                  </tr>
+                  {/* eslint-disable-next-line @typescript-eslint/no-explicit-any */}
+                  {(data.expense_breakdown ?? []).map((eb: any) => (
+                    <tr key={eb.category_id} style={{ cursor: 'pointer' }} onClick={() => void openAccountMovements(eb.account_id)}>
+                      <td style={{ paddingInlineStart: 28 }}>• {eb.category_name}</td>
+                      <td dir="ltr" className="num-cell" style={{ color: '#dc2626' }}>({formatDecimalString(eb.amount, true)})</td>
+                    </tr>
+                  ))}
+                  <tr style={{ cursor: 'pointer', fontWeight: 700 }} onClick={() => void openAccountMovements(data.expenses_account_id)}>
+                    <td>{t('reports.operatingExpenses')}</td>
+                    <td dir="ltr" className="num-cell" style={{ color: '#dc2626' }}>({formatDecimalString(data.total_expenses, true)})</td>
+                  </tr>
+                </tbody>
+                <tfoot>
+                  <tr style={{ background: '#0b2142', color: '#fff', fontWeight: 800 }}>
+                    <td>{t('reports.netProfit')}</td>
+                    <td dir="ltr" className="num-cell">{formatDecimalString(data.net_profit, true)} {data.currency}</td>
+                  </tr>
+                </tfoot>
+              </table>
+            </div>
+          </div>
+        </>
+      )}
+
+      {/* 3) SALES REPORT & 4) PURCHASES REPORT */}
+      {(kind === 'sales' || kind === 'purchases') && data && (
+        <>
+          <div className="kpi-grid" style={{ marginBottom: 18 }}>
+            <div className="kpi-card">
+              <div className="kpi-icon" style={{ background: '#2563eb' }}><TrendingUp size={20} color="#fff" /></div>
+              <div className="kpi-body">
+                <div className="kpi-label">{t('reports.grossInvoices')} (IQD)</div>
+                <div className="kpi-value" dir="ltr">{formatDecimalString(data.totals_by_currency.IQD.gross, true)} {t('common.iqdShort')}</div>
+                {Number(data.totals_by_currency.USD.gross) > 0 && <div className="card-subtitle" dir="ltr">${formatDecimalString(data.totals_by_currency.USD.gross, true)} USD</div>}
+              </div>
+            </div>
+            <div className="kpi-card">
+              <div className="kpi-icon" style={{ background: '#d97706' }}><ArrowUpRight size={20} color="#fff" /></div>
+              <div className="kpi-body">
+                <div className="kpi-label">{t('reports.returns')} (IQD)</div>
+                <div className="kpi-value" dir="ltr">{formatDecimalString(data.totals_by_currency.IQD.returns, true)} {t('common.iqdShort')}</div>
+              </div>
+            </div>
+            <div className="kpi-card">
+              <div className="kpi-icon" style={{ background: '#059669' }}><CheckCircle2 size={20} color="#fff" /></div>
+              <div className="kpi-body">
+                <div className="kpi-label">{t('reports.netAmount')} (IQD)</div>
+                <div className="kpi-value" dir="ltr">{formatDecimalString(data.totals_by_currency.IQD.net, true)} {t('common.iqdShort')}</div>
+              </div>
+            </div>
+            <div className="kpi-card">
+              <div className="kpi-icon" style={{ background: '#dc2626' }}><AlertTriangle size={20} color="#fff" /></div>
+              <div className="kpi-body">
+                <div className="kpi-label">{t('reports.remaining')} (IQD)</div>
+                <div className="kpi-value" dir="ltr" style={{ color: '#dc2626' }}>{formatDecimalString(data.totals_by_currency.IQD.remaining, true)} {t('common.iqdShort')}</div>
+              </div>
+            </div>
+          </div>
+
+          <div className="ref-card">
+            <div className="table-wrap desktop-table-only" style={{ marginTop: 0 }}>
+              <table className="navy-table">
+                <thead>
+                  <tr>
+                    <th>{t('sales.invoiceNumber')}</th>
+                    <th>{t('accounting.entry.date')}</th>
+                    <th>{t('accounting.entry.branch')}</th>
+                    <th>{kind === 'sales' ? t('sales.customer') : t('purchases.supplier')}</th>
+                    <th>{t('sales.total')}</th>
+                    <th>{kind === 'sales' ? t('reports.collected') : t('reports.paid')}</th>
+                    <th>{t('reports.remaining')}</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {data.invoices.length === 0 ? (
+                    <tr><td colSpan={7} style={{ textAlign: 'center', padding: 24, color: '#64748b' }}>{t('reports.emptyPeriod')}</td></tr>
+                  ) : (
+                    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+                    data.invoices.map((inv: any) => (
+                      <tr
+                        key={inv.id}
+                        style={{ cursor: 'pointer' }}
+                        onClick={() =>
+                          kind === 'sales'
+                            ? onOpenSalesInvoice?.(inv.id, inv.invoice_number)
+                            : onOpenPurchaseInvoice?.(inv.id, inv.invoice_number)
+                        }
+                      >
+                        <td><span className="pill-doc" dir="ltr">{inv.invoice_number}</span></td>
+                        <td dir="ltr">{inv.invoice_date}</td>
+                        <td>{inv.branch_name}</td>
+                        <td style={{ fontWeight: 700 }}>{kind === 'sales' ? inv.customer_name : inv.supplier_name}</td>
+                        <td dir="ltr" className="num-cell" style={{ fontWeight: 700 }}>{formatDecimalString(inv.total_amount, true)} {inv.currency}</td>
+                        <td dir="ltr" className="num-cell" style={{ color: '#059669' }}>{formatDecimalString(inv.paid_amount, true)}</td>
+                        <td dir="ltr" className="num-cell" style={{ color: Number(inv.remaining_amount) > 0 ? '#dc2626' : '#059669', fontWeight: 700 }}>{formatDecimalString(inv.remaining_amount, true)}</td>
+                      </tr>
+                    ))
+                  )}
+                </tbody>
+              </table>
+            </div>
+            <div className="mobile-cards-list">
+              {/* eslint-disable-next-line @typescript-eslint/no-explicit-any */}
+              {data.invoices.length === 0 ? <div className="mobile-empty">{t('reports.emptyPeriod')}</div> : data.invoices.map((inv: any) => (
+                <div
+                  key={inv.id}
+                  className="mobile-data-card"
+                  onClick={() =>
+                    kind === 'sales'
+                      ? onOpenSalesInvoice?.(inv.id, inv.invoice_number)
+                      : onOpenPurchaseInvoice?.(inv.id, inv.invoice_number)
+                  }
+                >
+                  <div className="mobile-card-top">
+                    <span className="pill-doc" dir="ltr">{inv.invoice_number}</span>
+                    <span dir="ltr" style={{ fontSize: 12, color: '#64748b' }}>{inv.invoice_date}</span>
+                  </div>
+                  <div style={{ fontWeight: 700, marginBottom: 6 }}>{kind === 'sales' ? inv.customer_name : inv.supplier_name}</div>
+                  <div className="mobile-card-grid">
+                    <div><span>{t('sales.total')}</span><strong dir="ltr">{formatDecimalString(inv.total_amount, true)} {inv.currency}</strong></div>
+                    <div><span>{t('reports.remaining')}</span><strong dir="ltr" style={{ color: '#dc2626' }}>{formatDecimalString(inv.remaining_amount, true)}</strong></div>
+                  </div>
+                </div>
+              ))}
+            </div>
+          </div>
+        </>
+      )}
+
+      {/* 5) INVENTORY REPORT */}
+      {kind === 'inventory' && data && (
+        <>
+          <div className="kpi-grid" style={{ marginBottom: 18 }}>
+            <div className="kpi-card">
+              <div className="kpi-icon" style={{ background: '#7c3aed' }}><Package size={20} color="#fff" /></div>
+              <div className="kpi-body">
+                <div className="kpi-label">{t('reports.totalValue')}</div>
+                <div className="kpi-value" dir="ltr" data-testid="inv-report-total-val">{formatDecimalString(data.totals.total_value_iqd, true)} {t('common.iqdShort')}</div>
+              </div>
+            </div>
+            <div className="kpi-card">
+              <div className="kpi-icon" style={{ background: '#0d9488' }}><Package size={20} color="#fff" /></div>
+              <div className="kpi-body">
+                <div className="kpi-label">{t('inventory.table.total')}</div>
+                <div className="kpi-value" dir="ltr">{formatDecimalString(data.totals.total_quantity, true)}</div>
+              </div>
+            </div>
+            <div className="kpi-card">
+              <div className="kpi-icon" style={{ background: data.totals.low_stock_count > 0 ? '#d97706' : '#059669' }}><AlertTriangle size={20} color="#fff" /></div>
+              <div className="kpi-body">
+                <div className="kpi-label">{t('inventory.subnav.alerts')}</div>
+                <div className="kpi-value" dir="ltr">{data.totals.low_stock_count}</div>
+              </div>
+            </div>
+          </div>
+
+          <div className="ref-card">
+            <div className="table-wrap desktop-table-only" style={{ marginTop: 0 }}>
+              <table className="navy-table">
+                <thead>
+                  <tr>
+                    <th style={{ width: 64 }}>{t('inventory.product.imageLabel')}</th>
+                    <th>{t('inventory.product.code')}</th>
+                    <th>{t('inventory.product.name')}</th>
+                    {/* eslint-disable-next-line @typescript-eslint/no-explicit-any */}
+                    {(data.warehouses ?? []).map((w: any) => <th key={w.id}>{w.name}</th>)}
+                    <th>{t('inventory.table.total')}</th>
+                    <th>{t('inventory.table.avgCost')}</th>
+                    <th>{t('reports.totalValue')}</th>
+                    <th>{t('accounting.entry.status')}</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {data.products.length === 0 ? (
+                    <tr><td colSpan={7 + (data.warehouses?.length ?? 0)} style={{ textAlign: 'center', padding: 24, color: '#64748b' }}>{t('reports.emptyPeriod')}</td></tr>
+                  ) : (
+                    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+                    data.products.map((p: any) => (
+                      <tr key={p.id}>
+                        <td><ProductThumbnail src={p.image_url} name={p.name} size="sm" /></td>
+                        <td><span className="pill-doc" dir="ltr">{p.code}</span></td>
+                        <td style={{ fontWeight: 700, color: '#0b2142' }}>{p.name}</td>
+                        {/* eslint-disable-next-line @typescript-eslint/no-explicit-any */}
+                        {(data.warehouses ?? []).map((w: any) => {
+                          // eslint-disable-next-line @typescript-eslint/no-explicit-any
+                          const ws = (p.warehouse_stocks ?? []).find((s: any) => s.warehouse_id === w.id);
+                          return <td key={w.id} dir="ltr" className="num-cell">{formatDecimalString(ws?.quantity ?? '0', true)}</td>;
+                        })}
+                        <td dir="ltr" className="num-cell" style={{ fontWeight: 800 }}>{formatDecimalString(p.total_quantity, true)}</td>
+                        <td dir="ltr" className="num-cell">{formatDecimalString(p.average_cost_iqd, true)}</td>
+                        <td dir="ltr" className="num-cell" style={{ fontWeight: 800, color: '#0b2142' }}>{formatDecimalString(p.total_value_iqd, true)}</td>
+                        <td>
+                          <span className={`pill-badge ${p.stock_status === 'IN_STOCK' ? 'pill-green' : p.stock_status === 'LOW_STOCK' ? 'pill-gold' : 'pill-red'}`}>
+                            {t(`inventory.statuses.${p.stock_status}`)}
+                          </span>
+                        </td>
+                      </tr>
+                    ))
+                  )}
+                </tbody>
+                <tfoot>
+                  <tr style={{ background: '#f1f5f9', fontWeight: 800 }}>
+                    <td colSpan={3 + (data.warehouses?.length ?? 0)}>{t('common.total')}</td>
+                    <td dir="ltr" className="num-cell">{formatDecimalString(data.totals.total_quantity, true)}</td>
+                    <td />
+                    <td dir="ltr" className="num-cell">{formatDecimalString(data.totals.total_value_iqd, true)} {t('common.iqdShort')}</td>
+                    <td />
+                  </tr>
+                </tfoot>
+              </table>
+            </div>
+            <div className="mobile-cards-list">
+              {/* eslint-disable-next-line @typescript-eslint/no-explicit-any */}
+              {data.products.map((p: any) => (
+                <div key={p.id} className="mobile-data-card">
+                  <div style={{ display: 'flex', gap: 10, alignItems: 'center', marginBottom: 8 }}>
+                    <ProductThumbnail src={p.image_url} name={p.name} size="sm" />
+                    <div style={{ flex: 1 }}>
+                      <div style={{ fontWeight: 700, color: '#0b2142' }}>{p.name}</div>
+                      <span className="pill-doc" dir="ltr">{p.code}</span>
+                    </div>
+                    <span className={`pill-badge ${p.stock_status === 'IN_STOCK' ? 'pill-green' : p.stock_status === 'LOW_STOCK' ? 'pill-gold' : 'pill-red'}`}>
+                      {t(`inventory.status.${p.stock_status}`)}
+                    </span>
+                  </div>
+                  <div className="mobile-card-grid">
+                    <div><span>{t('inventory.table.total')}</span><strong dir="ltr">{formatDecimalString(p.total_quantity, true)}</strong></div>
+                    <div><span>{t('reports.totalValue')}</span><strong dir="ltr">{formatDecimalString(p.total_value_iqd, true)} {t('common.iqdShort')}</strong></div>
+                  </div>
+                </div>
+              ))}
+            </div>
+          </div>
+        </>
+      )}
+
+      {/* 6) CASH & BANKS REPORT */}
+      {kind === 'cash_banks' && data && (
+        <>
+          <div className="kpi-grid" style={{ marginBottom: 18 }}>
+            <div className="kpi-card">
+              <div className="kpi-icon" style={{ background: '#059669' }}><Landmark size={20} color="#fff" /></div>
+              <div className="kpi-body">
+                <div className="kpi-label">{t('reports.currentBalance')} (IQD)</div>
+                <div className="kpi-value" dir="ltr">{formatDecimalString(data.totals_by_currency.IQD.balance, true)} {t('common.iqdShort')}</div>
+              </div>
+            </div>
+            <div className="kpi-card">
+              <div className="kpi-icon" style={{ background: '#2563eb' }}><Landmark size={20} color="#fff" /></div>
+              <div className="kpi-body">
+                <div className="kpi-label">{t('reports.currentBalance')} (USD)</div>
+                <div className="kpi-value" dir="ltr">${formatDecimalString(data.totals_by_currency.USD.balance, true)} USD</div>
+              </div>
+            </div>
+          </div>
+
+          <div className="ref-card">
+            <div className="table-wrap desktop-table-only" style={{ marginTop: 0 }}>
+              <table className="navy-table">
+                <thead>
+                  <tr>
+                    <th>{t('accounting.chart.code')}</th>
+                    <th>{t('treasury.cashAccount')}</th>
+                    <th>{t('accounting.entry.branch')}</th>
+                    <th>{t('accounting.entry.currency')}</th>
+                    <th>{t('reports.periodIn')}</th>
+                    <th>{t('reports.periodOut')}</th>
+                    <th>{t('reports.currentBalance')}</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {/* eslint-disable-next-line @typescript-eslint/no-explicit-any */}
+                  {data.accounts.map((a: any) => (
+                    <tr key={a.id}>
+                      <td><span className="pill-doc" dir="ltr">{a.code}</span></td>
+                      <td style={{ fontWeight: 700 }}>{a.name}</td>
+                      <td>{a.branch_name}</td>
+                      <td dir="ltr">{a.currency}</td>
+                      <td dir="ltr" className="num-cell" style={{ color: '#059669' }}>{formatDecimalString(a.period_in, true)}</td>
+                      <td dir="ltr" className="num-cell" style={{ color: '#dc2626' }}>{formatDecimalString(a.period_out, true)}</td>
+                      <td dir="ltr" className="num-cell" style={{ fontWeight: 800 }}>{formatDecimalString(a.current_balance, true)} {a.currency}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+            <div className="mobile-cards-list">
+              {/* eslint-disable-next-line @typescript-eslint/no-explicit-any */}
+              {data.accounts.map((a: any) => (
+                <div key={a.id} className="mobile-data-card">
+                  <div className="mobile-card-top"><strong>{a.name}</strong><span className="pill-doc" dir="ltr">{a.currency}</span></div>
+                  <div className="mobile-card-grid">
+                    <div><span>{t('reports.periodIn')}</span><strong dir="ltr" style={{ color: '#059669' }}>{formatDecimalString(a.period_in, true)}</strong></div>
+                    <div><span>{t('reports.periodOut')}</span><strong dir="ltr" style={{ color: '#dc2626' }}>{formatDecimalString(a.period_out, true)}</strong></div>
+                    <div><span>{t('reports.currentBalance')}</span><strong dir="ltr">{formatDecimalString(a.current_balance, true)} {a.currency}</strong></div>
+                  </div>
+                </div>
+              ))}
+            </div>
+          </div>
+        </>
+      )}
+
+      {/* 7) DEBTS REPORT */}
+      {kind === 'debts' && data && (
+        <>
+          <div className="kpi-grid" style={{ marginBottom: 18 }}>
+            <div className="kpi-card">
+              <div className="kpi-icon" style={{ background: '#059669' }}><ArrowDownLeft size={20} color="#fff" /></div>
+              <div className="kpi-body">
+                <div className="kpi-label">{t('contacts.debts.receivables')}</div>
+                <div className="kpi-value" dir="ltr">{formatDecimalString(data.summary.receivables_iqd, true)} {t('common.iqdShort')}</div>
+              </div>
+            </div>
+            <div className="kpi-card">
+              <div className="kpi-icon" style={{ background: '#dc2626' }}><ArrowUpRight size={20} color="#fff" /></div>
+              <div className="kpi-body">
+                <div className="kpi-label">{t('contacts.debts.payables')}</div>
+                <div className="kpi-value" dir="ltr">{formatDecimalString(data.summary.payables_iqd, true)} {t('common.iqdShort')}</div>
+              </div>
+            </div>
+            <div className="kpi-card">
+              <div className="kpi-icon" style={{ background: '#d97706' }}><AlertTriangle size={20} color="#fff" /></div>
+              <div className="kpi-body">
+                <div className="kpi-label">{t('contacts.debts.overdueCount')}</div>
+                <div className="kpi-value" dir="ltr">{data.summary.overdue_count}</div>
+              </div>
+            </div>
+          </div>
+
+          <div className="ref-card">
+            <div className="table-wrap desktop-table-only" style={{ marginTop: 0 }}>
+              <table className="navy-table">
+                <thead>
+                  <tr>
+                    <th>{t('contacts.code')}</th>
+                    <th>{t('contacts.name')}</th>
+                    <th>{t('contacts.debts.partyType')}</th>
+                    <th>{t('contacts.debts.oldestDoc')}</th>
+                    <th>{t('contacts.debts.dueDate')}</th>
+                    <th>{t('contacts.balance')}</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {/* eslint-disable-next-line @typescript-eslint/no-explicit-any */}
+                  {(data.items ?? []).map((d: any) => (
+                    <tr key={d.id} style={{ cursor: 'pointer' }} onClick={() => onOpenContactCard?.(d.id, d.name)}>
+                      <td><span className="pill-doc" dir="ltr">{d.code}</span></td>
+                      <td style={{ fontWeight: 700 }}>{d.name}</td>
+                      <td>
+                        <span className={`pill-badge ${d.contact_type === 'CUSTOMER' ? 'pill-teal' : 'pill-gold'}`}>
+                          {d.contact_type === 'CUSTOMER' ? t('contacts.debts.customer') : t('contacts.debts.supplier')}
+                        </span>
+                      </td>
+                      <td dir="ltr">{d.oldest_doc_number ?? '—'}</td>
+                      <td dir="ltr">{d.due_date ?? '—'}</td>
+                      <td dir="ltr" className="num-cell" style={{ fontWeight: 800, color: d.contact_type === 'CUSTOMER' ? '#059669' : '#dc2626' }}>
+                        {formatDecimalString(d.balance_iqd, true)} {t('common.iqdShort')}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+            <div className="mobile-cards-list">
+              {/* eslint-disable-next-line @typescript-eslint/no-explicit-any */}
+              {(data.items ?? []).map((d: any) => (
+                <div key={d.id} className="mobile-data-card" onClick={() => onOpenContactCard?.(d.id, d.name)}>
+                  <div className="mobile-card-top">
+                    <strong>{d.name}</strong>
+                    <span className={`pill-badge ${d.contact_type === 'CUSTOMER' ? 'pill-teal' : 'pill-gold'}`}>
+                      {d.contact_type === 'CUSTOMER' ? t('contacts.debts.customer') : t('contacts.debts.supplier')}
+                    </span>
+                  </div>
+                  <div className="mobile-card-grid">
+                    <div><span>{t('contacts.debts.oldestDoc')}</span><strong dir="ltr">{d.oldest_doc_number ?? '—'}</strong></div>
+                    <div><span>{t('contacts.balance')}</span><strong dir="ltr">{formatDecimalString(d.balance_iqd, true)} {t('common.iqdShort')}</strong></div>
+                  </div>
+                </div>
+              ))}
+            </div>
+          </div>
+        </>
+      )}
+
+      {/* 8) EXPENSES REPORT */}
+      {kind === 'expenses' && data && (
+        <>
+          <div className="kpi-grid" style={{ marginBottom: 18 }}>
+            <div className="kpi-card">
+              <div className="kpi-icon" style={{ background: '#dc2626' }}><ArrowUpRight size={20} color="#fff" /></div>
+              <div className="kpi-body">
+                <div className="kpi-label">{t('reports.operatingExpenses')} (IQD)</div>
+                <div className="kpi-value" dir="ltr" data-testid="exp-report-total-iqd">{formatDecimalString(data.totals.total_iqd, true)} {t('common.iqdShort')}</div>
+              </div>
+            </div>
+            {/* eslint-disable-next-line @typescript-eslint/no-explicit-any */}
+            {(data.by_category ?? []).map((cat: any) => (
+              <div key={cat.category_id} className="kpi-card">
+                <div className="kpi-icon" style={{ background: '#d97706' }}><BookOpen size={18} color="#fff" /></div>
+                <div className="kpi-body">
+                  <div className="kpi-label">{cat.category_name} ({cat.count})</div>
+                  <div className="kpi-value" dir="ltr">{formatDecimalString(cat.total_iqd, true)} {t('common.iqdShort')}</div>
+                </div>
+              </div>
+            ))}
+          </div>
+
+          <div className="ref-card">
+            <div className="table-wrap desktop-table-only" style={{ marginTop: 0 }}>
+              <table className="navy-table">
+                <thead>
+                  <tr>
+                    <th>{t('treasury.voucherNumber')}</th>
+                    <th>{t('treasury.voucherDate')}</th>
+                    <th>{t('accounting.entry.branch')}</th>
+                    <th>{t('treasury.expenseCategory')}</th>
+                    <th>{t('treasury.cashAccount')}</th>
+                    <th>{t('treasury.amount')}</th>
+                    <th>{t('treasury.description')}</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {data.expenses.length === 0 ? (
+                    <tr><td colSpan={7} style={{ textAlign: 'center', padding: 24, color: '#64748b' }}>{t('reports.emptyPeriod')}</td></tr>
+                  ) : (
+                    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+                    data.expenses.map((e: any) => (
+                      <tr key={e.id} style={{ cursor: e.journal_entry_id ? 'pointer' : 'default' }} onClick={() => e.journal_entry_id && onOpenJournalEntry?.(e.journal_entry_id, e.journal_entry_number)}>
+                        <td><span className="pill-doc" dir="ltr">{e.voucher_number}</span></td>
+                        <td dir="ltr">{e.voucher_date}</td>
+                        <td>{e.branch_name}</td>
+                        <td><span className="pill-badge pill-gold">{e.expense_category_name}</span></td>
+                        <td>{e.cash_account_name}</td>
+                        <td dir="ltr" className="num-cell" style={{ fontWeight: 800, color: '#dc2626' }}>{formatDecimalString(e.amount, true)} {e.currency}</td>
+                        <td>{e.description || '—'}</td>
+                      </tr>
+                    ))
+                  )}
+                </tbody>
+              </table>
+            </div>
+            <div className="mobile-cards-list">
+              {/* eslint-disable-next-line @typescript-eslint/no-explicit-any */}
+              {data.expenses.length === 0 ? <div className="mobile-empty">{t('reports.emptyPeriod')}</div> : data.expenses.map((e: any) => (
+                <div key={e.id} className="mobile-data-card" onClick={() => e.journal_entry_id && onOpenJournalEntry?.(e.journal_entry_id, e.journal_entry_number)}>
+                  <div className="mobile-card-top">
+                    <span className="pill-doc" dir="ltr">{e.voucher_number}</span>
+                    <span className="pill-badge pill-gold">{e.expense_category_name}</span>
+                  </div>
+                  <div style={{ fontWeight: 700, marginBottom: 4 }}>{e.description || e.cash_account_name}</div>
+                  <div className="mobile-card-grid">
+                    <div><span>{t('treasury.voucherDate')}</span><strong dir="ltr">{e.voucher_date}</strong></div>
+                    <div><span>{t('treasury.amount')}</span><strong dir="ltr" style={{ color: '#dc2626' }}>{formatDecimalString(e.amount, true)} {e.currency}</strong></div>
+                  </div>
+                </div>
+              ))}
+            </div>
+          </div>
+        </>
+      )}
+
+      {/* Account Movements Drill-Down Modal */}
+      {(accMovements || accMovLoading) && (
+        <div className="modal-backdrop" onClick={() => setAccMovements(null)}>
+          <div className="modal-card" style={{ maxWidth: 880 }} onClick={(e) => e.stopPropagation()}>
+            <div className="modal-header">
+              <h3 className="modal-title">
+                {t('reports.accountMovements')}: {accMovements ? `${accMovements.account.code} — ${accMovements.account.name}` : '...'}
+              </h3>
+              <button type="button" className="btn-icon" onClick={() => setAccMovements(null)}><X size={18} /></button>
+            </div>
+            {accMovLoading || !accMovements ? (
+              <div style={{ padding: 24, textAlign: 'center', color: '#64748b' }}>{t('common.loading')}</div>
+            ) : (
+              <div className="table-wrap" style={{ marginTop: 0, maxHeight: '60vh', overflowY: 'auto' }}>
+                <table className="navy-table">
+                  <thead>
+                    <tr>
+                      <th>{t('accounting.entry.date')}</th>
+                      <th>{t('accounting.entry.entryNumber')}</th>
+                      <th>{t('accounting.entry.description')}</th>
+                      <th>{t('reports.debitTotal')}</th>
+                      <th>{t('reports.creditTotal')}</th>
+                      <th>{t('contacts.statement.runningBalance')}</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {accMovements.movements.length === 0 ? (
+                      <tr><td colSpan={6} style={{ textAlign: 'center', padding: 20, color: '#64748b' }}>{t('reports.emptyPeriod')}</td></tr>
+                    ) : (
+                      accMovements.movements.map((m) => (
+                        <tr key={m.id} style={{ cursor: 'pointer' }} onClick={() => { setAccMovements(null); onOpenJournalEntry?.(m.entry_id, m.entry_number); }}>
+                          <td dir="ltr">{m.entry_date}</td>
+                          <td><span className="pill-doc" dir="ltr">{m.entry_number}</span></td>
+                          <td>{m.description || m.party_name || '—'}</td>
+                          <td dir="ltr" className="num-cell" style={{ color: '#059669' }}>{Number(m.debit) > 0 ? formatDecimalString(m.debit, true) : '—'}</td>
+                          <td dir="ltr" className="num-cell" style={{ color: '#dc2626' }}>{Number(m.credit) > 0 ? formatDecimalString(m.credit, true) : '—'}</td>
+                          <td dir="ltr" className="num-cell" style={{ fontWeight: 700 }}>{formatDecimalString(m.running_balance, true)}</td>
+                        </tr>
+                      ))
+                    )}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </div>
+        </div>
+      )}
+    </div>
+  );
+};

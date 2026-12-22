@@ -714,4 +714,20 @@ class Command(BaseCommand):
                 actor=owner_user,
             )
 
+        # Phase 07 fix (in Phase 08): 50,000 IQD TEST payment voucher to supplier linked to PINV-1
+        if not TreasuryVoucher.objects.for_company(company).filter(reference_key="TEST-TR-PV-1").exists():
+            TreasuryVoucherService.create_voucher(
+                company=company,
+                membership=owner_membership,
+                voucher_type=TreasuryVoucher.VoucherType.PAYMENT,
+                voucher_date=today,
+                cash_account_id=bgw_cash_iqd.id,
+                amount="50000.00",
+                contact_id=supp_contact.id,
+                purchase_invoice_id=pinv1.id,
+                description="TEST - سند صرف 50,000 لشركة الرافدين للتجارة على فاتورة المشتريات",
+                reference_key="TEST-TR-PV-1",
+                actor=owner_user,
+            )
+
         self.stdout.write(self.style.SUCCESS("LEDAR TEST seed data is ready."))

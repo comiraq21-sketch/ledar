@@ -448,12 +448,19 @@ class TreasuryVoucherService:
                 total_iqd += v.amount
             else:
                 total_usd += v.amount
+        TreasurySetupService.ensure_defaults(company=company)
+        cats = list(
+            ExpenseCategory.objects.for_company(company)
+            .filter(is_active=True)
+            .order_by("code")
+        )
         return {
             "summary": {
                 "count": len(items),
                 "total_iqd": str(total_iqd.quantize(TWO_PLACES)),
                 "total_usd": str(total_usd.quantize(TWO_PLACES)),
             },
+            "categories": [{"id": str(c.id), "code": c.code, "name": c.name} for c in cats],
             "vouchers": [TreasuryVoucherService._serialize(v) for v in items],
         }
 
