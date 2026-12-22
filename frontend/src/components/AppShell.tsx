@@ -1,13 +1,11 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   BarChart3,
-  Bell,
   BookOpen,
   Building2,
   ChevronDown,
   ChevronLeft,
   ChevronRight,
-  HelpCircle,
   Landmark,
   LayoutDashboard,
   LogOut,
@@ -25,6 +23,7 @@ import { useAuth } from '../context/AuthContext';
 import { useI18n } from '../i18n/I18nContext';
 import { BrandLogo } from './BrandLogo';
 import { LanguageSwitcher } from './LanguageSwitcher';
+import { TopbarControls } from './TopbarControls';
 import { UnsavedChangesModal } from './UnsavedChangesModal';
 import { DashboardView } from '../views/DashboardView';
 import { UnderDevelopmentView } from '../views/UnderDevelopmentView';
@@ -1049,40 +1048,24 @@ export const AppShell: React.FC = () => {
 
             <LanguageSwitcher compact />
 
-            <button type="button" className="icon-btn" aria-label="Notifications">
-              <Bell size={17} />
-              <span className="notif-dot" />
-            </button>
-
-            <button type="button" className="icon-btn" aria-label="Help">
-              <HelpCircle size={17} />
-            </button>
-
-            <div
-              className="user-chip"
-              style={{
-                backgroundColor: '#ffffff',
-                border: '1px solid #d7e0ea',
-                padding: '4px 8px',
-                whiteSpace: 'nowrap',
+            <TopbarControls
+              initials={initials}
+              userName={userName}
+              onNavigateTab={(targetId, customLbl) => {
+                const parentMod = (targetId.split('.')[0] as ModuleKey) || 'dashboard';
+                openTab({
+                  id: targetId,
+                  parentModule: targetId.startsWith('sales_invoice:')
+                    ? 'sales'
+                    : targetId.startsWith('contact:')
+                    ? 'contacts'
+                    : targetId.startsWith('entry:')
+                    ? 'accounts'
+                    : parentMod,
+                  customLabel: customLbl,
+                });
               }}
-            >
-              <span className="avatar-circle avatar-circle-navy" style={{ width: 26, height: 26, fontSize: 11 }}>
-                {initials}
-              </span>
-              <span
-                style={{
-                  fontWeight: 700,
-                  color: '#0b2142',
-                  fontSize: 12.5,
-                  maxWidth: 130,
-                  overflow: 'hidden',
-                  textOverflow: 'ellipsis',
-                }}
-              >
-                {userName}
-              </span>
-            </div>
+            />
           </div>
         </header>
 

@@ -108,3 +108,58 @@ class AuditLog(models.Model):
 
     def __str__(self):
         return f"{self.action} ({self.created_at})"
+
+
+class Notification(models.Model):
+    class Category(models.TextChoices):
+        INVOICE = "INVOICE", "Invoice"
+        PAYMENT = "PAYMENT", "Payment"
+        LOW_STOCK = "LOW_STOCK", "Low Stock"
+        OVERDUE = "OVERDUE", "Overdue"
+        SUBSCRIPTION = "SUBSCRIPTION", "Subscription"
+        BACKUP = "BACKUP", "Backup"
+        AI_ALERT = "AI_ALERT", "AI Alert"
+        LOGIN = "LOGIN", "Login"
+        SYSTEM = "SYSTEM", "System"
+
+    class Severity(models.TextChoices):
+        INFO = "INFO", "Info"
+        SUCCESS = "SUCCESS", "Success"
+        WARNING = "WARNING", "Warning"
+        DANGER = "DANGER", "Danger"
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    company = models.ForeignKey(
+        "tenants.Company",
+        on_delete=models.CASCADE,
+        related_name="notifications",
+        db_index=True,
+    )
+    branch = models.ForeignKey(
+        "tenants.Branch",
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="notifications",
+    )
+    category = models.CharField(max_length=24, choices=Category.choices, default=Category.SYSTEM, db_index=True)
+    severity = models.CharField(max_length=16, choices=Severity.choices, default=Severity.INFO)
+    title = models.CharField(max_length=200)
+    message = models.CharField(max_length=500, blank=True, default="")
+    target_tab = models.CharField(max_length=120, blank=True, default="")
+    target_label = models.CharField(max_length=120, blank=True, default="")
+    required_permission = models.CharField(max_length=64, blank=True, default="")
+    read_by_ids = models.JSONField(default=list, blank=True)
+    dismissed_by_ids = models.JSONField(default=list, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True, db_index=True)
+
+    objects = TenantManager()
+
+    class Meta:
+        ordering = ["-created_at"]
+        indexes = [
+            models.Index(fields=["company", "-created_at"]),
+        ]
+
+    def __str__(self):
+        return f"[{self.category}] {self.title}"

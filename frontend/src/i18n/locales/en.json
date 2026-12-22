@@ -992,5 +992,19 @@
     "anomaliesTitle": "Error & Anomaly Detection",
     "noAnomalies": "No duplicate entries or anomalies detected.",
     "openItem": "Open Document"
+  },
+  "topbarMenu": {
+    "notifications": "Notifications",
+    "markAllRead": "Mark all as read",
+    "noNotifications": "No notifications right now.",
+    "muteSound": "Mute notification sound",
+    "unmuteSound": "Enable notification sound",
+    "soundMuted": "Notification sound: Muted",
+    "soundEnabled": "Notification sound: On",
+    "myAccount": "My Account",
+    "changePassword": "Change Password",
+    "currentPassword": "Current Password",
+    "passwordChanged": "Password changed successfully.",
+    "logoutConfirm": "Are you sure you want to sign out?"
   }
 }

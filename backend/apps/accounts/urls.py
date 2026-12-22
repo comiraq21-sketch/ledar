@@ -1,5 +1,6 @@
 from django.urls import path
 from apps.accounts.views import (
+    ChangeOwnPasswordView,
     CompanyUserDetailView,
     CompanyUsersView,
     CsrfTokenView,
@@ -19,6 +20,7 @@ urlpatterns = [
     path("select-company/", SelectCompanyView.as_view(), name="auth-select-company"),
     path("switch-branch/", SwitchBranchView.as_view(), name="auth-switch-branch"),
     path("language/", LanguagePreferenceView.as_view(), name="auth-language"),
+    path("change-password/", ChangeOwnPasswordView.as_view(), name="auth-change-password"),
     path("users/", CompanyUsersView.as_view(), name="company-users"),
     path("users/<uuid:membership_id>/", CompanyUserDetailView.as_view(), name="company-user-detail"),
 ]

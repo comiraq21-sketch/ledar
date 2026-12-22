@@ -155,3 +155,35 @@ class CompanyUserDetailView(APIView):
             request=request,
         )
         return Response(CompanyMembershipSerializer(membership).data)
+
+
+class ChangeOwnPasswordView(APIView):
+    permission_classes = [IsAuthenticated]
+
+    def post(self, request):
+        from django.contrib.auth import update_session_auth_hash
+        from apps.audit.models import AuditLog
+        from apps.audit.services import AuditService
+        from apps.core.exceptions import ValidationServiceError
+
+        body = request.data or {}
+        current_pw = body.get("current_password") or ""
+        new_pw = body.get("new_password") or ""
+        if not request.user.check_password(current_pw):
+            raise ValidationServiceError(code="INVALID_CURRENT_PASSWORD", message="Current password is incorrect.")
+        if len(new_pw) < 10:
+            raise ValidationServiceError(code="PASSWORD_TOO_SHORT", message="New password must be at least 10 characters.")
+        request.user.set_password(new_pw)
+        request.user.save(update_fields=["password", "updated_at"])
+        update_session_auth_hash(request, request.user)
+        AuditService.log(
+            action=AuditLog.Action.USER_PASSWORD_RESET,
+            actor=request.user,
+            company=getattr(request, "tenant_company", None),
+            branch=getattr(request, "tenant_branch", None),
+            target_type="User",
+            target_id=request.user.id,
+            metadata={"self_change": True},
+            request=request,
+        )
+        return Response({"status": "PASSWORD_CHANGED"})

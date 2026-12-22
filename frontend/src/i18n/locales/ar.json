@@ -992,5 +992,19 @@
     "anomaliesTitle": "كشف الأخطاء والقيود الشاذة",
     "noAnomalies": "لم يتم العثور على قيود مكررة أو أخطاء شاذة حالياً.",
     "openItem": "فتح المستند"
+  },
+  "topbarMenu": {
+    "notifications": "الإشعارات",
+    "markAllRead": "تحديد الكل مقروءاً",
+    "noNotifications": "لا توجد إشعارات جديدة حالياً.",
+    "muteSound": "كتم صوت الإشعارات",
+    "unmuteSound": "تشغيل صوت الإشعارات",
+    "soundMuted": "صوت الإشعارات: مكتوم",
+    "soundEnabled": "صوت الإشعارات: مفعّل",
+    "myAccount": "حسابي",
+    "changePassword": "تغيير كلمة المرور",
+    "currentPassword": "كلمة المرور الحالية",
+    "passwordChanged": "تم تغيير كلمة المرور بنجاح.",
+    "logoutConfirm": "هل أنت متأكد من رغبتك في تسجيل الخروج من النظام؟"
   }
 }

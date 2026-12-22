@@ -23,7 +23,7 @@ class AuditService:
         metadata: dict | None = None,
         request=None,
     ) -> AuditLog:
-        return AuditLog.objects.create(
+        log = AuditLog.objects.create(
             company=company,
             branch=branch,
             actor=actor,
@@ -33,6 +33,9 @@ class AuditService:
             metadata=metadata or {},
             ip_address=get_client_ip(request),
         )
+        from apps.audit.notifications import NotificationService
+        NotificationService.record_from_audit(log)
+        return log
 
     @staticmethod
     def list_for_company(
