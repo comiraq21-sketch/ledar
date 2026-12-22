@@ -51,6 +51,7 @@ class ExchangeRateCreateSerializer(serializers.Serializer):
 
 class CompanySerializer(serializers.ModelSerializer):
     latest_exchange_rate = serializers.SerializerMethodField()
+    logo_url = serializers.SerializerMethodField()
 
     class Meta:
         model = Company
@@ -58,11 +59,23 @@ class CompanySerializer(serializers.ModelSerializer):
             "id",
             "name",
             "code",
+            "phone",
+            "address",
+            "tax_number",
+            "default_language",
+            "invoice_footer_note",
+            "print_template",
+            "logo_url",
+            "auto_backup_enabled",
+            "auto_backup_frequency",
             "base_currency",
             "secondary_currency",
             "is_active",
             "latest_exchange_rate",
         ]
+
+    def get_logo_url(self, obj):
+        return obj.logo_url
 
     def get_latest_exchange_rate(self, obj):
         rate = (
@@ -74,4 +87,10 @@ class CompanySerializer(serializers.ModelSerializer):
 
 
 class CompanyUpdateSerializer(serializers.Serializer):
-    name = serializers.CharField(max_length=200)
+    name = serializers.CharField(max_length=200, required=False)
+    phone = serializers.CharField(max_length=50, required=False, allow_blank=True)
+    address = serializers.CharField(required=False, allow_blank=True)
+    tax_number = serializers.CharField(max_length=80, required=False, allow_blank=True)
+    default_language = serializers.ChoiceField(choices=["ar", "en", "ckb"], required=False)
+    invoice_footer_note = serializers.CharField(required=False, allow_blank=True)
+    print_template = serializers.ChoiceField(choices=["A4", "THERMAL_80"], required=False)

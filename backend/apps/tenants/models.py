@@ -12,6 +12,17 @@ class Currency(models.TextChoices):
 class Company(TimeStampedModel):
     name = models.CharField(max_length=200)
     code = models.CharField(max_length=50, unique=True)
+    phone = models.CharField(max_length=50, blank=True, default="")
+    address = models.TextField(blank=True, default="")
+    tax_number = models.CharField(max_length=80, blank=True, default="")
+    default_language = models.CharField(max_length=10, default="ar")
+    invoice_footer_note = models.TextField(blank=True, default="")
+    print_template = models.CharField(max_length=20, default="A4")
+    logo_data = models.BinaryField(null=True, blank=True)
+    logo_content_type = models.CharField(max_length=50, blank=True, default="")
+    logo_updated_at = models.DateTimeField(null=True, blank=True)
+    auto_backup_enabled = models.BooleanField(default=True)
+    auto_backup_frequency = models.CharField(max_length=20, default="DAILY")
     base_currency = models.CharField(
         max_length=3,
         choices=Currency.choices,
@@ -23,6 +34,13 @@ class Company(TimeStampedModel):
         default=Currency.USD,
     )
     is_active = models.BooleanField(default=True)
+
+    @property
+    def logo_url(self) -> str | None:
+        if not self.logo_data:
+            return None
+        ts = int(self.logo_updated_at.timestamp()) if self.logo_updated_at else 1
+        return f"/api/v1/tenants/company/logo/?v={ts}"
 
     class Meta:
         ordering = ["name"]
@@ -135,3 +153,63 @@ class ExchangeRate(TenantModel):
 
     def __str__(self):
         return f"{self.from_currency}/{self.to_currency} = {self.rate} ({self.effective_date})"
+
+
+class CompanySubscription(TimeStampedModel):
+    class PlanCode(models.TextChoices):
+        BASIC = "BASIC", "الأساسية"
+        PRO = "PRO", "الاحترافية"
+        ENTERPRISE = "ENTERPRISE", "الشركات"
+
+    class Status(models.TextChoices):
+        ACTIVE = "ACTIVE", "نشط"
+        GRACE = "GRACE", "فترة سماح"
+        EXPIRED = "EXPIRED", "منتهي"
+
+    company = models.OneToOneField(
+        Company,
+        on_delete=models.CASCADE,
+        related_name="subscription",
+    )
+    plan_code = models.CharField(max_length=20, choices=PlanCode.choices, default=PlanCode.PRO)
+    status = models.CharField(max_length=20, choices=Status.choices, default=Status.ACTIVE)
+    starts_at = models.DateField()
+    expires_at = models.DateField()
+    grace_days = models.PositiveIntegerField(default=7)
+    notes = models.TextField(blank=True, default="")
+    activated_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="activated_subscriptions",
+    )
+
+    def __str__(self):
+        return f"{self.company.code} - {self.plan_code} ({self.expires_at})"
+
+
+class CompanyBackup(TenantModel):
+    class BackupType(models.TextChoices):
+        MANUAL = "MANUAL", "يدوي"
+        SCHEDULED = "SCHEDULED", "مجدول"
+
+    filename = models.CharField(max_length=200)
+    backup_type = models.CharField(max_length=20, choices=BackupType.choices, default=BackupType.MANUAL)
+    size_bytes = models.PositiveIntegerField(default=0)
+    record_counts = models.JSONField(default=dict, blank=True)
+    payload_json = models.TextField()
+    notes = models.CharField(max_length=255, blank=True, default="")
+    created_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="created_backups",
+    )
+
+    class Meta:
+        ordering = ["-created_at"]
+
+    def __str__(self):
+        return f"{self.company.code} - {self.filename}"

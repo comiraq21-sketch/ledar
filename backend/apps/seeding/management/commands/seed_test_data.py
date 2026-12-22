@@ -730,4 +730,43 @@ class Command(BaseCommand):
                 actor=owner_user,
             )
 
+        # Phase 09: Company Profile, PRO Subscription, Viewer2 TEST user, and TEST Backup
+        from apps.tenants.models import CompanyBackup, CompanySubscription
+        from apps.tenants.subscription_backup import BackupService, SubscriptionService
+
+        if not company.phone:
+            company.phone = "0770 123 4567"
+            company.address = "بغداد — المنصور — شارع الأميرات"
+            company.tax_number = "IQ-TAX-2026-0099"
+            company.invoice_footer_note = "شكراً لتعاملكم معنا — البضاعة المباعة لا ترد إلا خلال 7 أيام وفق الفاتورة الأصلية."
+            company.save(update_fields=["phone", "address", "tax_number", "invoice_footer_note", "updated_at"])
+
+        SubscriptionService.ensure_subscription(company=company, default_plan=CompanySubscription.PlanCode.PRO)
+
+        viewer2, v2_created = User.objects.get_or_create(
+            email="viewer2.test@ledar.local",
+            defaults={"full_name": "TEST - مشاهد تقارير إضافي", "preferred_language": User.Language.AR},
+        )
+        viewer2.set_password(test_password)
+        viewer2.save()
+        CompanyMembership.objects.get_or_create(
+            company=company,
+            user=viewer2,
+            defaults={
+                "role": CompanyMembership.Role.VIEWER,
+                "branch_scope": CompanyMembership.BranchScope.ALL_BRANCHES,
+                "is_active": True,
+            },
+        )
+
+        if not CompanyBackup.objects.for_company(company).exists():
+            BackupService.create_backup(
+                company=company,
+                membership=owner_membership,
+                backup_type=CompanyBackup.BackupType.MANUAL,
+                notes="TEST - نسخة احتياطية تجريبية للفحص",
+                actor=owner_user,
+                active_branch=baghdad,
+            )
+
         self.stdout.write(self.style.SUCCESS("LEDAR TEST seed data is ready."))

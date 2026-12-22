@@ -2451,3 +2451,25 @@ html[dir="ltr"] .daily-table td[dir="ltr"] {
 .navy-table tbody tr:hover {
   background-color: #f4f8fc;
 }
+
+/* Global Date Input Fix: crisp, legible, non-reversed in RTL (ar/ckb) and LTR (en) */
+input[type='date'] {
+  direction: ltr !important;
+  unicode-bidi: isolate;
+  text-align: left !important;
+  font-variant-numeric: tabular-nums;
+  min-width: 152px;
+  padding-inline: 10px;
+  font-family: 'Inter', 'IBM Plex Sans Arabic', sans-serif;
+}
+
+input[type='date']::-webkit-datetime-edit {
+  direction: ltr;
+  text-align: left;
+  padding: 0;
+}
+
+input[type='date']::-webkit-calendar-picker-indicator {
+  cursor: pointer;
+  opacity: 0.78;
+}

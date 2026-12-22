@@ -149,6 +149,7 @@ class CompanyUserDetailView(APIView):
             branch_scope=data.get("branch_scope"),
             assigned_branch_id=data.get("assigned_branch_id"),
             is_active=data.get("is_active"),
+            new_password=data.get("new_password"),
             actor=request.user,
             active_branch=request.tenant_branch,
             request=request,

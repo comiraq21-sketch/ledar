@@ -375,6 +375,9 @@ class UserManagementService:
         if not membership_has_permission(actor_membership, "user.manage"):
             raise PermissionDeniedError(message="Not allowed to manage users.")
 
+        from apps.tenants.subscription_backup import SubscriptionService
+        SubscriptionService.assert_within_user_limit(company=company)
+
         if role == CompanyMembership.Role.OWNER and actor_membership.role != CompanyMembership.Role.OWNER:
             raise PermissionDeniedError(message="Only a company owner can assign the Owner role.")
 
@@ -462,12 +465,16 @@ class UserManagementService:
         branch_scope: str | None = None,
         assigned_branch_id=None,
         is_active: bool | None = None,
+        new_password: str | None = None,
         actor: User,
         active_branch: Branch | None = None,
         request=None,
     ) -> CompanyMembership:
         if not membership_has_permission(actor_membership, "user.manage"):
             raise PermissionDeniedError(message="Not allowed to manage users.")
+
+        from apps.tenants.subscription_backup import SubscriptionService
+        SubscriptionService.assert_within_user_limit(company=company)
 
         target = (
             CompanyMembership.objects.for_company(company)
@@ -537,6 +544,20 @@ class UserManagementService:
                 target_type="CompanyMembership",
                 target_id=target.id,
                 metadata=changes,
+                request=request,
+            )
+
+        if new_password:
+            target.user.set_password(new_password)
+            target.user.save(update_fields=["password", "updated_at"])
+            AuditService.log(
+                action=AuditLog.Action.USER_PASSWORD_RESET,
+                actor=actor,
+                company=company,
+                branch=active_branch,
+                target_type="User",
+                target_id=target.user_id,
+                metadata={"user_email": target.user.email},
                 request=request,
             )
 

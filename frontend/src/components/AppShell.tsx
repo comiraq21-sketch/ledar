@@ -56,6 +56,12 @@ import { DebtsOverviewView } from '../views/contacts/DebtsOverviewView';
 import { CashBanksView } from '../views/treasury/CashBanksView';
 import { TreasuryVouchersView } from '../views/treasury/TreasuryVouchersView';
 import { ReportsView } from '../views/reports/ReportsView';
+import {
+  AuditLogEnhancedView,
+  BackupSecurityView,
+  CompanyProfilePrintView,
+  SubscriptionView,
+} from '../views/settings/SettingsPhase09Views';
 import { PosCashierView } from '../views/sales/PosCashierView';
 import {
   CustomerReceiptsView,
@@ -204,8 +210,9 @@ const NAV_SECTIONS: NavSection[] = [
       { id: 'settings.users', labelKey: 'nav.sub.settings_users', permission: 'user.view' },
       { id: 'settings.languages_currencies', labelKey: 'nav.sub.settings_languages_currencies' },
       { id: 'settings.invoices_print', labelKey: 'nav.sub.settings_invoices_print' },
-      { id: 'settings.subscription', labelKey: 'nav.sub.settings_subscription' },
-      { id: 'settings.backup_security', labelKey: 'nav.sub.settings_backup_security', permission: 'audit.view' },
+      { id: 'settings.subscription', labelKey: 'nav.sub.settings_subscription', permission: 'subscription.view' },
+      { id: 'settings.backup_security', labelKey: 'nav.sub.settings_backup_security', permission: 'backup.view' },
+      { id: 'settings.audit', labelKey: 'nav.sub.settings_audit', permission: 'audit.view' },
     ],
   },
 ];
@@ -705,18 +712,30 @@ export const AppShell: React.FC = () => {
       );
     }
 
-    // Settings views
-    if (id === 'settings.company' || id === 'settings.languages_currencies') {
-      return <SettingsView initialSubTab="company" onDirtyChange={(d) => setTabDirty(id, d)} />;
+    // Settings views (Phase 09)
+    if (id === 'settings.company') {
+      return <CompanyProfilePrintView key="profile" mode="profile" />;
+    }
+    if (id === 'settings.invoices_print') {
+      return <CompanyProfilePrintView key="print" mode="print" />;
+    }
+    if (id === 'settings.languages_currencies') {
+      return <SettingsView key="lang" initialSubTab="company" onDirtyChange={(d) => setTabDirty(id, d)} />;
     }
     if (id === 'settings.branches') {
-      return <SettingsView initialSubTab="branches" onDirtyChange={(d) => setTabDirty(id, d)} />;
+      return <SettingsView key="branches" initialSubTab="branches" onDirtyChange={(d) => setTabDirty(id, d)} />;
     }
     if (id === 'settings.users') {
-      return <SettingsView initialSubTab="users" onDirtyChange={(d) => setTabDirty(id, d)} />;
+      return <SettingsView key="users" initialSubTab="users" onDirtyChange={(d) => setTabDirty(id, d)} />;
+    }
+    if (id === 'settings.subscription') {
+      return <SubscriptionView key="subscription" />;
     }
     if (id === 'settings.backup_security') {
-      return <SettingsView initialSubTab="audit" onDirtyChange={(d) => setTabDirty(id, d)} />;
+      return <BackupSecurityView key="backup" />;
+    }
+    if (id === 'settings.audit') {
+      return <AuditLogEnhancedView key="audit" />;
     }
 
     // All unimplemented sub-items open clean Under Development page

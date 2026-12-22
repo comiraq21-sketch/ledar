@@ -57,6 +57,11 @@ class AuditLog(models.Model):
         VOUCHER_CANCELLED = "VOUCHER_CANCELLED", "Treasury Voucher Cancelled"
         EXPENSE_POSTED = "EXPENSE_POSTED", "Expense Posted"
         TRANSFER_POSTED = "TRANSFER_POSTED", "Treasury Transfer Posted"
+        USER_PASSWORD_RESET = "USER_PASSWORD_RESET", "User Password Reset"
+        SUBSCRIPTION_UPDATED = "SUBSCRIPTION_UPDATED", "Subscription Updated"
+        BACKUP_CREATED = "BACKUP_CREATED", "Backup Created"
+        BACKUP_RESTORED = "BACKUP_RESTORED", "Backup Restored"
+        BRANCH_DELETED = "BRANCH_DELETED", "Branch Deleted"
 
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
     company = models.ForeignKey(

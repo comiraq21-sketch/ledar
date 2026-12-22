@@ -41,26 +41,56 @@ class CompanyService:
 
     @staticmethod
     @transaction.atomic
-    def update_company(*, company: Company, membership: CompanyMembership, name: str, actor, branch=None, request=None) -> Company:
+    def update_company(
+        *,
+        company: Company,
+        membership: CompanyMembership,
+        name: str | None = None,
+        phone: str | None = None,
+        address: str | None = None,
+        tax_number: str | None = None,
+        default_language: str | None = None,
+        invoice_footer_note: str | None = None,
+        print_template: str | None = None,
+        actor,
+        branch=None,
+        request=None,
+    ) -> Company:
         if not membership_has_permission(membership, "company.manage"):
             raise PermissionDeniedError(message="Not allowed to update company settings.")
-        name = (name or "").strip()
-        if not name:
-            raise ValidationServiceError(code="INVALID_COMPANY_NAME", message="Company name is required.")
-        old_name = company.name
-        company.name = name
-        company.save(update_fields=["name", "updated_at"])
-
-        AuditService.log(
-            action=AuditLog.Action.COMPANY_UPDATED,
-            actor=actor,
-            company=company,
-            branch=branch,
-            target_type="Company",
-            target_id=company.id,
-            metadata={"old_name": old_name, "new_name": company.name},
-            request=request,
-        )
+        changes = {}
+        if name is not None:
+            clean_name = name.strip()
+            if not clean_name:
+                raise ValidationServiceError(code="INVALID_COMPANY_NAME", message="Company name is required.")
+            if clean_name != company.name:
+                changes["name"] = {"from": company.name, "to": clean_name}
+                company.name = clean_name
+        for field_name, val in [
+            ("phone", phone),
+            ("address", address),
+            ("tax_number", tax_number),
+            ("default_language", default_language),
+            ("invoice_footer_note", invoice_footer_note),
+            ("print_template", print_template),
+        ]:
+            if val is not None:
+                clean_v = val.strip() if isinstance(val, str) else val
+                if getattr(company, field_name) != clean_v:
+                    changes[field_name] = {"from": getattr(company, field_name), "to": clean_v}
+                    setattr(company, field_name, clean_v)
+        if changes:
+            company.save()
+            AuditService.log(
+                action=AuditLog.Action.COMPANY_UPDATED,
+                actor=actor,
+                company=company,
+                branch=branch,
+                target_type="Company",
+                target_id=company.id,
+                metadata=changes,
+                request=request,
+            )
         return company
 
 
@@ -176,6 +206,9 @@ class BranchService:
         if not name or not code:
             raise ValidationServiceError(code="INVALID_BRANCH", message="Branch name and code are required.")
 
+        from apps.tenants.subscription_backup import SubscriptionService
+        SubscriptionService.assert_within_branch_limit(company=company)
+
         try:
             branch = Branch.objects.create(company=company, name=name, code=code, is_active=True)
         except IntegrityError as exc:
@@ -192,7 +225,9 @@ class BranchService:
             request=request,
         )
         from apps.inventory.services import WarehouseService
+        from apps.treasury.services import TreasurySetupService
         WarehouseService.ensure_default_warehouse_for_branch(company=company, branch=branch)
+        TreasurySetupService.ensure_defaults(company=company, actor=actor)
         return branch
 
     @staticmethod
@@ -241,3 +276,55 @@ class BranchService:
                 request=request,
             )
         return branch
+
+    @staticmethod
+    @transaction.atomic
+    def delete_branch(
+        *,
+        company: Company,
+        membership: CompanyMembership,
+        branch_id,
+        actor=None,
+        active_branch=None,
+        request=None,
+    ) -> None:
+        if not membership_has_permission(membership, "branch.manage"):
+            raise PermissionDeniedError(message="Not allowed to delete branches.")
+        branch = BranchService.get_branch(company=company, membership=membership, branch_id=branch_id)
+        if Branch.objects.for_company(company).exclude(id=branch.id).count() == 0:
+            raise ValidationServiceError(code="LAST_BRANCH", message="Cannot delete the only branch in the company.")
+
+        from apps.accounting.models import JournalEntry
+        from apps.inventory.models import StockMovement
+        from apps.purchases.models import PurchaseInvoice
+        from apps.sales.models import SalesInvoice
+        from apps.treasury.models import TreasuryVoucher
+
+        has_activity = (
+            JournalEntry.objects.for_company(company).filter(branch=branch).exists()
+            or StockMovement.objects.for_company(company).filter(warehouse__branch=branch).exists()
+            or SalesInvoice.objects.for_company(company).filter(branch=branch).exists()
+            or PurchaseInvoice.objects.for_company(company).filter(branch=branch).exists()
+            or TreasuryVoucher.objects.for_company(company).filter(branch=branch).exists()
+            or CompanyMembership.objects.for_company(company).filter(assigned_branch=branch).exists()
+        )
+        if has_activity:
+            raise ValidationServiceError(
+                code="BRANCH_IN_USE",
+                message="Cannot delete a branch that has transactions or assigned users; deactivate it instead.",
+            )
+
+        code = branch.code
+        name = branch.name
+        bid = branch.id
+        branch.delete()
+        AuditService.log(
+            action=AuditLog.Action.BRANCH_DELETED,
+            actor=actor,
+            company=company,
+            branch=active_branch,
+            target_type="Branch",
+            target_id=bid,
+            metadata={"code": code, "name": name},
+            request=request,
+        )

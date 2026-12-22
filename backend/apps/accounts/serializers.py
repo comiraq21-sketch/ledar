@@ -61,3 +61,4 @@ class UpdateCompanyMembershipSerializer(serializers.Serializer):
     branch_scope = serializers.ChoiceField(choices=CompanyMembership.BranchScope.choices, required=False)
     assigned_branch_id = serializers.UUIDField(required=False, allow_null=True)
     is_active = serializers.BooleanField(required=False)
+    new_password = serializers.CharField(min_length=10, max_length=128, required=False, allow_blank=False)

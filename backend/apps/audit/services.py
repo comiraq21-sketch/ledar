@@ -35,9 +35,32 @@ class AuditService:
         )
 
     @staticmethod
-    def list_for_company(*, company, limit: int = 100):
-        return (
-            AuditLog.objects.for_company(company)
-            .select_related("actor", "branch")
-            .order_by("-created_at")[:limit]
-        )
+    def list_for_company(
+        *,
+        company,
+        limit: int = 200,
+        search: str | None = None,
+        action: str | None = None,
+        date_from=None,
+        date_to=None,
+    ):
+        from django.db.models import Q
+
+        qs = AuditLog.objects.for_company(company).select_related("actor", "branch")
+        if action:
+            qs = qs.filter(action=action)
+        if date_from:
+            qs = qs.filter(created_at__date__gte=date_from)
+        if date_to:
+            qs = qs.filter(created_at__date__lte=date_to)
+        if search:
+            term = search.strip()
+            qs = qs.filter(
+                Q(action__icontains=term)
+                | Q(target_type__icontains=term)
+                | Q(target_id__icontains=term)
+                | Q(actor__email__icontains=term)
+                | Q(actor__full_name__icontains=term)
+            )
+        safe_limit = max(1, min(int(limit or 200), 500))
+        return qs.order_by("-created_at")[:safe_limit]

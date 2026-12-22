@@ -1,14 +1,28 @@
 from django.urls import path
 from apps.tenants.views import (
+    BackupDownloadView,
+    BackupListCreateView,
+    BackupRestoreView,
+    BackupScheduleView,
     BranchDetailView,
     BranchListCreateView,
+    CompanyLogoView,
     CompanySettingsView,
     ExchangeRateListCreateView,
+    SubscriptionActivateView,
+    SubscriptionOverviewView,
 )
 
 urlpatterns = [
     path("company/", CompanySettingsView.as_view(), name="company-settings"),
+    path("company/logo/", CompanyLogoView.as_view(), name="company-logo"),
     path("exchange-rates/", ExchangeRateListCreateView.as_view(), name="exchange-rate-list"),
     path("branches/", BranchListCreateView.as_view(), name="branch-list"),
     path("branches/<uuid:branch_id>/", BranchDetailView.as_view(), name="branch-detail"),
+    path("subscription/", SubscriptionOverviewView.as_view(), name="company-subscription"),
+    path("subscription/activate/", SubscriptionActivateView.as_view(), name="company-subscription-activate"),
+    path("backups/", BackupListCreateView.as_view(), name="company-backups"),
+    path("backups/schedule/", BackupScheduleView.as_view(), name="company-backups-schedule"),
+    path("backups/<uuid:backup_id>/download/", BackupDownloadView.as_view(), name="company-backup-download"),
+    path("backups/<uuid:backup_id>/restore/", BackupRestoreView.as_view(), name="company-backup-restore"),
 ]
