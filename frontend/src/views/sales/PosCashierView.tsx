@@ -206,22 +206,7 @@ export const PosCashierView: React.FC = () => {
           <div className="pos-products-grid">
             {(catalog?.products ?? []).map((p) => {
               const availNum = Number(p.available_quantity);
-              useEffect(() => {
-    const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'F9') {
-        e.preventDefault();
-        if (cart.length > 0 && !busy && !invalidCartError) {
-          void handleCheckout();
-        } else if (lastCompletedInvoice) {
-          setCompletedInvoice(lastCompletedInvoice);
-        }
-      }
-    };
-    window.addEventListener('keydown', onKeyDown);
-    return () => window.removeEventListener('keydown', onKeyDown);
-  }, [busy, cart.length, invalidCartError, lastCompletedInvoice]);
-
-  return (
+              return (
                 <button
                   key={p.id}
                   type="button"
