@@ -255,6 +255,7 @@ export const TopbarControls: React.FC<TopbarControlsProps> = ({
         onClick={() => {
           setNotifOpen((o) => !o);
           setProfileOpen(false);
+          setToast(null);
         }}
         aria-label={t('topbarMenu.notifications')}
         data-testid="topbar-notif-btn"

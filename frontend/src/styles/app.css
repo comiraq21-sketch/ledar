@@ -2167,8 +2167,15 @@ html[dir="ltr"] .daily-table td[dir="ltr"] {
   .breadcrumb-bar,
   .topbar .icon-btn,
   .topbar .context-label,
+  .topbar .lang-switcher,
   .topbar-profile-name {
     display: none;
+  }
+
+  .topbar .branch-select {
+    max-width: 118px;
+    font-size: 12px;
+    padding-inline: 6px;
   }
 
   .topbar-popover {
