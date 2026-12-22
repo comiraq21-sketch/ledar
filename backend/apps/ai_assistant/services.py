@@ -137,11 +137,12 @@ class AIAssistantService:
             parts = []
             for item in d.get("debts", []):
                 role_lbl = "عميل" if item["contact_type"] == "CUSTOMER" else "مورد"
+                cid = item.get("contact_id") or item.get("id")
                 breakdown.append(
                     {
                         "label": f"{item['name']} ({role_lbl})",
                         "value": f"{item['balance_iqd']} IQD",
-                        "target_tab": f"contact:{item['id']}",
+                        "target_tab": f"contact:{cid}",
                         "target_label": item["name"],
                     }
                 )
@@ -494,14 +495,15 @@ class AIAssistantService:
         debts = ContactService.get_debts_overview(company=company, membership=membership)
         for d in debts.get("debts", []):
             if d["contact_type"] == "CUSTOMER" and d.get("is_overdue"):
+                cid = d.get("contact_id") or d.get("id")
                 alerts.append(
                     {
-                        "id": f"overdue-{d['id']}",
+                        "id": f"overdue-{cid}",
                         "category": "OVERDUE_CUSTOMER",
                         "severity": "HIGH",
                         "title": f"عميل متأخر عن السداد: {d['name']}",
                         "detail": f"متبقي {Decimal(d['balance_iqd']):,.0f} د.ع — متأخر {d['days_overdue']} يوم عن استحقاق {d['oldest_doc_number']}.",
-                        "target_tab": f"contact:{d['id']}",
+                        "target_tab": f"contact:{cid}",
                         "target_label": d["name"],
                     }
                 )
