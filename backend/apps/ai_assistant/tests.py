@@ -90,7 +90,7 @@ class Phase10AIAssistantTests(TestCase):
             reorder_level=Decimal("10.000"), is_active=True,
         )
         StockMovement.objects.create(
-            company=self.company, warehouse=wh, product=p_ok,
+            company=self.company, branch=self.br1, warehouse=wh, product=p_ok,
             movement_type=StockMovement.MovementType.OPENING_IN, movement_date=date.today(),
             quantity_in=Decimal("154.000"), quantity_out=Decimal("0.000"),
             unit_cost_iqd=Decimal("30000.00"), created_by=self.owner,
@@ -107,7 +107,7 @@ class Phase10AIAssistantTests(TestCase):
             reorder_level=Decimal("10.000"), is_active=True,
         )
         StockMovement.objects.create(
-            company=self.company, warehouse=wh, product=p_low,
+            company=self.company, branch=self.br1, warehouse=wh, product=p_low,
             movement_type=StockMovement.MovementType.PURCHASE_IN, movement_date=date.today(),
             quantity_in=Decimal("4.000"), quantity_out=Decimal("0.000"),
             unit_cost_iqd=Decimal("12000.00"), created_by=self.owner,
