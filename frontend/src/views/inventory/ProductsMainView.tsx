@@ -670,15 +670,15 @@ export const ProductsMainView: React.FC<ProductsMainViewProps> = ({
                   </div>
                   <div className="mobile-card-grid">
                     <div>
-                      <span>{t('inventory.table.total')}</span>
+                      <span>{t('inventory.totalQty')}</span>
                       <strong dir="ltr">{formatDecimalString(p.total_quantity, true)}</strong>
                     </div>
                     <div>
-                      <span>{t('inventory.table.retailPrice')}</span>
+                      <span>{t('inventory.retailIqd')}</span>
                       <strong dir="ltr">{formatDecimalString(p.retail_price_iqd, true)} {t('common.iqdShort')}</strong>
                     </div>
                     <div>
-                      <span>{t('inventory.table.stockValue')}</span>
+                      <span>{t('inventory.stockValue')}</span>
                       <strong dir="ltr">{formatDecimalString(p.total_value_iqd, true)} {t('common.iqdShort')}</strong>
                     </div>
                   </div>
