@@ -8,7 +8,6 @@ import {
   ChevronRight,
   Landmark,
   LayoutDashboard,
-  LogOut,
   Menu,
   Package,
   Search,
@@ -244,7 +243,7 @@ function getInitials(name: string): string {
 
 export const AppShell: React.FC = () => {
   const { t, dir } = useI18n();
-  const { session, hasPermission, switchBranch, selectCompany, logout } = useAuth();
+  const { session, hasPermission, switchBranch, selectCompany } = useAuth();
 
   const [isMobile, setIsMobile] = useState<boolean>(() => window.innerWidth < 768);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
@@ -920,47 +919,11 @@ export const AppShell: React.FC = () => {
         <div className="sidebar-footer">
           <div className="sidebar-version-box">
             <div style={{ fontWeight: 700, color: '#ffffff' }}>
-              {t('common.version')} {session?.app_version ?? '0.3.1-nav-tabs'}
+              {t('common.version')} {session?.app_version ?? '1.0.4-sidebar-clean'}
             </div>
             <div style={{ fontSize: 11, color: '#94a3b8', marginTop: 2 }}>
-              {session?.build_date ?? '2026-12-21'}
+              {session?.build_date ?? '2026-12-22'}
             </div>
-          </div>
-
-          <div className="sidebar-user-row">
-            <div style={{ display: 'flex', alignItems: 'center', gap: 10, minWidth: 0 }}>
-              <span className="avatar-circle">{initials}</span>
-              <div className="sidebar-user-meta" style={{ minWidth: 0 }}>
-                <div
-                  style={{
-                    fontSize: 13,
-                    fontWeight: 700,
-                    color: '#ffffff',
-                    overflow: 'hidden',
-                    textOverflow: 'ellipsis',
-                    whiteSpace: 'nowrap',
-                  }}
-                >
-                  {userName}
-                </div>
-                {session?.role && (
-                  <div style={{ fontSize: 11.5, color: '#94a3b8' }}>
-                    {t(`roles.${session.role}`)}
-                  </div>
-                )}
-              </div>
-            </div>
-            <button
-              type="button"
-              className="icon-btn"
-              style={{ color: '#cbd5e1' }}
-              onClick={() => void logout()}
-              title={t('topbar.logout')}
-              aria-label={t('topbar.logout')}
-              data-testid="logout-btn"
-            >
-              <LogOut size={17} />
-            </button>
           </div>
         </div>
       </aside>
