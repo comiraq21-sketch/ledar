@@ -42,6 +42,7 @@ class CompanySettingsView(APIView):
             default_language=d.get("default_language"),
             invoice_footer_note=d.get("invoice_footer_note"),
             print_template=d.get("print_template"),
+            print_settings=d.get("print_settings"),
             actor=request.user,
             branch=request.tenant_branch,
             request=request,

@@ -65,6 +65,7 @@ class CompanySerializer(serializers.ModelSerializer):
             "default_language",
             "invoice_footer_note",
             "print_template",
+            "print_settings",
             "logo_url",
             "auto_backup_enabled",
             "auto_backup_frequency",
@@ -94,3 +95,4 @@ class CompanyUpdateSerializer(serializers.Serializer):
     default_language = serializers.ChoiceField(choices=["ar", "en", "ckb"], required=False)
     invoice_footer_note = serializers.CharField(required=False, allow_blank=True)
     print_template = serializers.ChoiceField(choices=["A4", "THERMAL_80"], required=False)
+    print_settings = serializers.JSONField(required=False)

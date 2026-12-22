@@ -18,6 +18,7 @@ class Company(TimeStampedModel):
     default_language = models.CharField(max_length=10, default="ar")
     invoice_footer_note = models.TextField(blank=True, default="")
     print_template = models.CharField(max_length=20, default="A4")
+    print_settings = models.JSONField(default=dict, blank=True)
     logo_data = models.BinaryField(null=True, blank=True)
     logo_content_type = models.CharField(max_length=50, blank=True, default="")
     logo_updated_at = models.DateTimeField(null=True, blank=True)

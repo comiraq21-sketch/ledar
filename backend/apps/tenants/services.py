@@ -52,6 +52,7 @@ class CompanyService:
         default_language: str | None = None,
         invoice_footer_note: str | None = None,
         print_template: str | None = None,
+        print_settings: dict | None = None,
         actor,
         branch=None,
         request=None,
@@ -79,6 +80,11 @@ class CompanyService:
                 if getattr(company, field_name) != clean_v:
                     changes[field_name] = {"from": getattr(company, field_name), "to": clean_v}
                     setattr(company, field_name, clean_v)
+        if isinstance(print_settings, dict):
+            merged = dict(company.print_settings or {})
+            merged.update(print_settings)
+            company.print_settings = merged
+            changes["print_settings"] = True
         if changes:
             company.save()
             AuditService.log(

@@ -62,6 +62,7 @@ import {
   CompanyProfilePrintView,
   SubscriptionView,
 } from '../views/settings/SettingsPhase09Views';
+import { PrintStudioView } from '../views/settings/PrintStudioView';
 import { PosCashierView } from '../views/sales/PosCashierView';
 import {
   CustomerReceiptsView,
@@ -756,7 +757,7 @@ export const AppShell: React.FC = () => {
       return <CompanyProfilePrintView key="profile" mode="profile" />;
     }
     if (id === 'settings.invoices_print') {
-      return <CompanyProfilePrintView key="print" mode="print" />;
+      return <PrintStudioView key="print-studio" />;
     }
     if (id === 'settings.languages_currencies') {
       return <SettingsView key="lang" initialSubTab="company" onDirtyChange={(d) => setTabDirty(id, d)} />;
