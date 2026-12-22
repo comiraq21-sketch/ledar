@@ -72,7 +72,7 @@ class Phase10AIAssistantTests(TestCase):
     def test_low_stock_alert_and_suggestion_only_when_qty_at_or_below_reorder(self):
         from datetime import date
         from decimal import Decimal
-        from apps.inventory.models import Product, StockMovement, UnitOfMeasure, Warehouse
+        from apps.inventory.models import InventoryDocument, Product, StockMovement, UnitOfMeasure, Warehouse
         from apps.inventory.services import InventorySetupService
 
         SubscriptionService.activate_plan(
@@ -82,6 +82,11 @@ class Phase10AIAssistantTests(TestCase):
         InventorySetupService.ensure_defaults(company=self.company)
         unit = UnitOfMeasure.objects.for_company(self.company).first()
         wh = Warehouse.objects.for_company(self.company).first()
+        doc = InventoryDocument.objects.create(
+            company=self.company, branch=self.br1, doc_number="TEST-OPN-AI-1",
+            doc_type=InventoryDocument.DocType.OPENING, doc_date=date.today(),
+            warehouse=wh, created_by=self.owner,
+        )
 
         # Product A: qty 154, reorder 10 -> must produce ZERO alert and ZERO purchase suggestion
         p_ok = Product.objects.create(
@@ -90,7 +95,7 @@ class Phase10AIAssistantTests(TestCase):
             reorder_level=Decimal("10.000"), is_active=True,
         )
         StockMovement.objects.create(
-            company=self.company, branch=self.br1, warehouse=wh, product=p_ok,
+            company=self.company, branch=self.br1, document=doc, warehouse=wh, product=p_ok,
             movement_type=StockMovement.MovementType.OPENING_IN, movement_date=date.today(),
             quantity_in=Decimal("154.000"), quantity_out=Decimal("0.000"),
             unit_cost_iqd=Decimal("30000.00"), created_by=self.owner,
@@ -107,7 +112,7 @@ class Phase10AIAssistantTests(TestCase):
             reorder_level=Decimal("10.000"), is_active=True,
         )
         StockMovement.objects.create(
-            company=self.company, branch=self.br1, warehouse=wh, product=p_low,
+            company=self.company, branch=self.br1, document=doc, warehouse=wh, product=p_low,
             movement_type=StockMovement.MovementType.PURCHASE_IN, movement_date=date.today(),
             quantity_in=Decimal("4.000"), quantity_out=Decimal("0.000"),
             unit_cost_iqd=Decimal("12000.00"), created_by=self.owner,
