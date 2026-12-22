@@ -1,6 +1,7 @@
 import {
   buildExternalPreviewDocument,
   escapeHtmlText,
+  inspectTablePlaceholderContext,
   renderExternalTemplate,
 } from './externalPrintTemplates';
 
@@ -262,7 +263,52 @@ export function renderSalesInvoiceDocument(
   const logoHtml = cfg.show_logo ? buildConstrainedLogoHtml(company, cfg.primary_color, isThermal) : '';
   const todayStr = new Date().toISOString().slice(0, 10);
 
-  // Build canonical items table HTML
+  // Build canonical rows HTML (never duplicates <thead> when injected inside an existing <table>/<tbody>)
+  const buildInvoiceRowsHtml = (includeTaxCol: boolean) =>
+    invoice.lines
+      .map((ln) => {
+        if (includeTaxCol) {
+          return `<tr>
+            <td dir="ltr" style="padding:7px 8px;border-bottom:1px solid #e2e8f0;font-variant-numeric:tabular-nums">${escapeHtmlText(ln.code || '—')}</td>
+            <td style="padding:7px 8px;border-bottom:1px solid #e2e8f0;font-weight:700">${escapeHtmlText(ln.name)}</td>
+            <td dir="ltr" style="padding:7px 8px;border-bottom:1px solid #e2e8f0;font-variant-numeric:tabular-nums">${escapeHtmlText(ln.qty)}</td>
+            <td dir="ltr" style="padding:7px 8px;border-bottom:1px solid #e2e8f0;font-variant-numeric:tabular-nums">${escapeHtmlText(ln.price)}</td>
+            <td dir="ltr" style="padding:7px 8px;border-bottom:1px solid #e2e8f0;font-variant-numeric:tabular-nums">0</td>
+            <td dir="ltr" style="padding:7px 8px;border-bottom:1px solid #e2e8f0;font-weight:800;font-variant-numeric:tabular-nums">${escapeHtmlText(ln.total)}</td>
+          </tr>`;
+        }
+        return `<tr>${cfg.columns_order
+          .map((c) => {
+            if (c === 'product') {
+              const thumb = cfg.show_product_image
+                ? `<span style="width:22px;height:22px;border-radius:5px;background:#e2e8f0;display:inline-flex;align-items:center;justify-content:center;font-size:10px;font-weight:800;color:${cfg.primary_color};flex-shrink:0">P</span>`
+                : '';
+              const bc =
+                cfg.show_barcode && (ln.barcode || ln.code)
+                  ? `<div style="font-size:10px;color:#64748b;font-family:monospace" dir="ltr">|||| ${escapeHtmlText(
+                      ln.barcode || ln.code
+                    )}</div>`
+                  : '';
+              return `<td style="padding:7px 8px;border-bottom:1px solid #e2e8f0;vertical-align:middle"><div style="display:flex;align-items:center;gap:6px">${thumb}<div><div style="font-weight:700">${escapeHtmlText(
+                ln.name
+              )}</div>${bc}</div></div></td>`;
+            }
+            const val =
+              c === 'code'
+                ? ln.code || '—'
+                : c === 'qty'
+                ? ln.qty
+                : c === 'price'
+                ? ln.price
+                : ln.total;
+            return `<td dir="ltr" style="padding:7px 8px;border-bottom:1px solid #e2e8f0;font-weight:${
+              c === 'total' ? 800 : 500
+            };font-variant-numeric:tabular-nums">${escapeHtmlText(val)}</td>`;
+          })
+          .join('')}</tr>`;
+      })
+      .join('');
+
   const itemsTableHtml = `<table>
     <thead>
       <tr>
@@ -277,45 +323,16 @@ export function renderSalesInvoiceDocument(
       </tr>
     </thead>
     <tbody>
-      ${invoice.lines
-        .map(
-          (ln) =>
-            `<tr>${cfg.columns_order
-              .map((c) => {
-                if (c === 'product') {
-                  const thumb = cfg.show_product_image
-                    ? `<span style="width:22px;height:22px;border-radius:5px;background:#e2e8f0;display:inline-flex;align-items:center;justify-content:center;font-size:10px;font-weight:800;color:${cfg.primary_color};flex-shrink:0">P</span>`
-                    : '';
-                  const bc =
-                    cfg.show_barcode && (ln.barcode || ln.code)
-                      ? `<div style="font-size:10px;color:#64748b;font-family:monospace" dir="ltr">|||| ${escapeHtmlText(
-                          ln.barcode || ln.code
-                        )}</div>`
-                      : '';
-                  return `<td style="padding:7px 8px;border-bottom:1px solid #e2e8f0;vertical-align:middle"><div style="display:flex;align-items:center;gap:6px">${thumb}<div><div style="font-weight:700">${escapeHtmlText(
-                    ln.name
-                  )}</div>${bc}</div></div></td>`;
-                }
-                const val =
-                  c === 'code'
-                    ? ln.code || '—'
-                    : c === 'qty'
-                    ? ln.qty
-                    : c === 'price'
-                    ? ln.price
-                    : ln.total;
-                return `<td dir="ltr" style="padding:7px 8px;border-bottom:1px solid #e2e8f0;font-weight:${
-                  c === 'total' ? 800 : 500
-                };font-variant-numeric:tabular-nums">${escapeHtmlText(val)}</td>`;
-              })
-              .join('')}</tr>`
-        )
-        .join('')}
+      ${buildInvoiceRowsHtml(false)}
     </tbody>
   </table>`;
 
-  // If external imported template is enabled, render it directly with the exact same placeholders!
+  // If external imported template is enabled, render it directly with smart single-header table injection!
   if (cfg.external_template_enabled && cfg.external_template_html?.trim()) {
+    const ctx = inspectTablePlaceholderContext(cfg.external_template_html, 'items_table');
+    const itemsSlotHtml = ctx.insideTable
+      ? buildInvoiceRowsHtml(ctx.headerColCount === 6)
+      : itemsTableHtml;
     const rendered = renderExternalTemplate(cfg.external_template_html, {
       company_name: company.name || 'LEDAR | ليدار',
       company_logo: logoHtml,
@@ -324,9 +341,10 @@ export function renderSalesInvoiceDocument(
       company_tax_id: company.tax_number || '',
       invoice_number: invoice.invoice_number,
       invoice_date: invoice.invoice_date,
+      status: invoice.status_label,
       branch_name: invoice.branch_name,
       customer_name: invoice.customer_name,
-      items_table: itemsTableHtml,
+      items_table: itemsSlotHtml,
       subtotal: invoice.subtotal,
       discount: invoice.discount,
       total: invoice.total,
@@ -569,6 +587,20 @@ export function renderReportDocument(
   const pageLabel = report.pageLabel || '1 / 1';
   const logoHtml = cfg.show_logo ? buildConstrainedLogoHtml(company, cfg.primary_color, false) : '';
 
+  const reportRowsHtml = report.rows
+    .map(
+      (r) =>
+        `<tr>${r
+          .map(
+            (c) =>
+              `<td style="border-bottom:1px solid #e2e8f0;padding:7px 10px;font-variant-numeric:tabular-nums">${escapeHtmlText(
+                c
+              )}</td>`
+          )
+          .join('')}</tr>`
+    )
+    .join('');
+
   const tableHtml = `<table>
     <thead>
       <tr>
@@ -583,23 +615,12 @@ export function renderReportDocument(
       </tr>
     </thead>
     <tbody>
-      ${report.rows
-        .map(
-          (r) =>
-            `<tr>${r
-              .map(
-                (c) =>
-                  `<td style="border-bottom:1px solid #e2e8f0;padding:7px 10px;font-variant-numeric:tabular-nums">${escapeHtmlText(
-                    c
-                  )}</td>`
-              )
-              .join('')}</tr>`
-        )
-        .join('')}
+      ${reportRowsHtml}
     </tbody>
   </table>`;
 
   if (cfg.external_template_enabled && cfg.external_template_html?.trim()) {
+    const repCtx = inspectTablePlaceholderContext(cfg.external_template_html, 'table_html');
     const rendered = renderExternalTemplate(cfg.external_template_html, {
       company_name: company.name || 'LEDAR | ليدار',
       company_logo: logoHtml,
@@ -608,7 +629,7 @@ export function renderReportDocument(
       report_title: report.title,
       header_note: cfg.header_note || report.subtitle || '',
       print_date: printDate,
-      table_html: tableHtml,
+      table_html: repCtx.insideTable ? reportRowsHtml : tableHtml,
       footer_note: cfg.footer_note || 'LEDAR | ليدار',
       page_number: pageLabel,
     });

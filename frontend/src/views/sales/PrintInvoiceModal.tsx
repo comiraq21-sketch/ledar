@@ -26,6 +26,9 @@ export const PrintInvoiceModal: React.FC<PrintInvoiceModalProps> = ({
   const { session } = useAuth();
 
   const statusLabel = useMemo(() => {
+    const listKey = `sales.invoices.statuses.${invoice.status}`;
+    const listTranslated = t(listKey);
+    if (listTranslated && listTranslated !== listKey) return listTranslated;
     const key = `printStudio.status${invoice.status}`;
     const translated = t(key);
     return translated && translated !== key ? translated : invoice.status;

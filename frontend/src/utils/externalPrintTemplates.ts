@@ -13,6 +13,7 @@ export const INVOICE_TEMPLATE_VARS: TemplatePlaceholderDef[] = [
   { token: '{{company_tax_id}}', ar: 'الرقم الضريبي', en: 'Tax Number', ckb: 'ژمارەی باج' },
   { token: '{{invoice_number}}', ar: 'رقم الفاتورة', en: 'Invoice Number', ckb: 'ژمارەی پسوولە' },
   { token: '{{invoice_date}}', ar: 'تاريخ الفاتورة', en: 'Invoice Date', ckb: 'بەرواری پسوولە' },
+  { token: '{{status}}', ar: 'حالة الفاتورة', en: 'Invoice Status', ckb: 'دۆخی پسوولە' },
   { token: '{{branch_name}}', ar: 'اسم الفرع', en: 'Branch Name', ckb: 'ناوی لق' },
   { token: '{{customer_name}}', ar: 'اسم العميل', en: 'Customer Name', ckb: 'ناوی کڕیار' },
   { token: '{{items_table}}', ar: 'جدول البنود الكامل', en: 'Items Table HTML', ckb: 'خشتەی بابەتەکان' },
@@ -121,6 +122,35 @@ export function sanitizeTemplateHtmlClient(rawHtml: string): string {
     .replace(/\s+on[a-z0-9_-]+\s*=\s*(?:"[^"]*"|'[^']*'|[^\s>]+)/gi, '')
     .replace(/(href|src|action|xlink:href)\s*=\s*(["']?)\s*(?:javascript|vbscript|data\s*:\s*text\/html|data\s*:\s*application)[^"'\s>]*\2/gi, '$1="#"')
     .replace(/(?:@import\b[^;]*;?|expression\s*\([^)]*\)|behavior\s*:[^;"']*;?|-moz-binding\s*:[^;"']*;?)/gi, '');
+}
+
+/**
+ * Detects whether a placeholder token (e.g. {{items_table}} or {{table_html}})
+ * sits inside an already-opened <table> or <tbody> in an external template.
+ * Returns { insideTable, headerColCount } so we never emit a nested <table> or duplicate <thead>!
+ */
+export function inspectTablePlaceholderContext(
+  templateHtml: string,
+  tokenName: string
+): { insideTable: boolean; headerColCount: number } {
+  const re = new RegExp(`\\{\\{\\s*${tokenName}\\s*\\}\\}`, 'i');
+  const match = re.exec(templateHtml);
+  if (!match) return { insideTable: false, headerColCount: 0 };
+
+  const before = templateHtml.slice(0, match.index);
+  const lastTableOpen = before.toLowerCase().lastIndexOf('<table');
+  const lastTableClose = before.toLowerCase().lastIndexOf('</table');
+  const insideTable = lastTableOpen > lastTableClose;
+  if (!insideTable) return { insideTable: false, headerColCount: 0 };
+
+  const tableChunk = before.slice(lastTableOpen);
+  const theadMatch = tableChunk.match(/<thead\b[^>]*>([\s\S]*?)<\/thead>/i);
+  const headerSource = theadMatch ? theadMatch[1] : tableChunk;
+  const thMatches = headerSource.match(/<th\b[^>]*>/gi);
+  return {
+    insideTable: true,
+    headerColCount: thMatches ? thMatches.length : 0,
+  };
 }
 
 export function renderExternalTemplate(

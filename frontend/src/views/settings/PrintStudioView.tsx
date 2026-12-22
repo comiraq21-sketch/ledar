@@ -21,6 +21,7 @@ import {
   buildExternalPreviewDocument,
   downloadSampleTemplate,
   escapeHtmlText,
+  inspectTablePlaceholderContext,
   INVOICE_TEMPLATE_VARS,
   renderExternalTemplate,
   REPORT_TEMPLATE_VARS,
@@ -315,15 +316,19 @@ export const PrintStudioView: React.FC = () => {
 
   const renderSampleInvoiceExternalHtml = () => {
     if (!invCfg.external_template_enabled || !invCfg.external_template_html?.trim()) return '';
-    const itemsTable = `<table>
-      <thead><tr>${invCfg.columns_order.map((c) => `<th>${escapeHtmlText(colLabels[c])}</th>`).join('')}</tr></thead>
-      <tbody>${SAMPLE_LINES.map(
-        (ln) =>
-          `<tr>${invCfg.columns_order
+    const ctx = inspectTablePlaceholderContext(invCfg.external_template_html, 'items_table');
+    const rowsHtml = SAMPLE_LINES.map((ln) =>
+      ctx.insideTable && ctx.headerColCount === 6
+        ? `<tr><td dir="ltr">${escapeHtmlText(ln.code)}</td><td>${escapeHtmlText(ln.name)}</td><td dir="ltr">${escapeHtmlText(ln.qty)}</td><td dir="ltr">${escapeHtmlText(ln.price)}</td><td dir="ltr">0</td><td dir="ltr">${escapeHtmlText(ln.total)}</td></tr>`
+        : `<tr>${invCfg.columns_order
             .map((c) => `<td>${escapeHtmlText(c === 'product' ? ln.name : ln[c as keyof typeof ln])}</td>`)
             .join('')}</tr>`
-      ).join('')}</tbody>
-    </table>`;
+    ).join('');
+    const itemsTable = ctx.insideTable
+      ? rowsHtml
+      : `<table><thead><tr>${invCfg.columns_order
+          .map((c) => `<th>${escapeHtmlText(colLabels[c])}</th>`)
+          .join('')}</tr></thead><tbody>${rowsHtml}</tbody></table>`;
     return renderExternalTemplate(invCfg.external_template_html, {
       company_name: company?.name || 'TEST - شركة ليدار التجريبية',
       company_logo: invCfg.show_logo ? buildSampleLogoHtml(invCfg.primary_color) : '',
@@ -332,6 +337,7 @@ export const PrintStudioView: React.FC = () => {
       company_tax_id: company?.tax_number || 'IQ-TAX-2026-0099',
       invoice_number: 'INV-2026-0001',
       invoice_date: '2026-12-22',
+      status: t('sales.invoices.statuses.POSTED'),
       branch_name: 'TEST - فرع بغداد',
       customer_name: 'TEST - أسواق الرافدين',
       items_table: itemsTable,
@@ -348,18 +354,20 @@ export const PrintStudioView: React.FC = () => {
 
   const renderSampleReportExternalHtml = () => {
     if (!repCfg.external_template_enabled || !repCfg.external_template_html?.trim()) return '';
-    const tableHtml = `<table>
+    const repCtx = inspectTablePlaceholderContext(repCfg.external_template_html, 'table_html');
+    const repRows = `<tr><td dir="ltr">1101</td><td>الصندوق</td><td dir="ltr">13,101,000</td><td dir="ltr">3,580,000</td></tr>
+        <tr><td dir="ltr">1104</td><td>المخزون</td><td dir="ltr">28,290,000</td><td dir="ltr">1,690,000</td></tr>
+        <tr style="font-weight:800;background:#f1f5f9"><td colspan="2">${escapeHtmlText(t('reports.col.total'))}</td><td dir="ltr">45,521,000</td><td dir="ltr">45,521,000</td></tr>`;
+    const tableHtml = repCtx.insideTable
+      ? repRows
+      : `<table>
       <thead><tr>
         <th>${escapeHtmlText(t('accounting.chart.code'))}</th>
         <th>${escapeHtmlText(t('accounting.chart.name'))}</th>
         <th>${escapeHtmlText(t('reports.debitTotal'))}</th>
         <th>${escapeHtmlText(t('reports.creditTotal'))}</th>
       </tr></thead>
-      <tbody>
-        <tr><td dir="ltr">1101</td><td>الصندوق</td><td dir="ltr">13,101,000</td><td dir="ltr">3,580,000</td></tr>
-        <tr><td dir="ltr">1104</td><td>المخزون</td><td dir="ltr">28,290,000</td><td dir="ltr">1,690,000</td></tr>
-        <tr style="font-weight:800;background:#f1f5f9"><td colspan="2">${escapeHtmlText(t('reports.col.total'))}</td><td dir="ltr">45,521,000</td><td dir="ltr">45,521,000</td></tr>
-      </tbody>
+      <tbody>${repRows}</tbody>
     </table>`;
     return renderExternalTemplate(repCfg.external_template_html, {
       company_name: company?.name || 'TEST - شركة ليدار التجريبية',
