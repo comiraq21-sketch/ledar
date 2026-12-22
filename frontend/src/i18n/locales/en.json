@@ -943,6 +943,10 @@
     "auditTitle": "Immutable Audit Log",
     "auditSearch": "Search by action, user, or document...",
     "allActions": "All Actions",
-    "immutableNote": "Audit log is read-only and cannot be modified or deleted."
+    "immutableNote": "Audit log is read-only and cannot be modified or deleted.",
+    "companyName": "Company Name",
+    "auditAction": "Action",
+    "auditActor": "User",
+    "auditTarget": "Document / Module"
   }
 }

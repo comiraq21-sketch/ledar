@@ -147,7 +147,7 @@ export const CompanyProfilePrintView: React.FC<{ mode: 'profile' | 'print' }> = 
             <>
               <div className="form-grid" style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: 14 }}>
                 <div className="field">
-                  <label className="field-label">{t('settings.company.name')} *</label>
+                  <label className="field-label">{t('settingsP9.companyName')} *</label>
                   <input className="input" value={name} onChange={(e) => setName(e.target.value)} disabled={!canManage} required />
                 </div>
                 <div className="field">
@@ -621,8 +621,8 @@ export const BackupSecurityView: React.FC = () => {
             <thead>
               <tr>
                 <th>{t('accounting.entry.date')}</th>
-                <th>{t('settings.audit.action')}</th>
-                <th>{t('settings.audit.actor')}</th>
+                <th>{t('settingsP9.auditAction')}</th>
+                <th>{t('settingsP9.auditActor')}</th>
                 <th>IP</th>
               </tr>
             </thead>
@@ -694,7 +694,7 @@ export const AuditLogEnhancedView: React.FC = () => {
   }, [load, session?.active_company?.id]);
 
   const handleExport = (out: 'excel' | 'print') => {
-    const headers = [t('accounting.entry.date'), t('settings.audit.action'), t('settings.audit.actor'), t('settings.audit.target')];
+    const headers = [t('accounting.entry.date'), t('settingsP9.auditAction'), t('settingsP9.auditActor'), t('settingsP9.auditTarget')];
     const rows = logs.map((l) => [l.created_at.slice(0, 19).replace('T', ' '), l.action, l.actor_email ?? '', `${l.target_type} ${l.target_id}`]);
     if (out === 'excel') exportTableToExcel('ledar-audit-log.csv', headers, rows);
     else printTableReport(t('settingsP9.auditTitle'), session?.active_company?.name ?? t('brand.name'), headers, rows, dir);
@@ -730,9 +730,9 @@ export const AuditLogEnhancedView: React.FC = () => {
             <thead>
               <tr>
                 <th>{t('accounting.entry.date')}</th>
-                <th>{t('settings.audit.action')}</th>
-                <th>{t('settings.audit.actor')}</th>
-                <th>{t('settings.audit.target')}</th>
+                <th>{t('settingsP9.auditAction')}</th>
+                <th>{t('settingsP9.auditActor')}</th>
+                <th>{t('settingsP9.auditTarget')}</th>
               </tr>
             </thead>
             <tbody>
