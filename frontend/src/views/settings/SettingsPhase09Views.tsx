@@ -393,6 +393,15 @@ export const SubscriptionView: React.FC = () => {
                 <ul style={{ margin: 0, paddingInlineStart: 18, color: '#334155', fontSize: 13.5, lineHeight: 1.8 }}>
                   <li>{t('settingsP9.maxBranches', { n: p.max_branches })}</li>
                   <li>{t('settingsP9.maxUsers', { n: p.max_users })}</li>
+                  <li
+                    style={{
+                      fontWeight: 700,
+                      color: p.ai_included ? '#059669' : '#94a3b8',
+                    }}
+                    data-testid={`plan-ai-feature-${p.code}`}
+                  >
+                    {p.ai_included ? `✓ ${t('settingsP9.aiIncluded')}` : `✕ ${t('settingsP9.aiExcluded')}`}
+                  </li>
                 </ul>
               </div>
               {canManage && (

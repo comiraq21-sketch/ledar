@@ -931,6 +931,8 @@
     "perMonth": "IQD / month",
     "maxBranches": "Up to {{n}} branches",
     "maxUsers": "Up to {{n}} users",
+    "aiIncluded": "AI Assistant (Report Q&A, Invoice OCR, Smart Alerts, Suggestions)",
+    "aiExcluded": "AI Assistant not included (Pro & Enterprise only)",
     "backupTitle": "Backup & Security",
     "createBackup": "Create Backup Now",
     "backupNotes": "Backup notes (optional)",

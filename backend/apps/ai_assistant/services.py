@@ -475,17 +475,20 @@ class AIAssistantService:
 
         alerts = []
 
-        # A) Low stock / near stockout
+        # A) Low stock / near stockout: ONLY when company total quantity <= reorder_level (and reorder_level > 0)
         inv = ProductService.list_products_with_stock(company=company, membership=membership)
         for p in inv["products"]:
-            if p["stock_status"] in ("LOW_STOCK", "OUT_OF_STOCK"):
+            total_qty = Decimal(str(p["total_quantity"]))
+            reorder = Decimal(str(p["reorder_level"]))
+            if reorder > ZERO and total_qty <= reorder:
+                is_out = total_qty <= ZERO
                 alerts.append(
                     {
                         "id": f"stock-{p['id']}",
                         "category": "LOW_STOCK",
-                        "severity": "HIGH" if p["stock_status"] == "OUT_OF_STOCK" else "MEDIUM",
+                        "severity": "HIGH" if is_out else "MEDIUM",
                         "title": f"تنبيه نقص مخزون: {p['name']}",
-                        "detail": f"الكمية المتوفرة ({Decimal(p['total_quantity']):,.0f}) وصلت أو اقتربت من حد إعادة الطلب ({Decimal(p['reorder_level']):,.0f}).",
+                        "detail": f"الكمية المتوفرة ({total_qty:,.0f}) وصلت أو هبطت تحت حد إعادة الطلب ({reorder:,.0f}).",
                         "target_tab": "inventory.products",
                         "target_label": p["name"],
                     }
@@ -577,12 +580,19 @@ class AIAssistantService:
 
         suggestions = []
         for p in inv["products"]:
-            if p["stock_status"] in ("LOW_STOCK", "OUT_OF_STOCK"):
-                reorder = Decimal(str(p["reorder_level"]))
+            total_qty = Decimal(str(p["total_quantity"]))
+            reorder = Decimal(str(p["reorder_level"]))
+            if reorder > ZERO and total_qty <= reorder:
                 sold_30d = sold_map.get(p["id"], ZERO)
-                suggested_qty = max(Decimal("5.00"), reorder, sold_30d * Decimal("2.00")).quantize(TWO_PLACES)
+                target_stock = max(reorder * Decimal("2.00"), sold_30d * Decimal("2.00"), reorder + Decimal("5.00"))
+                suggested_qty = max(Decimal("1.00"), target_stock - total_qty).quantize(TWO_PLACES, rounding=ROUND_HALF_UP)
                 unit_cost = Decimal(str(p.get("last_purchase_cost_iqd") or p["average_cost_iqd"] or "0"))
                 est_total = (suggested_qty * unit_cost).quantize(TWO_PLACES, rounding=ROUND_HALF_UP)
+                reason = (
+                    f"الكمية الحالية ({total_qty:,.0f}) <= حد إعادة الطلب ({reorder:,.0f}) • "
+                    f"حركة البيع آخر 30 يوماً: {sold_30d:,.0f} • "
+                    f"الكمية المقترحة لتغطية الطلب والوصول إلى {target_stock:,.0f} وحدة بتكلفة آخر شراء ({unit_cost:,.0f} د.ع)."
+                )
                 suggestions.append(
                     {
                         "product_id": p["id"],
@@ -595,6 +605,7 @@ class AIAssistantService:
                         "suggested_qty": _q2(suggested_qty),
                         "unit_cost_iqd": _q2(unit_cost),
                         "estimated_total_iqd": _q2(est_total),
+                        "reason": reason,
                     }
                 )
 

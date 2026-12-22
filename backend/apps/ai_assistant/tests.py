@@ -68,3 +68,55 @@ class Phase10AIAssistantTests(TestCase):
         actions = set(AuditLog.objects.for_company(self.company).values_list("action", flat=True))
         self.assertIn(AuditLog.Action.AI_QUERY, actions)
         self.assertIn(AuditLog.Action.AI_INVOICE_OCR, actions)
+
+    def test_low_stock_alert_and_suggestion_only_when_qty_at_or_below_reorder(self):
+        from datetime import date
+        from decimal import Decimal
+        from apps.inventory.models import Product, StockMovement, UnitOfMeasure, Warehouse
+        from apps.inventory.services import InventorySetupService
+
+        SubscriptionService.activate_plan(
+            company=self.company, membership=self.owner_m, plan_code=CompanySubscription.PlanCode.PRO,
+            duration_months=12, actor=self.owner, active_branch=self.br1,
+        )
+        InventorySetupService.ensure_defaults(company=self.company)
+        unit = UnitOfMeasure.objects.for_company(self.company).first()
+        wh = Warehouse.objects.for_company(self.company).first()
+
+        # Product A: qty 154, reorder 10 -> must produce ZERO alert and ZERO purchase suggestion
+        p_ok = Product.objects.create(
+            company=self.company, code="OK-154", name="Plentiful Product",
+            base_unit=unit, retail_price_iqd=Decimal("50000.00"), wholesale_price_iqd=Decimal("40000.00"),
+            reorder_level=Decimal("10.000"), is_active=True,
+        )
+        StockMovement.objects.create(
+            company=self.company, warehouse=wh, product=p_ok,
+            movement_type=StockMovement.MovementType.OPENING, movement_date=date.today(),
+            quantity_in=Decimal("154.000"), quantity_out=Decimal("0.000"),
+            unit_cost_iqd=Decimal("30000.00"), created_by=self.owner,
+        )
+        alerts_1 = AIAssistantService.get_smart_alerts(company=self.company, membership=self.owner_m)
+        sugg_1 = AIAssistantService.get_purchase_suggestions(company=self.company, membership=self.owner_m)
+        self.assertEqual(alerts_1["count"], 0)
+        self.assertEqual(sugg_1["count"], 0)
+
+        # Product B: qty 4, reorder 10 -> must produce 1 alert and 1 purchase suggestion with reason & cost
+        p_low = Product.objects.create(
+            company=self.company, code="LOW-4", name="Low Stock Product",
+            base_unit=unit, retail_price_iqd=Decimal("20000.00"), wholesale_price_iqd=Decimal("15000.00"),
+            reorder_level=Decimal("10.000"), is_active=True,
+        )
+        StockMovement.objects.create(
+            company=self.company, warehouse=wh, product=p_low,
+            movement_type=StockMovement.MovementType.PURCHASE_IN, movement_date=date.today(),
+            quantity_in=Decimal("4.000"), quantity_out=Decimal("0.000"),
+            unit_cost_iqd=Decimal("12000.00"), created_by=self.owner,
+        )
+        alerts_2 = AIAssistantService.get_smart_alerts(company=self.company, membership=self.owner_m)
+        sugg_2 = AIAssistantService.get_purchase_suggestions(company=self.company, membership=self.owner_m)
+        self.assertEqual(alerts_2["count"], 1)
+        self.assertEqual(sugg_2["count"], 1)
+        self.assertEqual(sugg_2["suggestions"][0]["product_code"], "LOW-4")
+        self.assertEqual(sugg_2["suggestions"][0]["suggested_qty"], "16.00")
+        self.assertEqual(sugg_2["suggestions"][0]["estimated_total_iqd"], "192000.00")
+        self.assertTrue(len(sugg_2["suggestions"][0]["reason"]) > 10)

@@ -469,6 +469,11 @@ export const AIAssistantView: React.FC<AIAssistantViewProps> = ({ mode, onNaviga
                       <div style={{ fontSize: 12.5, color: '#475569' }} dir="ltr">
                         {s.product_code} • {t('ai.sold30d')}: {formatDecimalString(s.sold_last_30d, true)} • {t('ai.suggestedQty')}: <strong>{formatDecimalString(s.suggested_qty, true)}</strong> • {t('ai.estCost')}: <strong>{formatDecimalString(s.estimated_total_iqd, true)} IQD</strong>
                       </div>
+                      {s.reason && (
+                        <div style={{ fontSize: 12, color: '#0f766e', marginTop: 4, fontWeight: 600 }}>
+                          {s.reason}
+                        </div>
+                      )}
                     </div>
                   </div>
                   {canApprove && (

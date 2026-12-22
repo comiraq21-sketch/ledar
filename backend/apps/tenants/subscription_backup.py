@@ -30,6 +30,7 @@ PLANS_CATALOG = [
         "price_iqd": "50000.00",
         "max_branches": 1,
         "max_users": 3,
+        "ai_included": False,
         "features": ["branch_1", "users_3", "accounting", "inventory", "sales_pos", "reports_basic"],
     },
     {
@@ -40,7 +41,8 @@ PLANS_CATALOG = [
         "price_iqd": "150000.00",
         "max_branches": 5,
         "max_users": 15,
-        "features": ["branches_5", "users_15", "all_modules", "full_reports", "backups", "audit_log"],
+        "ai_included": True,
+        "features": ["branches_5", "users_15", "all_modules", "full_reports", "backups", "audit_log", "ai_assistant"],
     },
     {
         "code": CompanySubscription.PlanCode.ENTERPRISE,
@@ -50,7 +52,8 @@ PLANS_CATALOG = [
         "price_iqd": "400000.00",
         "max_branches": 50,
         "max_users": 200,
-        "features": ["branches_50", "users_200", "all_modules", "priority_support", "daily_backups", "audit_log"],
+        "ai_included": True,
+        "features": ["branches_50", "users_200", "all_modules", "priority_support", "daily_backups", "audit_log", "ai_assistant"],
     },
 ]
 
