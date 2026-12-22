@@ -14,7 +14,7 @@ import {
   ShieldCheck,
   Upload,
 } from 'lucide-react';
-import { ApiError, apiRequest } from '../../api/client';
+import { ApiError, apiRequest, apiUpload } from '../../api/client';
 import { useAuth } from '../../context/AuthContext';
 import { useI18n } from '../../i18n/I18nContext';
 import {
@@ -229,17 +229,14 @@ export const PrintStudioView: React.FC = () => {
       const form = new FormData();
       form.append('file', file);
       form.append('target', activeTab);
-      const res = await apiRequest<{
+      const res = await apiUpload<{
         valid: boolean;
         name: string;
         target: 'invoice' | 'report';
         html: string;
         warnings: string[];
         config_patch?: Record<string, unknown> | null;
-      }>('/api/v1/tenants/company/print-template/validate/', {
-        method: 'POST',
-        body: form,
-      });
+      }>('/api/v1/tenants/company/print-template/validate/', form);
 
       if (res.warnings?.length) {
         setExtWarnings(res.warnings);
@@ -514,10 +511,10 @@ export const PrintStudioView: React.FC = () => {
 
         <button
           type="button"
-          className={showImportPanel ? 'btn-ref-navy' : 'btn-ref-outline'}
+          className={showImportPanel ? 'btn-ref-teal' : 'btn-ref-outline'}
           onClick={() => setShowImportPanel((v) => !v)}
           data-testid={activeTab === 'invoice' ? 'import-external-invoice-btn' : 'import-external-report-btn'}
-          style={{ borderColor: '#0d9488', color: showImportPanel ? '#fff' : '#0b2142', fontWeight: 700 }}
+          style={showImportPanel ? { fontWeight: 700 } : { borderColor: '#0d9488', color: '#0b2142', fontWeight: 700 }}
         >
           <FileUp size={15} />
           <span>{t('printStudio.importExternalBtn')}</span>
@@ -674,9 +671,9 @@ export const PrintStudioView: React.FC = () => {
 
       {/* TAB 1: SALES INVOICE PRINT DESIGN */}
       {activeTab === 'invoice' && (
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(320px, 1fr))', gap: 18, alignItems: 'start' }}>
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 300px), 1fr))', gap: 18, alignItems: 'start', maxWidth: '100%' }}>
           {/* Controls Panel */}
-          <div className="ref-card ref-card-pad" style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
+          <div className="ref-card ref-card-pad" style={{ display: 'flex', flexDirection: 'column', gap: 14, minWidth: 0, maxWidth: '100%' }}>
             <div className="form-grid" style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(140px, 1fr))', gap: 10 }}>
               <div className="field" style={{ marginBottom: 0 }}>
                 <label className="field-label">{t('settingsP9.printTemplate')}</label>
@@ -908,9 +905,9 @@ export const PrintStudioView: React.FC = () => {
 
       {/* TAB 2: REPORTS & VOUCHERS PRINT DESIGN */}
       {activeTab === 'report' && (
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(320px, 1fr))', gap: 18, alignItems: 'start' }}>
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 300px), 1fr))', gap: 18, alignItems: 'start', maxWidth: '100%' }}>
           {/* Report Controls */}
-          <div className="ref-card ref-card-pad" style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
+          <div className="ref-card ref-card-pad" style={{ display: 'flex', flexDirection: 'column', gap: 14, minWidth: 0, maxWidth: '100%' }}>
             <div className="form-grid" style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(140px, 1fr))', gap: 10 }}>
               <div className="field" style={{ marginBottom: 0 }}>
                 <label className="field-label">{t('printStudio.fontSize')}</label>
