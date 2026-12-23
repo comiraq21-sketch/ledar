@@ -231,13 +231,18 @@ export const NewSalesInvoiceView: React.FC<NewSalesInvoiceViewProps> = ({
   }
 
   return (
-    <div data-testid="new-sales-invoice-view">
-      <div className="ref-page-header">
-        <div>
-          <h1 className="ref-page-title">{t('sales.invoices.newInvoice')}</h1>
-          <p className="card-subtitle" style={{ marginTop: 4 }}>
-            {catalog ? `${catalog.branch.name} — ${catalog.warehouse.name}` : ''}
-          </p>
+    <div className="sales-pro-view" data-testid="new-sales-invoice-view">
+      <div className="sales-pro-hero">
+        <div className="sales-pro-hero-start">
+          <span className="sales-pro-icon-box" style={{ backgroundColor: '#0d9488' }}>
+            <CheckCircle2 size={20} />
+          </span>
+          <div>
+            <h1 className="ref-page-title">{t('sales.invoices.newInvoice')}</h1>
+            <p className="card-subtitle">
+              {catalog ? `${catalog.branch.name} — ${catalog.warehouse.name}` : ''}
+            </p>
+          </div>
         </div>
 
         <div className="ref-toolbar">

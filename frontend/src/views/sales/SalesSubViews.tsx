@@ -88,9 +88,17 @@ export const SalesReturnsView: React.FC<SalesSubViewNavProps> = ({
   };
 
   return (
-    <div data-testid="sales-returns-view">
-      <div className="ref-page-header">
-        <h1 className="ref-page-title">{t('sales.returns.title')}</h1>
+    <div className="sales-pro-view" data-testid="sales-returns-view">
+      <div className="sales-pro-hero">
+        <div className="sales-pro-hero-start">
+          <span className="sales-pro-icon-box" style={{ backgroundColor: '#d97706' }}>
+            <ArrowRightLeft size={20} />
+          </span>
+          <div>
+            <h1 className="ref-page-title">{t('sales.returns.title')}</h1>
+          </div>
+        </div>
+        <span className="pill-badge pill-amber" dir="ltr">{returns.length}</span>
       </div>
 
       {msg && (
@@ -401,9 +409,17 @@ export const QuotationsView: React.FC<{
   };
 
   return (
-    <div data-testid="sales-quotations-view">
-      <div className="ref-page-header">
-        <h1 className="ref-page-title">{t('sales.quotations.title')}</h1>
+    <div className="sales-pro-view" data-testid="sales-quotations-view">
+      <div className="sales-pro-hero">
+        <div className="sales-pro-hero-start">
+          <span className="sales-pro-icon-box" style={{ backgroundColor: '#7c3aed' }}>
+            <Plus size={20} />
+          </span>
+          <div>
+            <h1 className="ref-page-title">{t('sales.quotations.title')}</h1>
+          </div>
+        </div>
+        <span className="pill-badge pill-blue" dir="ltr">{quotations.length}</span>
       </div>
 
       {err && <div className="alert alert-error" style={{ marginBottom: 14 }}>{err}</div>}
@@ -724,9 +740,17 @@ export const CustomerReceiptsView: React.FC<SalesSubViewNavProps> = ({
   };
 
   return (
-    <div data-testid="sales-receipts-view">
-      <div className="ref-page-header">
-        <h1 className="ref-page-title">{t('sales.receipts.title')}</h1>
+    <div className="sales-pro-view" data-testid="sales-receipts-view">
+      <div className="sales-pro-hero">
+        <div className="sales-pro-hero-start">
+          <span className="sales-pro-icon-box" style={{ backgroundColor: '#059669' }}>
+            <CheckCircle2 size={20} />
+          </span>
+          <div>
+            <h1 className="ref-page-title">{t('sales.receipts.title')}</h1>
+          </div>
+        </div>
+        <span className="pill-badge pill-green" dir="ltr">{receipts.length}</span>
       </div>
 
       {msg && (

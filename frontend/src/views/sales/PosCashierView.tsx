@@ -171,14 +171,20 @@ export const PosCashierView: React.FC = () => {
   }
 
   return (
-    <div data-testid="pos-cashier-view">
-      <div className="ref-page-header">
-        <div>
-          <h1 className="ref-page-title">{t('sales.pos.title')}</h1>
-          <p className="card-subtitle" style={{ marginTop: 4 }}>
-            {catalog ? `${catalog.branch.name} — ${catalog.warehouse.name}` : ''}
-          </p>
+    <div className="sales-pro-view" data-testid="pos-cashier-view">
+      <div className="sales-pro-hero">
+        <div className="sales-pro-hero-start">
+          <span className="sales-pro-icon-box" style={{ backgroundColor: '#0b2142' }}>
+            <ShoppingCart size={20} />
+          </span>
+          <div>
+            <h1 className="ref-page-title">{t('sales.pos.title')}</h1>
+            <p className="card-subtitle">
+              {catalog ? `${catalog.branch.name} — ${catalog.warehouse.name}` : ''}
+            </p>
+          </div>
         </div>
+        <span className="pill-badge pill-gold" dir="ltr">F9</span>
       </div>
 
       {error && <div className="alert alert-error" style={{ marginBottom: 14 }}>{error}</div>}
@@ -242,16 +248,7 @@ export const PosCashierView: React.FC = () => {
 
         {/* Cart Panel with Directly Typeable Quantities */}
         <div className="ref-card">
-          <div
-            style={{
-              backgroundColor: '#0b2142',
-              color: '#ffffff',
-              padding: '14px 18px',
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'space-between',
-            }}
-          >
+          <div className="sales-pro-cart-header">
             <span style={{ display: 'inline-flex', alignItems: 'center', gap: 8, fontWeight: 700 }}>
               <ShoppingCart size={17} />
               {t('sales.pos.cart')}

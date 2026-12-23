@@ -4289,3 +4289,170 @@ body,
     display: none;
   }
 }
+
+
+/* ==========================================================================
+   LEDAR Sales Suite Pro Unified Design (v1.0.30-sales-ui-pro)
+   ========================================================================== */
+.sales-pro-view {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  max-width: 100%;
+  min-width: 0;
+}
+
+.sales-pro-hero {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  flex-wrap: wrap;
+  padding: 16px 20px;
+  background: linear-gradient(135deg, #ffffff 0%, #f8fafc 100%);
+  border: 1px solid #dbe4ef;
+  border-radius: 16px;
+  box-shadow: 0 6px 20px rgba(11, 33, 66, 0.065);
+}
+
+.sales-pro-hero-start {
+  display: flex;
+  align-items: center;
+  gap: 13px;
+  min-width: 0;
+}
+
+.sales-pro-icon-box {
+  width: 44px;
+  height: 44px;
+  border-radius: 12px;
+  color: #ffffff;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  box-shadow: 0 6px 14px rgba(11, 33, 66, 0.18);
+}
+
+.sales-pro-hero .ref-page-title {
+  margin: 0;
+  font-size: 20px;
+  font-weight: 800;
+  color: #0b2142;
+  line-height: 1.25;
+}
+
+.sales-pro-hero .card-subtitle {
+  margin: 3px 0 0;
+  font-size: 12.5px;
+  color: #64748b;
+}
+
+.sales-pro-kpi-strip {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 14px;
+}
+
+.sales-pro-kpi {
+  background: #ffffff;
+  border: 1px solid #dbe4ef;
+  border-radius: 14px;
+  padding: 14px 16px;
+  box-shadow: 0 6px 18px rgba(11, 33, 66, 0.06);
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+  transition: transform 0.16s ease, box-shadow 0.16s ease;
+}
+
+.sales-pro-kpi:hover {
+  transform: translateY(-2px);
+  box-shadow: 0 10px 24px rgba(11, 33, 66, 0.1);
+}
+
+.sales-pro-kpi-icon {
+  width: 38px;
+  height: 38px;
+  border-radius: 11px;
+  color: #ffffff;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.sales-pro-kpi-meta {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.sales-pro-kpi-label {
+  font-size: 12px;
+  font-weight: 600;
+  color: #64748b;
+}
+
+.sales-pro-kpi-value {
+  font-size: 16.5px;
+  font-weight: 800;
+  color: #0b2142;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.sales-pro-view .ref-card {
+  border-radius: 15px;
+  border: 1px solid #d7e2ee;
+  box-shadow: 0 8px 24px rgba(11, 33, 66, 0.075);
+}
+
+.sales-pro-view .pos-product-card {
+  border-radius: 14px;
+  border: 1.5px solid #e2e8f0;
+  background: #ffffff;
+  box-shadow: 0 4px 12px rgba(11, 33, 66, 0.05);
+  transition: transform 0.16s ease, border-color 0.16s ease, box-shadow 0.16s ease;
+}
+
+.sales-pro-view .pos-product-card:hover:not(:disabled) {
+  transform: translateY(-2px);
+  border-color: #0d9488;
+  box-shadow: 0 10px 22px rgba(13, 148, 136, 0.16);
+}
+
+.sales-pro-cart-header {
+  background: linear-gradient(135deg, #0b2142 0%, #133666 100%);
+  color: #ffffff;
+  padding: 15px 18px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  border-radius: 14px 14px 0 0;
+}
+
+@media (max-width: 1024px) {
+  .sales-pro-kpi-strip {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 768px) {
+  .sales-pro-hero {
+    padding: 13px 14px;
+    border-radius: 14px;
+  }
+
+  .sales-pro-hero .ref-page-title {
+    font-size: 17px;
+  }
+
+  .sales-pro-kpi-strip {
+    grid-template-columns: 1fr;
+    gap: 10px;
+  }
+}

@@ -144,11 +144,16 @@ export const SalesInvoicesListView: React.FC<SalesInvoicesListViewProps> = ({
   };
 
   return (
-    <div data-testid="sales-invoices-list-view">
-      <div className="ref-page-header">
-        <div>
-          <h1 className="ref-page-title">{t('sales.invoices.title')}</h1>
-          <p className="card-subtitle" style={{ marginTop: 4 }}>{t('sales.invoices.subtitle')}</p>
+    <div className="sales-pro-view" data-testid="sales-invoices-list-view">
+      <div className="sales-pro-hero">
+        <div className="sales-pro-hero-start">
+          <span className="sales-pro-icon-box" style={{ backgroundColor: '#2563eb' }}>
+            <Receipt size={20} />
+          </span>
+          <div>
+            <h1 className="ref-page-title">{t('sales.invoices.title')}</h1>
+            <p className="card-subtitle">{t('sales.invoices.subtitle')}</p>
+          </div>
         </div>
 
         <div className="ref-toolbar">
@@ -186,6 +191,77 @@ export const SalesInvoicesListView: React.FC<SalesInvoicesListViewProps> = ({
           )}
         </div>
       </div>
+
+      {canViewPrices && (
+        <div className="sales-pro-kpi-strip" data-testid="sales-invoices-kpi-strip">
+          <div className="sales-pro-kpi">
+            <span className="sales-pro-kpi-icon" style={{ backgroundColor: '#0b2142' }}>
+              <Receipt size={18} />
+            </span>
+            <div className="sales-pro-kpi-meta">
+              <span className="sales-pro-kpi-label">{t('sales.invoices.title')}</span>
+              <span className="sales-pro-kpi-value" dir="ltr">{invoices.length}</span>
+            </div>
+          </div>
+          <div className="sales-pro-kpi">
+            <span className="sales-pro-kpi-icon" style={{ backgroundColor: '#0d9488' }}>
+              <BookOpen size={18} />
+            </span>
+            <div className="sales-pro-kpi-meta">
+              <span className="sales-pro-kpi-label">{t('sales.invoices.total')}</span>
+              <span className="sales-pro-kpi-value" dir="ltr">
+                {formatDecimalString(
+                  String(
+                    invoices
+                      .filter((i) => i.currency === 'IQD' && i.status !== 'CANCELLED' && i.status !== 'DRAFT')
+                      .reduce((acc, i) => acc + (Number(i.total_amount) || 0), 0)
+                  ),
+                  true
+                )}{' '}
+                {t('common.iqdShort')}
+              </span>
+            </div>
+          </div>
+          <div className="sales-pro-kpi">
+            <span className="sales-pro-kpi-icon" style={{ backgroundColor: '#059669' }}>
+              <Printer size={18} />
+            </span>
+            <div className="sales-pro-kpi-meta">
+              <span className="sales-pro-kpi-label">{t('sales.invoices.paid')}</span>
+              <span className="sales-pro-kpi-value" style={{ color: '#059669' }} dir="ltr">
+                {formatDecimalString(
+                  String(
+                    invoices
+                      .filter((i) => i.currency === 'IQD' && i.status !== 'CANCELLED' && i.status !== 'DRAFT')
+                      .reduce((acc, i) => acc + (Number(i.paid_amount) || 0), 0)
+                  ),
+                  true
+                )}{' '}
+                {t('common.iqdShort')}
+              </span>
+            </div>
+          </div>
+          <div className="sales-pro-kpi">
+            <span className="sales-pro-kpi-icon" style={{ backgroundColor: '#dc2626' }}>
+              <RotateCcw size={18} />
+            </span>
+            <div className="sales-pro-kpi-meta">
+              <span className="sales-pro-kpi-label">{t('sales.invoices.remaining')}</span>
+              <span className="sales-pro-kpi-value" style={{ color: '#dc2626' }} dir="ltr">
+                {formatDecimalString(
+                  String(
+                    invoices
+                      .filter((i) => i.currency === 'IQD' && i.status !== 'CANCELLED' && i.status !== 'DRAFT')
+                      .reduce((acc, i) => acc + (Number(i.remaining_amount) || 0), 0)
+                  ),
+                  true
+                )}{' '}
+                {t('common.iqdShort')}
+              </span>
+            </div>
+          </div>
+        </div>
+      )}
 
       {error && <div className="alert alert-error" style={{ marginBottom: 14 }}>{error}</div>}
 

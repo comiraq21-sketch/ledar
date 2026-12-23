@@ -215,14 +215,19 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
   };
 
   return (
-    <div data-testid={`report-${kind}-view`}>
-      <div className="ref-page-header">
-        <div>
-          <h1 className="ref-page-title">{titleMap[kind]}</h1>
-          <p className="card-subtitle" style={{ marginTop: 4 }}>
-            {session?.active_company?.name}
-            {(kind === 'trial_balance' || kind === 'pnl') && ` • ${t('reports.clickRowDetail')}`}
-          </p>
+    <div className="sales-pro-view" data-testid={`report-${kind}-view`}>
+      <div className="sales-pro-hero">
+        <div className="sales-pro-hero-start">
+          <span className="sales-pro-icon-box" style={{ backgroundColor: kind === 'sales' ? '#c99a3b' : '#0b2142' }}>
+            <Scale size={20} />
+          </span>
+          <div>
+            <h1 className="ref-page-title">{titleMap[kind]}</h1>
+            <p className="card-subtitle">
+              {session?.active_company?.name}
+              {(kind === 'trial_balance' || kind === 'pnl') && ` • ${t('reports.clickRowDetail')}`}
+            </p>
+          </div>
         </div>
         <div className="ref-toolbar">
           {kind !== 'inventory' && kind !== 'debts' && (
