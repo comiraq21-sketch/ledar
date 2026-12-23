@@ -3,6 +3,14 @@
     "name": "LEDAR | ليدار",
     "subtitle": "Cloud Accounting System"
   },
+  "splash": {
+    "tagline": "Integrated Cloud Accounting & Business Management ERP",
+    "stage1": "Initializing secure workspace...",
+    "stage2": "Loading company & branch context...",
+    "stage3": "Preparing executive dashboard & reports...",
+    "stageReady": "Ready",
+    "footer": "Encrypted & Secure Connection • LEDAR | ليدار"
+  },
   "languages": {
     "ar": "العربية",
     "en": "English",

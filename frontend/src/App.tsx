@@ -1,21 +1,47 @@
-import React from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { AuthProvider, useAuth } from './context/AuthContext';
-import { I18nProvider, useI18n } from './i18n/I18nContext';
+import { I18nProvider } from './i18n/I18nContext';
 import { AppShell } from './components/AppShell';
-import { BrandLogo } from './components/BrandLogo';
 import { CompanySelectorScreen } from './components/CompanySelectorScreen';
 import { LoginScreen } from './components/LoginScreen';
+import { SplashLoader } from './components/SplashLoader';
+
+const SPLASH_DURATION_MS = 7000;
 
 const RootRouter: React.FC = () => {
   const { session, loading } = useAuth();
-  const { t } = useI18n();
+  const [splashActive, setSplashActive] = useState(true);
+  const [splashKey, setSplashKey] = useState(0);
+  const wasAuthenticatedRef = useRef<boolean | null>(null);
 
-  if (loading) {
+  const isAuthenticated = Boolean(session?.authenticated);
+
+  useEffect(() => {
+    if (loading) return;
+    if (wasAuthenticatedRef.current === null) {
+      // First resolved auth state on initial app open (splash is already running)
+      wasAuthenticatedRef.current = isAuthenticated;
+      return;
+    }
+    if (!wasAuthenticatedRef.current && isAuthenticated) {
+      // User just signed in -> play 7-second LEDAR splash before entering Dashboard
+      setSplashKey((k) => k + 1);
+      setSplashActive(true);
+    }
+    wasAuthenticatedRef.current = isAuthenticated;
+  }, [loading, isAuthenticated]);
+
+  const handleSplashComplete = useCallback(() => {
+    setSplashActive(false);
+  }, []);
+
+  if (splashActive || loading) {
     return (
-      <div className="auth-page" style={{ alignItems: 'center', justifyContent: 'center', gap: 12 }}>
-        <BrandLogo className="auth-brand-logo" />
-        <div style={{ color: 'var(--ledar-navy)', fontWeight: 600 }}>{t('brand.name')}</div>
-      </div>
+      <SplashLoader
+        key={splashKey}
+        durationMs={SPLASH_DURATION_MS}
+        onComplete={handleSplashComplete}
+      />
     );
   }
 
