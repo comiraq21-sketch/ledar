@@ -4,6 +4,7 @@ import {
   ArrowUpLeft,
   ArrowUpRight,
   BarChart3,
+  BookOpen,
   Building2,
   Calendar,
   CheckCircle2,
@@ -790,65 +791,39 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
         </div>
       </div>
 
-      {/* Compact Company / Branch Context Strip */}
-      <div className="ref-card ref-card-pad" style={{ marginBottom: 18 }}>
-        <div className="meta-strip" style={{ padding: 0, borderBottom: 'none' }}>
-          <div>
-            <div className="meta-item-label">{t('dashboard.currentCompany')}</div>
-            <div className="meta-item-value" data-testid="dashboard-company">
-              {companyName}
-            </div>
-          </div>
-          <div>
-            <div className="meta-item-label">{t('dashboard.currentBranch')}</div>
-            <div className="meta-item-value" data-testid="dashboard-branch">
-              {branchName}
-            </div>
-          </div>
-          <div>
-            <div className="meta-item-label">{t('dashboard.yourRole')}</div>
-            <div className="meta-item-value">{roleKey ? t(roleKey) : '—'}</div>
-          </div>
-          <div>
-            <div className="meta-item-label">{t('dashboard.branchScope')}</div>
-            <div className="meta-item-value">{scopeKey ? t(scopeKey) : '—'}</div>
-          </div>
-        </div>
-      </div>
-
-      {/* Recent Posted Journal Entries Table */}
+      {/* Recent Posted Journal Entries Card (Cohesive Dashboard Pro Design) */}
       {canViewAccounting && (
-        <div className="ref-card">
+        <div className="ref-card dash-widget-card" data-testid="dashboard-recent-entries-card">
           <div
-            style={{
-              padding: '16px 20px',
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'space-between',
-              gap: 12,
-              flexWrap: 'wrap',
-              borderBottom: '1px solid #eef2f6',
+            className="dash-widget-head dash-clickable-head"
+            role="button"
+            tabIndex={0}
+            onClick={() => goTab('accounts.daily_journal', 'accounts', 'accounting.subnav.dailyJournal')}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter' || e.key === ' ') {
+                e.preventDefault();
+                goTab('accounts.daily_journal', 'accounts', 'accounting.subnav.dailyJournal');
+              }
             }}
           >
-            <div>
-              <h2 className="card-title" style={{ margin: 0, fontSize: 16 }}>
-                {t('accounting.entry.listTitle')}
-              </h2>
-              <p className="card-subtitle" style={{ marginTop: 2 }}>
-                {t('accounting.entry.listSubtitle')}
-              </p>
+            <div className="dash-widget-head-start">
+              <span className="dash-widget-icon" style={{ backgroundColor: '#0b2142' }}>
+                <BookOpen size={16} />
+              </span>
+              <div>
+                <h2 className="dash-widget-title">{t('accounting.entry.listTitle')}</h2>
+                <p className="dash-widget-sub">{t('accounting.entry.listSubtitle')}</p>
+              </div>
             </div>
-            <button
-              type="button"
-              className="btn-ref-outline"
-              style={{ color: '#0f9d8f', borderColor: '#cdebe6' }}
-              onClick={() => goTab('accounts.daily_journal', 'accounts', 'accounting.subnav.dailyJournal')}
-            >
-              {t('common.all')}
-            </button>
+            <div className="dash-widget-head-end">
+              <span className="dash-view-all-link">
+                {t('dashboard.viewAll')}
+                <NavArrow size={14} />
+              </span>
+            </div>
           </div>
 
-          <div className="table-wrap" style={{ marginTop: 0 }}>
+          <div className="table-wrap dash-entries-desktop-table" style={{ marginTop: 0 }}>
             <table className="daily-table">
               <thead>
                 <tr>
@@ -903,6 +878,52 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                 )}
               </tbody>
             </table>
+          </div>
+
+          {/* Mobile Stacked Cards for Recent Journal Entries (zero horizontal scroll) */}
+          <div className="dash-entries-mobile-list">
+            {!summary || summary.recent_entries.length === 0 ? (
+              <div className="dash-empty-box" style={{ minHeight: 110 }}>
+                <span>{t('accounting.entry.empty')}</span>
+              </div>
+            ) : (
+              summary.recent_entries.map((entry) => (
+                <button
+                  key={entry.id}
+                  type="button"
+                  className="dash-list-row"
+                  onClick={() => goTab('accounts.daily_journal', 'accounts', 'accounting.subnav.dailyJournal')}
+                >
+                  <div className="dash-list-row-main">
+                    <span className="pill-doc" dir="ltr">
+                      {entry.entry_number}
+                    </span>
+                    <div className="dash-list-row-meta">
+                      <span className="dash-list-row-title">{entry.description || entry.branch_name}</span>
+                      <span className="dash-list-row-sub" dir="ltr">
+                        {entry.entry_date} · {entry.branch_name}
+                      </span>
+                    </div>
+                  </div>
+                  <div className="dash-list-row-end">
+                    <span className="dash-list-amount" dir="ltr">
+                      {formatDecimalString(entry.total_debit, true)} {entry.currency}
+                    </span>
+                    <span
+                      className={`pill-badge ${
+                        entry.status === 'POSTED'
+                          ? 'pill-green'
+                          : entry.status === 'REVERSED'
+                          ? 'pill-red'
+                          : 'pill-amber'
+                      }`}
+                    >
+                      {t(`accounting.entry.statuses.${entry.status}`)}
+                    </span>
+                  </div>
+                </button>
+              ))
+            )}
           </div>
         </div>
       )}

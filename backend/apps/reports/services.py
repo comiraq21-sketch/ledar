@@ -849,7 +849,7 @@ class ReportsService:
             company=company, membership=membership, branch_id=branch_id
         )
 
-        # 1) System account balances (Sales, AR, AP) from posted journal lines
+        # 1) System account balances (Sales, AR, AP) + Sales Chart series from exact same posted journal lines
         sys_accounts = {
             a.system_code: a
             for a in Account.objects.for_company(company).filter(
@@ -857,12 +857,13 @@ class ReportsService:
             )
         }
         acc_balances = {"SALES": ZERO, "AR": ZERO, "AP": ZERO}
+        sales_by_date: dict[str, dict] = {}
         if sys_accounts:
             lines_qs = JournalLine.objects.filter(
                 entry__company=company,
                 entry__status=JournalEntry.Status.POSTED,
                 account_id__in=[a.id for a in sys_accounts.values()],
-            ).select_related("account")
+            ).select_related("account", "entry")
             if eff_branch_id:
                 lines_qs = lines_qs.filter(entry__branch_id=eff_branch_id)
             for ln in lines_qs:
@@ -870,9 +871,21 @@ class ReportsService:
                 if code not in acc_balances:
                     continue
                 if ln.account.normal_balance == Account.NormalBalance.CREDIT:
-                    acc_balances[code] += ln.credit_iqd - ln.debit_iqd
+                    delta = ln.credit_iqd - ln.debit_iqd
                 else:
-                    acc_balances[code] += ln.debit_iqd - ln.credit_iqd
+                    delta = ln.debit_iqd - ln.credit_iqd
+                acc_balances[code] += delta
+                if code == "SALES":
+                    d_key = ln.entry.entry_date.isoformat()
+                    if d_key not in sales_by_date:
+                        sales_by_date[d_key] = {
+                            "date": d_key,
+                            "total_iqd": ZERO,
+                            "total_usd": ZERO,
+                            "count": 0,
+                        }
+                    sales_by_date[d_key]["total_iqd"] += delta
+                    sales_by_date[d_key]["count"] += 1
 
         # 2) Purchases total from posted / partially returned PurchaseInvoice documents
         pur_qs = PurchaseInvoice.objects.for_company(company).exclude(
@@ -890,7 +903,7 @@ class ReportsService:
             else:
                 purchases_iqd += pinv.total_amount
 
-        # 3) Sales chart (grouped by invoice_date) + Latest Sales Invoices
+        # 3) Latest Sales Invoices + Sales Chart (aligned 100% with SALES KPI balance)
         sales_inv_qs = (
             SalesInvoice.objects.for_company(company)
             .exclude(status__in=[SalesInvoice.Status.DRAFT, SalesInvoice.Status.CANCELLED])
@@ -900,8 +913,6 @@ class ReportsService:
         if eff_branch_id:
             sales_inv_qs = sales_inv_qs.filter(branch_id=eff_branch_id)
 
-        sales_by_date: dict[str, dict] = {}
-        sales_total_iqd = ZERO
         sales_total_usd = ZERO
         sales_count = 0
         latest_invoices = []
@@ -909,20 +920,8 @@ class ReportsService:
         for idx, inv in enumerate(sales_inv_qs):
             sales_count += 1
             d_key = inv.invoice_date.isoformat()
-            if d_key not in sales_by_date:
-                sales_by_date[d_key] = {
-                    "date": d_key,
-                    "total_iqd": ZERO,
-                    "total_usd": ZERO,
-                    "count": 0,
-                }
-            sales_by_date[d_key]["count"] += 1
             if inv.currency == Currency.USD:
-                sales_by_date[d_key]["total_usd"] += inv.total_amount
                 sales_total_usd += inv.total_amount
-            else:
-                sales_by_date[d_key]["total_iqd"] += inv.total_amount
-                sales_total_iqd += inv.total_amount
 
             if idx < 6:
                 latest_invoices.append(
@@ -941,6 +940,7 @@ class ReportsService:
                     }
                 )
 
+        sales_total_iqd = acc_balances["SALES"]
         sales_series = [
             {
                 "date": item["date"],
@@ -949,6 +949,7 @@ class ReportsService:
                 "count": item["count"],
             }
             for item in sorted(sales_by_date.values(), key=lambda x: x["date"])[-14:]
+            if item["total_iqd"] != ZERO or item["total_usd"] != ZERO
         ]
 
         # 4) Expenses chart (grouped by ExpenseCategory from posted EXPENSE TreasuryVouchers)
