@@ -1,54 +1,163 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
+  AlertTriangle,
+  ArrowUpLeft,
+  ArrowUpRight,
+  BarChart3,
   Building2,
   Calendar,
+  CheckCircle2,
+  Clock,
   Coins,
-  Landmark,
+  FileText,
   MapPin,
+  Package,
+  PieChart,
   Plus,
   ShieldCheck,
+  ShoppingBag,
   TrendingUp,
+  Truck,
   Users,
-  Wallet,
 } from 'lucide-react';
 import { apiRequest } from '../api/client';
-import type { AccountItem, JournalEntryItem } from '../api/types';
 import { useAuth } from '../context/AuthContext';
 import { useI18n } from '../i18n/I18nContext';
 import { formatDecimalString } from './accounting/formatters';
 
 interface DashboardViewProps {
   onOpenAccounts?: () => void;
+  onNavigateTab?: (
+    tabId: string,
+    parentModule: string,
+    labelKey?: string,
+    customLabel?: string
+  ) => void;
 }
 
-export const DashboardView: React.FC<DashboardViewProps> = ({ onOpenAccounts }) => {
-  const { t } = useI18n();
+interface DashboardSummary {
+  branch_id: string | null;
+  kpis: {
+    sales_iqd: string;
+    sales_label: string | null;
+    purchases_iqd: string;
+    purchases_usd: string;
+    purchases_count: number;
+    ap_iqd: string;
+    ap_label: string | null;
+    ar_iqd: string;
+    ar_label: string | null;
+  };
+  sales_chart: {
+    total_iqd: string;
+    total_usd: string;
+    count: number;
+    series: Array<{
+      date: string;
+      total_iqd: string;
+      total_usd: string;
+      count: number;
+    }>;
+  };
+  expenses_chart: {
+    total_iqd: string;
+    total_usd: string;
+    count: number;
+    categories: Array<{
+      category_id: string;
+      category_name: string;
+      total_iqd: string;
+      total_usd: string;
+      count: number;
+    }>;
+  };
+  latest_invoices: Array<{
+    id: string;
+    invoice_number: string;
+    invoice_date: string;
+    customer_name: string;
+    branch_name: string;
+    currency: string;
+    total_amount: string;
+    paid_amount: string;
+    remaining_amount: string;
+    status: string;
+    is_pos: boolean;
+  }>;
+  low_stock: {
+    total_active_products: number;
+    count: number;
+    items: Array<{
+      id: string;
+      sku: string;
+      name: string;
+      unit_name: string;
+      quantity: string;
+      reorder_level: string;
+      status: 'OUT_OF_STOCK' | 'LOW_STOCK';
+    }>;
+  };
+  recent_entries: Array<{
+    id: string;
+    entry_number: string;
+    entry_date: string;
+    branch_name: string;
+    currency: string;
+    total_debit: string;
+    status: string;
+    description: string;
+  }>;
+}
+
+const EXPENSE_PALETTE = ['#0d9488', '#0b2142', '#d97706', '#2563eb', '#e11d48', '#7c3aed', '#0891b2'];
+
+function pad2(n: number): string {
+  return String(n).padStart(2, '0');
+}
+
+function formatCompactAxis(val: number): string {
+  if (val >= 1_000_000) return `${(val / 1_000_000).toFixed(1).replace(/\.0$/, '')}M`;
+  if (val >= 1_000) return `${Math.round(val / 1_000)}K`;
+  return String(Math.round(val));
+}
+
+export const DashboardView: React.FC<DashboardViewProps> = ({
+  onOpenAccounts,
+  onNavigateTab,
+}) => {
+  const { t, dir } = useI18n();
   const { session, hasPermission } = useAuth();
   const canViewAccounting = hasPermission('accounting.view');
+  const canManageSales = hasPermission('sales.manage');
   const canManageAccounting = hasPermission('accounting.manage');
 
-  const [accounts, setAccounts] = useState<AccountItem[]>([]);
-  const [recentEntries, setRecentEntries] = useState<JournalEntryItem[]>([]);
+  const [summary, setSummary] = useState<DashboardSummary | null>(null);
+  const [now, setNow] = useState<Date>(() => new Date());
 
+  // Live animated clock updating every 1 second
   useEffect(() => {
-    if (!canViewAccounting) return;
+    const timer = window.setInterval(() => {
+      setNow(new Date());
+    }, 1000);
+    return () => window.clearInterval(timer);
+  }, []);
+
+  // Load real company & branch dashboard summary
+  useEffect(() => {
     let active = true;
-    Promise.all([
-      apiRequest<AccountItem[]>('/api/v1/accounting/accounts/'),
-      apiRequest<JournalEntryItem[]>('/api/v1/accounting/entries/'),
-    ])
-      .then(([accList, entryList]) => {
-        if (!active) return;
-        setAccounts(accList);
-        setRecentEntries(entryList.slice(0, 5));
+    const branchId = session?.active_branch?.id;
+    const qs = branchId ? `?branch_id=${encodeURIComponent(branchId)}` : '';
+    apiRequest<DashboardSummary>(`/api/v1/reports/dashboard/${qs}`)
+      .then((res) => {
+        if (active) setSummary(res);
       })
       .catch(() => {
-        // ignore
+        // ignore network hiccup
       });
     return () => {
       active = false;
     };
-  }, [canViewAccounting, session?.active_company?.id, session?.active_branch?.id]);
+  }, [session?.active_company?.id, session?.active_branch?.id]);
 
   const userName = session?.user?.full_name ?? '';
   const companyName = session?.active_company?.name ?? '';
@@ -56,86 +165,206 @@ export const DashboardView: React.FC<DashboardViewProps> = ({ onOpenAccounts }) 
   const roleKey = session?.role ? `roles.${session.role}` : '';
   const scopeKey = session?.branch_scope ? `scopes.${session.branch_scope}` : '';
   const baseCurrency = session?.active_company?.base_currency ?? 'IQD';
-  const todayStr = new Date().toISOString().slice(0, 10);
 
-  const bySys = Object.fromEntries(
-    accounts.filter((a) => a.system_code).map((a) => [a.system_code!, a])
-  );
+  const liveTimeStr = `${pad2(now.getHours())}:${pad2(now.getMinutes())}:${pad2(now.getSeconds())}`;
+  const liveDateStr = `${now.getFullYear()}-${pad2(now.getMonth() + 1)}-${pad2(now.getDate())}`;
+  const weekdayLabel = t(`dashboard.weekdays.${now.getDay()}`);
+
+  const NavArrow = dir === 'rtl' ? ArrowUpLeft : ArrowUpRight;
+
+  const goTab = (tabId: string, parentModule: string, labelKey?: string, customLabel?: string) => {
+    if (onNavigateTab) {
+      onNavigateTab(tabId, parentModule, labelKey, customLabel);
+    } else if (tabId.startsWith('accounts.') && onOpenAccounts) {
+      onOpenAccounts();
+    }
+  };
+
+  // Sales chart computed metrics
+  const salesChartData = useMemo(() => {
+    const series = summary?.sales_chart.series ?? [];
+    const values = series.map((s) => Number(s.total_iqd) || 0);
+    const maxVal = Math.max(...values, 1);
+    return { series, maxVal };
+  }, [summary]);
+
+  // Expenses donut computed segments
+  const expensesDonut = useMemo(() => {
+    const cats = summary?.expenses_chart.categories ?? [];
+    const total = cats.reduce((acc, c) => acc + (Number(c.total_iqd) || 0), 0);
+    const radius = 56;
+    const circumference = 2 * Math.PI * radius;
+    let offset = 0;
+    const segments = cats.map((c, idx) => {
+      const val = Number(c.total_iqd) || 0;
+      const pct = total > 0 ? val / total : 0;
+      const dash = pct * circumference;
+      const seg = {
+        ...c,
+        val,
+        pct: Math.round(pct * 100),
+        color: EXPENSE_PALETTE[idx % EXPENSE_PALETTE.length],
+        dasharray: `${dash} ${Math.max(0, circumference - dash)}`,
+        dashoffset: -offset,
+      };
+      offset += dash;
+      return seg;
+    });
+    return { total, radius, circumference, segments };
+  }, [summary]);
+
+  const invoiceStatusClass = (status: string) => {
+    if (status === 'PAID' || status === 'POSTED') return 'pill-green';
+    if (status === 'PARTIALLY_PAID' || status === 'PARTIALLY_RETURNED') return 'pill-amber';
+    if (status === 'CANCELLED' || status === 'RETURNED') return 'pill-red';
+    return 'pill-blue';
+  };
 
   return (
-    <div data-testid="dashboard-view">
-      {/* Header matching Dashboard Reference */}
-      <div className="ref-page-header">
-        <div>
-          <h1 className="ref-page-title">{t('dashboard.welcome', { name: userName })}</h1>
+    <div className="dash-pro-root" data-testid="dashboard-view">
+      {/* Executive Header with Live Animated Clock + Date + Weekday */}
+      <div className="dash-pro-header">
+        <div className="dash-pro-header-title">
+          <h1 className="ref-page-title" style={{ margin: 0 }}>
+            {t('dashboard.welcome', { name: userName })}
+          </h1>
           <p className="card-subtitle" style={{ marginTop: 4 }}>
             {t('dashboard.subtitle')}
           </p>
         </div>
 
-        <div className="ref-toolbar">
-          <span
-            className="pill-badge"
-            style={{ backgroundColor: '#ffffff', color: '#0b2142', border: '1px solid #cbd5e1', padding: '7px 12px' }}
-          >
-            <Calendar size={14} color="#0f9d8f" />
-            <span dir="ltr">{todayStr}</span>
-          </span>
+        <div className="dash-pro-header-actions">
+          <div className="dash-clock-card" data-testid="dashboard-live-clock" aria-live="polite">
+            <div className="dash-clock-time-group">
+              <span className="dash-live-dot" aria-hidden="true" />
+              <Clock size={15} className="dash-clock-icon" />
+              <span className="dash-clock-time" dir="ltr" data-testid="dashboard-clock-time">
+                {liveTimeStr}
+              </span>
+            </div>
+            <span className="dash-clock-sep" aria-hidden="true" />
+            <div className="dash-clock-date-group">
+              <Calendar size={14} className="dash-clock-cal-icon" />
+              <span className="dash-clock-weekday" data-testid="dashboard-clock-weekday">
+                {weekdayLabel}
+              </span>
+              <span className="dash-clock-date" dir="ltr" data-testid="dashboard-clock-date">
+                {liveDateStr}
+              </span>
+            </div>
+          </div>
 
-          {canManageAccounting && onOpenAccounts && (
-            <button type="button" className="btn-ref-teal" onClick={onOpenAccounts}>
+          {canManageSales ? (
+            <button
+              type="button"
+              className="btn-ref-teal dash-cta-btn"
+              onClick={() => goTab('sales.new_invoice', 'sales', 'nav.sub.sales_new_invoice')}
+              data-testid="dashboard-new-invoice-btn"
+            >
               <Plus size={16} />
-              <span>{t('accounting.daily.newManualEntry')}</span>
+              <span>{t('nav.sub.sales_new_invoice')}</span>
             </button>
+          ) : (
+            canManageAccounting &&
+            onOpenAccounts && (
+              <button
+                type="button"
+                className="btn-ref-teal dash-cta-btn"
+                onClick={onOpenAccounts}
+              >
+                <Plus size={16} />
+                <span>{t('accounting.daily.newManualEntry')}</span>
+              </button>
+            )
           )}
         </div>
       </div>
 
-      {/* 4 Centered Reference-Style KPI Cards (Real Accounting Balances OR Honest Context) */}
+      {/* 4 Clickable Executive KPI Cards: Sales, Purchases, Suppliers Payable, Customers Receivable */}
       {canViewAccounting ? (
-        <div className="kpi-grid-4">
-          <div className="dash-kpi-card dash-kpi-emerald">
+        <div className="kpi-grid-4 dash-pro-kpi-grid">
+          <button
+            type="button"
+            className="dash-kpi-card dash-kpi-emerald dash-clickable-card"
+            onClick={() => goTab('sales.invoices', 'sales', 'nav.sub.sales_invoices')}
+            data-testid="kpi-card-sales"
+          >
+            <span className="dash-card-corner-arrow" aria-hidden="true">
+              <NavArrow size={15} />
+            </span>
             <span className="dash-kpi-circle kpi-icon-green">
               <TrendingUp size={22} />
             </span>
-            <div className="kpi-label">{bySys.SALES?.name ?? t('nav.sales')}</div>
+            <div className="kpi-label">{t('dashboard.kpiSales')}</div>
             <div className="kpi-value" dir="ltr">
-              {formatDecimalString(bySys.SALES?.balance_iqd, true)} {t('common.iqdShort')}
+              {formatDecimalString(summary?.kpis.sales_iqd, true)} {t('common.iqdShort')}
             </div>
-          </div>
+            <div className="dash-kpi-sub">
+              {t('dashboard.invoicesCount', { count: summary?.sales_chart.count ?? 0 })}
+            </div>
+          </button>
 
-          <div className="dash-kpi-card dash-kpi-gold">
+          <button
+            type="button"
+            className="dash-kpi-card dash-kpi-gold dash-clickable-card"
+            onClick={() => goTab('purchases.invoices', 'purchases', 'nav.sub.purchases_invoices')}
+            data-testid="kpi-card-purchases"
+          >
+            <span className="dash-card-corner-arrow" aria-hidden="true">
+              <NavArrow size={15} />
+            </span>
             <span className="dash-kpi-circle kpi-icon-gold">
-              <Landmark size={22} />
+              <ShoppingBag size={22} />
             </span>
-            <div className="kpi-label">{bySys.CAPITAL?.name ?? t('accounting.chart.types.EQUITY')}</div>
+            <div className="kpi-label">{t('dashboard.kpiPurchases')}</div>
             <div className="kpi-value" dir="ltr">
-              {formatDecimalString(bySys.CAPITAL?.balance_iqd, true)} {t('common.iqdShort')}
+              {formatDecimalString(summary?.kpis.purchases_iqd, true)} {t('common.iqdShort')}
             </div>
-          </div>
+            <div className="dash-kpi-sub">
+              {t('dashboard.invoicesCount', { count: summary?.kpis.purchases_count ?? 0 })}
+            </div>
+          </button>
 
-          <div className="dash-kpi-card dash-kpi-blue">
+          <button
+            type="button"
+            className="dash-kpi-card dash-kpi-blue dash-clickable-card"
+            onClick={() => goTab('contacts.suppliers', 'contacts', 'nav.sub.contacts_suppliers')}
+            data-testid="kpi-card-suppliers-ap"
+          >
+            <span className="dash-card-corner-arrow" aria-hidden="true">
+              <NavArrow size={15} />
+            </span>
             <span className="dash-kpi-circle kpi-icon-blue">
-              <Wallet size={22} />
+              <Truck size={22} />
             </span>
-            <div className="kpi-label">{bySys.CASH?.name ?? t('nav.cash_banks')}</div>
+            <div className="kpi-label">{t('dashboard.kpiSuppliersPayable')}</div>
             <div className="kpi-value" dir="ltr">
-              {formatDecimalString(bySys.CASH?.balance_iqd, true)} {t('common.iqdShort')}
+              {formatDecimalString(summary?.kpis.ap_iqd, true)} {t('common.iqdShort')}
             </div>
-          </div>
+            <div className="dash-kpi-sub">{t('dashboard.openScreen')}</div>
+          </button>
 
-          <div className="dash-kpi-card dash-kpi-rose">
+          <button
+            type="button"
+            className="dash-kpi-card dash-kpi-rose dash-clickable-card"
+            onClick={() => goTab('contacts.customers', 'contacts', 'nav.sub.contacts_customers')}
+            data-testid="kpi-card-customers-ar"
+          >
+            <span className="dash-card-corner-arrow" aria-hidden="true">
+              <NavArrow size={15} />
+            </span>
             <span className="dash-kpi-circle kpi-icon-red">
               <Users size={22} />
             </span>
-            <div className="kpi-label">{bySys.AR?.name ?? t('nav.contacts')}</div>
+            <div className="kpi-label">{t('dashboard.kpiCustomersReceivable')}</div>
             <div className="kpi-value" dir="ltr">
-              {formatDecimalString(bySys.AR?.balance_iqd, true)} {t('common.iqdShort')}
+              {formatDecimalString(summary?.kpis.ar_iqd, true)} {t('common.iqdShort')}
             </div>
-          </div>
+            <div className="dash-kpi-sub">{t('dashboard.openScreen')}</div>
+          </button>
         </div>
       ) : (
-        <div className="kpi-grid-4">
+        <div className="kpi-grid-4 dash-pro-kpi-grid">
           <div className="dash-kpi-card dash-kpi-blue">
             <span className="dash-kpi-circle kpi-icon-navy">
               <Building2 size={22} />
@@ -179,7 +408,389 @@ export const DashboardView: React.FC<DashboardViewProps> = ({ onOpenAccounts }) 
         </div>
       )}
 
-      {/* Honest Context Strip (always present for company/branch clarity) */}
+      {/* Charts Row: Real Sales Chart + Real Expenses Breakdown Donut (Both Clickable) */}
+      <div className="dash-charts-grid">
+        {/* Sales Chart Card */}
+        <div
+          className="ref-card dash-chart-card dash-clickable-surface"
+          role="button"
+          tabIndex={0}
+          onClick={() => goTab('reports.sales', 'reports', 'nav.sub.reports_sales')}
+          onKeyDown={(e) => {
+            if (e.key === 'Enter' || e.key === ' ') {
+              e.preventDefault();
+              goTab('reports.sales', 'reports', 'nav.sub.reports_sales');
+            }
+          }}
+          data-testid="dashboard-sales-chart-card"
+        >
+          <div className="dash-widget-head">
+            <div className="dash-widget-head-start">
+              <span className="dash-widget-icon" style={{ backgroundColor: '#0d9488' }}>
+                <BarChart3 size={16} />
+              </span>
+              <div>
+                <h2 className="dash-widget-title">{t('dashboard.salesChartTitle')}</h2>
+                <p className="dash-widget-sub">{t('dashboard.salesChartSubtitle')}</p>
+              </div>
+            </div>
+            <div className="dash-widget-head-end">
+              <span className="pill-badge pill-green" dir="ltr">
+                {formatDecimalString(summary?.sales_chart.total_iqd, true)} {t('common.iqdShort')}
+              </span>
+              <NavArrow size={15} className="dash-link-arrow" />
+            </div>
+          </div>
+
+          <div className="dash-chart-body">
+            {salesChartData.series.length === 0 ? (
+              <div className="dash-empty-box">
+                <BarChart3 size={28} color="#94a3b8" />
+                <span>{t('dashboard.noSalesYet')}</span>
+              </div>
+            ) : (
+              <div className="dash-svg-wrap" dir="ltr">
+                <svg
+                  viewBox="0 0 540 210"
+                  className="dash-sales-svg"
+                  role="img"
+                  aria-label={t('dashboard.salesChartTitle')}
+                >
+                  <defs>
+                    <linearGradient id="ledarSalesBar" x1="0" y1="0" x2="0" y2="1">
+                      <stop offset="0%" stopColor="#0d9488" />
+                      <stop offset="100%" stopColor="#0b2142" />
+                    </linearGradient>
+                    <linearGradient id="ledarSalesArea" x1="0" y1="0" x2="0" y2="1">
+                      <stop offset="0%" stopColor="#0d9488" stopOpacity="0.22" />
+                      <stop offset="100%" stopColor="#0d9488" stopOpacity="0.02" />
+                    </linearGradient>
+                  </defs>
+                  {/* Horizontal gridlines */}
+                  {[0, 0.25, 0.5, 0.75, 1].map((ratio) => {
+                    const y = 170 - ratio * 135;
+                    const labelVal = salesChartData.maxVal * ratio;
+                    return (
+                      <g key={ratio}>
+                        <line x1="50" y1={y} x2="520" y2={y} stroke="#e2e8f0" strokeDasharray="3 3" />
+                        <text x="44" y={y + 4} textAnchor="end" fontSize="10" fill="#64748b">
+                          {formatCompactAxis(labelVal)}
+                        </text>
+                      </g>
+                    );
+                  })}
+                  {/* Bars & Points */}
+                  {(() => {
+                    const count = salesChartData.series.length;
+                    const plotW = 460;
+                    const startX = 56;
+                    const step = plotW / Math.max(count, 1);
+                    const barW = Math.min(48, Math.max(18, step * 0.48));
+                    const points: Array<{ x: number; y: number }> = [];
+                    const bars = salesChartData.series.map((pt, i) => {
+                      const val = Number(pt.total_iqd) || 0;
+                      const h = Math.max(6, (val / salesChartData.maxVal) * 135);
+                      const cx = startX + step * i + step / 2;
+                      const y = 170 - h;
+                      points.push({ x: cx, y });
+                      return (
+                        <g key={pt.date}>
+                          <rect
+                            x={cx - barW / 2}
+                            y={y}
+                            width={barW}
+                            height={h}
+                            rx="6"
+                            fill="url(#ledarSalesBar)"
+                          />
+                          <text x={cx} y={y - 6} textAnchor="middle" fontSize="10" fontWeight="700" fill="#0b2142">
+                            {formatCompactAxis(val)}
+                          </text>
+                          <text x={cx} y="192" textAnchor="middle" fontSize="10" fill="#475569">
+                            {pt.date.slice(5)}
+                          </text>
+                        </g>
+                      );
+                    });
+
+                    const polyPoints = points.map((p) => `${p.x},${p.y}`).join(' ');
+                    const areaPath =
+                      points.length > 1
+                        ? `M ${points[0].x},170 L ${points.map((p) => `${p.x},${p.y}`).join(' L ')} L ${
+                            points[points.length - 1].x
+                          },170 Z`
+                        : '';
+
+                    return (
+                      <>
+                        {areaPath && <path d={areaPath} fill="url(#ledarSalesArea)" />}
+                        {bars}
+                        {points.length > 1 && (
+                          <polyline
+                            fill="none"
+                            stroke="#e2b75b"
+                            strokeWidth="2.5"
+                            strokeLinecap="round"
+                            strokeLinejoin="round"
+                            points={polyPoints}
+                          />
+                        )}
+                        {points.map((p, idx) => (
+                          <circle key={idx} cx={p.x} cy={p.y} r="4" fill="#ffffff" stroke="#e2b75b" strokeWidth="2.5" />
+                        ))}
+                      </>
+                    );
+                  })()}
+                </svg>
+              </div>
+            )}
+          </div>
+        </div>
+
+        {/* Expenses Donut Chart Card */}
+        <div
+          className="ref-card dash-chart-card dash-clickable-surface"
+          role="button"
+          tabIndex={0}
+          onClick={() => goTab('cash_banks.expenses', 'cash_banks', 'nav.sub.cash_expenses')}
+          onKeyDown={(e) => {
+            if (e.key === 'Enter' || e.key === ' ') {
+              e.preventDefault();
+              goTab('cash_banks.expenses', 'cash_banks', 'nav.sub.cash_expenses');
+            }
+          }}
+          data-testid="dashboard-expenses-chart-card"
+        >
+          <div className="dash-widget-head">
+            <div className="dash-widget-head-start">
+              <span className="dash-widget-icon" style={{ backgroundColor: '#c99a3b' }}>
+                <PieChart size={16} />
+              </span>
+              <div>
+                <h2 className="dash-widget-title">{t('dashboard.expensesChartTitle')}</h2>
+                <p className="dash-widget-sub">{t('dashboard.expensesChartSubtitle')}</p>
+              </div>
+            </div>
+            <div className="dash-widget-head-end">
+              <span className="pill-badge pill-amber" dir="ltr">
+                {formatDecimalString(summary?.expenses_chart.total_iqd, true)} {t('common.iqdShort')}
+              </span>
+              <NavArrow size={15} className="dash-link-arrow" />
+            </div>
+          </div>
+
+          <div className="dash-chart-body">
+            {expensesDonut.segments.length === 0 ? (
+              <div className="dash-empty-box">
+                <PieChart size={28} color="#94a3b8" />
+                <span>{t('dashboard.noExpensesYet')}</span>
+              </div>
+            ) : (
+              <div className="dash-donut-layout">
+                <div className="dash-donut-ring">
+                  <svg viewBox="0 0 150 150" width="144" height="144" role="img" aria-label={t('dashboard.expensesChartTitle')}>
+                    <circle cx="75" cy="75" r={expensesDonut.radius} fill="none" stroke="#eef2f6" strokeWidth="18" />
+                    {expensesDonut.segments.map((seg) => (
+                      <circle
+                        key={seg.category_id}
+                        cx="75"
+                        cy="75"
+                        r={expensesDonut.radius}
+                        fill="none"
+                        stroke={seg.color}
+                        strokeWidth="18"
+                        strokeDasharray={seg.dasharray}
+                        strokeDashoffset={seg.dashoffset}
+                        transform="rotate(-90 75 75)"
+                      />
+                    ))}
+                  </svg>
+                  <div className="dash-donut-center">
+                    <span className="dash-donut-center-label">{t('dashboard.totalExpenses')}</span>
+                    <span className="dash-donut-center-val" dir="ltr">
+                      {formatCompactAxis(expensesDonut.total)}
+                    </span>
+                    <span className="dash-donut-center-unit">{t('common.iqdShort')}</span>
+                  </div>
+                </div>
+
+                <div className="dash-donut-legend">
+                  {expensesDonut.segments.slice(0, 5).map((seg) => (
+                    <div key={seg.category_id} className="dash-legend-row">
+                      <span className="dash-legend-name">
+                        <span className="dash-legend-dot" style={{ backgroundColor: seg.color }} />
+                        <span>{seg.category_name}</span>
+                      </span>
+                      <span className="dash-legend-val" dir="ltr">
+                        <strong>{seg.pct}%</strong> · {formatDecimalString(seg.total_iqd, true)}
+                      </span>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
+          </div>
+        </div>
+      </div>
+
+      {/* Operational Widgets Row: Latest Invoices + Low Stock Products */}
+      <div className="dash-widgets-grid">
+        {/* Latest Invoices Card */}
+        <div className="ref-card dash-widget-card" data-testid="dashboard-latest-invoices-card">
+          <div
+            className="dash-widget-head dash-clickable-head"
+            role="button"
+            tabIndex={0}
+            onClick={() => goTab('sales.invoices', 'sales', 'nav.sub.sales_invoices')}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter' || e.key === ' ') {
+                e.preventDefault();
+                goTab('sales.invoices', 'sales', 'nav.sub.sales_invoices');
+              }
+            }}
+          >
+            <div className="dash-widget-head-start">
+              <span className="dash-widget-icon" style={{ backgroundColor: '#2563eb' }}>
+                <FileText size={16} />
+              </span>
+              <div>
+                <h2 className="dash-widget-title">{t('dashboard.latestInvoicesTitle')}</h2>
+                <p className="dash-widget-sub">{t('dashboard.latestInvoicesSubtitle')}</p>
+              </div>
+            </div>
+            <span className="dash-view-all-link">
+              {t('dashboard.viewAll')}
+              <NavArrow size={14} />
+            </span>
+          </div>
+
+          <div className="dash-widget-list">
+            {!summary || summary.latest_invoices.length === 0 ? (
+              <div className="dash-empty-box" style={{ minHeight: 130 }}>
+                <FileText size={24} color="#94a3b8" />
+                <span>{t('dashboard.noInvoicesYet')}</span>
+              </div>
+            ) : (
+              summary.latest_invoices.map((inv) => (
+                <button
+                  key={inv.id}
+                  type="button"
+                  className="dash-list-row"
+                  onClick={() => goTab(`sales_invoice:${inv.id}`, 'sales', undefined, inv.invoice_number)}
+                  data-testid={`dashboard-invoice-row-${inv.invoice_number}`}
+                >
+                  <div className="dash-list-row-main">
+                    <span className="pill-doc" dir="ltr">
+                      {inv.invoice_number}
+                    </span>
+                    <div className="dash-list-row-meta">
+                      <span className="dash-list-row-title">{inv.customer_name}</span>
+                      <span className="dash-list-row-sub" dir="ltr">
+                        {inv.invoice_date}
+                      </span>
+                    </div>
+                  </div>
+                  <div className="dash-list-row-end">
+                    <span className="dash-list-amount" dir="ltr">
+                      {formatDecimalString(inv.total_amount, true)}{' '}
+                      {inv.currency === 'USD' ? '$' : t('common.iqdShort')}
+                    </span>
+                    <span className={`pill-badge ${invoiceStatusClass(inv.status)}`}>
+                      {t(`sales.statuses.${inv.status}`)}
+                    </span>
+                  </div>
+                </button>
+              ))
+            )}
+          </div>
+        </div>
+
+        {/* Low Stock Products Card */}
+        <div
+          className="ref-card dash-widget-card dash-clickable-surface"
+          role="button"
+          tabIndex={0}
+          onClick={() => goTab('inventory.alerts', 'inventory', 'inventory.subnav.alerts')}
+          onKeyDown={(e) => {
+            if (e.key === 'Enter' || e.key === ' ') {
+              e.preventDefault();
+              goTab('inventory.alerts', 'inventory', 'inventory.subnav.alerts');
+            }
+          }}
+          data-testid="dashboard-low-stock-card"
+        >
+          <div className="dash-widget-head">
+            <div className="dash-widget-head-start">
+              <span
+                className="dash-widget-icon"
+                style={{ backgroundColor: (summary?.low_stock.count ?? 0) > 0 ? '#dc2626' : '#059669' }}
+              >
+                {(summary?.low_stock.count ?? 0) > 0 ? <AlertTriangle size={16} /> : <Package size={16} />}
+              </span>
+              <div>
+                <h2 className="dash-widget-title">{t('dashboard.lowStockTitle')}</h2>
+                <p className="dash-widget-sub">{t('dashboard.lowStockSubtitle')}</p>
+              </div>
+            </div>
+            <div className="dash-widget-head-end">
+              <span
+                className={`pill-badge ${(summary?.low_stock.count ?? 0) > 0 ? 'pill-red' : 'pill-green'}`}
+              >
+                {(summary?.low_stock.count ?? 0) > 0
+                  ? t('dashboard.lowStockCount', { count: summary?.low_stock.count ?? 0 })
+                  : t('dashboard.activeProductsCount', {
+                      count: summary?.low_stock.total_active_products ?? 0,
+                    })}
+              </span>
+              <NavArrow size={15} className="dash-link-arrow" />
+            </div>
+          </div>
+
+          <div className="dash-widget-list">
+            {!summary || summary.low_stock.items.length === 0 ? (
+              <div className="dash-healthy-stock-box">
+                <CheckCircle2 size={30} color="#059669" />
+                <div className="dash-healthy-title">{t('dashboard.allStockHealthy')}</div>
+                <div className="dash-healthy-sub">
+                  {t('dashboard.activeProductsCount', {
+                    count: summary?.low_stock.total_active_products ?? 0,
+                  })}
+                </div>
+              </div>
+            ) : (
+              summary.low_stock.items.map((item) => (
+                <div key={item.id} className="dash-list-row dash-list-row-static">
+                  <div className="dash-list-row-main">
+                    <span className="pill-doc" dir="ltr">
+                      {item.sku}
+                    </span>
+                    <div className="dash-list-row-meta">
+                      <span className="dash-list-row-title">{item.name}</span>
+                      <span className="dash-list-row-sub">
+                        {t('dashboard.reorderLevel')}: <strong dir="ltr">{formatDecimalString(item.reorder_level, false)}</strong>
+                      </span>
+                    </div>
+                  </div>
+                  <div className="dash-list-row-end">
+                    <span className="dash-list-amount" dir="ltr">
+                      {formatDecimalString(item.quantity, false)} {item.unit_name}
+                    </span>
+                    <span
+                      className={`pill-badge ${item.status === 'OUT_OF_STOCK' ? 'pill-red' : 'pill-amber'}`}
+                    >
+                      {item.status === 'OUT_OF_STOCK'
+                        ? t('dashboard.outOfStock')
+                        : t('dashboard.lowStock')}
+                    </span>
+                  </div>
+                </div>
+              ))
+            )}
+          </div>
+        </div>
+      </div>
+
+      {/* Compact Company / Branch Context Strip */}
       <div className="ref-card ref-card-pad" style={{ marginBottom: 18 }}>
         <div className="meta-strip" style={{ padding: 0, borderBottom: 'none' }}>
           <div>
@@ -205,7 +816,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({ onOpenAccounts }) 
         </div>
       </div>
 
-      {/* Recent Posted Journal Entries Table (Real Data Only, matching Dashboard Reference bottom table) */}
+      {/* Recent Posted Journal Entries Table */}
       {canViewAccounting && (
         <div className="ref-card">
           <div
@@ -214,27 +825,27 @@ export const DashboardView: React.FC<DashboardViewProps> = ({ onOpenAccounts }) 
               display: 'flex',
               alignItems: 'center',
               justifyContent: 'space-between',
+              gap: 12,
+              flexWrap: 'wrap',
               borderBottom: '1px solid #eef2f6',
             }}
           >
             <div>
-              <h2 className="card-title" style={{ margin: 0, fontSize: 17 }}>
+              <h2 className="card-title" style={{ margin: 0, fontSize: 16 }}>
                 {t('accounting.entry.listTitle')}
               </h2>
               <p className="card-subtitle" style={{ marginTop: 2 }}>
                 {t('accounting.entry.listSubtitle')}
               </p>
             </div>
-            {onOpenAccounts && (
-              <button
-                type="button"
-                className="btn-ref-outline"
-                style={{ color: '#0f9d8f', borderColor: '#cdebe6' }}
-                onClick={onOpenAccounts}
-              >
-                {t('common.all')}
-              </button>
-            )}
+            <button
+              type="button"
+              className="btn-ref-outline"
+              style={{ color: '#0f9d8f', borderColor: '#cdebe6' }}
+              onClick={() => goTab('accounts.daily_journal', 'accounts', 'accounting.subnav.dailyJournal')}
+            >
+              {t('common.all')}
+            </button>
           </div>
 
           <div className="table-wrap" style={{ marginTop: 0 }}>
@@ -250,18 +861,18 @@ export const DashboardView: React.FC<DashboardViewProps> = ({ onOpenAccounts }) 
                 </tr>
               </thead>
               <tbody>
-                {recentEntries.length === 0 ? (
+                {!summary || summary.recent_entries.length === 0 ? (
                   <tr>
                     <td colSpan={6} style={{ textAlign: 'center', padding: 24, color: '#64748b' }}>
                       {t('accounting.entry.empty')}
                     </td>
                   </tr>
                 ) : (
-                  recentEntries.map((entry) => (
+                  summary.recent_entries.map((entry) => (
                     <tr
                       key={entry.id}
                       className="clickable-row"
-                      onClick={() => onOpenAccounts?.()}
+                      onClick={() => goTab('accounts.daily_journal', 'accounts', 'accounting.subnav.dailyJournal')}
                     >
                       <td>
                         <span className="pill-doc" dir="ltr">

@@ -834,3 +834,270 @@ class ReportsService:
             },
             "expenses": items,
         }
+
+    # ------------------------------------------------------------------
+    # 9) Dashboard Summary (Real Company & Branch Data for Dashboard Pro)
+    # ------------------------------------------------------------------
+    @staticmethod
+    def dashboard_summary(
+        *,
+        company: Company,
+        membership: CompanyMembership,
+        branch_id=None,
+    ) -> dict:
+        eff_branch_id = _resolve_branch_filter(
+            company=company, membership=membership, branch_id=branch_id
+        )
+
+        # 1) System account balances (Sales, AR, AP) from posted journal lines
+        sys_accounts = {
+            a.system_code: a
+            for a in Account.objects.for_company(company).filter(
+                system_code__in=["SALES", "AR", "AP"]
+            )
+        }
+        acc_balances = {"SALES": ZERO, "AR": ZERO, "AP": ZERO}
+        if sys_accounts:
+            lines_qs = JournalLine.objects.filter(
+                entry__company=company,
+                entry__status=JournalEntry.Status.POSTED,
+                account_id__in=[a.id for a in sys_accounts.values()],
+            ).select_related("account")
+            if eff_branch_id:
+                lines_qs = lines_qs.filter(entry__branch_id=eff_branch_id)
+            for ln in lines_qs:
+                code = ln.account.system_code
+                if code not in acc_balances:
+                    continue
+                if ln.account.normal_balance == Account.NormalBalance.CREDIT:
+                    acc_balances[code] += ln.credit_iqd - ln.debit_iqd
+                else:
+                    acc_balances[code] += ln.debit_iqd - ln.credit_iqd
+
+        # 2) Purchases total from posted / partially returned PurchaseInvoice documents
+        pur_qs = PurchaseInvoice.objects.for_company(company).exclude(
+            status__in=[PurchaseInvoice.Status.DRAFT, PurchaseInvoice.Status.CANCELLED]
+        )
+        if eff_branch_id:
+            pur_qs = pur_qs.filter(branch_id=eff_branch_id)
+        purchases_iqd = ZERO
+        purchases_usd = ZERO
+        purchases_count = 0
+        for pinv in pur_qs:
+            purchases_count += 1
+            if pinv.currency == Currency.USD:
+                purchases_usd += pinv.total_amount
+            else:
+                purchases_iqd += pinv.total_amount
+
+        # 3) Sales chart (grouped by invoice_date) + Latest Sales Invoices
+        sales_inv_qs = (
+            SalesInvoice.objects.for_company(company)
+            .exclude(status__in=[SalesInvoice.Status.DRAFT, SalesInvoice.Status.CANCELLED])
+            .select_related("branch")
+            .order_by("-invoice_date", "-created_at")
+        )
+        if eff_branch_id:
+            sales_inv_qs = sales_inv_qs.filter(branch_id=eff_branch_id)
+
+        sales_by_date: dict[str, dict] = {}
+        sales_total_iqd = ZERO
+        sales_total_usd = ZERO
+        sales_count = 0
+        latest_invoices = []
+
+        for idx, inv in enumerate(sales_inv_qs):
+            sales_count += 1
+            d_key = inv.invoice_date.isoformat()
+            if d_key not in sales_by_date:
+                sales_by_date[d_key] = {
+                    "date": d_key,
+                    "total_iqd": ZERO,
+                    "total_usd": ZERO,
+                    "count": 0,
+                }
+            sales_by_date[d_key]["count"] += 1
+            if inv.currency == Currency.USD:
+                sales_by_date[d_key]["total_usd"] += inv.total_amount
+                sales_total_usd += inv.total_amount
+            else:
+                sales_by_date[d_key]["total_iqd"] += inv.total_amount
+                sales_total_iqd += inv.total_amount
+
+            if idx < 6:
+                latest_invoices.append(
+                    {
+                        "id": str(inv.id),
+                        "invoice_number": inv.invoice_number,
+                        "invoice_date": d_key,
+                        "customer_name": inv.customer_name,
+                        "branch_name": inv.branch.name,
+                        "currency": inv.currency,
+                        "total_amount": _q2(inv.total_amount),
+                        "paid_amount": _q2(inv.paid_amount),
+                        "remaining_amount": _q2(inv.remaining_amount),
+                        "status": inv.status,
+                        "is_pos": inv.is_pos,
+                    }
+                )
+
+        sales_series = [
+            {
+                "date": item["date"],
+                "total_iqd": _q2(item["total_iqd"]),
+                "total_usd": _q2(item["total_usd"]),
+                "count": item["count"],
+            }
+            for item in sorted(sales_by_date.values(), key=lambda x: x["date"])[-14:]
+        ]
+
+        # 4) Expenses chart (grouped by ExpenseCategory from posted EXPENSE TreasuryVouchers)
+        TreasurySetupService.ensure_defaults(company=company)
+        exp_qs = (
+            TreasuryVoucher.objects.for_company(company)
+            .filter(
+                voucher_type=TreasuryVoucher.VoucherType.EXPENSE,
+                status=TreasuryVoucher.Status.POSTED,
+            )
+            .select_related("expense_category")
+        )
+        if eff_branch_id:
+            exp_qs = exp_qs.filter(branch_id=eff_branch_id)
+
+        exp_by_cat: dict[str, dict] = {}
+        exp_total_iqd = ZERO
+        exp_total_usd = ZERO
+        exp_count = 0
+        for v in exp_qs:
+            exp_count += 1
+            cid = str(v.expense_category_id) if v.expense_category_id else "UNCAT"
+            cname = v.expense_category.name if v.expense_category else "أخرى"
+            if cid not in exp_by_cat:
+                exp_by_cat[cid] = {
+                    "category_id": cid,
+                    "category_name": cname,
+                    "total_iqd": ZERO,
+                    "total_usd": ZERO,
+                    "count": 0,
+                }
+            exp_by_cat[cid]["count"] += 1
+            if v.currency == Currency.USD:
+                exp_by_cat[cid]["total_usd"] += v.amount
+                exp_total_usd += v.amount
+            else:
+                exp_by_cat[cid]["total_iqd"] += v.amount
+                exp_total_iqd += v.amount
+
+        expenses_categories = [
+            {
+                "category_id": c["category_id"],
+                "category_name": c["category_name"],
+                "total_iqd": _q2(c["total_iqd"]),
+                "total_usd": _q2(c["total_usd"]),
+                "count": c["count"],
+            }
+            for c in sorted(
+                exp_by_cat.values(),
+                key=lambda x: (x["total_iqd"], x["total_usd"]),
+                reverse=True,
+            )
+        ]
+
+        # 5) Low stock products (real active products where qty <= reorder_level)
+        low_stock_products = []
+        total_active_products = 0
+        try:
+            inv_data = ProductService.list_products_with_stock(
+                company=company,
+                membership=membership,
+            )
+            warehouses = inv_data["warehouses"]
+            if eff_branch_id:
+                branch_wh_ids = set(
+                    str(wid)
+                    for wid in Warehouse.objects.for_company(company)
+                    .filter(branch_id=eff_branch_id)
+                    .values_list("id", flat=True)
+                )
+                warehouses = [w for w in warehouses if w["id"] in branch_wh_ids]
+            allowed_wh_ids = {w["id"] for w in warehouses}
+
+            for p in inv_data["products"]:
+                if not p.get("is_active", True):
+                    continue
+                total_active_products += 1
+                wh_stocks = [
+                    ws for ws in p["warehouse_stocks"] if ws["warehouse_id"] in allowed_wh_ids
+                ]
+                qty_sum = sum((Decimal(str(ws["quantity"])) for ws in wh_stocks), ZERO)
+                reorder = Decimal(str(p.get("reorder_level", "0")))
+                if qty_sum <= reorder:
+                    low_stock_products.append(
+                        {
+                            "id": p["id"],
+                            "sku": p["sku"],
+                            "name": p["name"],
+                            "unit_name": p.get("unit_name", ""),
+                            "quantity": _q2(qty_sum),
+                            "reorder_level": _q2(reorder),
+                            "status": "OUT_OF_STOCK" if qty_sum <= ZERO else "LOW_STOCK",
+                        }
+                    )
+        except Exception:
+            low_stock_products = []
+
+        # 6) Recent journal entries (latest 5)
+        entries_qs = (
+            JournalEntry.objects.for_company(company)
+            .select_related("branch")
+            .order_by("-entry_date", "-created_at")
+        )
+        if eff_branch_id:
+            entries_qs = entries_qs.filter(branch_id=eff_branch_id)
+        recent_entries = [
+            {
+                "id": str(e.id),
+                "entry_number": e.entry_number,
+                "entry_date": e.entry_date.isoformat(),
+                "branch_name": e.branch.name,
+                "currency": e.currency,
+                "total_debit": _q2(e.total_debit),
+                "status": e.status,
+                "description": e.description,
+            }
+            for e in entries_qs[:5]
+        ]
+
+        return {
+            "branch_id": str(eff_branch_id) if eff_branch_id else None,
+            "kpis": {
+                "sales_iqd": _q2(acc_balances["SALES"]),
+                "sales_label": sys_accounts["SALES"].name if "SALES" in sys_accounts else None,
+                "purchases_iqd": _q2(purchases_iqd),
+                "purchases_usd": _q2(purchases_usd),
+                "purchases_count": purchases_count,
+                "ap_iqd": _q2(acc_balances["AP"]),
+                "ap_label": sys_accounts["AP"].name if "AP" in sys_accounts else None,
+                "ar_iqd": _q2(acc_balances["AR"]),
+                "ar_label": sys_accounts["AR"].name if "AR" in sys_accounts else None,
+            },
+            "sales_chart": {
+                "total_iqd": _q2(sales_total_iqd),
+                "total_usd": _q2(sales_total_usd),
+                "count": sales_count,
+                "series": sales_series,
+            },
+            "expenses_chart": {
+                "total_iqd": _q2(exp_total_iqd),
+                "total_usd": _q2(exp_total_usd),
+                "count": exp_count,
+                "categories": expenses_categories,
+            },
+            "latest_invoices": latest_invoices,
+            "low_stock": {
+                "total_active_products": total_active_products,
+                "count": len(low_stock_products),
+                "items": low_stock_products[:6],
+            },
+            "recent_entries": recent_entries,
+        }

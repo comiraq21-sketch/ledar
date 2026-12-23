@@ -3209,3 +3209,555 @@ html[dir="ltr"] .daily-table td[dir="ltr"] {
     transform: translateY(0);
   }
 }
+
+
+/* ==========================================================================
+   LEDAR Dashboard Pro (v1.0.19-dashboard-pro)
+   ========================================================================== */
+.dash-pro-root {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+  max-width: 100%;
+  min-width: 0;
+}
+
+.dash-pro-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  flex-wrap: wrap;
+}
+
+.dash-pro-header-title {
+  min-width: 0;
+}
+
+.dash-pro-header-actions {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+/* Live Animated Clock + Date + Weekday Pill */
+.dash-clock-card {
+  display: inline-flex;
+  align-items: center;
+  gap: 12px;
+  padding: 8px 14px;
+  background: linear-gradient(135deg, #0b2142 0%, #13315c 100%);
+  color: #ffffff;
+  border-radius: 12px;
+  border: 1px solid rgba(226, 183, 91, 0.35);
+  box-shadow: 0 6px 18px rgba(11, 33, 66, 0.16);
+  max-width: 100%;
+  flex-wrap: wrap;
+}
+
+.dash-clock-time-group {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+}
+
+.dash-live-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 999px;
+  background-color: #14b8a6;
+  box-shadow: 0 0 0 0 rgba(20, 184, 166, 0.7);
+  animation: ledarLivePulse 1.6s infinite;
+  flex-shrink: 0;
+}
+
+@keyframes ledarLivePulse {
+  0% {
+    box-shadow: 0 0 0 0 rgba(20, 184, 166, 0.7);
+  }
+  70% {
+    box-shadow: 0 0 0 7px rgba(20, 184, 166, 0);
+  }
+  100% {
+    box-shadow: 0 0 0 0 rgba(20, 184, 166, 0);
+  }
+}
+
+.dash-clock-icon {
+  color: #e2b75b;
+  flex-shrink: 0;
+}
+
+.dash-clock-time {
+  font-variant-numeric: tabular-nums;
+  font-size: 15px;
+  font-weight: 700;
+  letter-spacing: 0.6px;
+  color: #ffffff;
+}
+
+.dash-clock-sep {
+  width: 1px;
+  height: 20px;
+  background: rgba(255, 255, 255, 0.22);
+}
+
+.dash-clock-date-group {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 13px;
+}
+
+.dash-clock-cal-icon {
+  color: #5eead4;
+  flex-shrink: 0;
+}
+
+.dash-clock-weekday {
+  font-weight: 700;
+  color: #f8fafc;
+}
+
+.dash-clock-date {
+  font-variant-numeric: tabular-nums;
+  color: #cbd5e1;
+  font-weight: 600;
+}
+
+/* Clickable Executive KPI Cards */
+.dash-pro-kpi-grid {
+  margin-bottom: 0 !important;
+}
+
+.dash-clickable-card {
+  position: relative;
+  width: 100%;
+  text-align: center;
+  cursor: pointer;
+  font-family: inherit;
+  transition: transform 0.18s ease, box-shadow 0.18s ease, border-color 0.18s ease;
+}
+
+.dash-clickable-card:hover {
+  transform: translateY(-3px);
+  box-shadow: 0 12px 28px rgba(11, 33, 66, 0.13);
+  border-color: #0d9488;
+}
+
+.dash-clickable-card:focus-visible {
+  outline: 2px solid #0d9488;
+  outline-offset: 2px;
+}
+
+.dash-card-corner-arrow {
+  position: absolute;
+  top: 12px;
+  inset-inline-end: 12px;
+  color: #94a3b8;
+  transition: color 0.18s ease, transform 0.18s ease;
+}
+
+.dash-clickable-card:hover .dash-card-corner-arrow {
+  color: #0d9488;
+  transform: scale(1.12);
+}
+
+.dash-kpi-sub {
+  margin-top: 6px;
+  font-size: 12px;
+  font-weight: 600;
+  color: #64748b;
+}
+
+/* Charts Grid (2 columns desktop, 1 column tablet/mobile) */
+.dash-charts-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr);
+  gap: 18px;
+}
+
+.dash-widgets-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr);
+  gap: 18px;
+}
+
+.dash-clickable-surface {
+  cursor: pointer;
+  transition: transform 0.18s ease, box-shadow 0.18s ease, border-color 0.18s ease;
+}
+
+.dash-clickable-surface:hover {
+  transform: translateY(-2px);
+  box-shadow: 0 12px 26px rgba(11, 33, 66, 0.11);
+  border-color: rgba(13, 148, 136, 0.45);
+}
+
+.dash-clickable-surface:focus-visible {
+  outline: 2px solid #0d9488;
+  outline-offset: 2px;
+}
+
+.dash-chart-card,
+.dash-widget-card {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  overflow: hidden;
+}
+
+.dash-widget-head {
+  padding: 15px 18px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  border-bottom: 1px solid #eef2f6;
+  flex-wrap: wrap;
+}
+
+.dash-clickable-head {
+  cursor: pointer;
+  transition: background-color 0.15s ease;
+}
+
+.dash-clickable-head:hover {
+  background-color: #f8fafc;
+}
+
+.dash-widget-head-start {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+
+.dash-widget-head-end {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+}
+
+.dash-widget-icon {
+  width: 34px;
+  height: 34px;
+  border-radius: 10px;
+  color: #ffffff;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  box-shadow: 0 4px 10px rgba(11, 33, 66, 0.14);
+}
+
+.dash-widget-title {
+  margin: 0;
+  font-size: 15.5px;
+  font-weight: 700;
+  color: #0b2142;
+}
+
+.dash-widget-sub {
+  margin: 2px 0 0;
+  font-size: 12px;
+  color: #64748b;
+}
+
+.dash-link-arrow {
+  color: #64748b;
+  flex-shrink: 0;
+}
+
+.dash-view-all-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 12.5px;
+  font-weight: 700;
+  color: #0d9488;
+}
+
+.dash-chart-body {
+  padding: 16px 18px 18px;
+  flex: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 0;
+}
+
+.dash-svg-wrap {
+  width: 100%;
+  overflow: hidden;
+}
+
+.dash-sales-svg {
+  width: 100%;
+  height: auto;
+  display: block;
+}
+
+/* Expenses Donut Layout */
+.dash-donut-layout {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 18px;
+  width: 100%;
+}
+
+.dash-donut-ring {
+  position: relative;
+  width: 144px;
+  height: 144px;
+  flex-shrink: 0;
+}
+
+.dash-donut-center {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  pointer-events: none;
+}
+
+.dash-donut-center-label {
+  font-size: 10px;
+  color: #64748b;
+  font-weight: 600;
+}
+
+.dash-donut-center-val {
+  font-size: 18px;
+  font-weight: 800;
+  color: #0b2142;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.15;
+}
+
+.dash-donut-center-unit {
+  font-size: 10.5px;
+  color: #0d9488;
+  font-weight: 700;
+}
+
+.dash-donut-legend {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+}
+
+.dash-legend-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 12.5px;
+}
+
+.dash-legend-name {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  color: #1e293b;
+  font-weight: 600;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.dash-legend-dot {
+  width: 10px;
+  height: 10px;
+  border-radius: 3px;
+  flex-shrink: 0;
+}
+
+.dash-legend-val {
+  font-variant-numeric: tabular-nums;
+  color: #475569;
+  font-size: 12px;
+  white-space: nowrap;
+}
+
+/* Operational Widget Lists (Latest Invoices & Low Stock) */
+.dash-widget-list {
+  display: flex;
+  flex-direction: column;
+}
+
+.dash-list-row {
+  width: 100%;
+  border: none;
+  border-bottom: 1px solid #f1f5f9;
+  background: transparent;
+  padding: 12px 18px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  cursor: pointer;
+  font-family: inherit;
+  text-align: start;
+  transition: background-color 0.14s ease;
+}
+
+.dash-list-row:last-child {
+  border-bottom: none;
+}
+
+.dash-list-row:hover {
+  background-color: #f8fafc;
+}
+
+.dash-list-row-static {
+  cursor: inherit;
+}
+
+.dash-list-row-main {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+  flex: 1;
+}
+
+.dash-list-row-meta {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.dash-list-row-title {
+  font-size: 13.5px;
+  font-weight: 700;
+  color: #0b2142;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.dash-list-row-sub {
+  font-size: 11.5px;
+  color: #64748b;
+  margin-top: 2px;
+}
+
+.dash-list-row-end {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 4px;
+  flex-shrink: 0;
+}
+
+.dash-list-amount {
+  font-size: 13px;
+  font-weight: 700;
+  color: #0b2142;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.dash-empty-box {
+  width: 100%;
+  min-height: 150px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  color: #64748b;
+  font-size: 13px;
+  text-align: center;
+  padding: 20px;
+}
+
+.dash-healthy-stock-box {
+  width: 100%;
+  min-height: 165px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 22px 16px;
+  text-align: center;
+  background: linear-gradient(180deg, rgba(16, 185, 129, 0.05) 0%, rgba(16, 185, 129, 0.01) 100%);
+}
+
+.dash-healthy-title {
+  font-size: 14.5px;
+  font-weight: 700;
+  color: #065f46;
+}
+
+.dash-healthy-sub {
+  font-size: 12.5px;
+  color: #047857;
+  font-weight: 600;
+}
+
+/* Responsive Breakpoints */
+@media (max-width: 1024px) {
+  .dash-charts-grid,
+  .dash-widgets-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+@media (max-width: 768px) {
+  .dash-pro-header {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 12px;
+  }
+
+  .dash-pro-header-actions {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .dash-clock-card {
+    width: 100%;
+    justify-content: space-between;
+    padding: 9px 12px;
+    gap: 8px;
+  }
+
+  .dash-clock-sep {
+    display: none;
+  }
+
+  .dash-cta-btn {
+    width: 100%;
+    justify-content: center;
+  }
+
+  .dash-donut-layout {
+    flex-direction: column;
+    align-items: center;
+  }
+
+  .dash-donut-legend {
+    width: 100%;
+  }
+
+  .dash-list-row {
+    padding: 11px 12px;
+    flex-wrap: wrap;
+  }
+
+  .dash-list-row-end {
+    align-items: flex-start;
+  }
+}

@@ -2,7 +2,7 @@ from datetime import date
 from rest_framework.response import Response
 from rest_framework.views import APIView
 from apps.core.exceptions import ValidationServiceError
-from apps.core.permissions import require_tenant_permission
+from apps.core.permissions import HasActiveTenantContext, require_tenant_permission
 from apps.reports.services import ReportsService
 
 
@@ -159,5 +159,18 @@ class ExpensesReportView(APIView):
                 branch_id=request.query_params.get("branch_id"),
                 currency=request.query_params.get("currency"),
                 expense_category_id=request.query_params.get("expense_category_id"),
+            )
+        )
+
+
+class DashboardSummaryView(APIView):
+    permission_classes = [HasActiveTenantContext]
+
+    def get(self, request):
+        return Response(
+            ReportsService.dashboard_summary(
+                company=request.tenant_company,
+                membership=request.tenant_membership,
+                branch_id=request.query_params.get("branch_id"),
             )
         )

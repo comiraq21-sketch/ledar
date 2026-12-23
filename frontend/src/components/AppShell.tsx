@@ -386,6 +386,14 @@ export const AppShell: React.FC = () => {
               labelKey: 'accounting.subnav.dailyJournal',
             })
           }
+          onNavigateTab={(targetId, parentModule, labelKey, customLabel) =>
+            openTab({
+              id: targetId,
+              parentModule: parentModule as ModuleKey,
+              labelKey,
+              customLabel,
+            })
+          }
         />
       );
     }
