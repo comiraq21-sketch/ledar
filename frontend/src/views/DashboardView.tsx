@@ -696,7 +696,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                       {inv.currency === 'USD' ? '$' : t('common.iqdShort')}
                     </span>
                     <span className={`pill-badge ${invoiceStatusClass(inv.status)}`}>
-                      {t(`sales.statuses.${inv.status}`)}
+                      {t(`sales.invoices.statuses.${inv.status}`)}
                     </span>
                   </div>
                 </button>
