@@ -52,6 +52,7 @@ class ExchangeRateCreateSerializer(serializers.Serializer):
 class CompanySerializer(serializers.ModelSerializer):
     latest_exchange_rate = serializers.SerializerMethodField()
     logo_url = serializers.SerializerMethodField()
+    logo_data_url = serializers.SerializerMethodField()
 
     class Meta:
         model = Company
@@ -67,6 +68,7 @@ class CompanySerializer(serializers.ModelSerializer):
             "print_template",
             "print_settings",
             "logo_url",
+            "logo_data_url",
             "auto_backup_enabled",
             "auto_backup_frequency",
             "base_currency",
@@ -77,6 +79,9 @@ class CompanySerializer(serializers.ModelSerializer):
 
     def get_logo_url(self, obj):
         return obj.logo_url
+
+    def get_logo_data_url(self, obj):
+        return obj.logo_data_url
 
     def get_latest_exchange_rate(self, obj):
         rate = (

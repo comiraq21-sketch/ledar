@@ -25,6 +25,7 @@ export interface CompanySummary {
   print_template?: 'A4' | 'THERMAL_80';
   print_settings?: Record<string, unknown>;
   logo_url?: string | null;
+  logo_data_url?: string | null;
 }
 
 export interface BranchSummary {

@@ -73,6 +73,7 @@ export interface CompanyPrintProfile {
   address?: string;
   tax_number?: string;
   logo_url?: string | null;
+  logo_data_url?: string | null;
   invoice_footer_note?: string;
   print_template?: 'A4' | 'THERMAL_80';
   print_settings?: Partial<PrintSettingsBundle> | Record<string, unknown>;
@@ -255,6 +256,7 @@ export function syncCompanyPrintCache(company?: CompanyPrintProfile | null): voi
         address: company.address || '',
         tax_number: company.tax_number || '',
         logo_url: company.logo_url || null,
+        logo_data_url: company.logo_data_url || null,
         invoice_footer_note: company.invoice_footer_note || '',
         print_template: company.print_template || 'A4',
       })
@@ -302,10 +304,11 @@ export function buildConstrainedLogoHtml(
   primaryColor: string,
   compact = false
 ): string {
-  if (company.logo_url) {
-    const h = compact ? 30 : 38;
-    const maxW = compact ? 96 : 115;
-    return `<img src="${escapeHtmlText(company.logo_url)}" alt="${escapeHtmlText(
+  const src = company.logo_data_url || company.logo_url;
+  if (src) {
+    const h = compact ? 34 : 44;
+    const maxW = compact ? 110 : 140;
+    return `<img src="${escapeHtmlText(src)}" alt="${escapeHtmlText(
       company.name
     )}" style="height:${h}px;max-height:${h}px;max-width:${maxW}px;width:auto;object-fit:contain;display:block;flex-shrink:0" />`;
   }

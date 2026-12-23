@@ -64,6 +64,7 @@ export const PrintInvoiceModal: React.FC<PrintInvoiceModalProps> = ({
       address: activeCo?.address || storedCo.address || '',
       tax_number: activeCo?.tax_number || storedCo.tax_number || '',
       logo_url: activeCo?.logo_url ?? storedCo.logo_url ?? null,
+      logo_data_url: activeCo?.logo_data_url ?? storedCo.logo_data_url ?? null,
       invoice_footer_note: activeCo?.invoice_footer_note || storedCo.invoice_footer_note || '',
       print_template: activeCo?.print_template || storedCo.print_template || 'A4',
       print_settings: activeCo?.print_settings,

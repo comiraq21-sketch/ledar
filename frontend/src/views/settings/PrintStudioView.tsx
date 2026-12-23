@@ -135,6 +135,7 @@ interface CompanyApiResp {
   print_template: 'A4' | 'THERMAL_80';
   print_settings?: Partial<PrintSettingsBundle>;
   logo_url: string | null;
+  logo_data_url?: string | null;
 }
 
 export const PrintStudioView: React.FC = () => {
@@ -337,10 +338,12 @@ export const PrintStudioView: React.FC = () => {
     total: t('reports.col.total'),
   };
 
-  const buildSampleLogoHtml = (primaryColor: string) =>
-    company?.logo_url
-      ? `<img src="${company.logo_url}" alt="${escapeHtmlText(company.name)}" style="height:38px;max-width:110px;width:auto;object-fit:contain;display:block" />`
+  const buildSampleLogoHtml = (primaryColor: string) => {
+    const src = company?.logo_data_url || company?.logo_url;
+    return src
+      ? `<img src="${escapeHtmlText(src)}" alt="${escapeHtmlText(company?.name || '')}" style="height:44px;max-height:44px;max-width:140px;width:auto;object-fit:contain;display:block" />`
       : `<div style="display:inline-flex;align-items:center;gap:6px;padding:6px 10px;border-radius:10px;background:${primaryColor};color:#ffffff;font-weight:900;font-size:13px;white-space:nowrap"><span>LEDAR</span><span style="color:#e2b75b">| ليدار</span></div>`;
+  };
 
   const renderSampleInvoiceExternalHtml = () => {
     if (!invCfg.external_template_enabled || !invCfg.external_template_html?.trim()) return '';
@@ -437,6 +440,7 @@ export const PrintStudioView: React.FC = () => {
         address: company?.address || 'بغداد — المنصور',
         tax_number: company?.tax_number || 'IQ-TAX-2026-0099',
         logo_url: company?.logo_url ?? null,
+        logo_data_url: company?.logo_data_url ?? null,
       },
       invCfg,
       {
@@ -530,6 +534,7 @@ export const PrintStudioView: React.FC = () => {
         address: company?.address || 'بغداد — المنصور',
         tax_number: company?.tax_number || 'IQ-TAX-2026-0099',
         logo_url: company?.logo_url ?? null,
+        logo_data_url: company?.logo_data_url ?? null,
       },
       thermalCfg,
       {
@@ -951,6 +956,7 @@ export const PrintStudioView: React.FC = () => {
                       address: company?.address || 'بغداد — المنصور',
                       tax_number: company?.tax_number || 'IQ-TAX-2026-0099',
                       logo_url: company?.logo_url ?? null,
+        logo_data_url: company?.logo_data_url ?? null,
                     },
                     invCfg,
                     {
@@ -1016,6 +1022,7 @@ export const PrintStudioView: React.FC = () => {
                     address: company?.address || 'بغداد — المنصور',
                     tax_number: company?.tax_number || 'IQ-TAX-2026-0099',
                     logo_url: company?.logo_url ?? null,
+        logo_data_url: company?.logo_data_url ?? null,
                   },
                   invCfg,
                   {
@@ -1315,6 +1322,7 @@ export const PrintStudioView: React.FC = () => {
                     phone: company?.phone || '0770 123 4567',
                     address: company?.address || 'بغداد — المنصور',
                     logo_url: company?.logo_url ?? null,
+        logo_data_url: company?.logo_data_url ?? null,
                   },
                   repCfg,
                   { dir, autoPrint: false }

@@ -90,7 +90,7 @@ class CompanyLogoView(APIView):
         company.logo_content_type = "image/webp"
         company.logo_updated_at = timezone.now()
         company.save(update_fields=["logo_data", "logo_content_type", "logo_updated_at", "updated_at"])
-        return Response({"logo_url": company.logo_url})
+        return Response({"logo_url": company.logo_url, "logo_data_url": company.logo_data_url})
 
     def delete(self, request):
         company = request.tenant_company

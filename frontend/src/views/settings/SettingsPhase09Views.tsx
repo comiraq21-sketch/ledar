@@ -19,6 +19,7 @@ import { DateField } from '../../components/DateField';
 import { TableToolbarActions } from '../../components/TableToolbarActions';
 import { useAuth } from '../../context/AuthContext';
 import { useI18n } from '../../i18n/I18nContext';
+import { syncCompanyPrintCache } from '../../utils/printRenderer';
 import { exportTableToExcel, printTableReport } from '../../utils/tableExport';
 import { formatDecimalString } from '../accounting/formatters';
 
@@ -33,6 +34,7 @@ interface CompanyProfileData {
   invoice_footer_note: string;
   print_template: 'A4' | 'THERMAL_80';
   logo_url: string | null;
+  logo_data_url?: string | null;
   base_currency: string;
   secondary_currency: string;
 }
@@ -108,7 +110,10 @@ export const CompanyProfilePrintView: React.FC<{ mode: 'profile' | 'print' }> = 
       const fd = new FormData();
       fd.append('logo', file);
       await apiUpload('/api/v1/tenants/company/logo/', fd);
-      await load();
+      const fresh = await apiRequest<CompanyProfileData>('/api/v1/tenants/company/');
+      setData(fresh);
+      syncCompanyPrintCache(fresh);
+      await refreshSession();
       setMsg({ type: 'success', text: t('settingsP9.savedSuccess') });
     } catch (err) {
       setMsg({ type: 'error', text: err instanceof ApiError ? err.message : t('common.error') });
@@ -119,7 +124,11 @@ export const CompanyProfilePrintView: React.FC<{ mode: 'profile' | 'print' }> = 
     if (!canManage) return;
     try {
       await apiRequest('/api/v1/tenants/company/logo/', { method: 'DELETE' });
-      await load();
+      const fresh = await apiRequest<CompanyProfileData>('/api/v1/tenants/company/');
+      setData(fresh);
+      syncCompanyPrintCache(fresh);
+      await refreshSession();
+      setMsg({ type: 'success', text: t('settingsP9.savedSuccess') });
     } catch {
       // ignore
     }
@@ -175,23 +184,57 @@ export const CompanyProfilePrintView: React.FC<{ mode: 'profile' | 'print' }> = 
 
               <div className="field" style={{ marginTop: 14 }}>
                 <label className="field-label">{t('settingsP9.companyLogo')}</label>
-                <div style={{ display: 'flex', alignItems: 'center', gap: 14, flexWrap: 'wrap' }}>
-                  <div style={{ width: 120, height: 58, borderRadius: 10, border: '1px solid #dbe4ef', display: 'flex', alignItems: 'center', justifyContent: 'center', background: '#f8fafc', overflow: 'hidden', padding: 6 }}>
-                    {data?.logo_url ? (
-                      <img src={data.logo_url} alt={name} style={{ maxHeight: 46, maxWidth: 108, objectFit: 'contain' }} />
+                <div
+                  onDragOver={(e) => { if (canManage) e.preventDefault(); }}
+                  onDrop={(e) => {
+                    if (!canManage) return;
+                    e.preventDefault();
+                    void handleLogoUpload(e.dataTransfer.files?.[0] ?? null);
+                  }}
+                  style={{
+                    display: 'flex',
+                    alignItems: 'center',
+                    gap: 14,
+                    flexWrap: 'wrap',
+                    padding: 12,
+                    borderRadius: 12,
+                    border: '1.5px dashed #cbd5e1',
+                    background: '#f8fafc',
+                  }}
+                  data-testid="company-logo-dropzone"
+                >
+                  <div style={{ width: 132, height: 64, borderRadius: 10, border: '1px solid #dbe4ef', display: 'flex', alignItems: 'center', justifyContent: 'center', background: '#ffffff', overflow: 'hidden', padding: 6 }}>
+                    {data?.logo_data_url || data?.logo_url ? (
+                      <img
+                        src={data.logo_data_url || data.logo_url || ''}
+                        alt={name}
+                        style={{ maxHeight: 50, maxWidth: 118, objectFit: 'contain' }}
+                        data-testid="company-logo-preview"
+                      />
                     ) : (
                       <Building2 size={24} color="#64748b" />
                     )}
                   </div>
                   {canManage && (
-                    <div style={{ display: 'flex', gap: 8 }}>
+                    <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
                       <label className="btn-ref-outline" style={{ cursor: 'pointer' }}>
                         <Upload size={15} />
                         <span>{t('settingsP9.uploadLogo')}</span>
-                        <input type="file" accept="image/png,image/jpeg,image/webp" hidden onChange={(e) => void handleLogoUpload(e.target.files?.[0] ?? null)} />
+                        <input
+                          type="file"
+                          accept="image/png,image/jpeg,image/webp"
+                          hidden
+                          data-testid="company-logo-input"
+                          onChange={(e) => void handleLogoUpload(e.target.files?.[0] ?? null)}
+                        />
                       </label>
-                      {data?.logo_url && (
-                        <button type="button" className="btn btn-secondary btn-sm" onClick={() => void handleRemoveLogo()}>
+                      {(data?.logo_data_url || data?.logo_url) && (
+                        <button
+                          type="button"
+                          className="btn btn-secondary btn-sm"
+                          onClick={() => void handleRemoveLogo()}
+                          data-testid="company-logo-remove-btn"
+                        >
                           <Trash2 size={14} /> {t('settingsP9.removeLogo')}
                         </button>
                       )}

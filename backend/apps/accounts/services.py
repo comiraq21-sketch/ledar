@@ -326,6 +326,7 @@ class AuthService:
                     "print_template": active_company.print_template,
                     "print_settings": active_company.print_settings or {},
                     "logo_url": active_company.logo_url,
+                    "logo_data_url": active_company.logo_data_url,
                 }
                 if active_company
                 else None

@@ -1,3 +1,4 @@
+import base64
 from django.conf import settings
 from django.core.exceptions import ValidationError
 from django.db import models
@@ -42,6 +43,14 @@ class Company(TimeStampedModel):
             return None
         ts = int(self.logo_updated_at.timestamp()) if self.logo_updated_at else 1
         return f"/api/v1/tenants/company/logo/?v={ts}"
+
+    @property
+    def logo_data_url(self) -> str | None:
+        if not self.logo_data:
+            return None
+        ctype = self.logo_content_type or "image/webp"
+        b64 = base64.b64encode(bytes(self.logo_data)).decode("ascii")
+        return f"data:{ctype};base64,{b64}"
 
     class Meta:
         ordering = ["name"]
