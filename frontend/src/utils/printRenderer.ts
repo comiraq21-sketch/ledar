@@ -436,7 +436,10 @@ export function renderSalesInvoiceDocument(
     const itemsSlotHtml = ctx.insideTable
       ? buildInvoiceRowsHtml(ctx.headerColCount === 6)
       : itemsTableHtml;
-    const rendered = renderExternalTemplate(cfg.external_template_html, {
+    const hasStatusToken = /\{\{\s*(status|invoice_status|status_label|payment_status|doc_status)\s*\}\}/i.test(
+      cfg.external_template_html
+    );
+    let rendered = renderExternalTemplate(cfg.external_template_html, {
       company_name: company.name || 'LEDAR | ليدار',
       company_logo: logoHtml,
       company_phone: buildLtrPhoneSpan(company.phone),
@@ -447,6 +450,8 @@ export function renderSalesInvoiceDocument(
       status: invoice.status_label,
       invoice_status: invoice.status_label,
       status_label: invoice.status_label,
+      payment_status: invoice.status_label,
+      doc_status: invoice.status_label,
       branch_name: invoice.branch_name,
       customer_name: invoice.customer_name,
       items_table: itemsSlotHtml,
@@ -459,6 +464,12 @@ export function renderSalesInvoiceDocument(
       footer_note: cfg.footer_note || '',
       print_date: formatLtrIso(todayStr),
     });
+    if (!hasStatusToken && invoice.status_label) {
+      rendered = rendered.replace(
+        /(مدفوعة جزئياً|مدفوعة جزئيا|مدفوعة بالكامل|Partially Paid)/gi,
+        escapeHtmlText(invoice.status_label)
+      );
+    }
     return buildExternalPreviewDocument(
       rendered,
       dir,
@@ -984,7 +995,10 @@ export function renderThermalSalesReceiptDocument(
   </div>`;
 
   if (cfg.external_template_enabled && cfg.external_template_html?.trim()) {
-    const rendered = renderExternalTemplate(
+    const hasStatusToken = /\{\{\s*(status|invoice_status|status_label|payment_status|doc_status)\s*\}\}/i.test(
+      cfg.external_template_html
+    );
+    let rendered = renderExternalTemplate(
       cfg.external_template_html,
       {
         company_name: company.name || 'LEDAR | ليدار',
@@ -1000,6 +1014,8 @@ export function renderThermalSalesReceiptDocument(
         status: invoice.status_label,
         invoice_status: invoice.status_label,
         status_label: invoice.status_label,
+        payment_status: invoice.status_label,
+        doc_status: invoice.status_label,
         items_list: itemsListHtml,
         items_table: itemsListHtml,
         subtotal: formatLtrIso(`${invoice.subtotal} ${invoice.currency}`),
@@ -1013,6 +1029,12 @@ export function renderThermalSalesReceiptDocument(
       },
       ['items_list', 'items_table', 'company_logo', 'barcode_svg', 'company_phone']
     );
+    if (!hasStatusToken && invoice.status_label) {
+      rendered = rendered.replace(
+        /(مدفوعة جزئياً|مدفوعة جزئيا|مدفوعة بالكامل|Partially Paid)/gi,
+        escapeHtmlText(invoice.status_label)
+      );
+    }
     return `<!doctype html>
 <html dir="${dir}">
 <head>
