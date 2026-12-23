@@ -217,12 +217,28 @@ export function buildLtrPhoneSpan(phone: string | null | undefined): string {
   return `<span dir="ltr" style="direction:ltr;unicode-bidi:bidi-override;display:inline-block;white-space:nowrap">${escapeHtmlText(s)}</span>`;
 }
 
+export function buildDefaultLedarLogoDataUri(primaryColor = '#0b2142'): string {
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="140" height="44" viewBox="0 0 140 44"><rect width="140" height="44" rx="10" fill="${primaryColor}"/><text x="70" y="28" text-anchor="middle" font-family="Arial,sans-serif" font-weight="900" font-size="16" fill="#ffffff">LEDAR <tspan fill="#e2b75b">| ليدار</tspan></text></svg>`;
+  return `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`;
+}
+
 export function renderExternalTemplate(
   templateHtml: string,
   values: Record<string, string>,
-  rawHtmlKeys: string[] = ['items_table', 'table_html', 'company_logo', 'company_phone']
+  rawHtmlKeys: string[] = ['items_table', 'table_html', 'company_logo', 'logo', 'brand_logo', 'company_phone', 'signatures', 'barcode_svg'],
+  logoRawSrc?: string
 ): string {
-  const safeTemplate = sanitizeTemplateHtmlClient(templateHtml);
+  let safeTemplate = sanitizeTemplateHtmlClient(templateHtml);
+
+  // Handle attribute form: <img ... src="{{company_logo}}" ...> or src="{{logo}}"
+  safeTemplate = safeTemplate.replace(
+    /<img\b([^>]*?)\bsrc\s*=\s*(["'])\s*\{\{\s*(?:company_logo|logo|brand_logo)\s*\}\}\s*\2([^>]*)>/gi,
+    (_m, before: string, q: string, after: string) => {
+      if (!logoRawSrc) return '';
+      return `<img${before}src=${q}${escapeHtmlText(logoRawSrc)}${q}${after} style="max-height:48px;max-width:140px;width:auto;object-fit:contain">`;
+    }
+  );
+
   const rawSet = new Set(rawHtmlKeys);
   return safeTemplate.replace(/\{\{\s*([a-zA-Z0-9_]+)\s*\}\}/g, (_match, key: string) => {
     const val = values[key] ?? '';
@@ -235,7 +251,9 @@ export function buildExternalPreviewDocument(
   dir: 'rtl' | 'ltr',
   title: string,
   marginMm = 12,
-  autoPrint = false
+  autoPrint = false,
+  customCss = '',
+  paperSize = 'A4 portrait'
 ): string {
   return `<!doctype html>
 <html dir="${dir}">
@@ -243,7 +261,7 @@ export function buildExternalPreviewDocument(
 <meta charset="utf-8" />
 <title>${escapeHtmlText(title)}</title>
 <style>
-  @page { size: A4 portrait; margin: ${Number(marginMm) || 12}mm; }
+  @page { size: ${paperSize}; margin: ${Number(marginMm) || 12}mm; }
   * { box-sizing: border-box; }
   html, body {
     margin: 0;
@@ -260,6 +278,7 @@ export function buildExternalPreviewDocument(
 </head>
 <body>
 ${renderedBody}
+${customCss ? `<style id="ledar-customizer-overrides">${customCss}</style>` : ''}
 ${autoPrint ? '<script>window.onload=function(){window.print();};</script>' : ''}
 </body>
 </html>`;

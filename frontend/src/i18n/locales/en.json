@@ -1077,7 +1077,15 @@
     "thankYouNote": "Receipt Thank-You Note",
     "testPrintThermal": "Test Print 80mm Receipt",
     "resetConfirmImpact": "This will restore all settings in this tab and clear any imported external template back to LEDAR defaults.",
-    "externalOverrideHint": "An imported external template is active for this tab. Switch to the standard design to customize colors and columns.",
-    "switchToStandard": "Switch to Standard Design"
+    "externalOverrideHint": "An external template is active — all customization controls below apply to it live, or switch to standard design.",
+    "switchToStandard": "Switch to Standard Design",
+    "paperSize": "Paper Size",
+    "fontFamily": "Font Family",
+    "textAlign": "Text Alignment",
+    "alignStart": "Start",
+    "alignCenter": "Center",
+    "alignEnd": "End",
+    "bgColor": "Background",
+    "columnWidthPct": "Column Width (%)"
   }
 }

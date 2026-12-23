@@ -19,100 +19,28 @@ import { ConfirmActionDialog } from '../../components/ConfirmActionDialog';
 import { useAuth } from '../../context/AuthContext';
 import { useI18n } from '../../i18n/I18nContext';
 import {
-  buildExternalPreviewDocument,
-  buildLtrPhoneSpan,
   downloadSampleTemplate,
-  escapeHtmlText,
-  formatLtrIso,
-  inspectTablePlaceholderContext,
   INVOICE_TEMPLATE_VARS,
-  renderExternalTemplate,
   REPORT_TEMPLATE_VARS,
   THERMAL_TEMPLATE_VARS,
 } from '../../utils/externalPrintTemplates';
 import {
   DEFAULT_PRINT_SETTINGS as UNIFIED_DEFAULTS,
+  type InvoicePrintConfig,
+  type PrintFontFamily,
+  type PrintPaperSize,
+  type PrintSettingsBundle,
+  type PrintTextAlign,
   renderReportDocument,
   renderSalesInvoiceDocument,
   renderThermalSalesReceiptDocument,
+  type ReportPrintConfig,
   syncCompanyPrintCache,
   type ThermalPrintConfig,
 } from '../../utils/printRenderer';
 
-export interface InvoicePrintConfig {
-  template: 'A4' | 'THERMAL_80';
-  primary_color: string;
-  accent_color: string;
-  show_logo: boolean;
-  show_company_info: boolean;
-  show_tax_number: boolean;
-  show_product_image: boolean;
-  show_barcode: boolean;
-  show_signature: boolean;
-  font_size: 'sm' | 'md' | 'lg';
-  margin_mm: number;
-  columns_order: Array<'code' | 'product' | 'qty' | 'price' | 'total'>;
-  footer_note: string;
-  language: 'ar' | 'en' | 'ckb';
-  external_template_enabled?: boolean;
-  external_template_name?: string;
-  external_template_html?: string;
-}
-
-export interface ReportPrintConfig {
-  primary_color: string;
-  accent_color: string;
-  show_logo: boolean;
-  show_header: boolean;
-  show_footer: boolean;
-  show_page_numbers: boolean;
-  show_print_date: boolean;
-  font_size: 'sm' | 'md' | 'lg';
-  margin_mm: number;
-  header_note: string;
-  footer_note: string;
-  external_template_enabled?: boolean;
-  external_template_name?: string;
-  external_template_html?: string;
-}
-
-export interface PrintSettingsBundle {
-  invoice: InvoicePrintConfig;
-  thermal?: ThermalPrintConfig;
-  report: ReportPrintConfig;
-}
-
-export const DEFAULT_PRINT_SETTINGS: PrintSettingsBundle = {
-  invoice: {
-    template: 'A4',
-    primary_color: '#0b2142',
-    accent_color: '#0d9488',
-    show_logo: true,
-    show_company_info: true,
-    show_tax_number: true,
-    show_product_image: true,
-    show_barcode: false,
-    show_signature: true,
-    font_size: 'md',
-    margin_mm: 14,
-    columns_order: ['code', 'product', 'qty', 'price', 'total'],
-    footer_note: 'شكراً لتعاملكم معنا — البضاعة المباعة لا ترد إلا خلال 7 أيام وفق الفاتورة الأصلية.',
-    language: 'ar',
-  },
-  report: {
-    primary_color: '#0b2142',
-    accent_color: '#0d9488',
-    show_logo: true,
-    show_header: true,
-    show_footer: true,
-    show_page_numbers: true,
-    show_print_date: true,
-    font_size: 'md',
-    margin_mm: 12,
-    header_note: '',
-    footer_note: 'LEDAR | ليدار — نظام المحاسبة السحابي',
-  },
-};
+export { UNIFIED_DEFAULTS as DEFAULT_PRINT_SETTINGS };
+const DEFAULT_PRINT_SETTINGS = UNIFIED_DEFAULTS;
 
 const COLOR_PRESETS = [
   { name: 'LEDAR Navy', primary: '#0b2142', accent: '#0d9488' },
@@ -335,92 +263,12 @@ export const PrintStudioView: React.FC = () => {
     setInvCfg({ ...invCfg, columns_order: next });
   };
 
-  const invDir: 'rtl' | 'ltr' = invCfg.language === 'en' ? 'ltr' : 'rtl';
-
   const colLabels: Record<string, string> = {
     code: t('reports.col.code'),
     product: t('reports.col.productName'),
     qty: t('reports.col.qtyTotal'),
     price: t('printStudio.unitPrice'),
     total: t('reports.col.total'),
-  };
-
-  const buildSampleLogoHtml = (primaryColor: string) => {
-    const src = company?.logo_data_url || company?.logo_url;
-    return src
-      ? `<img src="${escapeHtmlText(src)}" alt="${escapeHtmlText(company?.name || '')}" style="height:44px;max-height:44px;max-width:140px;width:auto;object-fit:contain;display:block" />`
-      : `<div style="display:inline-flex;align-items:center;gap:6px;padding:6px 10px;border-radius:10px;background:${primaryColor};color:#ffffff;font-weight:900;font-size:13px;white-space:nowrap"><span>LEDAR</span><span style="color:#e2b75b">| ليدار</span></div>`;
-  };
-
-  const renderSampleInvoiceExternalHtml = () => {
-    if (!invCfg.external_template_enabled || !invCfg.external_template_html?.trim()) return '';
-    const ctx = inspectTablePlaceholderContext(invCfg.external_template_html, 'items_table');
-    const rowsHtml = SAMPLE_LINES.map((ln) =>
-      ctx.insideTable && ctx.headerColCount === 6
-        ? `<tr><td dir="ltr">${escapeHtmlText(ln.code)}</td><td>${escapeHtmlText(ln.name)}</td><td dir="ltr">${escapeHtmlText(ln.qty)}</td><td dir="ltr">${escapeHtmlText(ln.price)}</td><td dir="ltr">0</td><td dir="ltr">${escapeHtmlText(ln.total)}</td></tr>`
-        : `<tr>${invCfg.columns_order
-            .map((c) => `<td>${escapeHtmlText(c === 'product' ? ln.name : ln[c as keyof typeof ln])}</td>`)
-            .join('')}</tr>`
-    ).join('');
-    const itemsTable = ctx.insideTable
-      ? rowsHtml
-      : `<table><thead><tr>${invCfg.columns_order
-          .map((c) => `<th>${escapeHtmlText(colLabels[c])}</th>`)
-          .join('')}</tr></thead><tbody>${rowsHtml}</tbody></table>`;
-    return renderExternalTemplate(invCfg.external_template_html, {
-      company_name: company?.name || 'TEST - شركة ليدار التجريبية',
-      company_logo: invCfg.show_logo ? buildSampleLogoHtml(invCfg.primary_color) : '',
-      company_phone: buildLtrPhoneSpan(company?.phone || '0770 123 4567'),
-      company_address: company?.address || 'بغداد — المنصور',
-      company_tax_id: formatLtrIso(company?.tax_number || 'IQ-TAX-2026-0099'),
-      invoice_number: formatLtrIso('INV-2026-0001'),
-      invoice_date: formatLtrIso('2026-12-22'),
-      status: t('sales.invoices.statuses.POSTED'),
-      invoice_status: t('sales.invoices.statuses.POSTED'),
-      status_label: t('sales.invoices.statuses.POSTED'),
-      branch_name: 'TEST - فرع بغداد',
-      customer_name: 'TEST - أسواق الرافدين',
-      items_table: itemsTable,
-      subtotal: '1,210,000',
-      discount: '10,000',
-      total: '1,200,000',
-      paid: '1,000,000',
-      remaining: '200,000',
-      currency: 'د.ع',
-      footer_note: invCfg.footer_note,
-      print_date: '2026-12-22',
-    });
-  };
-
-  const renderSampleReportExternalHtml = () => {
-    if (!repCfg.external_template_enabled || !repCfg.external_template_html?.trim()) return '';
-    const repCtx = inspectTablePlaceholderContext(repCfg.external_template_html, 'table_html');
-    const repRows = `<tr><td dir="ltr">1101</td><td>الصندوق</td><td dir="ltr">13,101,000</td><td dir="ltr">3,580,000</td></tr>
-        <tr><td dir="ltr">1104</td><td>المخزون</td><td dir="ltr">28,290,000</td><td dir="ltr">1,690,000</td></tr>
-        <tr style="font-weight:800;background:#f1f5f9"><td colspan="2">${escapeHtmlText(t('reports.col.total'))}</td><td dir="ltr">45,521,000</td><td dir="ltr">45,521,000</td></tr>`;
-    const tableHtml = repCtx.insideTable
-      ? repRows
-      : `<table>
-      <thead><tr>
-        <th>${escapeHtmlText(t('accounting.chart.code'))}</th>
-        <th>${escapeHtmlText(t('accounting.chart.name'))}</th>
-        <th>${escapeHtmlText(t('reports.debitTotal'))}</th>
-        <th>${escapeHtmlText(t('reports.creditTotal'))}</th>
-      </tr></thead>
-      <tbody>${repRows}</tbody>
-    </table>`;
-    return renderExternalTemplate(repCfg.external_template_html, {
-      company_name: company?.name || 'TEST - شركة ليدار التجريبية',
-      company_logo: repCfg.show_logo ? buildSampleLogoHtml(repCfg.primary_color) : '',
-      company_phone: buildLtrPhoneSpan(company?.phone || '0770 123 4567'),
-      company_address: company?.address || 'بغداد — المنصور',
-      report_title: t('reports.trialBalanceTitle'),
-      header_note: repCfg.header_note || '',
-      print_date: formatLtrIso('2026-12-22'),
-      table_html: tableHtml,
-      footer_note: repCfg.footer_note || 'LEDAR | ليدار',
-      page_number: t('printStudio.pageOf'),
-    });
   };
 
   const handleTestPrintInvoice = () => {
@@ -533,8 +381,8 @@ export const PrintStudioView: React.FC = () => {
       : activeTab === 'thermal'
       ? THERMAL_TEMPLATE_VARS
       : REPORT_TEMPLATE_VARS;
-  const invoiceExternalRendered = renderSampleInvoiceExternalHtml();
-  const reportExternalRendered = renderSampleReportExternalHtml();
+  const invoiceExternalRendered = Boolean(invCfg.external_template_enabled && invCfg.external_template_html?.trim());
+  const reportExternalRendered = Boolean(repCfg.external_template_enabled && repCfg.external_template_html?.trim());
 
   const buildThermalSampleDoc = (autoPrint: boolean) =>
     renderThermalSalesReceiptDocument(
@@ -892,11 +740,36 @@ export const PrintStudioView: React.FC = () => {
               </div>
               <div className="field" style={{ marginBottom: 0 }}>
                 <label className="field-label">{t('printStudio.marginMm')}</label>
-                <input type="number" className="input" dir="ltr" min={6} max={28} value={invCfg.margin_mm} onChange={(e) => setInvCfg({ ...invCfg, margin_mm: Number(e.target.value) || 12 })} />
+                <input type="number" className="input" dir="ltr" min={6} max={28} value={invCfg.margin_mm} onChange={(e) => setInvCfg({ ...invCfg, margin_mm: Number(e.target.value) || 12 })} data-testid="inv-margin-input" />
+              </div>
+              <div className="field" style={{ marginBottom: 0 }}>
+                <label className="field-label">{t('printStudio.paperSize')}</label>
+                <select className="select" value={invCfg.paper_size || 'A4'} onChange={(e) => setInvCfg({ ...invCfg, paper_size: e.target.value as PrintPaperSize })} data-testid="inv-paper-size-select">
+                  <option value="A4">A4</option>
+                  <option value="A5">A5</option>
+                  <option value="Letter">Letter</option>
+                </select>
+              </div>
+              <div className="field" style={{ marginBottom: 0 }}>
+                <label className="field-label">{t('printStudio.fontFamily')}</label>
+                <select className="select" value={invCfg.font_family || 'arabic'} onChange={(e) => setInvCfg({ ...invCfg, font_family: e.target.value as PrintFontFamily })} data-testid="inv-font-family-select">
+                  <option value="arabic">IBM Plex Arabic</option>
+                  <option value="cairo">Cairo</option>
+                  <option value="system">System UI</option>
+                  <option value="mono">Monospace</option>
+                </select>
+              </div>
+              <div className="field" style={{ marginBottom: 0 }}>
+                <label className="field-label">{t('printStudio.textAlign')}</label>
+                <select className="select" value={invCfg.text_align || 'start'} onChange={(e) => setInvCfg({ ...invCfg, text_align: e.target.value as PrintTextAlign })} data-testid="inv-text-align-select">
+                  <option value="start">{t('printStudio.alignStart')}</option>
+                  <option value="center">{t('printStudio.alignCenter')}</option>
+                  <option value="end">{t('printStudio.alignEnd')}</option>
+                </select>
               </div>
             </div>
 
-            {/* Color Presets & Pickers */}
+            {/* Color Presets & Pickers (Primary, Accent, Background) */}
             <div>
               <label className="field-label">{t('printStudio.brandColors')}</label>
               <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
@@ -915,6 +788,10 @@ export const PrintStudioView: React.FC = () => {
                 ))}
                 <input type="color" value={invCfg.primary_color} onChange={(e) => setInvCfg({ ...invCfg, primary_color: e.target.value })} title="Primary" />
                 <input type="color" value={invCfg.accent_color} onChange={(e) => setInvCfg({ ...invCfg, accent_color: e.target.value })} title="Accent" />
+                <label style={{ display: 'inline-flex', alignItems: 'center', gap: 4, fontSize: 11.5, color: '#475569' }}>
+                  <span>{t('printStudio.bgColor')}</span>
+                  <input type="color" value={invCfg.background_color || '#ffffff'} onChange={(e) => setInvCfg({ ...invCfg, background_color: e.target.value })} data-testid="inv-bg-color-input" />
+                </label>
               </div>
             </div>
 
@@ -939,14 +816,32 @@ export const PrintStudioView: React.FC = () => {
               ))}
             </div>
 
-            {/* Columns Reorder */}
+            {/* Columns Reorder & Width % */}
             <div>
               <label className="field-label">{t('printStudio.columnsOrder')}</label>
               <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
                 {invCfg.columns_order.map((col, idx) => (
-                  <div key={col} style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '5px 10px', borderRadius: 8, background: '#f8fafc', border: '1px solid #e2e8f0', fontSize: 12.5, fontWeight: 700 }}>
+                  <div key={col} style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, padding: '5px 10px', borderRadius: 8, background: '#f8fafc', border: '1px solid #e2e8f0', fontSize: 12.5, fontWeight: 700 }}>
                     <span>{idx + 1}. {colLabels[col]}</span>
-                    <div style={{ display: 'inline-flex', gap: 4 }}>
+                    <div style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
+                      <input
+                        type="number"
+                        className="input"
+                        dir="ltr"
+                        min={5}
+                        max={60}
+                        placeholder="%"
+                        style={{ width: 56, padding: '2px 6px', fontSize: 11.5 }}
+                        value={invCfg.column_widths?.[col] ?? ''}
+                        onChange={(e) => {
+                          const num = Number(e.target.value);
+                          setInvCfg({
+                            ...invCfg,
+                            column_widths: { ...(invCfg.column_widths || {}), [col]: num > 0 ? num : undefined },
+                          });
+                        }}
+                        title={t('printStudio.columnWidthPct')}
+                      />
                       <button type="button" className="topbar-mini-btn" disabled={idx === 0} onClick={() => moveColumn(idx, -1)}><ArrowUp size={12} /></button>
                       <button type="button" className="topbar-mini-btn" disabled={idx === invCfg.columns_order.length - 1} onClick={() => moveColumn(idx, 1)}><ArrowDown size={12} /></button>
                     </div>
@@ -956,8 +851,13 @@ export const PrintStudioView: React.FC = () => {
             </div>
 
             <div className="field" style={{ marginBottom: 0 }}>
+              <label className="field-label">{t('printStudio.headerNote')}</label>
+              <input className="input" value={invCfg.header_note || ''} onChange={(e) => setInvCfg({ ...invCfg, header_note: e.target.value })} data-testid="inv-header-note-input" />
+            </div>
+
+            <div className="field" style={{ marginBottom: 0 }}>
               <label className="field-label">{t('settingsP9.footerNote')}</label>
-              <textarea className="input" rows={2} value={invCfg.footer_note} onChange={(e) => setInvCfg({ ...invCfg, footer_note: e.target.value })} />
+              <textarea className="input" rows={2} value={invCfg.footer_note} onChange={(e) => setInvCfg({ ...invCfg, footer_note: e.target.value })} data-testid="inv-footer-note-input" />
             </div>
 
             <button type="button" className="btn-ref-outline" onClick={handleTestPrintInvoice} data-testid="test-print-invoice-btn">
@@ -975,22 +875,7 @@ export const PrintStudioView: React.FC = () => {
               </div>
             </div>
 
-            {invoiceExternalRendered ? (
-              <iframe
-                title="External Invoice Live Preview"
-                sandbox=""
-                srcDoc={buildExternalPreviewDocument(invoiceExternalRendered, invDir, 'LEDAR Invoice Preview', invCfg.margin_mm, false)}
-                style={{
-                  width: '100%',
-                  minHeight: 480,
-                  border: '1px solid #cbd5e1',
-                  borderRadius: 10,
-                  background: '#ffffff',
-                  boxShadow: '0 8px 26px rgba(11, 33, 66, 0.12)',
-                }}
-                data-testid="invoice-external-preview-iframe"
-              />
-            ) : invCfg.template === 'THERMAL_80' ? (
+            {invCfg.template === 'THERMAL_80' ? (
               <div style={{ display: 'flex', justifyContent: 'center' }}>
                 <iframe
                   title="Thermal 80mm Live Preview"
@@ -1277,6 +1162,31 @@ export const PrintStudioView: React.FC = () => {
                 <label className="field-label">{t('printStudio.marginMm')}</label>
                 <input type="number" className="input" dir="ltr" min={6} max={28} value={repCfg.margin_mm} onChange={(e) => setRepCfg({ ...repCfg, margin_mm: Number(e.target.value) || 12 })} />
               </div>
+              <div className="field" style={{ marginBottom: 0 }}>
+                <label className="field-label">{t('printStudio.paperSize')}</label>
+                <select className="select" value={repCfg.paper_size || 'A4'} onChange={(e) => setRepCfg({ ...repCfg, paper_size: e.target.value as PrintPaperSize })}>
+                  <option value="A4">A4</option>
+                  <option value="A5">A5</option>
+                  <option value="Letter">Letter</option>
+                </select>
+              </div>
+              <div className="field" style={{ marginBottom: 0 }}>
+                <label className="field-label">{t('printStudio.fontFamily')}</label>
+                <select className="select" value={repCfg.font_family || 'arabic'} onChange={(e) => setRepCfg({ ...repCfg, font_family: e.target.value as PrintFontFamily })}>
+                  <option value="arabic">IBM Plex Arabic</option>
+                  <option value="cairo">Cairo</option>
+                  <option value="system">System UI</option>
+                  <option value="mono">Monospace</option>
+                </select>
+              </div>
+              <div className="field" style={{ marginBottom: 0 }}>
+                <label className="field-label">{t('printStudio.textAlign')}</label>
+                <select className="select" value={repCfg.text_align || 'start'} onChange={(e) => setRepCfg({ ...repCfg, text_align: e.target.value as PrintTextAlign })}>
+                  <option value="start">{t('printStudio.alignStart')}</option>
+                  <option value="center">{t('printStudio.alignCenter')}</option>
+                  <option value="end">{t('printStudio.alignEnd')}</option>
+                </select>
+              </div>
             </div>
 
             <div>
@@ -1297,6 +1207,10 @@ export const PrintStudioView: React.FC = () => {
                 ))}
                 <input type="color" value={repCfg.primary_color} onChange={(e) => setRepCfg({ ...repCfg, primary_color: e.target.value })} />
                 <input type="color" value={repCfg.accent_color} onChange={(e) => setRepCfg({ ...repCfg, accent_color: e.target.value })} />
+                <label style={{ display: 'inline-flex', alignItems: 'center', gap: 4, fontSize: 11.5, color: '#475569' }}>
+                  <span>{t('printStudio.bgColor')}</span>
+                  <input type="color" value={repCfg.background_color || '#ffffff'} onChange={(e) => setRepCfg({ ...repCfg, background_color: e.target.value })} />
+                </label>
               </div>
             </div>
 
@@ -1344,26 +1258,10 @@ export const PrintStudioView: React.FC = () => {
               </div>
             </div>
 
-            {reportExternalRendered ? (
-              <iframe
-                title="External Report Live Preview"
-                sandbox=""
-                srcDoc={buildExternalPreviewDocument(reportExternalRendered, dir, 'LEDAR Report Preview', repCfg.margin_mm, false)}
-                style={{
-                  width: '100%',
-                  minHeight: 460,
-                  border: '1px solid #cbd5e1',
-                  borderRadius: 10,
-                  background: '#ffffff',
-                  boxShadow: '0 8px 26px rgba(11, 33, 66, 0.12)',
-                }}
-                data-testid="report-external-preview-iframe"
-              />
-            ) : (
-              <iframe
-                title="A4 Report Live Preview"
-                sandbox=""
-                srcDoc={renderReportDocument(
+            <iframe
+              title="A4 Report Live Preview"
+              sandbox=""
+              srcDoc={renderReportDocument(
                   {
                     title: t('reports.trialBalanceTitle'),
                     headers: [
@@ -1400,7 +1298,6 @@ export const PrintStudioView: React.FC = () => {
                 }}
                 data-testid="report-studio-preview-iframe"
               />
-            )}
           </div>
         </div>
       )}

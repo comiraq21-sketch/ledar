@@ -1,4 +1,5 @@
 import {
+  buildDefaultLedarLogoDataUri,
   buildExternalPreviewDocument,
   buildLtrPhoneSpan,
   escapeHtmlText,
@@ -7,10 +8,19 @@ import {
   renderExternalTemplate,
 } from './externalPrintTemplates';
 
+export type PrintFontFamily = 'arabic' | 'cairo' | 'system' | 'mono';
+export type PrintTextAlign = 'start' | 'center' | 'end';
+export type PrintPaperSize = 'A4' | 'A5' | 'Letter';
+
 export interface InvoicePrintConfig {
   template: 'A4' | 'THERMAL_80';
+  paper_size?: PrintPaperSize;
   primary_color: string;
   accent_color: string;
+  background_color?: string;
+  font_family?: PrintFontFamily;
+  text_align?: PrintTextAlign;
+  header_note?: string;
   show_logo: boolean;
   show_company_info: boolean;
   show_tax_number: boolean;
@@ -20,6 +30,7 @@ export interface InvoicePrintConfig {
   font_size: 'sm' | 'md' | 'lg';
   margin_mm: number;
   columns_order: Array<'code' | 'product' | 'qty' | 'price' | 'total'>;
+  column_widths?: Partial<Record<'code' | 'product' | 'qty' | 'price' | 'total', number>>;
   footer_note: string;
   language: 'ar' | 'en' | 'ckb';
   external_template_enabled?: boolean;
@@ -28,8 +39,12 @@ export interface InvoicePrintConfig {
 }
 
 export interface ReportPrintConfig {
+  paper_size?: PrintPaperSize;
   primary_color: string;
   accent_color: string;
+  background_color?: string;
+  font_family?: PrintFontFamily;
+  text_align?: PrintTextAlign;
   show_logo: boolean;
   show_header: boolean;
   show_footer: boolean;
@@ -46,6 +61,11 @@ export interface ReportPrintConfig {
 
 export interface ThermalPrintConfig {
   primary_color: string;
+  accent_color?: string;
+  background_color?: string;
+  font_family?: PrintFontFamily;
+  text_align?: PrintTextAlign;
+  header_note?: string;
   show_logo: boolean;
   show_company_info: boolean;
   show_tax_number: boolean;
@@ -299,6 +319,52 @@ export function fontSizePx(sz: 'sm' | 'md' | 'lg'): number {
   return sz === 'sm' ? 11.5 : sz === 'lg' ? 14 : 12.5;
 }
 
+export function resolveFontFamilyCss(ff?: PrintFontFamily): string {
+  switch (ff) {
+    case 'cairo':
+      return "'Cairo', 'IBM Plex Sans Arabic', Tahoma, Arial, sans-serif";
+    case 'system':
+      return "system-ui, -apple-system, 'Segoe UI', Tahoma, Arial, sans-serif";
+    case 'mono':
+      return "'Courier New', 'IBM Plex Sans Arabic', monospace";
+    default:
+      return "'IBM Plex Sans Arabic', 'Inter', Arial, sans-serif";
+  }
+}
+
+export function buildExternalCustomizerCss(opts: {
+  primaryColor: string;
+  accentColor: string;
+  bgColor: string;
+  fontFamily: string;
+  fontPx: number;
+  textAlign: PrintTextAlign;
+  marginMm: number;
+  showLogo: boolean;
+  showSignature?: boolean;
+  isThermal?: boolean;
+}): string {
+  return `
+    :root { --ledar-primary: ${opts.primaryColor}; --ledar-accent: ${opts.accentColor}; --ledar-bg: ${opts.bgColor}; }
+    html, body {
+      background: ${opts.bgColor} !important;
+      font-family: ${opts.fontFamily} !important;
+      font-size: ${opts.fontPx}px !important;
+      text-align: ${opts.textAlign} !important;
+    }
+    body > div:first-of-type {
+      background: ${opts.bgColor} !important;
+      padding: ${opts.isThermal ? '6px 8px' : `${Math.max(10, opts.marginMm)}px`} !important;
+    }
+    h1, h2, .co-name, .ledar-ext-title, .ledar-ext-rep-co { color: ${opts.primaryColor} !important; }
+    .hdr, .header, .ledar-ext-hdr, .ledar-ext-rep-hdr { border-color: ${opts.primaryColor} !important; }
+    table th, thead th { background: ${opts.primaryColor} !important; color: #ffffff !important; }
+    .totals, .summary-grid, .ledar-ext-totals, .ledar-ext-rep-title { border-color: ${opts.accentColor} !important; }
+    ${!opts.showLogo ? '.company-logo, .logo, [data-ledar-logo] { display: none !important; }' : ''}
+    ${opts.showSignature === false ? '.sigs, .signatures, .sig-row { display: none !important; }' : ''}
+  `;
+}
+
 export function buildConstrainedLogoHtml(
   company: CompanyPrintProfile,
   primaryColor: string,
@@ -419,12 +485,13 @@ export function renderSalesInvoiceDocument(
     <thead>
       <tr>
         ${cfg.columns_order
-          .map(
-            (c) =>
-              `<th style="background:${cfg.primary_color};color:#ffffff;padding:7px 8px;text-align:start;font-weight:700;white-space:nowrap">${escapeHtmlText(
-                labels.cols[c]
-              )}</th>`
-          )
+          .map((c) => {
+            const w = cfg.column_widths?.[c];
+            const widthStyle = w && w > 0 ? `width:${w}%;` : '';
+            return `<th style="${widthStyle}background:${cfg.primary_color};color:#ffffff;padding:7px 8px;text-align:start;font-weight:700;white-space:nowrap">${escapeHtmlText(
+              labels.cols[c]
+            )}</th>`;
+          })
           .join('')}
       </tr>
     </thead>
@@ -433,7 +500,12 @@ export function renderSalesInvoiceDocument(
     </tbody>
   </table>`;
 
-  // If external imported template is enabled, render it directly with smart single-header table injection!
+  const resolvedFont = resolveFontFamilyCss(cfg.font_family);
+  const resolvedBg = cfg.background_color || '#ffffff';
+  const resolvedAlign: PrintTextAlign = cfg.text_align || 'start';
+  const resolvedPaper = `${cfg.paper_size || 'A4'} portrait`;
+
+  // If external imported template is enabled, apply ALL customizer controls + smart logo & single-header injection!
   if (cfg.external_template_enabled && cfg.external_template_html?.trim()) {
     const ctx = inspectTablePlaceholderContext(cfg.external_template_html, 'items_table');
     const itemsSlotHtml = ctx.insideTable
@@ -442,43 +514,88 @@ export function renderSalesInvoiceDocument(
     const hasStatusToken = /\{\{\s*(status|invoice_status|status_label|payment_status|doc_status)\s*\}\}/i.test(
       cfg.external_template_html
     );
-    let rendered = renderExternalTemplate(cfg.external_template_html, {
-      company_name: company.name || 'LEDAR | ليدار',
-      company_logo: logoHtml,
-      company_phone: buildLtrPhoneSpan(company.phone),
-      company_address: company.address || '',
-      company_tax_id: formatLtrIso(company.tax_number || ''),
-      invoice_number: formatLtrIso(invoice.invoice_number),
-      invoice_date: formatLtrIso(invoice.invoice_date),
-      status: invoice.status_label,
-      invoice_status: invoice.status_label,
-      status_label: invoice.status_label,
-      payment_status: invoice.status_label,
-      doc_status: invoice.status_label,
-      branch_name: invoice.branch_name,
-      customer_name: invoice.customer_name,
-      items_table: itemsSlotHtml,
-      subtotal: formatLtrIso(invoice.subtotal),
-      discount: formatLtrIso(invoice.discount),
-      total: formatLtrIso(invoice.total),
-      paid: formatLtrIso(invoice.paid),
-      remaining: formatLtrIso(invoice.remaining),
-      currency: invoice.currency,
-      footer_note: cfg.footer_note || '',
-      print_date: formatLtrIso(todayStr),
-    });
+    const hasSigToken = /\{\{\s*(signatures|signatures_html)\s*\}\}/i.test(cfg.external_template_html);
+    const hasHeaderNoteToken = /\{\{\s*(header_note|header_text)\s*\}\}/i.test(cfg.external_template_html);
+    const sigHtml = cfg.show_signature
+      ? `<div class="sigs" style="display:flex;justify-content:space-between;gap:20px;margin-top:20px;padding-top:10px;border-top:1px solid #e2e8f0;font-size:${px}px"><span>${escapeHtmlText(
+          labels.sellerSig
+        )}: ________________</span><span>${escapeHtmlText(labels.receiverSig)}: ________________</span></div>`
+      : '';
+    const logoRawSrc = cfg.show_logo
+      ? company.logo_data_url || company.logo_url || buildDefaultLedarLogoDataUri(cfg.primary_color)
+      : '';
+    const effectiveLogoHtml = cfg.show_logo ? logoHtml : '';
+    let rendered = renderExternalTemplate(
+      cfg.external_template_html,
+      {
+        company_name: company.name || 'LEDAR | ليدار',
+        company_logo: effectiveLogoHtml,
+        logo: effectiveLogoHtml,
+        brand_logo: effectiveLogoHtml,
+        company_phone: cfg.show_company_info ? buildLtrPhoneSpan(company.phone) : '',
+        company_address: cfg.show_company_info ? company.address || '' : '',
+        company_tax_id: cfg.show_tax_number ? formatLtrIso(company.tax_number || '') : '',
+        header_note: cfg.header_note || '',
+        header_text: cfg.header_note || '',
+        invoice_number: formatLtrIso(invoice.invoice_number),
+        invoice_date: formatLtrIso(invoice.invoice_date),
+        status: invoice.status_label,
+        invoice_status: invoice.status_label,
+        status_label: invoice.status_label,
+        payment_status: invoice.status_label,
+        doc_status: invoice.status_label,
+        branch_name: invoice.branch_name,
+        customer_name: invoice.customer_name,
+        items_table: itemsSlotHtml,
+        subtotal: formatLtrIso(invoice.subtotal),
+        discount: formatLtrIso(invoice.discount),
+        total: formatLtrIso(invoice.total),
+        paid: formatLtrIso(invoice.paid),
+        remaining: formatLtrIso(invoice.remaining),
+        currency: invoice.currency,
+        signatures: sigHtml,
+        signatures_html: sigHtml,
+        barcode_svg: cfg.show_barcode ? buildThermalBarcodeSvg(invoice.invoice_number) : '',
+        footer_note: cfg.footer_note || '',
+        footer_text: cfg.footer_note || '',
+        print_date: formatLtrIso(todayStr),
+      },
+      ['items_table', 'table_html', 'company_logo', 'logo', 'brand_logo', 'company_phone', 'signatures', 'signatures_html', 'barcode_svg'],
+      logoRawSrc
+    );
     if (!hasStatusToken && invoice.status_label) {
       rendered = rendered.replace(
         /(مدفوعة جزئياً|مدفوعة جزئيا|مدفوعة بالكامل|Partially Paid)/gi,
         escapeHtmlText(invoice.status_label)
       );
     }
+    if (cfg.header_note && !hasHeaderNoteToken) {
+      rendered = `<div style="text-align:center;font-weight:700;color:${cfg.accent_color};padding:6px 10px;border-bottom:1px dashed #cbd5e1;margin-bottom:8px">${escapeHtmlText(
+        cfg.header_note
+      )}</div>${rendered}`;
+    }
+    if (cfg.show_signature && !hasSigToken) {
+      rendered = `${rendered}${sigHtml}`;
+    }
+    const customCss = buildExternalCustomizerCss({
+      primaryColor: cfg.primary_color,
+      accentColor: cfg.accent_color,
+      bgColor: resolvedBg,
+      fontFamily: resolvedFont,
+      fontPx: px + 0.5,
+      textAlign: resolvedAlign,
+      marginMm: Number(cfg.margin_mm) || 14,
+      showLogo: cfg.show_logo,
+      showSignature: cfg.show_signature,
+    });
     return buildExternalPreviewDocument(
       rendered,
       dir,
       `${labels.invoiceTitle} ${invoice.invoice_number}`,
       cfg.margin_mm,
-      Boolean(options.autoPrint)
+      Boolean(options.autoPrint),
+      customCss,
+      resolvedPaper
     );
   }
 
@@ -624,17 +741,18 @@ export function renderSalesInvoiceDocument(
 <meta charset="utf-8" />
 <title>${escapeHtmlText(labels.invoiceTitle)} ${escapeHtmlText(invoice.invoice_number)}</title>
 <style>
-  @page { size: A4 portrait; margin: ${marginMm}mm; }
+  @page { size: ${resolvedPaper}; margin: ${marginMm}mm; }
   * { box-sizing: border-box; }
   html, body {
     margin: 0;
     padding: 0;
     width: 100%;
     min-height: 100%;
-    background: #ffffff;
-    font-family: 'IBM Plex Sans Arabic', 'Inter', Arial, sans-serif;
+    background: ${resolvedBg};
+    font-family: ${resolvedFont};
     color: #0b2142;
     font-size: ${a4Px}px;
+    text-align: ${resolvedAlign};
     line-height: 1.5;
     -webkit-print-color-adjust: exact;
     print-color-adjust: exact;
@@ -643,7 +761,7 @@ export function renderSalesInvoiceDocument(
     width: 100%;
     min-height: 100vh;
     padding: ${options.autoPrint ? '0' : `${Math.max(16, marginMm + 4)}px`};
-    background: #ffffff;
+    background: ${resolvedBg};
     display: flex;
     flex-direction: column;
   }
@@ -832,26 +950,56 @@ export function renderReportDocument(
     </tbody>
   </table>`;
 
+  const repFont = resolveFontFamilyCss(cfg.font_family);
+  const repBg = cfg.background_color || '#ffffff';
+  const repAlign: PrintTextAlign = cfg.text_align || 'start';
+  const repPaper = `${cfg.paper_size || 'A4'} portrait`;
+
   if (cfg.external_template_enabled && cfg.external_template_html?.trim()) {
     const repCtx = inspectTablePlaceholderContext(cfg.external_template_html, 'table_html');
-    const rendered = renderExternalTemplate(cfg.external_template_html, {
-      company_name: company.name || 'LEDAR | ليدار',
-      company_logo: logoHtml,
-      company_phone: buildLtrPhoneSpan(company.phone),
-      company_address: company.address || '',
-      report_title: report.title,
-      header_note: cfg.header_note || report.subtitle || '',
-      print_date: formatLtrIso(printDate),
-      table_html: repCtx.insideTable ? reportRowsHtml : tableHtml,
-      footer_note: cfg.footer_note || 'LEDAR | ليدار',
-      page_number: pageLabel,
+    const logoRawSrc = cfg.show_logo
+      ? company.logo_data_url || company.logo_url || buildDefaultLedarLogoDataUri(cfg.primary_color)
+      : '';
+    const effectiveLogoHtml = cfg.show_logo ? logoHtml : '';
+    const rendered = renderExternalTemplate(
+      cfg.external_template_html,
+      {
+        company_name: company.name || 'LEDAR | ليدار',
+        company_logo: effectiveLogoHtml,
+        logo: effectiveLogoHtml,
+        brand_logo: effectiveLogoHtml,
+        company_phone: buildLtrPhoneSpan(company.phone),
+        company_address: company.address || '',
+        report_title: cfg.show_header ? report.title : '',
+        header_note: cfg.show_header ? cfg.header_note || report.subtitle || '' : '',
+        header_text: cfg.show_header ? cfg.header_note || report.subtitle || '' : '',
+        print_date: cfg.show_print_date ? formatLtrIso(printDate) : '',
+        table_html: repCtx.insideTable ? reportRowsHtml : tableHtml,
+        footer_note: cfg.show_footer ? cfg.footer_note || 'LEDAR | ليدار' : '',
+        footer_text: cfg.show_footer ? cfg.footer_note || 'LEDAR | ليدار' : '',
+        page_number: cfg.show_page_numbers ? pageLabel : '',
+      },
+      ['items_table', 'table_html', 'company_logo', 'logo', 'brand_logo', 'company_phone'],
+      logoRawSrc
+    );
+    const customCss = buildExternalCustomizerCss({
+      primaryColor: cfg.primary_color,
+      accentColor: cfg.accent_color,
+      bgColor: repBg,
+      fontFamily: repFont,
+      fontPx: px + 0.5,
+      textAlign: repAlign,
+      marginMm: Number(cfg.margin_mm) || 12,
+      showLogo: cfg.show_logo,
     });
     return buildExternalPreviewDocument(
       rendered,
       dir,
       report.title,
       cfg.margin_mm,
-      Boolean(options.autoPrint)
+      Boolean(options.autoPrint),
+      customCss,
+      repPaper
     );
   }
 
@@ -870,17 +1018,18 @@ export function renderReportDocument(
 <meta charset="utf-8" />
 <title>${escapeHtmlText(report.title)}</title>
 <style>
-  @page { size: A4 portrait; margin: ${marginMm}mm; }
+  @page { size: ${repPaper}; margin: ${marginMm}mm; }
   * { box-sizing: border-box; }
   html, body {
     margin: 0;
     padding: 0;
     width: 100%;
     min-height: 100%;
-    background: #ffffff;
-    font-family: 'IBM Plex Sans Arabic', 'Inter', Arial, sans-serif;
+    background: ${repBg};
+    font-family: ${repFont};
     color: #0b2142;
     font-size: ${a4Px}px;
+    text-align: ${repAlign};
     line-height: 1.5;
     -webkit-print-color-adjust: exact;
     print-color-adjust: exact;
@@ -889,7 +1038,7 @@ export function renderReportDocument(
     width: 100%;
     min-height: 100vh;
     padding: ${options.autoPrint ? '0' : `${Math.max(16, marginMm + 4)}px`};
-    background: #ffffff;
+    background: ${repBg};
     display: flex;
     flex-direction: column;
   }
@@ -1001,14 +1150,25 @@ export function renderThermalSalesReceiptDocument(
     const hasStatusToken = /\{\{\s*(status|invoice_status|status_label|payment_status|doc_status)\s*\}\}/i.test(
       cfg.external_template_html
     );
+    const logoRawSrc = cfg.show_logo
+      ? company.logo_data_url || company.logo_url || buildDefaultLedarLogoDataUri(cfg.primary_color)
+      : '';
+    const effectiveLogoHtml = cfg.show_logo ? logoHtml : '';
+    const tFont = resolveFontFamilyCss(cfg.font_family);
+    const tBg = cfg.background_color || '#ffffff';
+    const tAlign: PrintTextAlign = cfg.text_align || 'start';
     let rendered = renderExternalTemplate(
       cfg.external_template_html,
       {
         company_name: company.name || 'LEDAR | ليدار',
-        company_logo: logoHtml,
-        company_phone: buildLtrPhoneSpan(company.phone),
-        company_address: company.address || '',
-        company_tax_id: formatLtrIso(company.tax_number || ''),
+        company_logo: effectiveLogoHtml,
+        logo: effectiveLogoHtml,
+        brand_logo: effectiveLogoHtml,
+        company_phone: cfg.show_company_info ? buildLtrPhoneSpan(company.phone) : '',
+        company_address: cfg.show_company_info ? company.address || '' : '',
+        company_tax_id: cfg.show_tax_number ? formatLtrIso(company.tax_number || '') : '',
+        header_note: cfg.header_note || '',
+        header_text: cfg.header_note || '',
         invoice_number: formatLtrIso(invoice.invoice_number),
         invoice_date: formatLtrIso(`${invoice.invoice_date} ${nowTime}`),
         cashier_name: cfg.show_cashier ? invoice.cashier_name || '' : '',
@@ -1029,8 +1189,10 @@ export function renderThermalSalesReceiptDocument(
         payment_method: cfg.show_payment_method ? invoice.payment_method || '' : '',
         barcode_svg: barcodeHtml,
         footer_note: cfg.footer_note || '',
+        footer_text: cfg.footer_note || '',
       },
-      ['items_list', 'items_table', 'company_logo', 'barcode_svg', 'company_phone']
+      ['items_list', 'items_table', 'company_logo', 'logo', 'brand_logo', 'barcode_svg', 'company_phone'],
+      logoRawSrc
     );
     if (!hasStatusToken && invoice.status_label) {
       rendered = rendered.replace(
@@ -1038,6 +1200,17 @@ export function renderThermalSalesReceiptDocument(
         escapeHtmlText(invoice.status_label)
       );
     }
+    const tCustomCss = buildExternalCustomizerCss({
+      primaryColor: cfg.primary_color,
+      accentColor: cfg.accent_color || '#0d9488',
+      bgColor: tBg,
+      fontFamily: tFont,
+      fontPx: thermalPx,
+      textAlign: tAlign,
+      marginMm: 2,
+      showLogo: cfg.show_logo,
+      isThermal: true,
+    });
     return `<!doctype html>
 <html dir="${dir}">
 <head>
@@ -1046,12 +1219,13 @@ export function renderThermalSalesReceiptDocument(
 <style>
   @page { size: 80mm auto; margin: 2mm; }
   * { box-sizing: border-box; }
-  html, body { margin: 0; padding: 0; background: #fff; color: #000; overflow-x: hidden; font-family: 'IBM Plex Sans Arabic', 'Inter', Arial, sans-serif; }
+  html, body { margin: 0; padding: 0; background: ${tBg}; color: #000; overflow-x: hidden; font-family: ${tFont}; font-size: ${thermalPx}px; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
   .t-items { border-bottom: 1.5px dashed #000; padding-bottom: 6px; margin-bottom: 6px; display: flex; flex-direction: column; gap: 6px; }
   .t-item { border-bottom: 1px dotted #94a3b8; padding-bottom: 4px; }
   .t-item:last-child { border-bottom: none; padding-bottom: 0; }
   .t-item-name { font-weight: 800; word-break: break-word; }
   .t-item-calc { display: flex; justify-content: space-between; margin-top: 2px; font-variant-numeric: tabular-nums; }
+  ${tCustomCss}
 </style>
 </head>
 <body>${rendered}<div style="height:6mm;page-break-after:always"></div>${
