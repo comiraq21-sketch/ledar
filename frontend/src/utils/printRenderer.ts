@@ -374,11 +374,11 @@ export function buildConstrainedLogoHtml(
   if (src) {
     const h = compact ? 34 : 44;
     const maxW = compact ? 110 : 140;
-    return `<img src="${escapeHtmlText(src)}" alt="${escapeHtmlText(
+    return `<img data-ledar-logo="1" src="${escapeHtmlText(src)}" alt="${escapeHtmlText(
       company.name
     )}" style="height:${h}px;max-height:${h}px;max-width:${maxW}px;width:auto;object-fit:contain;display:block;flex-shrink:0" />`;
   }
-  return `<div style="display:inline-flex;align-items:center;gap:6px;padding:${compact ? '4px 8px' : '6px 11px'};border-radius:10px;background:${primaryColor};color:#ffffff;font-weight:900;font-size:${
+  return `<div data-ledar-logo="1" style="display:inline-flex;align-items:center;gap:6px;padding:${compact ? '4px 8px' : '6px 11px'};border-radius:10px;background:${primaryColor};color:#ffffff;font-weight:900;font-size:${
     compact ? 11.5 : 13
   }px;letter-spacing:0.4px;white-space:nowrap;flex-shrink:0"><span>LEDAR</span><span style="color:#e2b75b">| ليدار</span></div>`;
 }
@@ -622,6 +622,11 @@ export function renderSalesInvoiceDocument(
             ? `<div class="t-sub" dir="ltr">TAX: ${escapeHtmlText(company.tax_number)}</div>`
             : ''
         }
+        ${
+          cfg.header_note
+            ? `<div class="t-sub" style="font-weight:700;color:${cfg.accent_color};margin-top:3px">${escapeHtmlText(cfg.header_note)}</div>`
+            : ''
+        }
       </div>
 
       <div class="t-meta">
@@ -862,6 +867,14 @@ export function renderSalesInvoiceDocument(
       ${logoHtml ? `<div style="flex-shrink:0">${logoHtml}</div>` : ''}
     </div>
 
+    ${
+      cfg.header_note
+        ? `<div style="text-align:center;font-weight:700;color:${cfg.accent_color};background:#f0fdfa;border:1px dashed ${cfg.accent_color};border-radius:8px;padding:7px 12px;margin-bottom:14px;font-size:${a4Px - 0.5}px">${escapeHtmlText(
+            cfg.header_note
+          )}</div>`
+        : ''
+    }
+
     <div class="meta-bar">
       <div><strong>${escapeHtmlText(labels.invoiceNumber)}:</strong> <span dir="ltr" style="direction:ltr;unicode-bidi:bidi-override;display:inline-block;font-weight:800;color:${cfg.primary_color}">${escapeHtmlText(invoice.invoice_number)}</span></div>
       <div><strong>${escapeHtmlText(labels.date)}:</strong> <span dir="ltr" style="direction:ltr;unicode-bidi:bidi-override;display:inline-block">${escapeHtmlText(invoice.invoice_date)}</span></div>
@@ -961,7 +974,10 @@ export function renderReportDocument(
       ? company.logo_data_url || company.logo_url || buildDefaultLedarLogoDataUri(cfg.primary_color)
       : '';
     const effectiveLogoHtml = cfg.show_logo ? logoHtml : '';
-    const rendered = renderExternalTemplate(
+    const hasRepHeaderNoteToken = /\{\{\s*(header_note|header_text)\s*\}\}/i.test(
+      cfg.external_template_html
+    );
+    let rendered = renderExternalTemplate(
       cfg.external_template_html,
       {
         company_name: company.name || 'LEDAR | ليدار',
@@ -982,6 +998,11 @@ export function renderReportDocument(
       ['items_table', 'table_html', 'company_logo', 'logo', 'brand_logo', 'company_phone'],
       logoRawSrc
     );
+    if (cfg.show_header && cfg.header_note && !hasRepHeaderNoteToken) {
+      rendered = `<div style="text-align:center;font-weight:700;color:${cfg.accent_color};padding:6px 10px;border-bottom:1px dashed #cbd5e1;margin-bottom:8px">${escapeHtmlText(
+        cfg.header_note
+      )}</div>${rendered}`;
+    }
     const customCss = buildExternalCustomizerCss({
       primaryColor: cfg.primary_color,
       accentColor: cfg.accent_color,
@@ -1200,6 +1221,14 @@ export function renderThermalSalesReceiptDocument(
         escapeHtmlText(invoice.status_label)
       );
     }
+    const hasThermalHeaderNoteToken = /\{\{\s*(header_note|header_text)\s*\}\}/i.test(
+      cfg.external_template_html
+    );
+    if (cfg.header_note && !hasThermalHeaderNoteToken) {
+      rendered = `<div style="text-align:center;font-weight:700;color:${cfg.accent_color || cfg.primary_color};padding:4px 6px;border-bottom:1px dashed #000;margin-bottom:5px;font-size:${Math.max(10.5, thermalPx - 0.5)}px">${escapeHtmlText(
+        cfg.header_note
+      )}</div>${rendered}`;
+    }
     const tCustomCss = buildExternalCustomizerCss({
       primaryColor: cfg.primary_color,
       accentColor: cfg.accent_color || '#0d9488',
@@ -1239,6 +1268,9 @@ export function renderThermalSalesReceiptDocument(
     cfg.show_company_info && (phoneHtml || addrHtml)
       ? `<div class="t-sub">${[phoneHtml, addrHtml].filter(Boolean).join(' • ')}</div>`
       : '';
+  const builtInTFont = resolveFontFamilyCss(cfg.font_family);
+  const builtInTBg = cfg.background_color || '#ffffff';
+  const builtInTAlign: PrintTextAlign = cfg.text_align || 'start';
 
   return `<!doctype html>
 <html dir="${dir}">
@@ -1251,11 +1283,12 @@ export function renderThermalSalesReceiptDocument(
   html, body {
     margin: 0;
     padding: 0;
-    background: #ffffff;
+    background: ${builtInTBg};
     color: #000000;
     overflow-x: hidden;
-    font-family: 'IBM Plex Sans Arabic', 'Inter', Arial, sans-serif;
+    font-family: ${builtInTFont};
     font-size: ${thermalPx}px;
+    text-align: ${builtInTAlign};
     -webkit-print-color-adjust: exact;
     print-color-adjust: exact;
   }
@@ -1264,13 +1297,14 @@ export function renderThermalSalesReceiptDocument(
     max-width: 100%;
     margin: 0 auto;
     padding: 6px 8px;
-    background: #ffffff;
+    background: ${builtInTBg};
     color: #000000;
     line-height: 1.45;
   }
-  .t-head { text-align: center; border-bottom: 1.5px dashed #000; padding-bottom: 8px; margin-bottom: 8px; }
-  .t-co { font-weight: 900; font-size: ${thermalPx + 2.5}px; color: #000; word-break: break-word; }
+  .t-head { text-align: center; border-bottom: 1.5px dashed ${cfg.primary_color}; padding-bottom: 8px; margin-bottom: 8px; }
+  .t-co { font-weight: 900; font-size: ${thermalPx + 2.5}px; color: ${cfg.primary_color}; word-break: break-word; }
   .t-sub { font-size: ${Math.max(10, thermalPx - 1)}px; color: #1e293b; margin-top: 2px; word-break: break-word; }
+  .t-hdr-note { font-size: ${Math.max(10.5, thermalPx - 0.5)}px; font-weight: 700; color: ${cfg.accent_color || cfg.primary_color}; margin-top: 4px; padding: 3px 6px; border-top: 1px dotted #94a3b8; }
   .t-meta { border-bottom: 1px dashed #000; padding-bottom: 7px; margin-bottom: 7px; display: flex; flex-direction: column; gap: 3px; font-size: ${Math.max(10.5, thermalPx - 0.5)}px; }
   .t-kv { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; }
   .t-items { border-bottom: 1.5px dashed #000; padding-bottom: 7px; margin-bottom: 7px; display: flex; flex-direction: column; gap: 6px; }
@@ -1291,6 +1325,7 @@ export function renderThermalSalesReceiptDocument(
       <div class="t-co">${escapeHtmlText(company.name)}</div>
       ${infoRowHtml}
       ${cfg.show_tax_number && company.tax_number ? `<div class="t-sub" dir="ltr" style="unicode-bidi:isolate">TAX: ${escapeHtmlText(company.tax_number)}</div>` : ''}
+      ${cfg.header_note ? `<div class="t-hdr-note">${escapeHtmlText(cfg.header_note)}</div>` : ''}
     </div>
     <div class="t-meta">
       <div class="t-kv"><span>${escapeHtmlText(labels.invoiceNumber)}:</span><strong dir="ltr">${escapeHtmlText(invoice.invoice_number)}</strong></div>

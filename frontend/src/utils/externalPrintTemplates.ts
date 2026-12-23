@@ -63,6 +63,7 @@ export const SAMPLE_THERMAL_EXTERNAL_HTML = `<!doctype html>
     <div style="display:flex;justify-content:center;margin-bottom:5px">{{company_logo}}</div>
     <div style="font-weight:900;font-size:14.5px">{{company_name}}</div>
     <div style="font-size:11px"><span dir="ltr" style="unicode-bidi:isolate">{{company_phone}}</span> • {{company_address}}</div>
+    <div style="font-size:11px;font-weight:700;margin-top:3px">{{header_note}}</div>
   </div>
   <div style="border-bottom:1px dashed #000;padding-bottom:6px;margin-bottom:6px">
     <div class="ledar-pos-kv"><span>رقم الفاتورة:</span><strong dir="ltr">{{invoice_number}}</strong></div>
@@ -110,6 +111,7 @@ export const SAMPLE_INVOICE_EXTERNAL_HTML = `<!doctype html>
       <h1 class="ledar-ext-title">{{company_name}}</h1>
       <div style="font-size:12px;color:#475569;margin-top:4px">{{company_phone}} • {{company_address}}</div>
       <div style="font-size:11px;color:#64748b">TAX: {{company_tax_id}}</div>
+      <div style="font-size:12px;font-weight:700;color:#0d9488;margin-top:4px">{{header_note}}</div>
     </div>
     <div>{{company_logo}}</div>
   </div>
@@ -235,7 +237,9 @@ export function renderExternalTemplate(
     /<img\b([^>]*?)\bsrc\s*=\s*(["'])\s*\{\{\s*(?:company_logo|logo|brand_logo)\s*\}\}\s*\2([^>]*)>/gi,
     (_m, before: string, q: string, after: string) => {
       if (!logoRawSrc) return '';
-      return `<img${before}src=${q}${escapeHtmlText(logoRawSrc)}${q}${after} style="max-height:48px;max-width:140px;width:auto;object-fit:contain">`;
+      const hasStyle = /\bstyle\s*=/i.test(before) || /\bstyle\s*=/i.test(after);
+      const extraStyle = hasStyle ? '' : ' style="max-height:48px;max-width:140px;width:auto;object-fit:contain;display:block"';
+      return `<img data-ledar-logo="1"${before}src=${q}${escapeHtmlText(logoRawSrc)}${q}${after}${extraStyle}>`;
     }
   );
 

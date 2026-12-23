@@ -1044,6 +1044,33 @@ export const PrintStudioView: React.FC = () => {
                   <option value="lg">{t('printStudio.sizeLg')}</option>
                 </select>
               </div>
+              <div className="field" style={{ marginBottom: 0 }}>
+                <label className="field-label">{t('printStudio.fontFamily')}</label>
+                <select
+                  className="select"
+                  value={thermalCfg.font_family || 'arabic'}
+                  onChange={(e) => setThermalCfg({ ...thermalCfg, font_family: e.target.value as PrintFontFamily })}
+                  data-testid="thermal-font-family-select"
+                >
+                  <option value="arabic">IBM Plex Arabic</option>
+                  <option value="cairo">Cairo</option>
+                  <option value="system">System UI</option>
+                  <option value="mono">Monospace</option>
+                </select>
+              </div>
+              <div className="field" style={{ marginBottom: 0 }}>
+                <label className="field-label">{t('printStudio.textAlign')}</label>
+                <select
+                  className="select"
+                  value={thermalCfg.text_align || 'start'}
+                  onChange={(e) => setThermalCfg({ ...thermalCfg, text_align: e.target.value as PrintTextAlign })}
+                  data-testid="thermal-text-align-select"
+                >
+                  <option value="start">{t('printStudio.alignStart')}</option>
+                  <option value="center">{t('printStudio.alignCenter')}</option>
+                  <option value="end">{t('printStudio.alignEnd')}</option>
+                </select>
+              </div>
             </div>
 
             <div>
@@ -1055,9 +1082,10 @@ export const PrintStudioView: React.FC = () => {
                     type="button"
                     className="btn-ref-outline"
                     style={{ padding: '4px 9px', fontSize: 11.5 }}
-                    onClick={() => setThermalCfg({ ...thermalCfg, primary_color: p.primary })}
+                    onClick={() => setThermalCfg({ ...thermalCfg, primary_color: p.primary, accent_color: p.accent })}
                   >
                     <span style={{ width: 10, height: 10, borderRadius: '50%', background: p.primary, display: 'inline-block' }} />
+                    <span style={{ width: 10, height: 10, borderRadius: '50%', background: p.accent, display: 'inline-block' }} />
                     <span>{p.name}</span>
                   </button>
                 ))}
@@ -1065,7 +1093,25 @@ export const PrintStudioView: React.FC = () => {
                   type="color"
                   value={thermalCfg.primary_color}
                   onChange={(e) => setThermalCfg({ ...thermalCfg, primary_color: e.target.value })}
+                  title="Primary"
+                  data-testid="thermal-primary-color-input"
                 />
+                <input
+                  type="color"
+                  value={thermalCfg.accent_color || '#0d9488'}
+                  onChange={(e) => setThermalCfg({ ...thermalCfg, accent_color: e.target.value })}
+                  title="Accent"
+                  data-testid="thermal-accent-color-input"
+                />
+                <label style={{ display: 'inline-flex', alignItems: 'center', gap: 4, fontSize: 11.5, color: '#475569' }}>
+                  <span>{t('printStudio.bgColor')}</span>
+                  <input
+                    type="color"
+                    value={thermalCfg.background_color || '#ffffff'}
+                    onChange={(e) => setThermalCfg({ ...thermalCfg, background_color: e.target.value })}
+                    data-testid="thermal-bg-color-input"
+                  />
+                </label>
               </div>
             </div>
 
@@ -1089,6 +1135,16 @@ export const PrintStudioView: React.FC = () => {
                   <span>{lbl}</span>
                 </label>
               ))}
+            </div>
+
+            <div className="field" style={{ marginBottom: 0 }}>
+              <label className="field-label">{t('printStudio.headerNote')}</label>
+              <input
+                className="input"
+                value={thermalCfg.header_note || ''}
+                onChange={(e) => setThermalCfg({ ...thermalCfg, header_note: e.target.value })}
+                data-testid="thermal-header-note-input"
+              />
             </div>
 
             <div className="field" style={{ marginBottom: 0 }}>
@@ -1235,12 +1291,12 @@ export const PrintStudioView: React.FC = () => {
 
             <div className="field" style={{ marginBottom: 0 }}>
               <label className="field-label">{t('printStudio.headerNote')}</label>
-              <input className="input" value={repCfg.header_note} onChange={(e) => setRepCfg({ ...repCfg, header_note: e.target.value })} />
+              <input className="input" value={repCfg.header_note} onChange={(e) => setRepCfg({ ...repCfg, header_note: e.target.value })} data-testid="rep-header-note-input" />
             </div>
 
             <div className="field" style={{ marginBottom: 0 }}>
               <label className="field-label">{t('settingsP9.footerNote')}</label>
-              <input className="input" value={repCfg.footer_note} onChange={(e) => setRepCfg({ ...repCfg, footer_note: e.target.value })} />
+              <input className="input" value={repCfg.footer_note} onChange={(e) => setRepCfg({ ...repCfg, footer_note: e.target.value })} data-testid="rep-footer-note-input" />
             </div>
 
             <button type="button" className="btn-ref-outline" onClick={handleTestPrintReport} data-testid="test-print-report-btn">
