@@ -9,7 +9,7 @@ interface SplashLoaderProps {
 }
 
 export const SplashLoader: React.FC<SplashLoaderProps> = ({
-  durationMs = 7000,
+  durationMs = 5500,
   onComplete,
 }) => {
   const { t, dir } = useI18n();

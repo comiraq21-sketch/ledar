@@ -6,7 +6,7 @@ import { CompanySelectorScreen } from './components/CompanySelectorScreen';
 import { LoginScreen } from './components/LoginScreen';
 import { SplashLoader } from './components/SplashLoader';
 
-const SPLASH_DURATION_MS = 7000;
+const SPLASH_DURATION_MS = 5500;
 
 const RootRouter: React.FC = () => {
   const { session, loading } = useAuth();
