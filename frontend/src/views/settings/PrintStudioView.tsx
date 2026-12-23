@@ -161,11 +161,16 @@ export const PrintStudioView: React.FC = () => {
     try {
       const res = await apiRequest<CompanyApiResp>('/api/v1/tenants/company/');
       setCompany(res);
+      const rawInv: Partial<InvoicePrintConfig> = res.print_settings?.invoice || {};
       const mergedInv: InvoicePrintConfig = {
         ...DEFAULT_PRINT_SETTINGS.invoice,
         template: res.print_template || 'A4',
         footer_note: res.invoice_footer_note || DEFAULT_PRINT_SETTINGS.invoice.footer_note,
-        ...(res.print_settings?.invoice || {}),
+        ...rawInv,
+        columns_order:
+          Array.isArray(rawInv.columns_order) && rawInv.columns_order.length > 0
+            ? rawInv.columns_order
+            : DEFAULT_PRINT_SETTINGS.invoice.columns_order,
       };
       const mergedThermal: ThermalPrintConfig = {
         ...UNIFIED_DEFAULTS.thermal,

@@ -94,6 +94,7 @@ export const CompanyProfilePrintView: React.FC<{ mode: 'profile' | 'print' }> = 
         },
       });
       setData(res);
+      syncCompanyPrintCache(res);
       await refreshSession();
       setMsg({ type: 'success', text: t('settingsP9.savedSuccess') });
     } catch (err) {

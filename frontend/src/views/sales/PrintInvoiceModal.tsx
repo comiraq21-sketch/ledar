@@ -5,11 +5,13 @@ import type { SalesInvoiceItem } from '../../api/types';
 import { useAuth } from '../../context/AuthContext';
 import { useI18n } from '../../i18n/I18nContext';
 import {
+  type CompanyPrintProfile,
   getStoredCompanyProfile,
   getStoredPrintSettings,
   mergePrintSettings,
   renderSalesInvoiceDocument,
   renderThermalSalesReceiptDocument,
+  syncCompanyPrintCache,
 } from '../../utils/printRenderer';
 import { formatDecimalString } from '../accounting/formatters';
 
@@ -27,6 +29,7 @@ export const PrintInvoiceModal: React.FC<PrintInvoiceModalProps> = ({
   const { t } = useI18n();
   const { session } = useAuth();
   const [liveInvoice, setLiveInvoice] = useState<SalesInvoiceItem>(invoice);
+  const [liveCompany, setLiveCompany] = useState<CompanyPrintProfile | null>(null);
 
   useEffect(() => {
     setLiveInvoice(invoice);
@@ -40,6 +43,16 @@ export const PrintInvoiceModal: React.FC<PrintInvoiceModalProps> = ({
           // keep passed invoice prop if offline
         });
     }
+    apiRequest<CompanyPrintProfile>('/api/v1/tenants/company/')
+      .then((co) => {
+        if (!cancelled && co) {
+          setLiveCompany(co);
+          syncCompanyPrintCache(co);
+        }
+      })
+      .catch(() => {
+        // fallback to session / localStorage
+      });
     return () => {
       cancelled = true;
     };
@@ -57,7 +70,7 @@ export const PrintInvoiceModal: React.FC<PrintInvoiceModalProps> = ({
 
   const { previewDoc, printDoc } = useMemo(() => {
     const storedCo = getStoredCompanyProfile(t('brand.name'));
-    const activeCo = session?.active_company;
+    const activeCo = liveCompany || session?.active_company;
     const companyProfile = {
       name: activeCo?.name || storedCo.name || t('brand.name'),
       phone: activeCo?.phone || storedCo.phone || '',
@@ -158,7 +171,7 @@ export const PrintInvoiceModal: React.FC<PrintInvoiceModalProps> = ({
         autoPrint: true,
       }),
     };
-  }, [liveInvoice, mode, session?.active_company, session?.user?.full_name, statusLabel, t]);
+  }, [liveCompany, liveInvoice, mode, session?.active_company, session?.user?.full_name, statusLabel, t]);
 
   const handlePrintNow = () => {
     const win = window.open('', '_blank', mode === 'THERMAL' ? 'width=420,height=680' : 'width=940,height=760');
