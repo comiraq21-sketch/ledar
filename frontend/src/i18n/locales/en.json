@@ -11,6 +11,10 @@
     "stageReady": "Ready",
     "footer": "Encrypted & Secure Connection • LEDAR | ليدار"
   },
+  "pwa": {
+    "installApp": "Install App",
+    "installTooltip": "Install LEDAR as a standalone desktop or mobile app"
+  },
   "languages": {
     "ar": "العربية",
     "en": "English",

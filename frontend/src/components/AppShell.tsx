@@ -22,6 +22,7 @@ import { useAuth } from '../context/AuthContext';
 import { useI18n } from '../i18n/I18nContext';
 import { BrandLogo } from './BrandLogo';
 import { LanguageSwitcher } from './LanguageSwitcher';
+import { InstallAppButton } from './InstallAppButton';
 import { TopbarControls } from './TopbarControls';
 import { UnsavedChangesModal } from './UnsavedChangesModal';
 import { DashboardView } from '../views/DashboardView';
@@ -1017,6 +1018,8 @@ export const AppShell: React.FC = () => {
                 style={{ width: 148 }}
               />
             </div>
+
+            <InstallAppButton />
 
             <LanguageSwitcher compact />
 

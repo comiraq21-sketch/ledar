@@ -4242,3 +4242,50 @@ body,
 *::-webkit-scrollbar-corner {
   background: transparent;
 }
+
+
+/* ==========================================================================
+   LEDAR PWA Install App Button (v1.0.28-pwa-installable)
+   ========================================================================== */
+.pwa-install-btn {
+  height: 36px;
+  padding: 0 12px;
+  border-radius: 10px;
+  border: 1px solid rgba(226, 183, 91, 0.55);
+  background: linear-gradient(135deg, #0b2142 0%, #0f766e 100%);
+  color: #ffffff;
+  font-family: inherit;
+  font-size: 12.5px;
+  font-weight: 700;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  cursor: pointer;
+  white-space: nowrap;
+  flex-shrink: 0;
+  box-shadow: 0 3px 10px rgba(11, 33, 66, 0.16);
+  transition: transform 0.15s ease, box-shadow 0.15s ease, filter 0.15s ease;
+}
+
+.pwa-install-btn:hover:not(:disabled) {
+  transform: translateY(-1px);
+  box-shadow: 0 6px 14px rgba(13, 148, 136, 0.28);
+  filter: brightness(1.06);
+}
+
+.pwa-install-btn:disabled {
+  opacity: 0.65;
+  cursor: wait;
+}
+
+@media (max-width: 768px) {
+  .pwa-install-btn {
+    height: 34px;
+    padding: 0 9px;
+    font-size: 11.5px;
+  }
+
+  .pwa-install-btn-label {
+    display: none;
+  }
+}

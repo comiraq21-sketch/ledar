@@ -11,6 +11,10 @@
     "stageReady": "ئامادەیە",
     "footer": "پەیوەندی کۆدکراو و پارێزراو • LEDAR | ليدار"
   },
+  "pwa": {
+    "installApp": "دامەزراندنی ئەپ",
+    "installTooltip": "دامەزراندنی LEDAR وەک ئەپێکی سەربەخۆ لەسەر ئامێرەکەت"
+  },
   "languages": {
     "ar": "العربية",
     "en": "English",

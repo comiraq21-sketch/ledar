@@ -1,0 +1,36 @@
+{
+  "id": "/",
+  "name": "LEDAR | ليدار — نظام المحاسبة السحابي",
+  "short_name": "LEDAR | ليدار",
+  "description": "نظام المحاسبة وإدارة الأعمال السحابي المتكامل — المبيعات والمشتريات والمخزون والقيود والتقارير.",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "display_override": ["window-controls-overlay", "standalone"],
+  "orientation": "any",
+  "dir": "rtl",
+  "lang": "ar",
+  "background_color": "#0b2142",
+  "theme_color": "#0b2142",
+  "categories": ["business", "finance", "productivity"],
+  "icons": [
+    {
+      "src": "/icons/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/icons/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/icons/icon-512-maskable.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    }
+  ]
+}

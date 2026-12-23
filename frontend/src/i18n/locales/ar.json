@@ -11,6 +11,10 @@
     "stageReady": "جاهز للانطلاق",
     "footer": "اتصال مشفّر وآمن • LEDAR | ليدار"
   },
+  "pwa": {
+    "installApp": "تثبيت التطبيق",
+    "installTooltip": "تثبيت نظام LEDAR | ليدار كتطبيق مستقل على جهازك"
+  },
   "languages": {
     "ar": "العربية",
     "en": "English",
