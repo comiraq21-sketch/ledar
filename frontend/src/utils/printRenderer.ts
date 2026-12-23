@@ -1,6 +1,8 @@
 import {
   buildExternalPreviewDocument,
+  buildLtrPhoneSpan,
   escapeHtmlText,
+  formatLtrIso,
   inspectTablePlaceholderContext,
   renderExternalTemplate,
 } from './externalPrintTemplates';
@@ -437,23 +439,25 @@ export function renderSalesInvoiceDocument(
     const rendered = renderExternalTemplate(cfg.external_template_html, {
       company_name: company.name || 'LEDAR | ليدار',
       company_logo: logoHtml,
-      company_phone: company.phone || '',
+      company_phone: buildLtrPhoneSpan(company.phone),
       company_address: company.address || '',
-      company_tax_id: company.tax_number || '',
-      invoice_number: invoice.invoice_number,
-      invoice_date: invoice.invoice_date,
+      company_tax_id: formatLtrIso(company.tax_number || ''),
+      invoice_number: formatLtrIso(invoice.invoice_number),
+      invoice_date: formatLtrIso(invoice.invoice_date),
       status: invoice.status_label,
+      invoice_status: invoice.status_label,
+      status_label: invoice.status_label,
       branch_name: invoice.branch_name,
       customer_name: invoice.customer_name,
       items_table: itemsSlotHtml,
-      subtotal: invoice.subtotal,
-      discount: invoice.discount,
-      total: invoice.total,
-      paid: invoice.paid,
-      remaining: invoice.remaining,
+      subtotal: formatLtrIso(invoice.subtotal),
+      discount: formatLtrIso(invoice.discount),
+      total: formatLtrIso(invoice.total),
+      paid: formatLtrIso(invoice.paid),
+      remaining: formatLtrIso(invoice.remaining),
       currency: invoice.currency,
       footer_note: cfg.footer_note || '',
-      print_date: todayStr,
+      print_date: formatLtrIso(todayStr),
     });
     return buildExternalPreviewDocument(
       rendered,
@@ -590,9 +594,7 @@ export function renderSalesInvoiceDocument(
   // Built-in LEDAR A4 layout — 100% IDENTICAL between Settings Preview and Actual Invoice Print/PDF!
   const marginMm = Number(cfg.margin_mm) || 14;
   const a4Px = px + 1;
-  const phoneHtml = company.phone
-    ? `<span dir="ltr" style="unicode-bidi:isolate;display:inline-block">${escapeHtmlText(company.phone)}</span>`
-    : '';
+  const phoneHtml = buildLtrPhoneSpan(company.phone);
   const addrHtml = company.address ? `<span>${escapeHtmlText(company.address)}</span>` : '';
   const companyInfoHtml =
     cfg.show_company_info && (phoneHtml || addrHtml)
@@ -723,14 +725,14 @@ export function renderSalesInvoiceDocument(
       <div class="co-block">
         <div class="co-name">${escapeHtmlText(company.name || 'LEDAR | ليدار')}</div>
         ${companyInfoHtml}
-        ${cfg.show_tax_number && company.tax_number ? `<div class="co-tax"><span dir="ltr" style="unicode-bidi:isolate">TAX: ${escapeHtmlText(company.tax_number)}</span></div>` : ''}
+        ${cfg.show_tax_number && company.tax_number ? `<div class="co-tax"><span dir="ltr" style="direction:ltr;unicode-bidi:bidi-override;display:inline-block">TAX: ${escapeHtmlText(company.tax_number)}</span></div>` : ''}
       </div>
       ${logoHtml ? `<div style="flex-shrink:0">${logoHtml}</div>` : ''}
     </div>
 
     <div class="meta-bar">
-      <div><strong>${escapeHtmlText(labels.invoiceNumber)}:</strong> <span dir="ltr" style="unicode-bidi:isolate;font-weight:800;color:${cfg.primary_color}">${escapeHtmlText(invoice.invoice_number)}</span></div>
-      <div><strong>${escapeHtmlText(labels.date)}:</strong> <span dir="ltr" style="unicode-bidi:isolate">${escapeHtmlText(invoice.invoice_date)}</span></div>
+      <div><strong>${escapeHtmlText(labels.invoiceNumber)}:</strong> <span dir="ltr" style="direction:ltr;unicode-bidi:bidi-override;display:inline-block;font-weight:800;color:${cfg.primary_color}">${escapeHtmlText(invoice.invoice_number)}</span></div>
+      <div><strong>${escapeHtmlText(labels.date)}:</strong> <span dir="ltr" style="direction:ltr;unicode-bidi:bidi-override;display:inline-block">${escapeHtmlText(invoice.invoice_date)}</span></div>
       <div><strong>${escapeHtmlText(labels.status)}:</strong> <span class="status-pill">${escapeHtmlText(invoice.status_label)}</span></div>
       <div><strong>${escapeHtmlText(labels.customer)}:</strong> ${escapeHtmlText(invoice.customer_name)}</div>
       <div><strong>${escapeHtmlText(labels.branch)}:</strong> ${escapeHtmlText(branchText)}</div>
@@ -821,11 +823,11 @@ export function renderReportDocument(
     const rendered = renderExternalTemplate(cfg.external_template_html, {
       company_name: company.name || 'LEDAR | ليدار',
       company_logo: logoHtml,
-      company_phone: company.phone || '',
+      company_phone: buildLtrPhoneSpan(company.phone),
       company_address: company.address || '',
       report_title: report.title,
       header_note: cfg.header_note || report.subtitle || '',
-      print_date: printDate,
+      print_date: formatLtrIso(printDate),
       table_html: repCtx.insideTable ? reportRowsHtml : tableHtml,
       footer_note: cfg.footer_note || 'LEDAR | ليدار',
       page_number: pageLabel,
@@ -841,9 +843,7 @@ export function renderReportDocument(
 
   const marginMm = Number(cfg.margin_mm) || 12;
   const a4Px = px + 1;
-  const phoneHtml = company.phone
-    ? `<span dir="ltr" style="unicode-bidi:isolate;display:inline-block">${escapeHtmlText(company.phone)}</span>`
-    : '';
+  const phoneHtml = buildLtrPhoneSpan(company.phone);
   const addrHtml = company.address ? `<span>${escapeHtmlText(company.address)}</span>` : '';
   const companyInfoHtml =
     phoneHtml || addrHtml
@@ -989,27 +989,29 @@ export function renderThermalSalesReceiptDocument(
       {
         company_name: company.name || 'LEDAR | ليدار',
         company_logo: logoHtml,
-        company_phone: company.phone || '',
+        company_phone: buildLtrPhoneSpan(company.phone),
         company_address: company.address || '',
-        company_tax_id: company.tax_number || '',
-        invoice_number: invoice.invoice_number,
-        invoice_date: `${invoice.invoice_date} ${nowTime}`,
+        company_tax_id: formatLtrIso(company.tax_number || ''),
+        invoice_number: formatLtrIso(invoice.invoice_number),
+        invoice_date: formatLtrIso(`${invoice.invoice_date} ${nowTime}`),
         cashier_name: cfg.show_cashier ? invoice.cashier_name || '' : '',
         customer_name: cfg.show_customer ? invoice.customer_name : '',
         branch_name: invoice.branch_name,
         status: invoice.status_label,
+        invoice_status: invoice.status_label,
+        status_label: invoice.status_label,
         items_list: itemsListHtml,
         items_table: itemsListHtml,
-        subtotal: `${invoice.subtotal} ${invoice.currency}`,
-        discount: `${invoice.discount} ${invoice.currency}`,
-        total: `${invoice.total} ${invoice.currency}`,
-        paid: `${invoice.paid} ${invoice.currency}`,
-        remaining: `${invoice.remaining} ${invoice.currency}`,
+        subtotal: formatLtrIso(`${invoice.subtotal} ${invoice.currency}`),
+        discount: formatLtrIso(`${invoice.discount} ${invoice.currency}`),
+        total: formatLtrIso(`${invoice.total} ${invoice.currency}`),
+        paid: formatLtrIso(`${invoice.paid} ${invoice.currency}`),
+        remaining: formatLtrIso(`${invoice.remaining} ${invoice.currency}`),
         payment_method: cfg.show_payment_method ? invoice.payment_method || '' : '',
         barcode_svg: barcodeHtml,
         footer_note: cfg.footer_note || '',
       },
-      ['items_list', 'items_table', 'company_logo', 'barcode_svg']
+      ['items_list', 'items_table', 'company_logo', 'barcode_svg', 'company_phone']
     );
     return `<!doctype html>
 <html dir="${dir}">
@@ -1032,9 +1034,7 @@ export function renderThermalSalesReceiptDocument(
     }</body></html>`;
   }
 
-  const phoneHtml = company.phone
-    ? `<span dir="ltr" style="unicode-bidi:isolate;display:inline-block">${escapeHtmlText(company.phone)}</span>`
-    : '';
+  const phoneHtml = buildLtrPhoneSpan(company.phone);
   const addrHtml = company.address ? `<span>${escapeHtmlText(company.address)}</span>` : '';
   const infoRowHtml =
     cfg.show_company_info && (phoneHtml || addrHtml)
@@ -1136,9 +1136,7 @@ export function renderThermalVoucherDocument(
     voucher.voucher_time ||
     new Date().toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' });
   const barcodeHtml = cfg.show_barcode ? buildThermalBarcodeSvg(voucher.voucher_number) : '';
-  const phoneHtml = company.phone
-    ? `<span dir="ltr" style="unicode-bidi:isolate;display:inline-block">${escapeHtmlText(company.phone)}</span>`
-    : '';
+  const phoneHtml = buildLtrPhoneSpan(company.phone);
   const addrHtml = company.address ? `<span>${escapeHtmlText(company.address)}</span>` : '';
   const infoRowHtml =
     cfg.show_company_info && (phoneHtml || addrHtml)

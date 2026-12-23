@@ -1,5 +1,6 @@
-import React, { useMemo } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { Printer, X } from 'lucide-react';
+import { apiRequest } from '../../api/client';
 import type { SalesInvoiceItem } from '../../api/types';
 import { useAuth } from '../../context/AuthContext';
 import { useI18n } from '../../i18n/I18nContext';
@@ -25,15 +26,34 @@ export const PrintInvoiceModal: React.FC<PrintInvoiceModalProps> = ({
 }) => {
   const { t } = useI18n();
   const { session } = useAuth();
+  const [liveInvoice, setLiveInvoice] = useState<SalesInvoiceItem>(invoice);
+
+  useEffect(() => {
+    setLiveInvoice(invoice);
+    let cancelled = false;
+    if (invoice?.id) {
+      apiRequest<SalesInvoiceItem>(`/api/v1/sales/invoices/${invoice.id}/`)
+        .then((fresh) => {
+          if (!cancelled && fresh) setLiveInvoice(fresh);
+        })
+        .catch(() => {
+          // keep passed invoice prop if offline
+        });
+    }
+    return () => {
+      cancelled = true;
+    };
+  }, [invoice]);
 
   const statusLabel = useMemo(() => {
-    const listKey = `sales.invoices.statuses.${invoice.status}`;
+    const normalized = String(liveInvoice.status || '').trim().toUpperCase();
+    const listKey = `sales.invoices.statuses.${normalized}`;
     const listTranslated = t(listKey);
     if (listTranslated && listTranslated !== listKey) return listTranslated;
-    const key = `printStudio.status${invoice.status}`;
+    const key = `printStudio.status${normalized}`;
     const translated = t(key);
-    return translated && translated !== key ? translated : invoice.status;
-  }, [invoice.status, t]);
+    return translated && translated !== key ? translated : normalized;
+  }, [liveInvoice.status, t]);
 
   const { previewDoc, printDoc } = useMemo(() => {
     const storedCo = getStoredCompanyProfile(t('brand.name'));
@@ -54,8 +74,8 @@ export const PrintInvoiceModal: React.FC<PrintInvoiceModalProps> = ({
       ? mergePrintSettings(companyProfile)
       : storedSettings;
 
-    const paidNum = Number(invoice.paid_amount || 0);
-    const remNum = Number(invoice.remaining_amount || 0);
+    const paidNum = Number(liveInvoice.paid_amount || 0);
+    const remNum = Number(liveInvoice.remaining_amount || 0);
     const paymentMethodLabel =
       remNum <= 0
         ? t('printStudio.payCash')
@@ -64,23 +84,23 @@ export const PrintInvoiceModal: React.FC<PrintInvoiceModalProps> = ({
         : t('printStudio.payCredit');
 
     const printableInvoice = {
-      invoice_number: invoice.invoice_number,
-      invoice_date: invoice.invoice_date,
+      invoice_number: liveInvoice.invoice_number,
+      invoice_date: liveInvoice.invoice_date,
       invoice_time: new Date().toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' }),
-      cashier_name: session?.user?.full_name || '',
+      cashier_name: liveInvoice.created_by_name || session?.user?.full_name || '',
       payment_method: paymentMethodLabel,
       status_label: statusLabel,
-      customer_name: invoice.customer_name,
-      branch_name: invoice.branch_name,
-      warehouse_name: invoice.warehouse_name,
-      currency: invoice.currency,
-      subtotal: formatDecimalString(invoice.subtotal, true),
-      discount: formatDecimalString(invoice.discount_amount, true),
-      total: formatDecimalString(invoice.total_amount, true),
-      paid: formatDecimalString(invoice.paid_amount, true),
-      remaining: formatDecimalString(invoice.remaining_amount, true),
-      notes: invoice.notes,
-      lines: invoice.lines.map((l) => ({
+      customer_name: liveInvoice.customer_name,
+      branch_name: liveInvoice.branch_name,
+      warehouse_name: liveInvoice.warehouse_name,
+      currency: liveInvoice.currency,
+      subtotal: formatDecimalString(liveInvoice.subtotal, true),
+      discount: formatDecimalString(liveInvoice.discount_amount, true),
+      total: formatDecimalString(liveInvoice.total_amount, true),
+      paid: formatDecimalString(liveInvoice.paid_amount, true),
+      remaining: formatDecimalString(liveInvoice.remaining_amount, true),
+      notes: liveInvoice.notes,
+      lines: liveInvoice.lines.map((l) => ({
         code: l.product_code || '—',
         name: l.product_name,
         qty: formatDecimalString(l.quantity, true),
@@ -137,7 +157,7 @@ export const PrintInvoiceModal: React.FC<PrintInvoiceModalProps> = ({
         autoPrint: true,
       }),
     };
-  }, [invoice, mode, session?.active_company, statusLabel, t]);
+  }, [liveInvoice, mode, session?.active_company, session?.user?.full_name, statusLabel, t]);
 
   const handlePrintNow = () => {
     const win = window.open('', '_blank', mode === 'THERMAL' ? 'width=420,height=680' : 'width=940,height=760');

@@ -205,10 +205,22 @@ export function inspectTablePlaceholderContext(
   };
 }
 
+export function formatLtrIso(value: string | number | null | undefined): string {
+  const s = String(value ?? '').trim();
+  if (!s) return '';
+  return `\u2066${s}\u2069`;
+}
+
+export function buildLtrPhoneSpan(phone: string | null | undefined): string {
+  const s = String(phone ?? '').trim();
+  if (!s) return '';
+  return `<span dir="ltr" style="direction:ltr;unicode-bidi:bidi-override;display:inline-block;white-space:nowrap">${escapeHtmlText(s)}</span>`;
+}
+
 export function renderExternalTemplate(
   templateHtml: string,
   values: Record<string, string>,
-  rawHtmlKeys: string[] = ['items_table', 'table_html', 'company_logo']
+  rawHtmlKeys: string[] = ['items_table', 'table_html', 'company_logo', 'company_phone']
 ): string {
   const safeTemplate = sanitizeTemplateHtmlClient(templateHtml);
   const rawSet = new Set(rawHtmlKeys);
