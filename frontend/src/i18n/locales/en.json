@@ -1075,6 +1075,9 @@
     "showCustomer": "Show Customer Name",
     "showPaymentMethod": "Show Payment Method",
     "thankYouNote": "Receipt Thank-You Note",
-    "testPrintThermal": "Test Print 80mm Receipt"
+    "testPrintThermal": "Test Print 80mm Receipt",
+    "resetConfirmImpact": "This will restore all settings in this tab and clear any imported external template back to LEDAR defaults.",
+    "externalOverrideHint": "An imported external template is active for this tab. Switch to the standard design to customize colors and columns.",
+    "switchToStandard": "Switch to Standard Design"
   }
 }

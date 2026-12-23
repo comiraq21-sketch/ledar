@@ -15,6 +15,7 @@ import {
   Upload,
 } from 'lucide-react';
 import { ApiError, apiRequest, apiUpload } from '../../api/client';
+import { ConfirmActionDialog } from '../../components/ConfirmActionDialog';
 import { useAuth } from '../../context/AuthContext';
 import { useI18n } from '../../i18n/I18nContext';
 import {
@@ -37,7 +38,6 @@ import {
   syncCompanyPrintCache,
   type ThermalPrintConfig,
 } from '../../utils/printRenderer';
-import { printTableReport } from '../../utils/tableExport';
 
 export interface InvoicePrintConfig {
   template: 'A4' | 'THERMAL_80';
@@ -153,6 +153,7 @@ export const PrintStudioView: React.FC = () => {
   const [showImportPanel, setShowImportPanel] = useState(false);
   const [dragActive, setDragActive] = useState(false);
   const [extWarnings, setExtWarnings] = useState<string[]>([]);
+  const [resetConfirmOpen, setResetConfirmOpen] = useState(false);
   const [msg, setMsg] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
 
@@ -225,7 +226,8 @@ export const PrintStudioView: React.FC = () => {
     }
   };
 
-  const handleResetDefault = () => {
+  const handleResetDefaultConfirmed = () => {
+    setResetConfirmOpen(false);
     setExtWarnings([]);
     if (activeTab === 'invoice') {
       setInvCfg({
@@ -474,18 +476,38 @@ export const PrintStudioView: React.FC = () => {
   };
 
   const handleTestPrintReport = () => {
-    localStorage.setItem('ledar_print_settings', JSON.stringify({ invoice: invCfg, report: repCfg }));
-    printTableReport(
-      t('reports.trialBalanceTitle'),
-      company?.name || t('brand.name'),
-      [t('accounting.chart.code'), t('accounting.chart.name'), t('reports.debitTotal'), t('reports.creditTotal')],
-      [
-        ['1101', 'الصندوق', '13,101,000', '3,580,000'],
-        ['1104', 'المخزون', '28,290,000', '1,690,000'],
-        ['', t('reports.col.total'), '45,521,000', '45,521,000'],
-      ],
-      dir
+    const win = window.open('', '_blank', 'width=980,height=720');
+    if (!win) return;
+    const html = renderReportDocument(
+      {
+        title: t('reports.trialBalanceTitle'),
+        headers: [
+          t('accounting.chart.code'),
+          t('accounting.chart.name'),
+          t('reports.debitTotal'),
+          t('reports.creditTotal'),
+        ],
+        rows: [
+          ['1101', 'الصندوق', '13,101,000', '3,580,000'],
+          ['1104', 'المخزون', '28,290,000', '1,690,000'],
+          ['', t('reports.col.total'), '45,521,000', '45,521,000'],
+        ],
+        printDate: new Date().toISOString().slice(0, 10),
+        pageLabel: t('printStudio.pageOf'),
+      },
+      {
+        name: company?.name || t('brand.name'),
+        phone: company?.phone || '0770 123 4567',
+        address: company?.address || 'بغداد — المنصور',
+        logo_url: company?.logo_url ?? null,
+        logo_data_url: company?.logo_data_url ?? null,
+      },
+      repCfg,
+      { dir, autoPrint: true }
     );
+    win.document.open();
+    win.document.write(html);
+    win.document.close();
   };
 
   const activeExtEnabled =
@@ -584,7 +606,7 @@ export const PrintStudioView: React.FC = () => {
           <button type="button" className="btn-ref-outline" onClick={() => void handleCopyDesign()} data-testid="print-copy-btn">
             <Copy size={14} /> <span>{t('printStudio.copyDesign')}</span>
           </button>
-          <button type="button" className="btn-ref-outline" onClick={handleResetDefault} data-testid="print-reset-btn">
+          <button type="button" className="btn-ref-outline" onClick={() => setResetConfirmOpen(true)} data-testid="print-reset-btn">
             <RotateCcw size={14} /> <span>{t('printStudio.resetDefault')}</span>
           </button>
           {canManage && (
@@ -782,7 +804,7 @@ export const PrintStudioView: React.FC = () => {
             <button
               type="button"
               className="btn-ref-outline"
-              onClick={handleResetDefault}
+              onClick={() => setResetConfirmOpen(true)}
               data-testid="reset-external-template-btn"
             >
               <RotateCcw size={14} />
@@ -793,8 +815,44 @@ export const PrintStudioView: React.FC = () => {
       )}
 
       {msg && (
-        <div className={`alert ${msg.type === 'success' ? 'alert-success' : 'alert-error'}`} style={{ marginBottom: 14 }}>
+        <div
+          className={`alert ${msg.type === 'success' ? 'alert-success' : 'alert-error'}`}
+          style={{ marginBottom: 14 }}
+          data-testid="print-studio-alert"
+        >
           {msg.text}
+        </div>
+      )}
+
+      {activeExtEnabled && (
+        <div
+          className="alert"
+          style={{
+            marginBottom: 14,
+            background: '#fffbeb',
+            border: '1px solid #f59e0b',
+            color: '#92400e',
+            display: 'flex',
+            justifyContent: 'space-between',
+            alignItems: 'center',
+            gap: 10,
+            flexWrap: 'wrap',
+          }}
+          data-testid="external-override-notice"
+        >
+          <span>{t('printStudio.externalOverrideHint')}</span>
+          <button
+            type="button"
+            className="btn-ref-outline"
+            onClick={() => {
+              if (activeTab === 'invoice') setInvCfg((p) => ({ ...p, external_template_enabled: false }));
+              else if (activeTab === 'thermal') setThermalCfg((p) => ({ ...p, external_template_enabled: false }));
+              else setRepCfg((p) => ({ ...p, external_template_enabled: false }));
+            }}
+            data-testid="switch-to-standard-design-btn"
+          >
+            {t('printStudio.switchToStandard')}
+          </button>
         </div>
       )}
 
@@ -1340,6 +1398,24 @@ export const PrintStudioView: React.FC = () => {
             )}
           </div>
         </div>
+      )}
+      {resetConfirmOpen && (
+        <ConfirmActionDialog
+          config={{
+            title: t('printStudio.resetDefault'),
+            targetName:
+              activeTab === 'invoice'
+                ? t('printStudio.invoiceTab')
+                : activeTab === 'thermal'
+                ? t('printStudio.thermalTab')
+                : t('printStudio.reportTab'),
+            impact: t('printStudio.resetConfirmImpact'),
+            confirmLabel: t('printStudio.resetDefault'),
+            tone: 'warning',
+            onConfirm: handleResetDefaultConfirmed,
+          }}
+          onClose={() => setResetConfirmOpen(false)}
+        />
       )}
     </div>
   );
