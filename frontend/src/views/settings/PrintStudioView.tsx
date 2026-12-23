@@ -69,7 +69,7 @@ interface CompanyApiResp {
 
 export const PrintStudioView: React.FC = () => {
   const { t, dir, language } = useI18n();
-  const { hasPermission, refreshSession } = useAuth();
+  const { session, hasPermission, refreshSession } = useAuth();
   const canManage = hasPermission('company.manage');
 
   const [activeTab, setActiveTab] = useState<'invoice' | 'thermal' | 'report'>('invoice');
@@ -102,7 +102,29 @@ export const PrintStudioView: React.FC = () => {
 
   useEffect(() => {
     void load();
-  }, [load]);
+  }, [load, session?.active_company?.id, session?.active_company?.logo_url]);
+
+  const effectiveCompanyProfile = {
+    name: company?.name || session?.active_company?.name || 'TEST - شركة ليدار التجريبية',
+    phone: company?.phone || session?.active_company?.phone || '0770 123 4567',
+    address: company?.address || session?.active_company?.address || 'بغداد — المنصور',
+    tax_number: company?.tax_number || session?.active_company?.tax_number || 'IQ-TAX-2026-0099',
+    logo_url: session?.active_company?.logo_url ?? company?.logo_url ?? null,
+    logo_data_url: session?.active_company?.logo_data_url ?? company?.logo_data_url ?? null,
+  };
+
+  const switchTab = (nextTab: 'invoice' | 'thermal' | 'report') => {
+    setActiveTab(nextTab);
+    setExtWarnings([]);
+  };
+
+  const safeRenderDoc = (fn: () => string): string => {
+    try {
+      return fn();
+    } catch {
+      return `<!doctype html><html dir="${dir}"><body style="font-family:sans-serif;padding:16px;color:#0b2142">${t('common.error')}</body></html>`;
+    }
+  };
 
   const handleSave = async () => {
     if (!canManage) return;
@@ -119,7 +141,7 @@ export const PrintStudioView: React.FC = () => {
         },
       });
       syncCompanyPrintCache({
-        ...(company || { name: t('brand.name') }),
+        ...effectiveCompanyProfile,
         print_template: invCfg.template,
         invoice_footer_note: invCfg.footer_note,
         print_settings: bundle,
@@ -272,14 +294,7 @@ export const PrintStudioView: React.FC = () => {
         remaining: '200,000',
         lines: SAMPLE_LINES,
       },
-      {
-        name: company?.name || 'TEST - شركة ليدار التجريبية',
-        phone: company?.phone || '0770 123 4567',
-        address: company?.address || 'بغداد — المنصور',
-        tax_number: company?.tax_number || 'IQ-TAX-2026-0099',
-        logo_url: company?.logo_url ?? null,
-        logo_data_url: company?.logo_data_url ?? null,
-      },
+      effectiveCompanyProfile,
       invCfg,
       {
         invoiceTitle: t('sales.print.invoiceTitle'),
@@ -331,13 +346,7 @@ export const PrintStudioView: React.FC = () => {
         printDate: new Date().toISOString().slice(0, 10),
         pageLabel: t('printStudio.pageOf'),
       },
-      {
-        name: company?.name || t('brand.name'),
-        phone: company?.phone || '0770 123 4567',
-        address: company?.address || 'بغداد — المنصور',
-        logo_url: company?.logo_url ?? null,
-        logo_data_url: company?.logo_data_url ?? null,
-      },
+      effectiveCompanyProfile,
       repCfg,
       { dir, autoPrint: true }
     );
@@ -386,14 +395,7 @@ export const PrintStudioView: React.FC = () => {
         remaining: '200,000',
         lines: SAMPLE_LINES,
       },
-      {
-        name: company?.name || 'TEST - شركة ليدار التجريبية',
-        phone: company?.phone || '0770 123 4567',
-        address: company?.address || 'بغداد — المنصور',
-        tax_number: company?.tax_number || 'IQ-TAX-2026-0099',
-        logo_url: company?.logo_url ?? null,
-        logo_data_url: company?.logo_data_url ?? null,
-      },
+      effectiveCompanyProfile,
       thermalCfg,
       {
         invoiceTitle: t('sales.print.invoiceTitle'),
@@ -474,8 +476,9 @@ export const PrintStudioView: React.FC = () => {
             type="button"
             role="tab"
             aria-selected={activeTab === 'invoice'}
+            aria-controls="print-panel-invoice"
             className={activeTab === 'invoice' ? 'btn-ref-teal' : 'btn-ref-outline'}
-            onClick={() => { setActiveTab('invoice'); setExtWarnings([]); }}
+            onClick={() => switchTab('invoice')}
             data-testid="print-tab-invoice"
           >
             <Receipt size={15} />
@@ -485,8 +488,9 @@ export const PrintStudioView: React.FC = () => {
             type="button"
             role="tab"
             aria-selected={activeTab === 'thermal'}
+            aria-controls="print-panel-thermal"
             className={activeTab === 'thermal' ? 'btn-ref-teal' : 'btn-ref-outline'}
-            onClick={() => { setActiveTab('thermal'); setExtWarnings([]); }}
+            onClick={() => switchTab('thermal')}
             data-testid="print-tab-thermal"
           >
             <Printer size={15} />
@@ -496,8 +500,9 @@ export const PrintStudioView: React.FC = () => {
             type="button"
             role="tab"
             aria-selected={activeTab === 'report'}
+            aria-controls="print-panel-report"
             className={activeTab === 'report' ? 'btn-ref-teal' : 'btn-ref-outline'}
-            onClick={() => { setActiveTab('report'); setExtWarnings([]); }}
+            onClick={() => switchTab('report')}
             data-testid="print-tab-report"
           >
             <FileSpreadsheet size={15} />
@@ -902,14 +907,7 @@ export const PrintStudioView: React.FC = () => {
                       remaining: '200,000',
                       lines: SAMPLE_LINES,
                     },
-                    {
-                      name: company?.name || 'TEST - شركة ليدار التجريبية',
-                      phone: company?.phone || '0770 123 4567',
-                      address: company?.address || 'بغداد — المنصور',
-                      tax_number: company?.tax_number || 'IQ-TAX-2026-0099',
-                      logo_url: company?.logo_url ?? null,
-        logo_data_url: company?.logo_data_url ?? null,
-                    },
+                    effectiveCompanyProfile,
                     invCfg,
                     {
                       invoiceTitle: t('sales.print.invoiceTitle'),
@@ -969,14 +967,7 @@ export const PrintStudioView: React.FC = () => {
                     remaining: '200,000',
                     lines: SAMPLE_LINES,
                   },
-                  {
-                    name: company?.name || 'TEST - شركة ليدار التجريبية',
-                    phone: company?.phone || '0770 123 4567',
-                    address: company?.address || 'بغداد — المنصور',
-                    tax_number: company?.tax_number || 'IQ-TAX-2026-0099',
-                    logo_url: company?.logo_url ?? null,
-        logo_data_url: company?.logo_data_url ?? null,
-                  },
+                  effectiveCompanyProfile,
                   invCfg,
                   {
                     invoiceTitle: t('sales.print.invoiceTitle'),
@@ -1190,7 +1181,7 @@ export const PrintStudioView: React.FC = () => {
                 key="iframe-thermal-80mm"
                 title="Dedicated Thermal 80mm Preview"
                 sandbox=""
-                srcDoc={buildThermalSampleDoc(false)}
+                srcDoc={safeRenderDoc(() => buildThermalSampleDoc(false))}
                 style={{
                   width: 'min(316px, 100%)',
                   minHeight: 560,
@@ -1341,13 +1332,7 @@ export const PrintStudioView: React.FC = () => {
                     printDate: '2026-12-22',
                     pageLabel: t('printStudio.pageOf'),
                   },
-                  {
-                    name: company?.name || 'TEST - شركة ليدار التجريبية',
-                    phone: company?.phone || '0770 123 4567',
-                    address: company?.address || 'بغداد — المنصور',
-                    logo_url: company?.logo_url ?? null,
-        logo_data_url: company?.logo_data_url ?? null,
-                  },
+                  effectiveCompanyProfile,
                   repCfg,
                   { dir, autoPrint: false }
                 )}

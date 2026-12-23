@@ -234,17 +234,18 @@ export function renderExternalTemplate(
 
   // Handle attribute form: <img ... src="{{company_logo}}" ...> or src="{{logo}}"
   safeTemplate = safeTemplate.replace(
-    /<img\b([^>]*?)\bsrc\s*=\s*(["'])\s*\{\{\s*(?:company_logo|logo|brand_logo)\s*\}\}\s*\2([^>]*)>/gi,
+    /<img\b([^>]*?)\bsrc\s*=\s*(["'])\s*\{\{\s*(?:company_logo|company_logo_url|logo|brand_logo)\s*\}\}\s*\2([^>]*)>/gi,
     (_m, before: string, q: string, after: string) => {
       if (!logoRawSrc) return '';
       const hasStyle = /\bstyle\s*=/i.test(before) || /\bstyle\s*=/i.test(after);
-      const extraStyle = hasStyle ? '' : ' style="max-height:48px;max-width:140px;width:auto;object-fit:contain;display:block"';
+      const extraStyle = hasStyle ? '' : ' style="max-height:48px;max-width:150px;width:auto;height:auto;object-fit:contain;display:block"';
       return `<img data-ledar-logo="1"${before}src=${q}${escapeHtmlText(logoRawSrc)}${q}${after}${extraStyle}>`;
     }
   );
 
   const rawSet = new Set(rawHtmlKeys);
   return safeTemplate.replace(/\{\{\s*([a-zA-Z0-9_]+)\s*\}\}/g, (_match, key: string) => {
+    if (key === 'company_logo_url') return escapeHtmlText(logoRawSrc || '');
     const val = values[key] ?? '';
     return rawSet.has(key) ? val : escapeHtmlText(val);
   });
@@ -278,6 +279,14 @@ export function buildExternalPreviewDocument(
     print-color-adjust: exact;
   }
   img { max-width: 100%; height: auto; }
+  img[data-ledar-logo="1"] {
+    max-height: 48px !important;
+    max-width: 150px !important;
+    width: auto !important;
+    height: auto !important;
+    object-fit: contain !important;
+    display: block !important;
+  }
 </style>
 </head>
 <body>
