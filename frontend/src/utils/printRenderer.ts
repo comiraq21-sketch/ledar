@@ -238,28 +238,58 @@ export const DEFAULT_PRINT_SETTINGS: PrintSettingsBundle = {
   },
 };
 
+function stripNullish<T extends object>(obj?: Partial<T> | null): Partial<T> {
+  if (!obj || typeof obj !== 'object') return {};
+  const out: Partial<T> = {};
+  for (const [k, v] of Object.entries(obj)) {
+    if (v !== null && v !== undefined) {
+      (out as Record<string, unknown>)[k] = v;
+    }
+  }
+  return out;
+}
+
+const VALID_INVOICE_COLS = new Set(['code', 'product', 'qty', 'price', 'total']);
+
 export function mergePrintSettings(
   company?: CompanyPrintProfile | null,
   override?: Partial<PrintSettingsBundle> | null
 ): PrintSettingsBundle {
   const companyPs = (company?.print_settings || {}) as Partial<PrintSettingsBundle>;
+  const rawInv = stripNullish<InvoicePrintConfig>(companyPs.invoice);
+  const rawOvInv = stripNullish<InvoicePrintConfig>(override?.invoice);
   const inv: InvoicePrintConfig = {
     ...DEFAULT_PRINT_SETTINGS.invoice,
     ...(company?.print_template ? { template: company.print_template } : {}),
     ...(company?.invoice_footer_note ? { footer_note: company.invoice_footer_note } : {}),
-    ...(companyPs.invoice || {}),
-    ...(override?.invoice || {}),
+    ...rawInv,
+    ...rawOvInv,
   };
+  const candidateCols = Array.isArray(inv.columns_order)
+    ? inv.columns_order.filter((c) => VALID_INVOICE_COLS.has(c))
+    : [];
+  inv.columns_order =
+    candidateCols.length > 0 ? candidateCols : [...DEFAULT_PRINT_SETTINGS.invoice.columns_order];
+  if (!inv.language) inv.language = 'ar';
+  if (!inv.primary_color) inv.primary_color = DEFAULT_PRINT_SETTINGS.invoice.primary_color;
+  if (!inv.accent_color) inv.accent_color = DEFAULT_PRINT_SETTINGS.invoice.accent_color;
+
   const thermal: ThermalPrintConfig = {
     ...DEFAULT_PRINT_SETTINGS.thermal,
-    ...(companyPs.thermal || {}),
-    ...(override?.thermal || {}),
+    ...stripNullish<ThermalPrintConfig>(companyPs.thermal),
+    ...stripNullish<ThermalPrintConfig>(override?.thermal),
   };
+  if (!thermal.language) thermal.language = 'ar';
+  if (!thermal.primary_color) thermal.primary_color = DEFAULT_PRINT_SETTINGS.thermal.primary_color;
+
   const rep: ReportPrintConfig = {
     ...DEFAULT_PRINT_SETTINGS.report,
-    ...(companyPs.report || {}),
-    ...(override?.report || {}),
+    ...stripNullish<ReportPrintConfig>(companyPs.report),
+    ...stripNullish<ReportPrintConfig>(override?.report),
   };
+  if (!rep.primary_color) rep.primary_color = DEFAULT_PRINT_SETTINGS.report.primary_color;
+  if (!rep.accent_color) rep.accent_color = DEFAULT_PRINT_SETTINGS.report.accent_color;
+
   return { invoice: inv, thermal, report: rep };
 }
 

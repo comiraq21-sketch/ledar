@@ -27,6 +27,7 @@ import {
 import {
   DEFAULT_PRINT_SETTINGS as UNIFIED_DEFAULTS,
   type InvoicePrintConfig,
+  mergePrintSettings,
   type PrintFontFamily,
   type PrintPaperSize,
   type PrintSettingsBundle,
@@ -89,29 +90,11 @@ export const PrintStudioView: React.FC = () => {
     try {
       const res = await apiRequest<CompanyApiResp>('/api/v1/tenants/company/');
       setCompany(res);
-      const rawInv: Partial<InvoicePrintConfig> = res.print_settings?.invoice || {};
-      const mergedInv: InvoicePrintConfig = {
-        ...DEFAULT_PRINT_SETTINGS.invoice,
-        template: res.print_template || 'A4',
-        footer_note: res.invoice_footer_note || DEFAULT_PRINT_SETTINGS.invoice.footer_note,
-        ...rawInv,
-        columns_order:
-          Array.isArray(rawInv.columns_order) && rawInv.columns_order.length > 0
-            ? rawInv.columns_order
-            : DEFAULT_PRINT_SETTINGS.invoice.columns_order,
-      };
-      const mergedThermal: ThermalPrintConfig = {
-        ...UNIFIED_DEFAULTS.thermal,
-        ...(res.print_settings?.thermal || {}),
-      };
-      const mergedRep: ReportPrintConfig = {
-        ...DEFAULT_PRINT_SETTINGS.report,
-        ...(res.print_settings?.report || {}),
-      };
-      setInvCfg(mergedInv);
-      setThermalCfg(mergedThermal);
-      setRepCfg(mergedRep);
-      syncCompanyPrintCache({ ...res, print_settings: { invoice: mergedInv, thermal: mergedThermal, report: mergedRep } });
+      const merged = mergePrintSettings(res);
+      setInvCfg(merged.invoice);
+      setThermalCfg(merged.thermal);
+      setRepCfg(merged.report);
+      syncCompanyPrintCache({ ...res, print_settings: merged });
     } catch {
       // ignore
     }
@@ -471,10 +454,26 @@ export const PrintStudioView: React.FC = () => {
       </div>
 
       {/* Three Inner Tabs + External Template Import Trigger */}
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 10, marginBottom: 16, flexWrap: 'wrap' }}>
+      <div
+        role="tablist"
+        aria-label={t('settingsP9.printSettingsTitle')}
+        style={{
+          display: 'flex',
+          justifyContent: 'space-between',
+          alignItems: 'center',
+          gap: 10,
+          marginBottom: 16,
+          flexWrap: 'wrap',
+          position: 'relative',
+          zIndex: 5,
+        }}
+        data-testid="print-studio-tablist"
+      >
         <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}>
           <button
             type="button"
+            role="tab"
+            aria-selected={activeTab === 'invoice'}
             className={activeTab === 'invoice' ? 'btn-ref-teal' : 'btn-ref-outline'}
             onClick={() => { setActiveTab('invoice'); setExtWarnings([]); }}
             data-testid="print-tab-invoice"
@@ -484,6 +483,8 @@ export const PrintStudioView: React.FC = () => {
           </button>
           <button
             type="button"
+            role="tab"
+            aria-selected={activeTab === 'thermal'}
             className={activeTab === 'thermal' ? 'btn-ref-teal' : 'btn-ref-outline'}
             onClick={() => { setActiveTab('thermal'); setExtWarnings([]); }}
             data-testid="print-tab-thermal"
@@ -493,6 +494,8 @@ export const PrintStudioView: React.FC = () => {
           </button>
           <button
             type="button"
+            role="tab"
+            aria-selected={activeTab === 'report'}
             className={activeTab === 'report' ? 'btn-ref-teal' : 'btn-ref-outline'}
             onClick={() => { setActiveTab('report'); setExtWarnings([]); }}
             data-testid="print-tab-report"
@@ -711,7 +714,7 @@ export const PrintStudioView: React.FC = () => {
 
       {/* TAB 1: SALES INVOICE PRINT DESIGN */}
       {activeTab === 'invoice' && (
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 300px), 1fr))', gap: 18, alignItems: 'start', maxWidth: '100%' }}>
+        <div key="panel-invoice" role="tabpanel" data-testid="print-panel-invoice" style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 300px), 1fr))', gap: 18, alignItems: 'start', maxWidth: '100%' }}>
           {/* Controls Panel */}
           <div className="ref-card ref-card-pad" style={{ display: 'flex', flexDirection: 'column', gap: 14, minWidth: 0, maxWidth: '100%' }}>
             <div className="form-grid" style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(140px, 1fr))', gap: 10 }}>
@@ -871,13 +874,14 @@ export const PrintStudioView: React.FC = () => {
               <strong style={{ color: '#0b2142', fontSize: 13.5 }}>{t('settingsP9.printPreview')} ({invCfg.template === 'A4' ? 'A4' : '80mm'})</strong>
               <div style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
                 {invoiceExternalRendered && <span className="pill-badge pill-gold">{t('printStudio.externalActiveBadge')}</span>}
-                <span className="pill-badge pill-teal">{invCfg.language.toUpperCase()}</span>
+                <span className="pill-badge pill-teal">{(invCfg.language || 'ar').toUpperCase()}</span>
               </div>
             </div>
 
             {invCfg.template === 'THERMAL_80' ? (
               <div style={{ display: 'flex', justifyContent: 'center' }}>
                 <iframe
+                  key="iframe-invoice-thermal"
                   title="Thermal 80mm Live Preview"
                   sandbox=""
                   srcDoc={renderSalesInvoiceDocument(
@@ -947,6 +951,7 @@ export const PrintStudioView: React.FC = () => {
               </div>
             ) : (
               <iframe
+                key="iframe-invoice-a4"
                 title="A4 Invoice Live Preview"
                 sandbox=""
                 srcDoc={renderSalesInvoiceDocument(
@@ -1015,7 +1020,7 @@ export const PrintStudioView: React.FC = () => {
 
       {/* TAB 2: DEDICATED POS THERMAL 80MM DESIGN */}
       {activeTab === 'thermal' && (
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 300px), 1fr))', gap: 18, alignItems: 'start', maxWidth: '100%' }}>
+        <div key="panel-thermal" role="tabpanel" data-testid="print-panel-thermal" style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 300px), 1fr))', gap: 18, alignItems: 'start', maxWidth: '100%' }}>
           {/* Thermal Controls Panel */}
           <div className="ref-card ref-card-pad" style={{ display: 'flex', flexDirection: 'column', gap: 14, minWidth: 0, maxWidth: '100%' }}>
             <div className="form-grid" style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(140px, 1fr))', gap: 10 }}>
@@ -1182,6 +1187,7 @@ export const PrintStudioView: React.FC = () => {
 
             <div style={{ display: 'flex', justifyContent: 'center' }}>
               <iframe
+                key="iframe-thermal-80mm"
                 title="Dedicated Thermal 80mm Preview"
                 sandbox=""
                 srcDoc={buildThermalSampleDoc(false)}
@@ -1202,7 +1208,7 @@ export const PrintStudioView: React.FC = () => {
 
       {/* TAB 3: REPORTS & VOUCHERS PRINT DESIGN */}
       {activeTab === 'report' && (
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 300px), 1fr))', gap: 18, alignItems: 'start', maxWidth: '100%' }}>
+        <div key="panel-report" role="tabpanel" data-testid="print-panel-report" style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 300px), 1fr))', gap: 18, alignItems: 'start', maxWidth: '100%' }}>
           {/* Report Controls */}
           <div className="ref-card ref-card-pad" style={{ display: 'flex', flexDirection: 'column', gap: 14, minWidth: 0, maxWidth: '100%' }}>
             <div className="form-grid" style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(140px, 1fr))', gap: 10 }}>
@@ -1315,6 +1321,7 @@ export const PrintStudioView: React.FC = () => {
             </div>
 
             <iframe
+              key="iframe-report-a4"
               title="A4 Report Live Preview"
               sandbox=""
               srcDoc={renderReportDocument(

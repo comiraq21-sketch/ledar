@@ -168,3 +168,19 @@ class Phase09SettingsSubscriptionBackupTests(TestCase):
         self.assertTrue(parsed_thermal["valid"])
         self.assertEqual(parsed_thermal["target"], "thermal")
         self.assertNotIn("<script", parsed_thermal["html"].lower())
+
+        # 7) All 3 print tabs (invoice, thermal, report) persist independently with header_note & external templates
+        CompanyService.update_company(
+            company=self.company,
+            membership=self.owner_m,
+            print_settings={
+                "invoice": {"header_note": "Inv Header", "language": None, "columns_order": None},
+                "thermal": {"header_note": "Thermal Header", "primary_color": "#0b2142"},
+                "report": {"header_note": "Report Header", "show_header": True},
+            },
+            actor=self.owner,
+        )
+        self.company.refresh_from_db()
+        self.assertEqual(self.company.print_settings["invoice"]["header_note"], "Inv Header")
+        self.assertEqual(self.company.print_settings["thermal"]["header_note"], "Thermal Header")
+        self.assertEqual(self.company.print_settings["report"]["header_note"], "Report Header")
