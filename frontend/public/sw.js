@@ -3,7 +3,7 @@
  * network-first for HTML navigations (instant new releases),
  * cache-first for static icons & hashed assets.
  */
-const CACHE_NAME = 'ledar-pwa-v1';
+const CACHE_NAME = 'ledar-pwa-v2';
 const PRECACHE_URLS = [
   '/manifest.webmanifest',
   '/icons/icon-192.png',

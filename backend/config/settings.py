@@ -7,7 +7,7 @@ BASE_DIR = Path(__file__).resolve().parent.parent
 load_dotenv(BASE_DIR / ".env")
 
 APP_NAME = "LEDAR | ليدار"
-APP_VERSION = "1.0.28-pwa-installable"
+APP_VERSION = "1.0.29-pwa-name-ledar"
 BUILD_DATE = "2026-12-23"
 
 DEBUG = os.getenv("DJANGO_DEBUG", "False").lower() == "true"
