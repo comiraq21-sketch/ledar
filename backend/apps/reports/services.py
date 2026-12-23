@@ -1050,6 +1050,7 @@ class ReportsService:
         entries_qs = (
             JournalEntry.objects.for_company(company)
             .select_related("branch")
+            .prefetch_related("lines")
             .order_by("-entry_date", "-created_at")
         )
         if eff_branch_id:
@@ -1061,7 +1062,7 @@ class ReportsService:
                 "entry_date": e.entry_date.isoformat(),
                 "branch_name": e.branch.name,
                 "currency": e.currency,
-                "total_debit": _q2(e.total_debit),
+                "total_debit": _q2(sum((ln.debit for ln in e.lines.all()), ZERO)),
                 "status": e.status,
                 "description": e.description,
             }
