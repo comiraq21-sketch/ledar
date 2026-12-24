@@ -128,7 +128,8 @@
     "switchBranch": "Switch Branch",
     "switchCompany": "Switch Company",
     "logout": "Sign Out",
-    "singleBranchNotice": "Your access is scoped to this branch only"
+    "singleBranchNotice": "Your access is scoped to this branch only",
+    "language": "Language"
   },
   "tabs": {
     "close": "Close tab",
@@ -229,7 +230,10 @@
       "saveRate": "Record Exchange Rate",
       "history": "Exchange Rate History",
       "noRates": "No exchange rate recorded yet.",
-      "invalidDecimal": "Please enter a valid positive decimal number."
+      "invalidDecimal": "Please enter a valid positive decimal number.",
+      "current": "Current Rate",
+      "none": "No exchange rate recorded yet",
+      "save": "Save Exchange Rate"
     },
     "branchesSection": {
       "title": "Company Branches",
@@ -242,7 +246,8 @@
       "save": "Add Branch",
       "toggleActive": "Activate",
       "toggleInactive": "Deactivate",
-      "noPermission": "You do not have permission to manage branches."
+      "noPermission": "You do not have permission to manage branches.",
+      "add": "Add Branch"
     },
     "usersSection": {
       "title": "Company Users & Permissions",
@@ -287,7 +292,8 @@
     "usdFull": "US Dollar",
     "actions": "Actions",
     "close": "Close",
-    "noResults": "No results"
+    "noResults": "No results",
+    "noData": "No data available"
   },
   "accounting": {
     "subnav": {
@@ -421,7 +427,10 @@
       "noMovements": "No posted movements match the selected filter.",
       "iqdTotals": "IQD Totals",
       "usdTotals": "USD Totals"
-    }
+    },
+    "account": "Account",
+    "debit": "Debit",
+    "credit": "Credit"
   },
   "inventory": {
     "subnav": {
@@ -644,6 +653,11 @@
       "customerPlaceholder": "Search customer by name or type a new name...",
       "noResults": "No matching results",
       "invalidQty": "Quantity must be greater than zero and not exceed available stock ({{max}})."
+    },
+    "invoiceDetail": "Sales Invoice Detail",
+    "remaining": "Remaining",
+    "status": {
+      "PARTIALLY_RETURNED": "Partially Returned"
     }
   },
   "productImage": {
@@ -767,7 +781,8 @@
       "supplierPlaceholder": "Search supplier by name or type a new name...",
       "invoicePlaceholder": "Search purchase invoice by number or supplier...",
       "productPlaceholder": "Search product by name, code, or barcode..."
-    }
+    },
+    "invoiceDetail": "Purchase Invoice Detail"
   },
   "contacts": {
     "customersTitle": "Customers",

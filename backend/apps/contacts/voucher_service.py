@@ -215,7 +215,7 @@ class AdjustmentVoucherService:
             inv = qs.filter(id=invoice_id).first()
             if inv is None:
                 raise NotFoundServiceError(code="INVOICE_NOT_FOUND", message="فاتورة المبيعات غير موجودة أو خارج نطاق صلاحيتك.")
-            if inv.status not in (SalesInvoice.Status.POSTED, SalesInvoice.Status.PARTIALLY_RETURNED):
+            if inv.status in (SalesInvoice.Status.DRAFT, SalesInvoice.Status.CANCELLED):
                 raise ValidationServiceError(
                     code="INVOICE_NOT_POSTED",
                     message="يجب أن تكون الفاتورة مرحّلة لإصدار سند خصم أو سماح عليها.",
@@ -228,7 +228,7 @@ class AdjustmentVoucherService:
             inv = qs.filter(id=invoice_id).first()
             if inv is None:
                 raise NotFoundServiceError(code="INVOICE_NOT_FOUND", message="فاتورة المشتريات غير موجودة أو خارج نطاق صلاحيتك.")
-            if inv.status not in (PurchaseInvoice.Status.POSTED, PurchaseInvoice.Status.PARTIALLY_RETURNED):
+            if inv.status in (PurchaseInvoice.Status.DRAFT, PurchaseInvoice.Status.CANCELLED):
                 raise ValidationServiceError(
                     code="INVOICE_NOT_POSTED",
                     message="يجب أن تكون فاتورة المشتريات مرحّلة لإصدار سند خصم أو سماح عليها.",
@@ -479,7 +479,7 @@ class AdjustmentVoucherService:
             raise ValidationServiceError(code="INVALID_STATUS", message="يمكن ترحيل السندات في حالة المسودة فقط.")
 
         inv = voucher.sales_invoice or voucher.purchase_invoice
-        if inv is None or inv.status not in ("POSTED", "PARTIALLY_RETURNED"):
+        if inv is None or inv.status in ("DRAFT", "CANCELLED"):
             raise ValidationServiceError(code="INVOICE_NOT_POSTED", message="الفاتورة المرتبطة لم تعد مرحّلة.")
 
         is_reduction = _is_reduction_kind(voucher.voucher_kind)

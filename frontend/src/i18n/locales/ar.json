@@ -128,7 +128,8 @@
     "switchBranch": "تبديل الفرع",
     "switchCompany": "تبديل الشركة",
     "logout": "تسجيل الخروج",
-    "singleBranchNotice": "نطاقك مقتصر على هذا الفرع فقط"
+    "singleBranchNotice": "نطاقك مقتصر على هذا الفرع فقط",
+    "language": "اللغة"
   },
   "tabs": {
     "close": "إغلاق التبويب",
@@ -229,7 +230,10 @@
       "saveRate": "تسجيل سعر الصرف",
       "history": "سجل أسعار الصرف",
       "noRates": "لا يوجد سعر صرف مسجّل بعد.",
-      "invalidDecimal": "يرجى إدخال رقم عشري موجب صحيح."
+      "invalidDecimal": "يرجى إدخال رقم عشري موجب صحيح.",
+      "current": "السعر الحالي",
+      "none": "لم يُسجّل سعر صرف بعد",
+      "save": "حفظ سعر الصرف"
     },
     "branchesSection": {
       "title": "فروع الشركة",
@@ -242,7 +246,8 @@
       "save": "إضافة الفرع",
       "toggleActive": "تفعيل",
       "toggleInactive": "تعطيل",
-      "noPermission": "ليس لديك صلاحية إدارة الفروع."
+      "noPermission": "ليس لديك صلاحية إدارة الفروع.",
+      "add": "إضافة فرع"
     },
     "usersSection": {
       "title": "مستخدمو الشركة والصلاحيات",
@@ -287,7 +292,8 @@
     "usdFull": "دولار أمريكي",
     "actions": "إجراءات",
     "close": "إغلاق",
-    "noResults": "لا توجد نتائج"
+    "noResults": "لا توجد نتائج",
+    "noData": "لا توجد بيانات"
   },
   "accounting": {
     "subnav": {
@@ -421,7 +427,10 @@
       "noMovements": "لا توجد حركات مرحّلة مطابقة للفلتر المحدد.",
       "iqdTotals": "مجموع الدينار",
       "usdTotals": "مجموع الدولار"
-    }
+    },
+    "account": "الحساب",
+    "debit": "مدين",
+    "credit": "دائن"
   },
   "inventory": {
     "subnav": {
@@ -644,6 +653,11 @@
       "customerPlaceholder": "ابحث عن عميل بالاسم أو اكتب اسماً جديداً...",
       "noResults": "لا توجد نتائج مطابقة",
       "invalidQty": "الكمية يجب أن تكون أكبر من صفر ولا تتجاوز المتوفر ({{max}})."
+    },
+    "invoiceDetail": "تفاصيل فاتورة المبيعات",
+    "remaining": "المتبقي",
+    "status": {
+      "PARTIALLY_RETURNED": "مرتجعة جزئياً"
     }
   },
   "productImage": {
@@ -767,7 +781,8 @@
       "supplierPlaceholder": "ابحث عن مورد بالاسم أو اكتب اسماً جديداً...",
       "invoicePlaceholder": "ابحث عن فاتورة شراء بالرقم أو اسم المورد...",
       "productPlaceholder": "ابحث عن منتج بالاسم أو الكود أو الباركود..."
-    }
+    },
+    "invoiceDetail": "تفاصيل فاتورة المشتريات"
   },
   "contacts": {
     "customersTitle": "العملاء",

@@ -688,7 +688,8 @@ export const CustomerReceiptsView: React.FC<SalesSubViewNavProps> = ({
       setUnpaidInvoices(
         invs.filter(
           (i) =>
-            (i.status === 'POSTED' || i.status === 'PARTIALLY_RETURNED') &&
+            i.status !== 'DRAFT' &&
+            i.status !== 'CANCELLED' &&
             Number(i.remaining_amount ?? '0') > 0
         )
       );

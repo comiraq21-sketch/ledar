@@ -152,27 +152,39 @@ export const DiscountVouchersView: React.FC<DiscountVouchersViewProps> = ({
       const qs = new URLSearchParams();
       if (search.trim()) qs.set('search', search.trim());
       if (statusFilter) qs.set('status', statusFilter);
-      const [vList, invList] = await Promise.all([
-        apiRequest<VoucherItem[]>(`${apiBase}/?${qs.toString()}`),
-        apiRequest<Array<Record<string, unknown>>>(
-          isSales ? '/api/v1/sales/invoices/' : '/api/v1/purchases/invoices/'
-        ),
-      ]);
-      setVouchers(vList);
-      setInvoices(
-        invList
-          .filter((i) => i.status === 'POSTED' || i.status === 'PARTIALLY_RETURNED')
-          .map((i) => ({
-            id: String(i.id),
-            invoice_number: String(i.invoice_number),
-            party_name: String(isSales ? i.customer_name : i.supplier_name),
-            invoice_date: String(i.invoice_date),
-            currency: String(i.currency || 'IQD'),
-            total_amount: String(i.total_amount || '0'),
-            remaining_amount: String(i.remaining_amount || '0'),
-            status: String(i.status),
-          }))
-      );
+      const vList = await apiRequest<VoucherItem[]>(`${apiBase}/?${qs.toString()}`);
+      setVouchers(Array.isArray(vList) ? vList : []);
+
+      // Load eligible posted invoices separately so any invoice-endpoint difference never breaks vouchers list
+      try {
+        const invResp = await apiRequest<
+          Array<Record<string, unknown>> | { invoices?: Array<Record<string, unknown>> }
+        >(isSales ? '/api/v1/sales/invoices/' : '/api/v1/purchases/invoices/');
+        const rawInvList = Array.isArray(invResp)
+          ? invResp
+          : Array.isArray(invResp?.invoices)
+          ? invResp.invoices
+          : [];
+        setInvoices(
+          rawInvList
+            .filter((i) => {
+              const st = String(i.status || '');
+              return st !== 'DRAFT' && st !== 'CANCELLED';
+            })
+            .map((i) => ({
+              id: String(i.id),
+              invoice_number: String(i.invoice_number),
+              party_name: String(isSales ? i.customer_name : i.supplier_name),
+              invoice_date: String(i.invoice_date),
+              currency: String(i.currency || 'IQD'),
+              total_amount: String(i.total_amount || '0'),
+              remaining_amount: String(i.remaining_amount || '0'),
+              status: String(i.status),
+            }))
+        );
+      } catch {
+        setInvoices([]);
+      }
     } catch (err) {
       setError(err instanceof ApiError ? err.message : t('common.error'));
     } finally {
@@ -189,10 +201,16 @@ export const DiscountVouchersView: React.FC<DiscountVouchersViewProps> = ({
     return names.map((n) => ({ id: n, name: n }));
   }, [invoices]);
 
-  const filteredInvoices = useMemo(
-    () => (selectedParty ? invoices.filter((i) => i.party_name === selectedParty) : invoices),
-    [invoices, selectedParty]
-  );
+  const filteredInvoices = useMemo(() => {
+    const byParty = selectedParty
+      ? invoices.filter((i) => i.party_name.trim().toLowerCase() === selectedParty.trim().toLowerCase())
+      : invoices;
+    // For allowances (reductions), show every posted invoice with remaining > 0 regardless of status
+    if (voucherKind === allowKind) {
+      return byParty.filter((i) => Number(i.remaining_amount || 0) > 0);
+    }
+    return byParty;
+  }, [invoices, selectedParty, voucherKind, allowKind]);
 
   const handlePreview = async () => {
     if (!selectedInvoice) {

@@ -10,6 +10,7 @@ from apps.core.exceptions import (
 )
 from apps.core.permissions import (
     ALL_PERMISSION_KEYS,
+    DISPLAYABLE_PERMISSION_KEYS,
     ROLE_PERMISSIONS,
     SYSTEM_ROLE_DEFAULT_NAMES,
     get_effective_permissions,
@@ -71,15 +72,16 @@ class RoleService:
 
     @staticmethod
     def _serialize(company: Company, role: CompanyRole) -> dict:
-        perms = sorted(ROLE_PERMISSIONS["OWNER"]) if role.is_locked else sorted(set(role.permissions or []) & ALL_PERMISSION_KEYS)
+        raw_perms = set(ROLE_PERMISSIONS["OWNER"]) if role.is_locked else (set(role.permissions or []) & ALL_PERMISSION_KEYS)
+        display_perms = sorted(raw_perms & DISPLAYABLE_PERMISSION_KEYS)
         return {
             "id": str(role.id),
             "code": role.code,
             "name": role.name,
             "is_system": role.is_system,
             "is_locked": role.is_locked,
-            "permissions": perms,
-            "permissions_count": len(perms),
+            "permissions": display_perms,
+            "permissions_count": len(display_perms),
             "users_count": RoleService._users_count_for_role(company, role),
             "created_at": role.created_at.isoformat(),
         }
