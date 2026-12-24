@@ -27,7 +27,10 @@ import { TopbarControls } from './TopbarControls';
 import { UnsavedChangesModal } from './UnsavedChangesModal';
 import { DashboardView } from '../views/DashboardView';
 import { UnderDevelopmentView } from '../views/UnderDevelopmentView';
-import { SettingsView } from '../views/SettingsView';
+import { BranchesSettingsView } from '../views/settings/BranchesSettingsView';
+import { LanguagesCurrenciesView } from '../views/settings/LanguagesCurrenciesView';
+import { RolesPermissionsView } from '../views/settings/RolesPermissionsView';
+import { UsersSettingsView } from '../views/settings/UsersSettingsView';
 import { ChartOfAccountsView } from '../views/accounting/ChartOfAccountsView';
 import { DailyJournalView } from '../views/accounting/DailyJournalView';
 import { JournalEntriesListView } from '../views/accounting/JournalEntriesListView';
@@ -228,8 +231,9 @@ const NAV_SECTIONS: NavSection[] = [
     iconBg: '#475569',
     children: [
       { id: 'settings.company', labelKey: 'nav.sub.settings_company' },
-      { id: 'settings.branches', labelKey: 'nav.sub.settings_branches' },
+      { id: 'settings.branches', labelKey: 'nav.sub.settings_branches', permission: 'branch.view' },
       { id: 'settings.users', labelKey: 'nav.sub.settings_users', permission: 'user.view' },
+      { id: 'settings.roles', labelKey: 'nav.sub.settings_roles', permission: 'user.view' },
       { id: 'settings.languages_currencies', labelKey: 'nav.sub.settings_languages_currencies' },
       { id: 'settings.invoices_print', labelKey: 'nav.sub.settings_invoices_print' },
       { id: 'settings.subscription', labelKey: 'nav.sub.settings_subscription', permission: 'subscription.view' },
@@ -805,7 +809,7 @@ export const AppShell: React.FC = () => {
       );
     }
 
-    // Settings views (Phase 09)
+    // Settings views — every sidebar item opens its own standalone screen (no combined subtabs)
     if (id === 'settings.company') {
       return <CompanyProfilePrintView key="profile" mode="profile" />;
     }
@@ -813,13 +817,16 @@ export const AppShell: React.FC = () => {
       return <PrintStudioView key="print-studio" />;
     }
     if (id === 'settings.languages_currencies') {
-      return <SettingsView key="lang" initialSubTab="company" onDirtyChange={(d) => setTabDirty(id, d)} />;
+      return <LanguagesCurrenciesView key="lang-curr" />;
     }
     if (id === 'settings.branches') {
-      return <SettingsView key="branches" initialSubTab="branches" onDirtyChange={(d) => setTabDirty(id, d)} />;
+      return <BranchesSettingsView key="branches" />;
     }
     if (id === 'settings.users') {
-      return <SettingsView key="users" initialSubTab="users" onDirtyChange={(d) => setTabDirty(id, d)} />;
+      return <UsersSettingsView key="users" />;
+    }
+    if (id === 'settings.roles') {
+      return <RolesPermissionsView key="roles" />;
     }
     if (id === 'settings.subscription') {
       return <SubscriptionView key="subscription" />;

@@ -466,3 +466,97 @@ class ImportVouchersRbacAndConsistencyTests(TestCase):
         self.assertEqual(pv.json()["status"], "POSTED")
         pinv.refresh_from_db()
         self.assertEqual(pinv.remaining_amount, Decimal("125000.00"))
+
+    def test_custom_roles_crud_immediate_effect_delete_guard_and_user_creation_override(self):
+        # 1) List default 7 seeded roles
+        r_list = self.client.get("/api/v1/auth/roles/")
+        self.assertEqual(r_list.status_code, 200)
+        roles = r_list.json()
+        self.assertGreaterEqual(len(roles), 7)
+        owner_role = next(r for r in roles if r["code"] == "OWNER")
+        self.assertTrue(owner_role["is_locked"])
+
+        # OWNER role cannot be edited or deleted
+        self.assertEqual(
+            self.client.patch(f"/api/v1/auth/roles/{owner_role['id']}/", {"name": "New"}, format="json").status_code,
+            400,
+        )
+        self.assertEqual(self.client.delete(f"/api/v1/auth/roles/{owner_role['id']}/").status_code, 400)
+
+        # 2) Create a custom role with ONLY dashboard + sales.view (NO contacts.view)
+        r_create = self.client.post(
+            "/api/v1/auth/roles/",
+            {"name": "مندوب مبيعات تجريبي", "permissions": ["module.dashboard", "sales.view"]},
+            format="json",
+        )
+        self.assertEqual(r_create.status_code, 201, r_create.content)
+        custom_role = r_create.json()
+
+        # 3) Create user assigned to this custom role
+        r_user = self.client.post(
+            "/api/v1/auth/users/",
+            {
+                "email": "rep@ledar.test",
+                "full_name": "مندوب تجريبي",
+                "password": "RepPassword123!",
+                "custom_role_id": custom_role["id"],
+                "branch_scope": "ALL_BRANCHES",
+            },
+            format="json",
+        )
+        self.assertEqual(r_user.status_code, 201, r_user.content)
+        rep_mem = r_user.json()
+        self.assertFalse(rep_mem["is_customized"])
+
+        # Deleting role while assigned to 1 user must fail with ROLE_IN_USE
+        r_del_fail = self.client.delete(f"/api/v1/auth/roles/{custom_role['id']}/")
+        self.assertEqual(r_del_fail.status_code, 400)
+        self.assertIn("ROLE_IN_USE", str(r_del_fail.json()))
+
+        # 4) Login as rep -> contacts.view is DENIED (403)
+        rep_client = APIClient()
+        self._login(rep_client, "rep@ledar.test", "RepPassword123!")
+        self.assertEqual(rep_client.get("/api/v1/contacts/").status_code, 403)
+
+        # 5) Owner adds contacts.view to the ROLE -> rep IMMEDIATELY gets 200 WITHOUT re-login!
+        r_upd = self.client.patch(
+            f"/api/v1/auth/roles/{custom_role['id']}/",
+            {"permissions": ["module.dashboard", "sales.view", "contacts.view"]},
+            format="json",
+        )
+        self.assertEqual(r_upd.status_code, 200, r_upd.content)
+        self.assertEqual(rep_client.get("/api/v1/contacts/").status_code, 200)
+
+        # 6) Duplicate role works
+        r_dup = self.client.post(
+            f"/api/v1/auth/roles/{custom_role['id']}/duplicate/",
+            {"name": "نسخة مندوب مبيعات"},
+            format="json",
+        )
+        self.assertEqual(r_dup.status_code, 201, r_dup.content)
+        dup_role = r_dup.json()
+        # Unassigned duplicate role can be deleted cleanly
+        self.assertEqual(self.client.delete(f"/api/v1/auth/roles/{dup_role['id']}/").status_code, 200)
+
+        # 7) Custom override at user creation + reset to role permissions
+        r_user2 = self.client.post(
+            "/api/v1/auth/users/",
+            {
+                "email": "customrep@ledar.test",
+                "full_name": "مندوب مخصص",
+                "password": "RepPassword123!",
+                "custom_role_id": custom_role["id"],
+                "branch_scope": "ALL_BRANCHES",
+                "custom_permissions": ["module.dashboard"],
+            },
+            format="json",
+        )
+        self.assertEqual(r_user2.status_code, 201, r_user2.content)
+        self.assertTrue(r_user2.json()["is_customized"])
+        r_reset = self.client.put(
+            f"/api/v1/auth/users/{r_user2.json()['id']}/permissions/",
+            {"reset_to_role": True},
+            format="json",
+        )
+        self.assertEqual(r_reset.status_code, 200)
+        self.assertFalse(r_reset.json()["is_customized"])

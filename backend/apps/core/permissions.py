@@ -375,21 +375,53 @@ def _derive_module_permissions(perms: set[str]) -> set[str]:
     return out
 
 
+SYSTEM_ROLE_DEFAULT_NAMES = {
+    "OWNER": "مالك الشركة",
+    "MANAGER": "مدير",
+    "ACCOUNTANT": "محاسب",
+    "CASHIER": "كاشير",
+    "EMPLOYEE": "موظف",
+    "WAREHOUSE_KEEPER": "أمين مخزن",
+    "VIEWER": "مشاهد فقط",
+}
+
+
 def get_effective_permissions(membership) -> set[str]:
     """Return effective permissions for a CompanyMembership.
 
     - Inactive or missing membership -> empty set
     - OWNER -> always full permissions (cannot be locked out)
-    - Non-OWNER with custom_permissions list -> exact customized permissions
-    - Non-OWNER with custom_permissions=None -> role template permissions
+    - Non-OWNER with custom_permissions list -> exact customized override
+    - Non-OWNER with custom_role FK -> live permissions from CompanyRole
+    - Non-OWNER with system role code -> live permissions from CompanyRole(company, code) if seeded, else ROLE_PERMISSIONS
     """
     if membership is None or not getattr(membership, "is_active", False):
         return set()
     if membership.role == "OWNER":
         return set(_OWNER_PERMISSIONS)
+    if getattr(membership, "custom_role_id", None):
+        cr = membership.custom_role
+        if cr and cr.code == "OWNER":
+            return set(_OWNER_PERMISSIONS)
     custom = getattr(membership, "custom_permissions", None)
     if custom is not None:
         clean = {p for p in custom if p in ALL_PERMISSION_KEYS}
+        return _derive_module_permissions(clean)
+    if getattr(membership, "custom_role_id", None):
+        cr = membership.custom_role
+        if cr is not None:
+            clean = {p for p in (cr.permissions or []) if p in ALL_PERMISSION_KEYS}
+            return _derive_module_permissions(clean)
+    # Check DB-backed editable system role for this company
+    from apps.tenants.models import CompanyRole
+    db_role = CompanyRole.objects.filter(
+        company_id=membership.company_id,
+        code=membership.role,
+    ).only("permissions", "is_locked").first()
+    if db_role is not None:
+        if db_role.is_locked:
+            return set(_OWNER_PERMISSIONS)
+        clean = {p for p in (db_role.permissions or []) if p in ALL_PERMISSION_KEYS}
         return _derive_module_permissions(clean)
     return get_role_permissions(membership.role)
 

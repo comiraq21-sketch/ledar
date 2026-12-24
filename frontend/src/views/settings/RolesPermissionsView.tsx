@@ -1,0 +1,404 @@
+import React, { useCallback, useEffect, useState } from 'react';
+import { Copy, Lock, Pencil, Plus, Save, ShieldCheck, Trash2, Users } from 'lucide-react';
+import { ApiError, apiRequest } from '../../api/client';
+import { RowActions } from '../../components/RowActions';
+import { useAuth } from '../../context/AuthContext';
+import { useI18n } from '../../i18n/I18nContext';
+import { PermissionMatrixEditor } from './PermissionMatrixEditor';
+
+export interface CompanyRoleItem {
+  id: string;
+  code: string;
+  name: string;
+  is_system: boolean;
+  is_locked: boolean;
+  permissions: string[];
+  permissions_count: number;
+  users_count: number;
+  created_at: string;
+}
+
+export const RolesPermissionsView: React.FC = () => {
+  const { t } = useI18n();
+  const { session, hasPermission, refreshSession } = useAuth();
+  const canManage = hasPermission('user.manage');
+  const actorGrantable =
+    session?.role === 'OWNER' ? null : new Set(session?.permissions || []);
+
+  const [roles, setRoles] = useState<CompanyRoleItem[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+  const [success, setSuccess] = useState<string | null>(null);
+
+  // Selected role for editing permissions
+  const [editingRole, setEditingRole] = useState<CompanyRoleItem | null>(null);
+  const [draftPerms, setDraftPerms] = useState<Set<string>>(new Set());
+  const [saving, setSaving] = useState(false);
+
+  // Create Role modal
+  const [createOpen, setCreateOpen] = useState(false);
+  const [newRoleName, setNewRoleName] = useState('');
+  const [newRolePerms, setNewRolePerms] = useState<Set<string>>(new Set(['module.dashboard']));
+
+  // Rename / Duplicate modal
+  const [nameModal, setNameModal] = useState<{ mode: 'rename' | 'duplicate'; role: CompanyRoleItem } | null>(null);
+  const [nameInput, setNameInput] = useState('');
+
+  const loadRoles = useCallback(async () => {
+    setLoading(true);
+    setError(null);
+    try {
+      const list = await apiRequest<CompanyRoleItem[]>('/api/v1/auth/roles/');
+      setRoles(list);
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : t('common.error'));
+    } finally {
+      setLoading(false);
+    }
+  }, [t]);
+
+  useEffect(() => {
+    void loadRoles();
+  }, [loadRoles, session?.active_company?.id]);
+
+  const openMatrix = (r: CompanyRoleItem) => {
+    setEditingRole(r);
+    setDraftPerms(new Set(r.permissions));
+    setError(null);
+    setSuccess(null);
+  };
+
+  const handleSaveRolePerms = async () => {
+    if (!editingRole || editingRole.is_locked) return;
+    setSaving(true);
+    setError(null);
+    setSuccess(null);
+    try {
+      const updated = await apiRequest<CompanyRoleItem>(`/api/v1/auth/roles/${editingRole.id}/`, {
+        method: 'PATCH',
+        body: { permissions: Array.from(draftPerms) },
+      });
+      setEditingRole(updated);
+      setSuccess(t('rolesView.savedImmediate', { name: updated.name }));
+      await loadRoles();
+      await refreshSession();
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : t('common.error'));
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const handleCreateRole = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setSaving(true);
+    setError(null);
+    setSuccess(null);
+    try {
+      const created = await apiRequest<CompanyRoleItem>('/api/v1/auth/roles/', {
+        method: 'POST',
+        body: { name: newRoleName.trim(), permissions: Array.from(newRolePerms) },
+      });
+      setCreateOpen(false);
+      setNewRoleName('');
+      setNewRolePerms(new Set(['module.dashboard']));
+      setSuccess(t('rolesView.createdSuccess', { name: created.name }));
+      await loadRoles();
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : t('common.error'));
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const handleNameModalSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!nameModal) return;
+    setSaving(true);
+    setError(null);
+    setSuccess(null);
+    try {
+      if (nameModal.mode === 'rename') {
+        await apiRequest(`/api/v1/auth/roles/${nameModal.role.id}/`, {
+          method: 'PATCH',
+          body: { name: nameInput.trim() },
+        });
+        setSuccess(t('rolesView.renamedSuccess'));
+      } else {
+        await apiRequest(`/api/v1/auth/roles/${nameModal.role.id}/duplicate/`, {
+          method: 'POST',
+          body: { name: nameInput.trim() },
+        });
+        setSuccess(t('rolesView.duplicatedSuccess'));
+      }
+      setNameModal(null);
+      setNameInput('');
+      await loadRoles();
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : t('common.error'));
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const handleDeleteRole = async (r: CompanyRoleItem) => {
+    setError(null);
+    setSuccess(null);
+    try {
+      await apiRequest(`/api/v1/auth/roles/${r.id}/`, { method: 'DELETE' });
+      if (editingRole?.id === r.id) setEditingRole(null);
+      setSuccess(t('rolesView.deletedSuccess', { name: r.name }));
+      await loadRoles();
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : t('common.error'));
+    }
+  };
+
+  return (
+    <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }} data-testid="roles-permissions-view">
+      <div className="ref-card">
+        <div className="ref-card-header" style={{ flexWrap: 'wrap', gap: 10 }}>
+          <div>
+            <h1 className="card-title" style={{ fontSize: 20, display: 'flex', alignItems: 'center', gap: 8 }}>
+              <ShieldCheck size={20} /> {t('rolesView.title')}
+            </h1>
+            <p className="card-subtitle">{t('rolesView.subtitle')}</p>
+          </div>
+          {canManage && (
+            <button
+              type="button"
+              className="btn btn-primary"
+              onClick={() => {
+                setNewRoleName('');
+                setNewRolePerms(new Set(['module.dashboard']));
+                setCreateOpen(true);
+              }}
+              data-testid="create-role-btn"
+            >
+              <Plus size={15} /> {t('rolesView.createBtn')}
+            </button>
+          )}
+        </div>
+
+        {error && <div className="alert alert-error" style={{ marginBottom: 12 }}>{error}</div>}
+        {success && <div className="alert alert-success" style={{ marginBottom: 12 }}>{success}</div>}
+
+        {loading ? (
+          <p className="card-subtitle">{t('common.loading')}</p>
+        ) : (
+          <>
+            <div className="table-wrap desktop-table-only">
+              <table className="navy-table">
+                <thead>
+                  <tr>
+                    <th>{t('rolesView.col.name')}</th>
+                    <th>{t('rolesView.col.usersCount')}</th>
+                    <th>{t('rolesView.col.permsCount')}</th>
+                    <th>{t('rolesView.col.type')}</th>
+                    <th className="col-actions">{t('common.actions')}</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {roles.map((r) => (
+                    <tr key={r.id}>
+                      <td style={{ fontWeight: 700 }}>
+                        {r.name}{' '}
+                        {r.is_locked && <Lock size={13} style={{ verticalAlign: 'middle', color: '#d97706' }} />}
+                      </td>
+                      <td dir="ltr" className="num-cell">
+                        <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}>
+                          <Users size={13} /> {r.users_count}
+                        </span>
+                      </td>
+                      <td dir="ltr" className="num-cell">{r.permissions_count}</td>
+                      <td>
+                        <span className={`status-pill ${r.is_locked ? 'status-active' : r.is_system ? 'status-draft' : 'status-active'}`}>
+                          {r.is_locked ? t('rolesView.lockedOwner') : r.is_system ? t('rolesView.systemEditable') : t('rolesView.customRole')}
+                        </span>
+                      </td>
+                      <td className="col-actions">
+                        <RowActions
+                          actions={[
+                            {
+                              key: 'perms',
+                              label: t('rolesView.setPermissions'),
+                              icon: <ShieldCheck size={14} />,
+                              tone: 'navy',
+                              onClick: () => openMatrix(r),
+                            },
+                            {
+                              key: 'duplicate',
+                              label: t('rolesView.duplicateRole'),
+                              icon: <Copy size={14} />,
+                              tone: 'blue',
+                              hidden: !canManage,
+                              onClick: () => {
+                                setNameModal({ mode: 'duplicate', role: r });
+                                setNameInput(`${r.name} (2)`);
+                              },
+                            },
+                            {
+                              key: 'rename',
+                              label: t('rolesView.renameRole'),
+                              icon: <Pencil size={14} />,
+                              tone: 'amber',
+                              hidden: !canManage || r.is_locked,
+                              onClick: () => {
+                                setNameModal({ mode: 'rename', role: r });
+                                setNameInput(r.name);
+                              },
+                            },
+                            {
+                              key: 'delete',
+                              label: t('rolesView.deleteRole'),
+                              icon: <Trash2 size={14} />,
+                              tone: 'red',
+                              hidden: !canManage || r.is_locked,
+                              onClick: () => void handleDeleteRole(r),
+                            },
+                          ]}
+                        />
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+
+            {/* Mobile Cards */}
+            <div className="mobile-cards-list">
+              {roles.map((r) => (
+                <div key={r.id} className="mobile-data-card">
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                    <strong>{r.name}</strong>
+                    <span className="status-pill status-draft" dir="ltr">{r.users_count} {t('rolesView.usersShort')}</span>
+                  </div>
+                  <div className="card-subtitle" style={{ marginTop: 4 }}>
+                    {t('rolesView.col.permsCount')}: {r.permissions_count}
+                  </div>
+                  <div style={{ display: 'flex', gap: 8, marginTop: 10, flexWrap: 'wrap' }}>
+                    <button type="button" className="btn btn-primary" style={{ flex: 1 }} onClick={() => openMatrix(r)}>
+                      <ShieldCheck size={14} /> {t('rolesView.setPermissions')}
+                    </button>
+                    {canManage && !r.is_locked && (
+                      <button
+                        type="button"
+                        className="btn btn-secondary"
+                        onClick={() => {
+                          setNameModal({ mode: 'duplicate', role: r });
+                          setNameInput(`${r.name} (2)`);
+                        }}
+                      >
+                        <Copy size={14} />
+                      </button>
+                    )}
+                  </div>
+                </div>
+              ))}
+            </div>
+          </>
+        )}
+      </div>
+
+      {/* Role Permissions Matrix Panel */}
+      {editingRole && (
+        <div className="ref-card" data-testid="role-permissions-editor">
+          <div className="ref-card-header" style={{ flexWrap: 'wrap', gap: 10 }}>
+            <div>
+              <h2 className="card-title">{t('rolesView.setPermissions')} — {editingRole.name}</h2>
+              <p className="card-subtitle">
+                {editingRole.is_locked ? t('permissionsUi.ownerAlwaysFull') : t('rolesView.immediateHint')}
+              </p>
+            </div>
+            <div style={{ display: 'flex', gap: 8 }}>
+              {canManage && !editingRole.is_locked && (
+                <button
+                  type="button"
+                  className="btn btn-primary"
+                  disabled={saving}
+                  onClick={() => void handleSaveRolePerms()}
+                  data-testid="save-role-permissions-btn"
+                >
+                  <Save size={15} /> {saving ? t('common.loading') : t('rolesView.saveRolePerms')}
+                </button>
+              )}
+              <button type="button" className="btn btn-secondary" onClick={() => setEditingRole(null)}>
+                {t('common.close')}
+              </button>
+            </div>
+          </div>
+
+          <PermissionMatrixEditor
+            selected={draftPerms}
+            onChange={setDraftPerms}
+            disabled={!canManage || editingRole.is_locked}
+            grantablePermissions={actorGrantable}
+          />
+        </div>
+      )}
+
+      {/* Create Role Modal */}
+      {createOpen && (
+        <div className="modal-backdrop">
+          <div className="modal-card" style={{ maxWidth: 820, maxHeight: '90vh', overflowY: 'auto' }}>
+            <h3 className="card-title" style={{ marginBottom: 12 }}>{t('rolesView.createBtn')}</h3>
+            <form onSubmit={handleCreateRole} style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
+              <div className="field">
+                <label className="field-label">{t('rolesView.col.name')} *</label>
+                <input
+                  className="input"
+                  value={newRoleName}
+                  onChange={(e) => setNewRoleName(e.target.value)}
+                  required
+                />
+              </div>
+              <PermissionMatrixEditor
+                selected={newRolePerms}
+                onChange={setNewRolePerms}
+                grantablePermissions={actorGrantable}
+              />
+              <div style={{ display: 'flex', gap: 8, justifyContent: 'flex-end' }}>
+                <button type="button" className="btn btn-secondary" onClick={() => setCreateOpen(false)}>
+                  {t('common.cancel')}
+                </button>
+                <button type="submit" className="btn btn-primary" disabled={saving}>
+                  {saving ? t('common.loading') : t('rolesView.createBtn')}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* Rename / Duplicate Modal */}
+      {nameModal && (
+        <div className="modal-backdrop">
+          <div className="modal-card" style={{ maxWidth: 440 }}>
+            <h3 className="card-title" style={{ marginBottom: 12 }}>
+              {nameModal.mode === 'rename' ? t('rolesView.renameRole') : t('rolesView.duplicateRole')}
+            </h3>
+            <form onSubmit={handleNameModalSubmit} style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+              <div className="field">
+                <label className="field-label">{t('rolesView.col.name')} *</label>
+                <input
+                  className="input"
+                  value={nameInput}
+                  onChange={(e) => setNameInput(e.target.value)}
+                  required
+                />
+              </div>
+              <div style={{ display: 'flex', gap: 8, justifyContent: 'flex-end' }}>
+                <button type="button" className="btn btn-secondary" onClick={() => setNameModal(null)}>
+                  {t('common.cancel')}
+                </button>
+                <button type="submit" className="btn btn-primary" disabled={saving}>
+                  {saving ? t('common.loading') : t('common.save')}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+};

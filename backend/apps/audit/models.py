@@ -72,6 +72,9 @@ class AuditLog(models.Model):
         DISCOUNT_VOUCHER_CREATED = "DISCOUNT_VOUCHER_CREATED", "Discount/Allowance Voucher Created"
         DISCOUNT_VOUCHER_POSTED = "DISCOUNT_VOUCHER_POSTED", "Discount/Allowance Voucher Posted"
         DISCOUNT_VOUCHER_CANCELLED = "DISCOUNT_VOUCHER_CANCELLED", "Discount/Allowance Voucher Cancelled"
+        ROLE_CREATED = "ROLE_CREATED", "Role Created"
+        ROLE_UPDATED = "ROLE_UPDATED", "Role Updated"
+        ROLE_DELETED = "ROLE_DELETED", "Role Deleted"
 
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
     company = models.ForeignKey(

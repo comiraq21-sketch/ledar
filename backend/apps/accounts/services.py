@@ -25,7 +25,8 @@ from apps.core.permissions import (
     get_role_permissions,
     membership_has_permission,
 )
-from apps.tenants.models import Branch, Company, CompanyMembership
+from apps.accounts.role_service import RoleService, assert_actor_can_grant_permissions
+from apps.tenants.models import Branch, Company, CompanyMembership, CompanyRole
 from apps.tenants.services import BranchService
 
 
@@ -368,7 +369,7 @@ class UserManagementService:
             raise PermissionDeniedError(message="Not allowed to view users.")
         qs = (
             CompanyMembership.objects.for_company(company)
-            .select_related("user", "assigned_branch")
+            .select_related("user", "assigned_branch", "custom_role")
             .order_by("created_at")
         )
         if membership.branch_scope == CompanyMembership.BranchScope.SINGLE_BRANCH:
@@ -388,6 +389,11 @@ class UserManagementService:
         branch_scope: str,
         assigned_branch_id=None,
         preferred_language: str = User.Language.AR,
+        custom_role_id=None,
+        custom_permissions: list[str] | None = None,
+        allowed_branch_ids: list | None = None,
+        allowed_warehouse_ids: list | None = None,
+        allowed_cash_account_ids: list | None = None,
         actor: User,
         active_branch: Branch | None = None,
         request=None,
@@ -397,9 +403,31 @@ class UserManagementService:
 
         from apps.tenants.subscription_backup import SubscriptionService
         SubscriptionService.assert_within_user_limit(company=company)
+        RoleService.ensure_default_roles(company=company)
+
+        custom_role = None
+        if custom_role_id:
+            custom_role = CompanyRole.objects.for_company(company).filter(id=custom_role_id).first()
+            if custom_role is None:
+                raise ValidationServiceError(code="INVALID_ROLE", message="الدور المختار غير موجود.")
+            if custom_role.code in CompanyMembership.Role.values:
+                role = custom_role.code
+            else:
+                role = CompanyMembership.Role.EMPLOYEE
 
         if role == CompanyMembership.Role.OWNER and actor_membership.role != CompanyMembership.Role.OWNER:
             raise PermissionDeniedError(message="Only a company owner can assign the Owner role.")
+
+        # Prevent granting permissions wider than actor's own permissions
+        if custom_permissions is not None and role != CompanyMembership.Role.OWNER:
+            invalid = [p for p in custom_permissions if p not in ALL_PERMISSION_KEYS]
+            if invalid:
+                raise ValidationServiceError(code="INVALID_PERMISSIONS", message="توجد مفاتيح صلاحيات غير صالحة.")
+            assert_actor_can_grant_permissions(actor_membership, set(custom_permissions))
+        elif custom_role is not None and role != CompanyMembership.Role.OWNER:
+            assert_actor_can_grant_permissions(actor_membership, set(custom_role.permissions or []) & ALL_PERMISSION_KEYS)
+        elif role != CompanyMembership.Role.OWNER:
+            assert_actor_can_grant_permissions(actor_membership, get_role_permissions(role))
 
         if actor_membership.branch_scope == CompanyMembership.BranchScope.SINGLE_BRANCH:
             branch_scope = CompanyMembership.BranchScope.SINGLE_BRANCH
@@ -440,10 +468,21 @@ class UserManagementService:
             company=company,
             user=user,
             role=role,
+            custom_role=custom_role,
             branch_scope=branch_scope,
             assigned_branch=assigned_branch,
+            custom_permissions=(sorted(set(custom_permissions)) if (custom_permissions is not None and role != CompanyMembership.Role.OWNER) else None),
             is_active=True,
         )
+
+        if allowed_branch_ids is not None:
+            new_membership.allowed_branches.set(Branch.objects.for_company(company).filter(id__in=allowed_branch_ids))
+        if allowed_warehouse_ids is not None:
+            from apps.inventory.models import Warehouse
+            new_membership.allowed_warehouses.set(Warehouse.objects.for_company(company).filter(id__in=allowed_warehouse_ids))
+        if allowed_cash_account_ids is not None:
+            from apps.treasury.models import CashBankAccount
+            new_membership.allowed_cash_accounts.set(CashBankAccount.objects.for_company(company).filter(id__in=allowed_cash_account_ids))
 
         if created_new_user:
             AuditService.log(
@@ -481,11 +520,14 @@ class UserManagementService:
         company: Company,
         actor_membership: CompanyMembership,
         membership_id,
+        full_name: str | None = None,
         role: str | None = None,
+        custom_role_id=None,
         branch_scope: str | None = None,
         assigned_branch_id=None,
         is_active: bool | None = None,
         new_password: str | None = None,
+        reset_to_role_permissions: bool = False,
         actor: User,
         active_branch: Branch | None = None,
         request=None,
@@ -529,11 +571,35 @@ class UserManagementService:
                     )
 
         changes = {}
+        if full_name is not None:
+            clean_fn = full_name.strip()
+            if clean_fn and clean_fn != target.user.full_name:
+                changes["full_name"] = {"from": target.user.full_name, "to": clean_fn}
+                target.user.full_name = clean_fn
+                target.user.save(update_fields=["full_name", "updated_at"])
+
+        if custom_role_id is not None:
+            cr = CompanyRole.objects.for_company(company).filter(id=custom_role_id).first()
+            if cr is None:
+                raise ValidationServiceError(code="INVALID_ROLE", message="الدور المختار غير موجود.")
+            if cr.code == CompanyMembership.Role.OWNER and actor_membership.role != CompanyMembership.Role.OWNER:
+                raise PermissionDeniedError(message="Only a company owner can assign the Owner role.")
+            if cr.code != CompanyMembership.Role.OWNER:
+                assert_actor_can_grant_permissions(actor_membership, set(cr.permissions or []) & ALL_PERMISSION_KEYS)
+            if target.custom_role_id != cr.id:
+                changes["custom_role"] = {"from": str(target.custom_role_id), "to": str(cr.id), "to_name": cr.name}
+                target.custom_role = cr
+            role = cr.code if cr.code in CompanyMembership.Role.values else CompanyMembership.Role.EMPLOYEE
+
         if role is not None and role != target.role:
             if role == CompanyMembership.Role.OWNER and actor_membership.role != CompanyMembership.Role.OWNER:
                 raise PermissionDeniedError(message="Only a company owner can assign the Owner role.")
             changes["role"] = {"from": target.role, "to": role}
             target.role = role
+
+        if reset_to_role_permissions and target.custom_permissions is not None:
+            changes["custom_permissions"] = "reset_to_role"
+            target.custom_permissions = None
 
         new_scope = branch_scope if branch_scope is not None else target.branch_scope
         if actor_membership.branch_scope == CompanyMembership.BranchScope.SINGLE_BRANCH:
@@ -569,7 +635,7 @@ class UserManagementService:
             target.is_active = is_active
 
         if changes:
-            target.save(update_fields=["role", "branch_scope", "assigned_branch", "is_active", "updated_at"])
+            target.save(update_fields=["role", "custom_role", "custom_permissions", "branch_scope", "assigned_branch", "is_active", "updated_at"])
             AuditService.log(
                 action=AuditLog.Action.MEMBERSHIP_UPDATED,
                 actor=actor,
@@ -690,6 +756,7 @@ class UserManagementService:
         allowed_warehouse_ids: list | None = None,
         allowed_cash_account_ids: list | None = None,
         template_role: str | None = None,
+        reset_to_role: bool = False,
         actor: User,
         active_branch: Branch | None = None,
         request=None,
@@ -721,12 +788,16 @@ class UserManagementService:
         before_warehouses = sorted(str(w.id) for w in target.allowed_warehouses.all())
         before_cash = sorted(str(c.id) for c in target.allowed_cash_accounts.all())
 
-        if template_role is not None:
+        if reset_to_role:
+            target.custom_permissions = None
+        elif template_role is not None:
             if template_role not in ROLE_PERMISSIONS:
                 raise ValidationServiceError(code="INVALID_TEMPLATE_ROLE", message="Invalid role template.")
             if template_role == CompanyMembership.Role.OWNER and actor_membership.role != CompanyMembership.Role.OWNER:
                 raise PermissionDeniedError(message="Only a company owner can apply the Owner template.")
-            target.custom_permissions = sorted(get_role_permissions(template_role))
+            tpl_set = get_role_permissions(template_role)
+            assert_actor_can_grant_permissions(actor_membership, tpl_set)
+            target.custom_permissions = sorted(tpl_set)
         elif permissions is not None:
             invalid = [p for p in permissions if p not in ALL_PERMISSION_KEYS]
             if invalid:
@@ -734,7 +805,9 @@ class UserManagementService:
                     code="INVALID_PERMISSIONS",
                     message=f"Unknown permission keys: {', '.join(invalid[:5])}",
                 )
-            target.custom_permissions = sorted(set(permissions))
+            perm_set = set(permissions)
+            assert_actor_can_grant_permissions(actor_membership, perm_set)
+            target.custom_permissions = sorted(perm_set)
 
         target.save(update_fields=["custom_permissions", "updated_at"])
 

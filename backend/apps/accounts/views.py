@@ -14,6 +14,7 @@ from apps.accounts.serializers import (
     SwitchBranchSerializer,
     UpdateCompanyMembershipSerializer,
 )
+from apps.accounts.role_service import RoleService
 from apps.accounts.services import AuthService, UserManagementService
 from apps.core.permissions import HasActiveTenantContext, require_tenant_permission
 
@@ -123,10 +124,15 @@ class CompanyUsersView(APIView):
             email=data["email"],
             full_name=data["full_name"],
             password=data["password"],
-            role=data["role"],
+            role=data.get("role", "VIEWER"),
+            custom_role_id=data.get("custom_role_id"),
             branch_scope=data["branch_scope"],
             assigned_branch_id=data.get("assigned_branch_id"),
             preferred_language=data.get("preferred_language", "ar"),
+            custom_permissions=data.get("custom_permissions"),
+            allowed_branch_ids=data.get("allowed_branch_ids"),
+            allowed_warehouse_ids=data.get("allowed_warehouse_ids"),
+            allowed_cash_account_ids=data.get("allowed_cash_account_ids"),
             actor=request.user,
             active_branch=request.tenant_branch,
             request=request,
@@ -145,11 +151,14 @@ class CompanyUserDetailView(APIView):
             company=request.tenant_company,
             actor_membership=request.tenant_membership,
             membership_id=membership_id,
+            full_name=data.get("full_name"),
             role=data.get("role"),
+            custom_role_id=data.get("custom_role_id"),
             branch_scope=data.get("branch_scope"),
             assigned_branch_id=data.get("assigned_branch_id"),
             is_active=data.get("is_active"),
             new_password=data.get("new_password"),
+            reset_to_role_permissions=bool(data.get("reset_to_role_permissions", False)),
             actor=request.user,
             active_branch=request.tenant_branch,
             request=request,
@@ -225,11 +234,87 @@ class CompanyUserPermissionsView(APIView):
             allowed_warehouse_ids=body.get("allowed_warehouse_ids"),
             allowed_cash_account_ids=body.get("allowed_cash_account_ids"),
             template_role=body.get("template_role"),
+            reset_to_role=bool(body.get("reset_to_role", False)),
             actor=request.user,
             active_branch=request.tenant_branch,
             request=request,
         )
         return Response(data)
+
+
+class CompanyRolesView(APIView):
+    def get_permissions(self):
+        if self.request.method == "GET":
+            return [require_tenant_permission("user.view")()]
+        return [require_tenant_permission("user.manage")()]
+
+    def get(self, request):
+        return Response(
+            RoleService.list_roles(
+                company=request.tenant_company,
+                actor_membership=request.tenant_membership,
+            )
+        )
+
+    def post(self, request):
+        body = request.data or {}
+        role = RoleService.create_role(
+            company=request.tenant_company,
+            actor_membership=request.tenant_membership,
+            name=body.get("name", ""),
+            permissions=body.get("permissions"),
+            copy_from_role_id=body.get("copy_from_role_id"),
+            actor=request.user,
+            active_branch=request.tenant_branch,
+            request=request,
+        )
+        return Response(role, status=status.HTTP_201_CREATED)
+
+
+class CompanyRoleDetailView(APIView):
+    permission_classes = [require_tenant_permission("user.manage")]
+
+    def patch(self, request, role_id):
+        body = request.data or {}
+        role = RoleService.update_role(
+            company=request.tenant_company,
+            actor_membership=request.tenant_membership,
+            role_id=role_id,
+            name=body.get("name"),
+            permissions=body.get("permissions"),
+            actor=request.user,
+            active_branch=request.tenant_branch,
+            request=request,
+        )
+        return Response(role)
+
+    def delete(self, request, role_id):
+        res = RoleService.delete_role(
+            company=request.tenant_company,
+            actor_membership=request.tenant_membership,
+            role_id=role_id,
+            actor=request.user,
+            active_branch=request.tenant_branch,
+            request=request,
+        )
+        return Response(res)
+
+
+class CompanyRoleDuplicateView(APIView):
+    permission_classes = [require_tenant_permission("user.manage")]
+
+    def post(self, request, role_id):
+        body = request.data or {}
+        role = RoleService.create_role(
+            company=request.tenant_company,
+            actor_membership=request.tenant_membership,
+            name=body.get("name", ""),
+            copy_from_role_id=role_id,
+            actor=request.user,
+            active_branch=request.tenant_branch,
+            request=request,
+        )
+        return Response(role, status=status.HTTP_201_CREATED)
 
 
 class CopyUserPermissionsView(APIView):

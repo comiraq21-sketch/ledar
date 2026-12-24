@@ -1,21 +1,13 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { Copy, Lock, Save, ShieldCheck } from 'lucide-react';
+import { Copy, Lock, RotateCcw, Save, ShieldCheck } from 'lucide-react';
 import { ApiError, apiRequest } from '../../api/client';
 import type { CompanyUserItem } from '../../api/types';
 import { SearchCombobox } from '../../components/SearchCombobox';
 import { useAuth } from '../../context/AuthContext';
 import { useI18n } from '../../i18n/I18nContext';
-
-interface MatrixSection {
-  key: string;
-  module_permission: string;
-  actions: Record<string, string>;
-  extra?: string[];
-}
+import { PermissionMatrixEditor } from './PermissionMatrixEditor';
 
 interface CatalogResponse {
-  sections: MatrixSection[];
-  role_templates: Record<string, string[]>;
   branches: Array<{ id: string; code: string; name: string }>;
   warehouses: Array<{ id: string; code: string; name: string; branch_id: string }>;
   cash_accounts: Array<{ id: string; code: string; name: string; kind: string; currency: string; branch_id: string }>;
@@ -44,9 +36,6 @@ interface UserPermissionsPanelProps {
   onSaved?: () => void;
 }
 
-const ACTION_COLUMNS = ['view', 'create', 'edit', 'delete', 'print', 'export', 'approve', 'post', 'cancel'] as const;
-const TEMPLATE_ROLES = ['OWNER', 'MANAGER', 'ACCOUNTANT', 'CASHIER', 'EMPLOYEE', 'VIEWER'] as const;
-
 export const UserPermissionsPanel: React.FC<UserPermissionsPanelProps> = ({
   membershipId,
   allUsers,
@@ -54,8 +43,10 @@ export const UserPermissionsPanel: React.FC<UserPermissionsPanelProps> = ({
   onSaved,
 }) => {
   const { t } = useI18n();
-  const { hasPermission, refreshSession } = useAuth();
+  const { session, hasPermission, refreshSession } = useAuth();
   const canManage = hasPermission('user.manage');
+  const actorGrantable =
+    session?.role === 'OWNER' ? null : new Set(session?.permissions || []);
 
   const [catalog, setCatalog] = useState<CatalogResponse | null>(null);
   const [userPerms, setUserPerms] = useState<UserPermsResponse | null>(null);
@@ -95,16 +86,6 @@ export const UserPermissionsPanel: React.FC<UserPermissionsPanelProps> = ({
     void load();
   }, [load]);
 
-  const togglePerm = (key: string) => {
-    if (!canManage || userPerms?.is_owner) return;
-    setSelectedPerms((prev) => {
-      const next = new Set(prev);
-      if (next.has(key)) next.delete(key);
-      else next.add(key);
-      return next;
-    });
-  };
-
   const toggleId = (setter: React.Dispatch<React.SetStateAction<Set<string>>>, id: string) => {
     if (!canManage || userPerms?.is_owner) return;
     setter((prev) => {
@@ -113,13 +94,6 @@ export const UserPermissionsPanel: React.FC<UserPermissionsPanelProps> = ({
       else next.add(id);
       return next;
     });
-  };
-
-  const applyTemplate = (roleCode: string) => {
-    if (!catalog || !canManage || userPerms?.is_owner) return;
-    const tpl = catalog.role_templates[roleCode] || [];
-    setSelectedPerms(new Set(tpl));
-    setSuccess(t('permissionsUi.templateApplied', { role: t(`roles.${roleCode}`) }));
   };
 
   const handleSave = async () => {
@@ -143,6 +117,31 @@ export const UserPermissionsPanel: React.FC<UserPermissionsPanelProps> = ({
       setUserPerms(updated);
       setSelectedPerms(new Set(updated.permissions));
       setSuccess(t('permissionsUi.savedImmediate'));
+      await refreshSession();
+      onSaved?.();
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : t('common.error'));
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const handleResetToRole = async () => {
+    if (!userPerms || !canManage || userPerms.is_owner) return;
+    setSaving(true);
+    setError(null);
+    setSuccess(null);
+    try {
+      const updated = await apiRequest<UserPermsResponse>(
+        `/api/v1/auth/users/${membershipId}/permissions/`,
+        {
+          method: 'PUT',
+          body: { reset_to_role: true },
+        }
+      );
+      setUserPerms(updated);
+      setSelectedPerms(new Set(updated.permissions));
+      setSuccess(t('usersView.resetToRoleSuccess'));
       await refreshSession();
       onSaved?.();
     } catch (err) {
@@ -195,9 +194,22 @@ export const UserPermissionsPanel: React.FC<UserPermissionsPanelProps> = ({
             <ShieldCheck size={18} />
             {t('permissionsUi.title')} — {userPerms.full_name} ({userPerms.email})
           </h3>
-          <p className="card-subtitle">{t('permissionsUi.subtitle')}</p>
+          <p className="card-subtitle">
+            {userPerms.is_customized ? t('usersView.customPermsBadge') : t('usersView.rolePermsBadge')}
+          </p>
         </div>
-        <div style={{ display: 'flex', gap: 8 }}>
+        <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+          {!isLocked && userPerms.is_customized && (
+            <button
+              type="button"
+              className="btn btn-secondary"
+              disabled={saving}
+              onClick={() => void handleResetToRole()}
+              data-testid="reset-to-role-perms-btn"
+            >
+              <RotateCcw size={14} /> {t('usersView.resetToRoleBtn')}
+            </button>
+          )}
           {!isLocked && (
             <button
               type="button"
@@ -225,139 +237,49 @@ export const UserPermissionsPanel: React.FC<UserPermissionsPanelProps> = ({
       {error && <div className="alert alert-error" style={{ marginBottom: 12 }}>{error}</div>}
       {success && <div className="alert alert-success" style={{ marginBottom: 12 }}>{success}</div>}
 
-      {/* Role Templates & Copy From User */}
+      {/* Copy From Another User */}
       {!isLocked && (
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 12, marginBottom: 16, padding: 12, borderRadius: 10, background: 'rgba(15,23,42,0.03)', border: '1px solid var(--border-color)' }}>
-          <div>
-            <div className="field-label" style={{ marginBottom: 6 }}>{t('permissionsUi.roleTemplates')}</div>
-            <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
-              {TEMPLATE_ROLES.filter((r) => r !== 'OWNER').map((r) => (
-                <button
-                  key={r}
-                  type="button"
-                  className="btn btn-secondary"
-                  style={{ fontSize: 12, padding: '6px 10px' }}
-                  onClick={() => applyTemplate(r)}
-                >
-                  {t(`roles.${r}`)}
-                </button>
-              ))}
-            </div>
+        <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'end', marginBottom: 16 }}>
+          <div style={{ flex: '1 1 260px' }}>
+            <label className="field-label">{t('permissionsUi.copyFromUser')}</label>
+            <SearchCombobox
+              items={otherUsers}
+              selectedText={copySource ? `${copySource.full_name} (${copySource.email})` : ''}
+              onSelect={(u) => setCopySource(u)}
+              onClear={() => setCopySource(null)}
+              filterFn={(u, q) =>
+                u.full_name.toLowerCase().includes(q.toLowerCase()) ||
+                u.email.toLowerCase().includes(q.toLowerCase())
+              }
+              renderOption={(u) => <span>{u.full_name} — <small>{u.email}</small></span>}
+              getKey={(u) => u.id}
+              placeholder={t('permissionsUi.searchUser')}
+              emptyText={t('common.noResults')}
+            />
           </div>
-
-          <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'end' }}>
-            <div style={{ flex: '1 1 240px' }}>
-              <label className="field-label">{t('permissionsUi.copyFromUser')}</label>
-              <SearchCombobox
-                items={otherUsers}
-                selectedText={copySource ? `${copySource.full_name} (${copySource.email})` : ''}
-                onSelect={(u) => setCopySource(u)}
-                onClear={() => setCopySource(null)}
-                filterFn={(u, q) =>
-                  u.full_name.toLowerCase().includes(q.toLowerCase()) ||
-                  u.email.toLowerCase().includes(q.toLowerCase())
-                }
-                renderOption={(u) => <span>{u.full_name} — <small>{u.email}</small></span>}
-                getKey={(u) => u.id}
-                placeholder={t('permissionsUi.searchUser')}
-                emptyText={t('common.noResults')}
-              />
-            </div>
-            <button
-              type="button"
-              className="btn btn-secondary"
-              disabled={!copySource || saving}
-              onClick={() => void handleCopyFromUser()}
-            >
-              <Copy size={14} /> {t('permissionsUi.copyBtn')}
-            </button>
-          </div>
+          <button
+            type="button"
+            className="btn btn-secondary"
+            disabled={!copySource || saving}
+            onClick={() => void handleCopyFromUser()}
+          >
+            <Copy size={14} /> {t('permissionsUi.copyBtn')}
+          </button>
         </div>
       )}
 
-      {/* Granular Matrix — Desktop Table */}
-      <div className="table-wrap desktop-table-only">
-        <table className="navy-table">
-          <thead>
-            <tr>
-              <th>{t('permissionsUi.section')}</th>
-              {ACTION_COLUMNS.map((act) => (
-                <th key={act} style={{ textAlign: 'center' }}>{t(`permissionsUi.actions.${act}`)}</th>
-              ))}
-            </tr>
-          </thead>
-          <tbody>
-            {catalog.sections.map((sec) => (
-              <tr key={sec.key}>
-                <td style={{ fontWeight: 700 }}>{t(`permissionsUi.sections.${sec.key}`)}</td>
-                {ACTION_COLUMNS.map((act) => {
-                  const permKey = sec.actions[act];
-                  if (!permKey) {
-                    return <td key={act} style={{ textAlign: 'center', color: '#94a3b8' }}>—</td>;
-                  }
-                  const checked = selectedPerms.has(permKey);
-                  return (
-                    <td key={act} style={{ textAlign: 'center' }}>
-                      <input
-                        type="checkbox"
-                        checked={checked}
-                        disabled={isLocked}
-                        onChange={() => togglePerm(permKey)}
-                        aria-label={`${sec.key}.${act}`}
-                        style={{ width: 17, height: 17, cursor: isLocked ? 'not-allowed' : 'pointer' }}
-                      />
-                    </td>
-                  );
-                })}
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
-
-      {/* Granular Matrix — Mobile Cards */}
-      <div className="mobile-cards-list">
-        {catalog.sections.map((sec) => (
-          <div key={sec.key} className="mobile-data-card">
-            <div style={{ fontWeight: 700, marginBottom: 8 }}>{t(`permissionsUi.sections.${sec.key}`)}</div>
-            <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
-              {ACTION_COLUMNS.map((act) => {
-                const permKey = sec.actions[act];
-                if (!permKey) return null;
-                const checked = selectedPerms.has(permKey);
-                return (
-                  <label
-                    key={act}
-                    style={{
-                      display: 'inline-flex',
-                      alignItems: 'center',
-                      gap: 6,
-                      padding: '6px 10px',
-                      borderRadius: 8,
-                      border: '1px solid var(--border-color)',
-                      background: checked ? 'rgba(5,150,105,0.12)' : 'transparent',
-                      fontSize: 13,
-                    }}
-                  >
-                    <input
-                      type="checkbox"
-                      checked={checked}
-                      disabled={isLocked}
-                      onChange={() => togglePerm(permKey)}
-                    />
-                    {t(`permissionsUi.actions.${act}`)}
-                  </label>
-                );
-              })}
-            </div>
-          </div>
-        ))}
-      </div>
+      {/* Human-Readable Permission Matrix */}
+      <PermissionMatrixEditor
+        selected={selectedPerms}
+        onChange={setSelectedPerms}
+        disabled={isLocked}
+        grantablePermissions={actorGrantable}
+      />
 
       {/* Resource Scoping: Branches, Warehouses, Cashboxes */}
       <div className="form-grid" style={{ marginTop: 18 }}>
         <div className="ref-card" style={{ padding: 12 }}>
-          <div className="field-label" style={{ marginBottom: 8 }}>{t('permissionsUi.allowedBranches')}</div>
+          <div className="field-label" style={{ marginBottom: 6 }}>{t('permissionsUi.allowedBranches')}</div>
           <p className="card-subtitle" style={{ fontSize: 11, marginBottom: 8 }}>{t('permissionsUi.emptyMeansAll')}</p>
           <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
             {catalog.branches.map((b) => (
@@ -375,7 +297,7 @@ export const UserPermissionsPanel: React.FC<UserPermissionsPanelProps> = ({
         </div>
 
         <div className="ref-card" style={{ padding: 12 }}>
-          <div className="field-label" style={{ marginBottom: 8 }}>{t('permissionsUi.allowedWarehouses')}</div>
+          <div className="field-label" style={{ marginBottom: 6 }}>{t('permissionsUi.allowedWarehouses')}</div>
           <p className="card-subtitle" style={{ fontSize: 11, marginBottom: 8 }}>{t('permissionsUi.emptyMeansAll')}</p>
           <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
             {catalog.warehouses.map((w) => (
@@ -393,7 +315,7 @@ export const UserPermissionsPanel: React.FC<UserPermissionsPanelProps> = ({
         </div>
 
         <div className="ref-card" style={{ padding: 12 }}>
-          <div className="field-label" style={{ marginBottom: 8 }}>{t('permissionsUi.allowedCashboxes')}</div>
+          <div className="field-label" style={{ marginBottom: 6 }}>{t('permissionsUi.allowedCashboxes')}</div>
           <p className="card-subtitle" style={{ fontSize: 11, marginBottom: 8 }}>{t('permissionsUi.emptyMeansAll')}</p>
           <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
             {catalog.cash_accounts.map((c) => (

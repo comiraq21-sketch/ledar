@@ -78,6 +78,39 @@ class Branch(TenantModel):
         return f"{self.company.code} - {self.name}"
 
 
+class CompanyRole(TenantModel):
+    """Per-company editable role with granular permission list. OWNER is locked."""
+
+    code = models.CharField(max_length=50)
+    name = models.CharField(max_length=120)
+    is_system = models.BooleanField(default=False)
+    is_locked = models.BooleanField(default=False)
+    permissions = models.JSONField(default=list)
+    created_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="created_company_roles",
+    )
+
+    class Meta:
+        ordering = ["created_at"]
+        constraints = [
+            models.UniqueConstraint(
+                fields=["company", "code"],
+                name="uq_company_role_code",
+            ),
+            models.UniqueConstraint(
+                fields=["company", "name"],
+                name="uq_company_role_name",
+            ),
+        ]
+
+    def __str__(self):
+        return f"{self.company.code} - {self.name} ({self.code})"
+
+
 class CompanyMembership(TenantModel):
     class Role(models.TextChoices):
         OWNER = "OWNER", "Owner"
@@ -98,6 +131,13 @@ class CompanyMembership(TenantModel):
         related_name="memberships",
     )
     role = models.CharField(max_length=30, choices=Role.choices)
+    custom_role = models.ForeignKey(
+        CompanyRole,
+        on_delete=models.PROTECT,
+        null=True,
+        blank=True,
+        related_name="memberships",
+    )
     branch_scope = models.CharField(
         max_length=20,
         choices=BranchScope.choices,

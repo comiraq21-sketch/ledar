@@ -1,6 +1,9 @@
 from django.urls import path
 from apps.accounts.views import (
     ChangeOwnPasswordView,
+    CompanyRoleDetailView,
+    CompanyRoleDuplicateView,
+    CompanyRolesView,
     CompanyUserDetailView,
     CompanyUserPermissionsView,
     CompanyUsersView,
@@ -25,6 +28,9 @@ urlpatterns = [
     path("language/", LanguagePreferenceView.as_view(), name="auth-language"),
     path("change-password/", ChangeOwnPasswordView.as_view(), name="auth-change-password"),
     path("permissions/catalog/", PermissionsCatalogView.as_view(), name="permissions-catalog"),
+    path("roles/", CompanyRolesView.as_view(), name="company-roles"),
+    path("roles/<uuid:role_id>/", CompanyRoleDetailView.as_view(), name="company-role-detail"),
+    path("roles/<uuid:role_id>/duplicate/", CompanyRoleDuplicateView.as_view(), name="company-role-duplicate"),
     path("users/", CompanyUsersView.as_view(), name="company-users"),
     path("users/<uuid:membership_id>/", CompanyUserDetailView.as_view(), name="company-user-detail"),
     path("users/<uuid:membership_id>/permissions/", CompanyUserPermissionsView.as_view(), name="company-user-permissions"),

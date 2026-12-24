@@ -19,7 +19,7 @@ class TenantContextMiddleware:
 
             if company_id:
                 membership = (
-                    CompanyMembership.objects.select_related("company", "assigned_branch")
+                    CompanyMembership.objects.select_related("company", "assigned_branch", "custom_role")
                     .filter(
                         user=user,
                         company_id=company_id,
