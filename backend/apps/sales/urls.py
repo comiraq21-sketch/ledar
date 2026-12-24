@@ -1,4 +1,5 @@
 from django.urls import path
+from apps.contacts.voucher_views import make_discount_voucher_views
 from apps.sales.views import (
     CustomerReceiptListCreateView,
     QuotationConvertView,
@@ -11,6 +12,13 @@ from apps.sales.views import (
     SalesReturnListCreateView,
 )
 
+(
+    SalesDiscountVoucherListCreateView,
+    SalesDiscountVoucherPreviewView,
+    SalesDiscountVoucherPostView,
+    SalesDiscountVoucherCancelView,
+) = make_discount_voucher_views("SALES")
+
 urlpatterns = [
     path("catalog/", SalesCatalogView.as_view(), name="sales-catalog"),
     path("invoices/", SalesInvoiceListCreateView.as_view(), name="sales-invoices"),
@@ -21,4 +29,8 @@ urlpatterns = [
     path("quotations/", QuotationListCreateView.as_view(), name="sales-quotations"),
     path("quotations/<uuid:quotation_id>/convert/", QuotationConvertView.as_view(), name="sales-quotation-convert"),
     path("receipts/", CustomerReceiptListCreateView.as_view(), name="sales-receipts"),
+    path("discount-vouchers/", SalesDiscountVoucherListCreateView.as_view(), name="sales-discount-vouchers"),
+    path("discount-vouchers/preview/", SalesDiscountVoucherPreviewView.as_view(), name="sales-discount-vouchers-preview"),
+    path("discount-vouchers/<uuid:voucher_id>/post/", SalesDiscountVoucherPostView.as_view(), name="sales-discount-vouchers-post"),
+    path("discount-vouchers/<uuid:voucher_id>/cancel/", SalesDiscountVoucherCancelView.as_view(), name="sales-discount-vouchers-cancel"),
 ]

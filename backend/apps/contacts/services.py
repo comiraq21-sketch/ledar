@@ -273,6 +273,42 @@ class ContactLedgerService:
                         "link_type": "entry" if tv.journal_entry_id else "invoice",
                     }
                 )
+            from apps.contacts.models import AdjustmentVoucher
+            adj_vouchers = list(
+                AdjustmentVoucher.objects.for_company(company)
+                .filter(
+                    voucher_kind__in=[
+                        AdjustmentVoucher.VoucherKind.SALES_ALLOWANCE,
+                        AdjustmentVoucher.VoucherKind.SALES_CHARGE,
+                    ],
+                    status=AdjustmentVoucher.Status.POSTED,
+                    party_name__iexact=contact.name,
+                    **bf,
+                )
+                .select_related("sales_invoice", "journal_entry")
+                .order_by("voucher_date", "created_at")
+            )
+            for av in adj_vouchers:
+                fx = av.exchange_rate if av.currency == Currency.USD else Decimal("1")
+                amt_iqd = (av.amount * fx).quantize(TWO_PLACES, rounding=ROUND_HALF_UP)
+                is_allow = av.voucher_kind == AdjustmentVoucher.VoucherKind.SALES_ALLOWANCE
+                events.append(
+                    {
+                        "date": av.voucher_date,
+                        "created_at": av.created_at,
+                        "doc_type": av.voucher_kind,
+                        "doc_id": str(av.journal_entry_id) if av.journal_entry_id else (str(av.sales_invoice_id) if av.sales_invoice_id else str(av.id)),
+                        "doc_number": av.voucher_number,
+                        "description": f"{AdjustmentVoucher.VoucherKind(av.voucher_kind).label} ({av.sales_invoice.invoice_number if av.sales_invoice else ''}) — {av.reason}",
+                        "currency": av.currency,
+                        "debit_iqd": ZERO if is_allow else amt_iqd,
+                        "credit_iqd": amt_iqd if is_allow else ZERO,
+                        "delta_iqd": -amt_iqd if is_allow else amt_iqd,
+                        "delta_usd": (-av.amount if is_allow else av.amount) if av.currency == Currency.USD else ZERO,
+                        "settlement_note": "",
+                        "link_type": "entry" if av.journal_entry_id else "invoice",
+                    }
+                )
         else:
             # SUPPLIER
             pinvs = list(
@@ -431,6 +467,42 @@ class ContactLedgerService:
                         "delta_usd": -tp.amount if tp.currency == Currency.USD else ZERO,
                         "settlement_note": "",
                         "link_type": "entry" if tp.journal_entry_id else "pinvoice",
+                    }
+                )
+            from apps.contacts.models import AdjustmentVoucher
+            adj_vouchers = list(
+                AdjustmentVoucher.objects.for_company(company)
+                .filter(
+                    voucher_kind__in=[
+                        AdjustmentVoucher.VoucherKind.PURCHASE_ALLOWANCE,
+                        AdjustmentVoucher.VoucherKind.PURCHASE_CHARGE,
+                    ],
+                    status=AdjustmentVoucher.Status.POSTED,
+                    party_name__iexact=contact.name,
+                    **bf,
+                )
+                .select_related("purchase_invoice", "journal_entry")
+                .order_by("voucher_date", "created_at")
+            )
+            for av in adj_vouchers:
+                fx = av.exchange_rate if av.currency == Currency.USD else Decimal("1")
+                amt_iqd = (av.amount * fx).quantize(TWO_PLACES, rounding=ROUND_HALF_UP)
+                is_allow = av.voucher_kind == AdjustmentVoucher.VoucherKind.PURCHASE_ALLOWANCE
+                events.append(
+                    {
+                        "date": av.voucher_date,
+                        "created_at": av.created_at,
+                        "doc_type": av.voucher_kind,
+                        "doc_id": str(av.journal_entry_id) if av.journal_entry_id else (str(av.purchase_invoice_id) if av.purchase_invoice_id else str(av.id)),
+                        "doc_number": av.voucher_number,
+                        "description": f"{AdjustmentVoucher.VoucherKind(av.voucher_kind).label} ({av.purchase_invoice.invoice_number if av.purchase_invoice else ''}) — {av.reason}",
+                        "currency": av.currency,
+                        "debit_iqd": amt_iqd if is_allow else ZERO,
+                        "credit_iqd": ZERO if is_allow else amt_iqd,
+                        "delta_iqd": -amt_iqd if is_allow else amt_iqd,
+                        "delta_usd": (-av.amount if is_allow else av.amount) if av.currency == Currency.USD else ZERO,
+                        "settlement_note": "",
+                        "link_type": "entry" if av.journal_entry_id else "pinvoice",
                     }
                 )
 

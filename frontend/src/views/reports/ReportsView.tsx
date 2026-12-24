@@ -322,6 +322,12 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
             </div>
           </div>
 
+          {data.accounting_model_note && (
+            <div className="alert alert-gold" style={{ marginBottom: 14, fontSize: 13 }}>
+              {data.accounting_model_note}
+            </div>
+          )}
+
           <div className="ref-card">
             <div className="table-wrap desktop-table-only" style={{ marginTop: 0 }}>
               <table className="navy-table">
@@ -490,6 +496,8 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
               <div className="kpi-body">
                 <div className="kpi-label">{t('reports.returns')} (IQD)</div>
                 <div className="kpi-value" dir="ltr">{formatDecimalString(data.totals_by_currency.IQD.returns, true)} {t('common.iqdShort')}</div>
+                {Number(data.totals_by_currency.USD.returns) > 0 && <div className="card-subtitle" dir="ltr">${formatDecimalString(data.totals_by_currency.USD.returns, true)} USD</div>}
+                {data.returns_definition && <div className="card-subtitle" style={{ fontSize: 11 }}>{data.returns_definition}</div>}
               </div>
             </div>
             <div className="kpi-card">
@@ -497,6 +505,7 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
               <div className="kpi-body">
                 <div className="kpi-label">{t('reports.netAmount')} (IQD)</div>
                 <div className="kpi-value" dir="ltr">{formatDecimalString(data.totals_by_currency.IQD.net, true)} {t('common.iqdShort')}</div>
+                {Number(data.totals_by_currency.USD.net) > 0 && <div className="card-subtitle" dir="ltr">${formatDecimalString(data.totals_by_currency.USD.net, true)} USD</div>}
               </div>
             </div>
             <div className="kpi-card">
@@ -504,6 +513,7 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
               <div className="kpi-body">
                 <div className="kpi-label">{t('reports.remaining')} (IQD)</div>
                 <div className="kpi-value" dir="ltr" style={{ color: '#dc2626' }}>{formatDecimalString(data.totals_by_currency.IQD.remaining, true)} {t('common.iqdShort')}</div>
+                {Number(data.totals_by_currency.USD.remaining) > 0 && <div className="card-subtitle" dir="ltr">${formatDecimalString(data.totals_by_currency.USD.remaining, true)} USD</div>}
               </div>
             </div>
           </div>
@@ -704,6 +714,12 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
               </div>
             </div>
           </div>
+
+          {data.accounting_model_note && (
+            <div className="alert alert-gold" style={{ marginBottom: 14, fontSize: 13 }}>
+              {data.accounting_model_note}
+            </div>
+          )}
 
           <div className="ref-card">
             <div className="table-wrap desktop-table-only" style={{ marginTop: 0 }}>

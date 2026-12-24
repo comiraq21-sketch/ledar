@@ -94,9 +94,15 @@ class WarehouseService:
 
     @staticmethod
     def allowed_warehouses_qs(*, company: Company, membership: CompanyMembership):
+        from apps.core.permissions import get_allowed_branch_ids, get_allowed_warehouse_ids
+
         qs = Warehouse.objects.for_company(company).select_related("branch").filter(is_active=True)
-        if membership.branch_scope == CompanyMembership.BranchScope.SINGLE_BRANCH:
-            qs = qs.filter(branch_id=membership.assigned_branch_id)
+        allowed_branches = get_allowed_branch_ids(company, membership)
+        if allowed_branches is not None:
+            qs = qs.filter(branch_id__in=allowed_branches)
+        allowed_whs = get_allowed_warehouse_ids(company, membership)
+        if allowed_whs is not None:
+            qs = qs.filter(id__in=allowed_whs)
         return qs.order_by("branch__created_at", "name")
 
     @staticmethod
@@ -267,6 +273,22 @@ class InventoryAnalyticsService:
         return ((agg["q_in"] or ZERO_QTY) - (agg["q_out"] or ZERO_QTY)).quantize(THREE_PLACES)
 
     @staticmethod
+    def evaluate_stock_status(
+        total_qty: Decimal,
+        reorder_level: Decimal,
+        warehouse_qtys: list[Decimal] | None = None,
+    ) -> str:
+        """Single source of truth for product stock status across Dashboard, Products, Alerts & Reports."""
+        if total_qty <= ZERO_QTY:
+            return "OUT_OF_STOCK"
+        if reorder_level > ZERO_QTY:
+            if total_qty <= reorder_level:
+                return "LOW_STOCK"
+            if warehouse_qtys and any(q <= reorder_level for q in warehouse_qtys):
+                return "LOW_STOCK"
+        return "IN_STOCK"
+
+    @staticmethod
     def get_low_stock_alerts(*, company: Company, membership: CompanyMembership) -> list[dict]:
         if not membership_has_permission(membership, "inventory.view"):
             raise PermissionDeniedError(message="Not allowed to view stock alerts.")
@@ -274,8 +296,9 @@ class InventoryAnalyticsService:
         wh_map = {w.id: w for w in warehouses}
         products = list(
             Product.objects.for_company(company)
-            .filter(is_active=True, reorder_level__gt=ZERO_QTY)
+            .filter(is_active=True)
             .select_related("category", "base_unit")
+            .order_by("code")
         )
         agg = (
             StockMovement.objects.for_company(company)
@@ -290,9 +313,15 @@ class InventoryAnalyticsService:
 
         alerts = []
         for prod in products:
-            for wh in warehouses:
-                qty = qty_map.get((wh.id, prod.id), ZERO_QTY)
-                if qty <= prod.reorder_level:
+            wh_qtys = [qty_map.get((wh.id, prod.id), ZERO_QTY) for wh in warehouses]
+            total_qty = sum(wh_qtys, ZERO_QTY)
+            overall = InventoryAnalyticsService.evaluate_stock_status(total_qty, prod.reorder_level, wh_qtys)
+            if overall not in ("OUT_OF_STOCK", "LOW_STOCK"):
+                continue
+            emitted_any = False
+            for wh, qty in zip(warehouses, wh_qtys):
+                if (prod.reorder_level > ZERO_QTY and qty <= prod.reorder_level) or (total_qty <= ZERO_QTY and qty <= ZERO_QTY):
+                    emitted_any = True
                     alerts.append(
                         {
                             "product_id": str(prod.id),
@@ -308,6 +337,23 @@ class InventoryAnalyticsService:
                             "severity": "OUT_OF_STOCK" if qty <= ZERO_QTY else "LOW_STOCK",
                         }
                     )
+            if not emitted_any and warehouses:
+                wh = warehouses[0]
+                alerts.append(
+                    {
+                        "product_id": str(prod.id),
+                        "product_code": prod.code,
+                        "product_name": prod.name,
+                        "category_name": prod.category.name if prod.category else None,
+                        "unit_name": prod.base_unit.name,
+                        "warehouse_id": str(wh.id),
+                        "warehouse_name": wh.name,
+                        "branch_name": wh.branch.name,
+                        "quantity": str(total_qty.quantize(THREE_PLACES)),
+                        "reorder_level": str(prod.reorder_level.quantize(THREE_PLACES)),
+                        "severity": overall,
+                    }
+                )
         return alerts
 
 
@@ -387,12 +433,11 @@ class ProductService:
             stock_value = (total_qty * exact_cost).quantize(TWO_PLACES, rounding=ROUND_HALF_UP)
             total_inventory_value += stock_value
 
-            if total_qty <= ZERO_QTY:
-                stock_status = "OUT_OF_STOCK"
-            elif has_low or (p.reorder_level > ZERO_QTY and total_qty <= p.reorder_level):
-                stock_status = "LOW_STOCK"
-            else:
-                stock_status = "IN_STOCK"
+            stock_status = InventoryAnalyticsService.evaluate_stock_status(
+                total_qty,
+                p.reorder_level,
+                [Decimal(str(ws["quantity"])) for ws in wh_stocks],
+            )
 
             items.append(
                 {

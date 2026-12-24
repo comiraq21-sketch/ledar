@@ -50,6 +50,8 @@ import { NewPurchaseInvoiceView } from '../views/purchases/NewPurchaseInvoiceVie
 import { PurchaseInvoiceDetailView } from '../views/purchases/PurchaseInvoiceDetailView';
 import { PurchaseReturnsView, SupplierPaymentsView } from '../views/purchases/PurchasesSubViews';
 import { ContactsListView } from '../views/contacts/ContactsListView';
+import { ContactsImportView } from '../views/contacts/ContactsImportView';
+import { DiscountVouchersView } from '../views/contacts/DiscountVouchersView';
 import { ContactCardView } from '../views/contacts/ContactCardView';
 import { AccountStatementView } from '../views/contacts/AccountStatementView';
 import { DebtsOverviewView } from '../views/contacts/DebtsOverviewView';
@@ -118,6 +120,7 @@ const NAV_SECTIONS: NavSection[] = [
       { id: 'sales.returns', labelKey: 'nav.sub.sales_returns', permission: 'sales.view' },
       { id: 'sales.quotes', labelKey: 'nav.sub.sales_quotes', permission: 'sales.view' },
       { id: 'sales.receipts', labelKey: 'nav.sub.sales_receipts', permission: 'sales.view' },
+      { id: 'sales.discount_vouchers', labelKey: 'nav.sub.sales_discount_vouchers', permission: 'sales.discount_voucher_view' },
       { id: 'sales.reports', labelKey: 'nav.sub.sales_reports', permission: 'sales.view' },
     ],
   },
@@ -131,6 +134,7 @@ const NAV_SECTIONS: NavSection[] = [
       { id: 'purchases.new_invoice', labelKey: 'nav.sub.purchases_new_invoice', permission: 'purchases.manage' },
       { id: 'purchases.returns', labelKey: 'nav.sub.purchases_returns', permission: 'purchases.view' },
       { id: 'purchases.payments', labelKey: 'nav.sub.purchases_payments', permission: 'purchases.view' },
+      { id: 'purchases.discount_vouchers', labelKey: 'nav.sub.purchases_discount_vouchers', permission: 'purchases.discount_voucher_view' },
       { id: 'purchases.reports', labelKey: 'nav.sub.purchases_reports', permission: 'purchases.view' },
     ],
   },
@@ -157,6 +161,8 @@ const NAV_SECTIONS: NavSection[] = [
     children: [
       { id: 'contacts.customers', labelKey: 'nav.sub.contacts_customers' },
       { id: 'contacts.suppliers', labelKey: 'nav.sub.contacts_suppliers' },
+      { id: 'contacts.import_customers', labelKey: 'nav.sub.contacts_import_customers', permission: 'contacts.import' },
+      { id: 'contacts.import_suppliers', labelKey: 'nav.sub.contacts_import_suppliers', permission: 'contacts.import' },
       { id: 'contacts.statements', labelKey: 'nav.sub.contacts_statements' },
       { id: 'contacts.debts', labelKey: 'nav.sub.contacts_debts' },
     ],
@@ -681,6 +687,44 @@ export const AppShell: React.FC = () => {
     if (id.startsWith('statement:')) {
       const cid = id.slice('statement:'.length);
       return <AccountStatementView initialContactId={cid} onOpenDocument={openContactDocument} />;
+    }
+    if (id === 'sales.discount_vouchers') {
+      return (
+        <DiscountVouchersView
+          key="sales-discount-vouchers"
+          domain="SALES"
+          onOpenJournalEntry={(jeId, label) => openEntryDetailTab(jeId, label)}
+          onOpenInvoice={(invId, label) => openTab({ id: `invoice:${invId}`, parentModule: 'sales', customLabel: label ?? t('sales.invoiceDetail') })}
+        />
+      );
+    }
+    if (id === 'purchases.discount_vouchers') {
+      return (
+        <DiscountVouchersView
+          key="purchases-discount-vouchers"
+          domain="PURCHASES"
+          onOpenJournalEntry={(jeId, label) => openEntryDetailTab(jeId, label)}
+          onOpenInvoice={(pinvId, label) => openTab({ id: `pinvoice:${pinvId}`, parentModule: 'purchases', customLabel: label ?? t('purchases.invoiceDetail') })}
+        />
+      );
+    }
+    if (id === 'contacts.import_customers') {
+      return (
+        <ContactsImportView
+          key="import-customers"
+          contactType="CUSTOMER"
+          onOpenJournalEntry={(jeId, label) => openEntryDetailTab(jeId, label)}
+        />
+      );
+    }
+    if (id === 'contacts.import_suppliers') {
+      return (
+        <ContactsImportView
+          key="import-suppliers"
+          contactType="SUPPLIER"
+          onOpenJournalEntry={(jeId, label) => openEntryDetailTab(jeId, label)}
+        />
+      );
     }
     if (id === 'contacts.debts') {
       return (

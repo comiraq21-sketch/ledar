@@ -175,20 +175,23 @@ class ExchangeRateService:
 class BranchService:
     @staticmethod
     def list_branches_for_membership(*, company: Company, membership: CompanyMembership):
+        from apps.core.permissions import get_allowed_branch_ids
+
         qs = Branch.objects.for_company(company).order_by("created_at")
-        if membership.branch_scope == CompanyMembership.BranchScope.SINGLE_BRANCH:
-            return qs.filter(id=membership.assigned_branch_id)
+        allowed_ids = get_allowed_branch_ids(company, membership)
+        if allowed_ids is not None:
+            return qs.filter(id__in=allowed_ids)
         return qs
 
     @staticmethod
     def get_branch(*, company: Company, membership: CompanyMembership, branch_id) -> Branch:
+        from apps.core.permissions import get_allowed_branch_ids
+
         branch = Branch.objects.for_company(company).filter(id=branch_id).first()
         if branch is None:
             raise NotFoundServiceError(code="BRANCH_NOT_FOUND", message="Branch not found.")
-        if (
-            membership.branch_scope == CompanyMembership.BranchScope.SINGLE_BRANCH
-            and membership.assigned_branch_id != branch.id
-        ):
+        allowed_ids = get_allowed_branch_ids(company, membership)
+        if allowed_ids is not None and branch.id not in allowed_ids:
             raise PermissionDeniedError(message="Not allowed to access this branch.")
         return branch
 

@@ -14,7 +14,17 @@ from apps.core.exceptions import (
     PermissionDeniedError,
     ValidationServiceError,
 )
-from apps.core.permissions import get_role_permissions, membership_has_permission
+from apps.core.permissions import (
+    ALL_PERMISSION_KEYS,
+    PERMISSION_MATRIX_SECTIONS,
+    ROLE_PERMISSIONS,
+    get_allowed_branch_ids,
+    get_allowed_cash_account_ids,
+    get_allowed_warehouse_ids,
+    get_effective_permissions,
+    get_role_permissions,
+    membership_has_permission,
+)
 from apps.tenants.models import Branch, Company, CompanyMembership
 from apps.tenants.services import BranchService
 
@@ -22,16 +32,11 @@ from apps.tenants.services import BranchService
 class AuthService:
     @staticmethod
     def _resolve_initial_branch(membership: CompanyMembership) -> Branch | None:
-        if membership.branch_scope == CompanyMembership.BranchScope.SINGLE_BRANCH:
-            if membership.assigned_branch and membership.assigned_branch.is_active:
-                return membership.assigned_branch
-            return None
-        return (
-            Branch.objects.for_company(membership.company)
-            .filter(is_active=True)
-            .order_by("created_at")
-            .first()
-        )
+        allowed_ids = get_allowed_branch_ids(membership.company, membership)
+        qs = Branch.objects.for_company(membership.company).filter(is_active=True)
+        if allowed_ids is not None:
+            qs = qs.filter(id__in=allowed_ids)
+        return qs.order_by("created_at").first()
 
     @staticmethod
     def login_user(*, request, email: str, password: str, remember_me: bool = False) -> dict:
@@ -212,18 +217,17 @@ class AuthService:
 
     @staticmethod
     def switch_branch(*, request, user: User, company: Company, membership: CompanyMembership, branch_id) -> dict:
-        if membership.branch_scope == CompanyMembership.BranchScope.SINGLE_BRANCH:
-            if str(membership.assigned_branch_id) != str(branch_id):
-                raise PermissionDeniedError(
-                    code="BRANCH_SCOPE_RESTRICTED",
-                    message="Your account is restricted to a single branch.",
-                )
-
+        allowed_ids = get_allowed_branch_ids(company, membership)
         branch = Branch.objects.for_company(company).filter(id=branch_id, is_active=True).first()
         if branch is None:
             raise PermissionDeniedError(
                 code="BRANCH_ACCESS_DENIED",
                 message="Branch is not accessible in the current company.",
+            )
+        if allowed_ids is not None and branch.id not in allowed_ids:
+            raise PermissionDeniedError(
+                code="BRANCH_SCOPE_RESTRICTED",
+                message="Your account is not allowed to access the selected branch.",
             )
 
         previous_branch_id = str(request.tenant_branch.id) if request.tenant_branch else None
@@ -291,6 +295,8 @@ class AuthService:
 
         available_branches = []
         permissions = []
+        allowed_warehouse_ids = None
+        allowed_cash_account_ids = None
         if active_company and active_membership:
             branches = BranchService.list_branches_for_membership(
                 company=active_company,
@@ -300,7 +306,11 @@ class AuthService:
                 {"id": str(b.id), "name": b.name, "code": b.code}
                 for b in branches
             ]
-            permissions = sorted(get_role_permissions(active_membership.role))
+            permissions = sorted(get_effective_permissions(active_membership))
+            w_ids = get_allowed_warehouse_ids(active_company, active_membership)
+            c_ids = get_allowed_cash_account_ids(active_company, active_membership)
+            allowed_warehouse_ids = [str(x) for x in w_ids] if w_ids is not None else None
+            allowed_cash_account_ids = [str(x) for x in c_ids] if c_ids is not None else None
 
         return {
             "authenticated": True,
@@ -344,6 +354,8 @@ class AuthService:
             "role": active_membership.role if active_membership else None,
             "branch_scope": active_membership.branch_scope if active_membership else None,
             "permissions": permissions,
+            "allowed_warehouse_ids": allowed_warehouse_ids,
+            "allowed_cash_account_ids": allowed_cash_account_ids,
             "app_version": settings.APP_VERSION,
             "build_date": settings.BUILD_DATE,
         }
@@ -502,6 +514,20 @@ class UserManagementService:
         if target.role == CompanyMembership.Role.OWNER and actor_membership.role != CompanyMembership.Role.OWNER:
             raise PermissionDeniedError(message="Only a company owner can modify an Owner membership.")
 
+        # Last-owner protection: never demote or deactivate the last active OWNER
+        if target.role == CompanyMembership.Role.OWNER and target.is_active:
+            active_owners = (
+                CompanyMembership.objects.for_company(company)
+                .filter(role=CompanyMembership.Role.OWNER, is_active=True)
+                .count()
+            )
+            if active_owners <= 1:
+                if (role is not None and role != CompanyMembership.Role.OWNER) or (is_active is False):
+                    raise ValidationServiceError(
+                        code="LAST_OWNER_PROTECTED",
+                        message="لا يمكن تعطيل آخر مالك في الشركة أو سحب صلاحيات المالك منه.",
+                    )
+
         changes = {}
         if role is not None and role != target.role:
             if role == CompanyMembership.Role.OWNER and actor_membership.role != CompanyMembership.Role.OWNER:
@@ -570,3 +596,253 @@ class UserManagementService:
             )
 
         return target
+
+    @staticmethod
+    def get_permissions_catalog(*, company: Company, actor_membership: CompanyMembership) -> dict:
+        if not membership_has_permission(actor_membership, "user.view"):
+            raise PermissionDeniedError(message="Not allowed to view user permissions.")
+        from apps.inventory.models import Warehouse
+        from apps.treasury.models import CashBankAccount
+
+        branches = [
+            {"id": str(b.id), "code": b.code, "name": b.name}
+            for b in Branch.objects.for_company(company).filter(is_active=True).order_by("created_at")
+        ]
+        warehouses = [
+            {"id": str(w.id), "code": w.code, "name": w.name, "branch_id": str(w.branch_id)}
+            for w in Warehouse.objects.for_company(company).filter(is_active=True).order_by("name")
+        ]
+        cash_accounts = [
+            {
+                "id": str(c.id),
+                "code": c.code,
+                "name": c.name,
+                "kind": c.kind,
+                "currency": c.currency,
+                "branch_id": str(c.branch_id),
+            }
+            for c in CashBankAccount.objects.for_company(company).filter(is_active=True).order_by("name")
+        ]
+        role_templates = {
+            role_code: sorted(perms)
+            for role_code, perms in ROLE_PERMISSIONS.items()
+        }
+        return {
+            "sections": PERMISSION_MATRIX_SECTIONS,
+            "role_templates": role_templates,
+            "branches": branches,
+            "warehouses": warehouses,
+            "cash_accounts": cash_accounts,
+        }
+
+    @staticmethod
+    def get_membership_permissions(
+        *,
+        company: Company,
+        actor_membership: CompanyMembership,
+        membership_id,
+    ) -> dict:
+        if not membership_has_permission(actor_membership, "user.view"):
+            raise PermissionDeniedError(message="Not allowed to view user permissions.")
+        target = (
+            CompanyMembership.objects.for_company(company)
+            .select_related("user", "assigned_branch")
+            .prefetch_related("allowed_branches", "allowed_warehouses", "allowed_cash_accounts")
+            .filter(id=membership_id)
+            .first()
+        )
+        if target is None:
+            raise NotFoundServiceError(code="MEMBERSHIP_NOT_FOUND", message="User membership not found.")
+
+        active_owners = (
+            CompanyMembership.objects.for_company(company)
+            .filter(role=CompanyMembership.Role.OWNER, is_active=True)
+            .count()
+        )
+        is_last_owner = target.role == CompanyMembership.Role.OWNER and target.is_active and active_owners <= 1
+        return {
+            "membership_id": str(target.id),
+            "user_id": str(target.user_id),
+            "email": target.user.email,
+            "full_name": target.user.full_name,
+            "role": target.role,
+            "is_active": target.is_active,
+            "is_owner": target.role == CompanyMembership.Role.OWNER,
+            "is_last_owner": is_last_owner,
+            "is_customized": target.custom_permissions is not None,
+            "permissions": sorted(get_effective_permissions(target)),
+            "branch_scope": target.branch_scope,
+            "assigned_branch_id": str(target.assigned_branch_id) if target.assigned_branch_id else None,
+            "allowed_branch_ids": [str(b.id) for b in target.allowed_branches.all()],
+            "allowed_warehouse_ids": [str(w.id) for w in target.allowed_warehouses.all()],
+            "allowed_cash_account_ids": [str(c.id) for c in target.allowed_cash_accounts.all()],
+        }
+
+    @staticmethod
+    @transaction.atomic
+    def update_membership_permissions(
+        *,
+        company: Company,
+        actor_membership: CompanyMembership,
+        membership_id,
+        permissions: list[str] | None = None,
+        allowed_branch_ids: list | None = None,
+        allowed_warehouse_ids: list | None = None,
+        allowed_cash_account_ids: list | None = None,
+        template_role: str | None = None,
+        actor: User,
+        active_branch: Branch | None = None,
+        request=None,
+    ) -> dict:
+        if not membership_has_permission(actor_membership, "user.manage"):
+            raise PermissionDeniedError(message="Not allowed to manage user permissions.")
+
+        target = (
+            CompanyMembership.objects.for_company(company)
+            .select_related("user", "assigned_branch")
+            .prefetch_related("allowed_branches", "allowed_warehouses", "allowed_cash_accounts")
+            .filter(id=membership_id)
+            .first()
+        )
+        if target is None:
+            raise NotFoundServiceError(code="MEMBERSHIP_NOT_FOUND", message="User membership not found.")
+
+        if target.role == CompanyMembership.Role.OWNER:
+            raise ValidationServiceError(
+                code="OWNER_PERMISSIONS_LOCKED",
+                message="المالك يمتلك جميع الصلاحيات دائماً ولا يمكن تقييد أو سحب صلاحياته.",
+            )
+
+        from apps.inventory.models import Warehouse
+        from apps.treasury.models import CashBankAccount
+
+        before_perms = get_effective_permissions(target)
+        before_branches = sorted(str(b.id) for b in target.allowed_branches.all())
+        before_warehouses = sorted(str(w.id) for w in target.allowed_warehouses.all())
+        before_cash = sorted(str(c.id) for c in target.allowed_cash_accounts.all())
+
+        if template_role is not None:
+            if template_role not in ROLE_PERMISSIONS:
+                raise ValidationServiceError(code="INVALID_TEMPLATE_ROLE", message="Invalid role template.")
+            if template_role == CompanyMembership.Role.OWNER and actor_membership.role != CompanyMembership.Role.OWNER:
+                raise PermissionDeniedError(message="Only a company owner can apply the Owner template.")
+            target.custom_permissions = sorted(get_role_permissions(template_role))
+        elif permissions is not None:
+            invalid = [p for p in permissions if p not in ALL_PERMISSION_KEYS]
+            if invalid:
+                raise ValidationServiceError(
+                    code="INVALID_PERMISSIONS",
+                    message=f"Unknown permission keys: {', '.join(invalid[:5])}",
+                )
+            target.custom_permissions = sorted(set(permissions))
+
+        target.save(update_fields=["custom_permissions", "updated_at"])
+
+        scope_changes = {}
+        if allowed_branch_ids is not None:
+            valid_branches = list(Branch.objects.for_company(company).filter(id__in=allowed_branch_ids))
+            target.allowed_branches.set(valid_branches)
+            after_branches = sorted(str(b.id) for b in valid_branches)
+            if after_branches != before_branches:
+                scope_changes["allowed_branches"] = {"from": before_branches, "to": after_branches}
+
+        if allowed_warehouse_ids is not None:
+            valid_whs = list(Warehouse.objects.for_company(company).filter(id__in=allowed_warehouse_ids))
+            target.allowed_warehouses.set(valid_whs)
+            after_whs = sorted(str(w.id) for w in valid_whs)
+            if after_whs != before_warehouses:
+                scope_changes["allowed_warehouses"] = {"from": before_warehouses, "to": after_whs}
+
+        if allowed_cash_account_ids is not None:
+            valid_cash = list(CashBankAccount.objects.for_company(company).filter(id__in=allowed_cash_account_ids))
+            target.allowed_cash_accounts.set(valid_cash)
+            after_cash = sorted(str(c.id) for c in valid_cash)
+            if after_cash != before_cash:
+                scope_changes["allowed_cash_accounts"] = {"from": before_cash, "to": after_cash}
+
+        after_perms = get_effective_permissions(target)
+        added = sorted(after_perms - before_perms)
+        removed = sorted(before_perms - after_perms)
+
+        if added or removed or scope_changes or template_role:
+            AuditService.log(
+                action=AuditLog.Action.PERMISSIONS_UPDATED,
+                actor=actor,
+                company=company,
+                branch=active_branch,
+                target_type="CompanyMembership",
+                target_id=target.id,
+                metadata={
+                    "target_user_email": target.user.email,
+                    "target_user_name": target.user.full_name,
+                    "template_role": template_role,
+                    "permissions_added": added,
+                    "permissions_removed": removed,
+                    "scope_changes": scope_changes,
+                },
+                request=request,
+            )
+
+        return UserManagementService.get_membership_permissions(
+            company=company,
+            actor_membership=actor_membership,
+            membership_id=target.id,
+        )
+
+    @staticmethod
+    @transaction.atomic
+    def copy_membership_permissions(
+        *,
+        company: Company,
+        actor_membership: CompanyMembership,
+        membership_id,
+        source_membership_id,
+        actor: User,
+        active_branch: Branch | None = None,
+        request=None,
+    ) -> dict:
+        if not membership_has_permission(actor_membership, "user.manage"):
+            raise PermissionDeniedError(message="Not allowed to manage user permissions.")
+
+        source = (
+            CompanyMembership.objects.for_company(company)
+            .select_related("user")
+            .prefetch_related("allowed_branches", "allowed_warehouses", "allowed_cash_accounts")
+            .filter(id=source_membership_id)
+            .first()
+        )
+        if source is None:
+            raise NotFoundServiceError(code="SOURCE_MEMBERSHIP_NOT_FOUND", message="Source user membership not found.")
+
+        source_perms = sorted(get_effective_permissions(source))
+        source_branches = [b.id for b in source.allowed_branches.all()]
+        source_whs = [w.id for w in source.allowed_warehouses.all()]
+        source_cash = [c.id for c in source.allowed_cash_accounts.all()]
+
+        result = UserManagementService.update_membership_permissions(
+            company=company,
+            actor_membership=actor_membership,
+            membership_id=membership_id,
+            permissions=source_perms,
+            allowed_branch_ids=source_branches,
+            allowed_warehouse_ids=source_whs,
+            allowed_cash_account_ids=source_cash,
+            actor=actor,
+            active_branch=active_branch,
+            request=request,
+        )
+        AuditService.log(
+            action=AuditLog.Action.PERMISSIONS_UPDATED,
+            actor=actor,
+            company=company,
+            branch=active_branch,
+            target_type="CompanyMembership",
+            target_id=membership_id,
+            metadata={
+                "copied_from_membership_id": str(source.id),
+                "copied_from_email": source.user.email,
+                "target_user_email": result["email"],
+            },
+            request=request,
+        )
+        return result

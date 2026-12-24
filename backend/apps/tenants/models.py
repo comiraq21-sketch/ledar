@@ -84,6 +84,7 @@ class CompanyMembership(TenantModel):
         MANAGER = "MANAGER", "Manager"
         ACCOUNTANT = "ACCOUNTANT", "Accountant"
         CASHIER = "CASHIER", "Cashier"
+        EMPLOYEE = "EMPLOYEE", "Employee"
         WAREHOUSE_KEEPER = "WAREHOUSE_KEEPER", "Warehouse Keeper"
         VIEWER = "VIEWER", "Viewer"
 
@@ -108,6 +109,22 @@ class CompanyMembership(TenantModel):
         null=True,
         blank=True,
         related_name="assigned_memberships",
+    )
+    custom_permissions = models.JSONField(default=None, null=True, blank=True)
+    allowed_branches = models.ManyToManyField(
+        Branch,
+        blank=True,
+        related_name="scoped_memberships",
+    )
+    allowed_warehouses = models.ManyToManyField(
+        "inventory.Warehouse",
+        blank=True,
+        related_name="scoped_memberships",
+    )
+    allowed_cash_accounts = models.ManyToManyField(
+        "treasury.CashBankAccount",
+        blank=True,
+        related_name="scoped_memberships",
     )
     is_active = models.BooleanField(default=True)
 

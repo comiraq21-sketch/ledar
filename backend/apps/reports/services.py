@@ -4,9 +4,9 @@ from django.db.models import Q
 from apps.accounting.models import Account, JournalEntry, JournalLine
 from apps.contacts.services import ContactService
 from apps.core.exceptions import NotFoundServiceError, PermissionDeniedError
-from apps.core.permissions import membership_has_permission
+from apps.core.permissions import get_allowed_branch_ids, membership_has_permission
 from apps.inventory.models import Warehouse
-from apps.inventory.services import ProductService
+from apps.inventory.services import InventoryAnalyticsService, ProductService
 from apps.purchases.models import PurchaseInvoice, PurchaseReturn
 from apps.sales.models import SalesInvoice, SalesReturn
 from apps.tenants.models import Branch, Company, CompanyMembership, Currency
@@ -24,9 +24,16 @@ def _q2(val: Decimal) -> str:
 def _resolve_branch_filter(
     *, company: Company, membership: CompanyMembership, branch_id=None
 ):
-    """Enforce single-branch membership isolation and optional branch filter."""
-    if membership.branch_scope == CompanyMembership.BranchScope.SINGLE_BRANCH:
-        return membership.assigned_branch_id
+    """Enforce branch scope isolation (including multi-branch allowed_branches) and optional branch filter."""
+    allowed_ids = get_allowed_branch_ids(company, membership)
+    if allowed_ids is not None:
+        if branch_id:
+            match = Branch.objects.for_company(company).filter(id=branch_id, id__in=allowed_ids).first()
+            if match:
+                return match.id
+        if len(allowed_ids) == 1:
+            return next(iter(allowed_ids))
+        return None
     if branch_id:
         exists = Branch.objects.for_company(company).filter(id=branch_id).exists()
         if exists:
@@ -133,6 +140,12 @@ class ReportsService:
             "date_from": date_from.isoformat() if date_from else None,
             "date_to": date_to.isoformat() if date_to else None,
             "branch_id": str(eff_branch_id) if eff_branch_id else None,
+            "accounting_model": "PERPETUAL_INVENTORY",
+            "accounting_model_note": (
+                "يعتمد النظام نموذج الجرد المستمر (Perpetual Inventory): "
+                "تُرحَّل فواتير المشتريات مباشرة إلى حساب المخزون (1104) وتُرحَّل تكلفة البضاعة المباعة عند البيع إلى (5102)، "
+                "لذلك يبقى حساب المشتريات (5101) صفراً بطبيعته ولا يعني ذلك غياب المشتريات."
+            ),
             "rows": rows,
             "totals": {
                 "total_debit": _q2(total_debit),
@@ -279,13 +292,17 @@ class ReportsService:
                     sales_acc_id = str(ln.account_id)
                     if cr > ZERO:
                         gross_sales += cr
-                    if dr > ZERO:
+                    if dr > ZERO and ln.entry.entry_type != JournalEntry.EntryType.REVERSAL:
                         sales_returns += dr
+                elif sys_code == "SALES_ALLOWANCES":
+                    sales_returns += dr - cr
                 else:
                     other_revenue += cr - dr
             elif ln.account.account_type == Account.AccountType.EXPENSE:
                 if sys_code == "COGS":
                     cogs_acc_id = str(ln.account_id)
+                    cogs += dr - cr
+                elif sys_code == "PURCHASE_ALLOWANCES":
                     cogs += dr - cr
                 elif sys_code == "PURCHASES":
                     continue
@@ -437,23 +454,56 @@ class ReportsService:
                 }
             )
 
+        returns_count = {"IQD": 0, "USD": 0}
         for ret in ret_qs:
             c = ret.invoice.currency
             totals[c]["returns"] += ret.total_amount
+            returns_count[c] += 1
+
+        from apps.contacts.models import AdjustmentVoucher
+        v_qs = AdjustmentVoucher.objects.for_company(company).filter(
+            voucher_kind__in=[
+                AdjustmentVoucher.VoucherKind.SALES_ALLOWANCE,
+                AdjustmentVoucher.VoucherKind.SALES_CHARGE,
+            ],
+            status=AdjustmentVoucher.Status.POSTED,
+        )
+        if eff_branch_id:
+            v_qs = v_qs.filter(branch_id=eff_branch_id)
+        if date_from:
+            v_qs = v_qs.filter(voucher_date__gte=date_from)
+        if date_to:
+            v_qs = v_qs.filter(voucher_date__lte=date_to)
+        if curr_filter in (Currency.IQD, Currency.USD):
+            v_qs = v_qs.filter(currency=curr_filter)
+        if customer_name:
+            v_qs = v_qs.filter(party_name__icontains=customer_name.strip())
+
+        allowances_by_c = {"IQD": ZERO, "USD": ZERO}
+        charges_by_c = {"IQD": ZERO, "USD": ZERO}
+        for av in v_qs:
+            if av.voucher_kind == AdjustmentVoucher.VoucherKind.SALES_ALLOWANCE:
+                allowances_by_c[av.currency] += av.amount
+            else:
+                charges_by_c[av.currency] += av.amount
 
         for c in ("IQD", "USD"):
-            totals[c]["net"] = totals[c]["gross"] - totals[c]["returns"]
+            totals[c]["net"] = totals[c]["gross"] - totals[c]["returns"] - allowances_by_c[c] + charges_by_c[c]
 
         return {
             "date_from": date_from.isoformat() if date_from else None,
             "date_to": date_to.isoformat() if date_to else None,
             "branch_id": str(eff_branch_id) if eff_branch_id else None,
             "currency_filter": curr_filter,
+            "returns_definition": "مجموع مرتجعات المبيعات الموثقة خلال نفس الفترة والفرع والعملة.",
             "totals_by_currency": {
                 c: {
                     "count": totals[c]["count"],
+                    "returns_count": returns_count[c],
                     "gross": _q2(totals[c]["gross"]),
                     "returns": _q2(totals[c]["returns"]),
+                    "allowances": _q2(allowances_by_c[c]),
+                    "charges": _q2(charges_by_c[c]),
                     "net": _q2(totals[c]["net"]),
                     "collected": _q2(totals[c]["collected"]),
                     "remaining": _q2(totals[c]["remaining"]),
@@ -537,12 +587,41 @@ class ReportsService:
                 }
             )
 
+        returns_count = {"IQD": 0, "USD": 0}
         for ret in ret_qs:
             c = ret.invoice.currency
             totals[c]["returns"] += ret.total_amount
+            returns_count[c] += 1
+
+        from apps.contacts.models import AdjustmentVoucher
+        pv_qs = AdjustmentVoucher.objects.for_company(company).filter(
+            voucher_kind__in=[
+                AdjustmentVoucher.VoucherKind.PURCHASE_ALLOWANCE,
+                AdjustmentVoucher.VoucherKind.PURCHASE_CHARGE,
+            ],
+            status=AdjustmentVoucher.Status.POSTED,
+        )
+        if eff_branch_id:
+            pv_qs = pv_qs.filter(branch_id=eff_branch_id)
+        if date_from:
+            pv_qs = pv_qs.filter(voucher_date__gte=date_from)
+        if date_to:
+            pv_qs = pv_qs.filter(voucher_date__lte=date_to)
+        if curr_filter in (Currency.IQD, Currency.USD):
+            pv_qs = pv_qs.filter(currency=curr_filter)
+        if supplier_name:
+            pv_qs = pv_qs.filter(party_name__icontains=supplier_name.strip())
+
+        allowances_by_c = {"IQD": ZERO, "USD": ZERO}
+        charges_by_c = {"IQD": ZERO, "USD": ZERO}
+        for av in pv_qs:
+            if av.voucher_kind == AdjustmentVoucher.VoucherKind.PURCHASE_ALLOWANCE:
+                allowances_by_c[av.currency] += av.amount
+            else:
+                charges_by_c[av.currency] += av.amount
 
         for c in ("IQD", "USD"):
-            totals[c]["net"] = totals[c]["gross"] - totals[c]["returns"]
+            totals[c]["net"] = totals[c]["gross"] - totals[c]["returns"] - allowances_by_c[c] + charges_by_c[c]
 
         return {
             "date_from": date_from.isoformat() if date_from else None,
@@ -552,8 +631,11 @@ class ReportsService:
             "totals_by_currency": {
                 c: {
                     "count": totals[c]["count"],
+                    "returns_count": returns_count[c],
                     "gross": _q2(totals[c]["gross"]),
                     "returns": _q2(totals[c]["returns"]),
+                    "allowances": _q2(allowances_by_c[c]),
+                    "charges": _q2(charges_by_c[c]),
                     "net": _q2(totals[c]["net"]),
                     "paid": _q2(totals[c]["paid"]),
                     "remaining": _q2(totals[c]["remaining"]),
@@ -610,7 +692,10 @@ class ReportsService:
                 if not eff_branch_id
                 else (qty_sum * avg_cost).quantize(TWO_PLACES, rounding=ROUND_HALF_UP)
             )
-            is_low = p["stock_status"] in ("LOW_STOCK", "OUT_OF_STOCK")
+            reorder = Decimal(str(p.get("reorder_level", "0")))
+            wh_qtys = [Decimal(str(ws["quantity"])) for ws in wh_stocks]
+            computed_status = InventoryAnalyticsService.evaluate_stock_status(qty_sum, reorder, wh_qtys)
+            is_low = computed_status in ("LOW_STOCK", "OUT_OF_STOCK")
             if low_stock_only and not is_low:
                 continue
             if is_low:
@@ -620,6 +705,7 @@ class ReportsService:
             products.append(
                 {
                     **p,
+                    "stock_status": computed_status,
                     "warehouse_stocks": wh_stocks,
                     "total_quantity": _q2(qty_sum),
                     "total_value_iqd": _q2(val),
@@ -1004,10 +1090,10 @@ class ReportsService:
             )
         ]
 
-        # 5) Low stock products (real active products where qty <= reorder_level)
+        # 5) Low stock products — single source of truth via InventoryAnalyticsService.evaluate_stock_status
         low_stock_products = []
         total_active_products = 0
-        try:
+        if membership_has_permission(membership, "inventory.view"):
             inv_data = ProductService.list_products_with_stock(
                 company=company,
                 membership=membership,
@@ -1030,22 +1116,23 @@ class ReportsService:
                 wh_stocks = [
                     ws for ws in p["warehouse_stocks"] if ws["warehouse_id"] in allowed_wh_ids
                 ]
-                qty_sum = sum((Decimal(str(ws["quantity"])) for ws in wh_stocks), ZERO)
+                wh_qtys = [Decimal(str(ws["quantity"])) for ws in wh_stocks]
+                qty_sum = sum(wh_qtys, ZERO)
                 reorder = Decimal(str(p.get("reorder_level", "0")))
-                if qty_sum <= reorder:
+                st = InventoryAnalyticsService.evaluate_stock_status(qty_sum, reorder, wh_qtys)
+                if st in ("OUT_OF_STOCK", "LOW_STOCK"):
                     low_stock_products.append(
                         {
                             "id": p["id"],
-                            "sku": p["sku"],
+                            "sku": p["code"],
+                            "code": p["code"],
                             "name": p["name"],
-                            "unit_name": p.get("unit_name", ""),
+                            "unit_name": p.get("base_unit_name", ""),
                             "quantity": _q2(qty_sum),
                             "reorder_level": _q2(reorder),
-                            "status": "OUT_OF_STOCK" if qty_sum <= ZERO else "LOW_STOCK",
+                            "status": st,
                         }
                     )
-        except Exception:
-            low_stock_products = []
 
         # 6) Recent journal entries (latest 5)
         entries_qs = (

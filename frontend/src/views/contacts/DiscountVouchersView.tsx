@@ -1,0 +1,846 @@
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import {
+  BookOpen,
+  CheckCircle2,
+  Eye,
+  MessageCircle,
+  Plus,
+  Printer,
+  RotateCcw,
+  Search,
+} from 'lucide-react';
+import { ApiError, apiRequest } from '../../api/client';
+import { RowActions } from '../../components/RowActions';
+import { SearchCombobox } from '../../components/SearchCombobox';
+import { TableToolbarActions } from '../../components/TableToolbarActions';
+import { useAuth } from '../../context/AuthContext';
+import { useI18n } from '../../i18n/I18nContext';
+import {
+  getStoredCompanyProfile,
+  getStoredPrintSettings,
+  renderReportDocument,
+} from '../../utils/printRenderer';
+import { exportTableToExcel, printTableReport } from '../../utils/tableExport';
+import { formatDecimalString } from '../accounting/formatters';
+
+interface DiscountVouchersViewProps {
+  domain: 'SALES' | 'PURCHASES';
+  onOpenJournalEntry?: (entryId: string, label?: string) => void;
+  onOpenInvoice?: (invoiceId: string, label?: string) => void;
+}
+
+interface VoucherItem {
+  id: string;
+  voucher_number: string;
+  voucher_kind: 'SALES_ALLOWANCE' | 'SALES_CHARGE' | 'PURCHASE_ALLOWANCE' | 'PURCHASE_CHARGE';
+  status: 'DRAFT' | 'POSTED' | 'CANCELLED';
+  branch_id: string;
+  branch_name: string;
+  voucher_date: string;
+  currency: 'IQD' | 'USD';
+  exchange_rate: string;
+  party_name: string;
+  invoice_id: string | null;
+  invoice_number: string | null;
+  invoice_total: string | null;
+  invoice_remaining: string | null;
+  amount: string;
+  percentage: string | null;
+  balance_direction: '+' | '-';
+  reason: string;
+  notes: string;
+  journal_entry_id: string | null;
+  journal_entry_number: string | null;
+  reversal_journal_entry_id: string | null;
+  reversal_journal_entry_number: string | null;
+  cancel_reason: string;
+  created_by_name: string | null;
+  posted_by_name: string | null;
+}
+
+interface InvoiceOption {
+  id: string;
+  invoice_number: string;
+  party_name: string;
+  invoice_date: string;
+  currency: string;
+  total_amount: string;
+  remaining_amount: string;
+  status: string;
+}
+
+interface PreviewData {
+  voucher_kind: string;
+  invoice_number: string;
+  party_name: string;
+  currency: string;
+  invoice_remaining_before: string;
+  invoice_remaining_after: string;
+  amount: string;
+  balance_direction: '+' | '-';
+  party_balance_before_iqd: string;
+  party_balance_after_iqd: string;
+  journal_lines: Array<{
+    account_code: string;
+    account_name: string;
+    party_name: string;
+    debit: string;
+    credit: string;
+    description: string;
+  }>;
+}
+
+export const DiscountVouchersView: React.FC<DiscountVouchersViewProps> = ({
+  domain,
+  onOpenJournalEntry,
+  onOpenInvoice,
+}) => {
+  const { t, dir } = useI18n();
+  const { session, hasPermission } = useAuth();
+  const isSales = domain === 'SALES';
+  const apiBase = isSales ? '/api/v1/sales/discount-vouchers' : '/api/v1/purchases/discount-vouchers';
+  const permPrefix = isSales ? 'sales' : 'purchases';
+
+  const canCreate = hasPermission(`${permPrefix}.discount_voucher_create`);
+  const canPost = hasPermission(`${permPrefix}.discount_voucher_post`);
+  const canCancel = hasPermission(`${permPrefix}.discount_voucher_cancel`);
+  const canPrint = hasPermission(`${permPrefix}.discount_voucher_print`);
+
+  const allowKind = isSales ? 'SALES_ALLOWANCE' : 'PURCHASE_ALLOWANCE';
+  const chargeKind = isSales ? 'SALES_CHARGE' : 'PURCHASE_CHARGE';
+
+  const [vouchers, setVouchers] = useState<VoucherItem[]>([]);
+  const [invoices, setInvoices] = useState<InvoiceOption[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [search, setSearch] = useState('');
+  const [statusFilter, setStatusFilter] = useState('');
+  const [error, setError] = useState<string | null>(null);
+  const [success, setSuccess] = useState<string | null>(null);
+
+  // Create modal
+  const [modalOpen, setModalOpen] = useState(false);
+  const [voucherKind, setVoucherKind] = useState<VoucherItem['voucher_kind']>(allowKind);
+  const [selectedParty, setSelectedParty] = useState('');
+  const [selectedInvoice, setSelectedInvoice] = useState<InvoiceOption | null>(null);
+  const [calcMode, setCalcMode] = useState<'AMOUNT' | 'PERCENT'>('AMOUNT');
+  const [amount, setAmount] = useState('');
+  const [percentage, setPercentage] = useState('');
+  const [reason, setReason] = useState('');
+  const [voucherDate, setVoucherDate] = useState(() => new Date().toISOString().slice(0, 10));
+  const [notes, setNotes] = useState('');
+  const [preview, setPreview] = useState<PreviewData | null>(null);
+  const [modalError, setModalError] = useState<string | null>(null);
+  const [saving, setSaving] = useState(false);
+
+  // Cancel modal
+  const [cancelTarget, setCancelTarget] = useState<VoucherItem | null>(null);
+  const [cancelReason, setCancelReason] = useState('');
+
+  const loadData = useCallback(async () => {
+    setLoading(true);
+    setError(null);
+    try {
+      const qs = new URLSearchParams();
+      if (search.trim()) qs.set('search', search.trim());
+      if (statusFilter) qs.set('status', statusFilter);
+      const [vList, invList] = await Promise.all([
+        apiRequest<VoucherItem[]>(`${apiBase}/?${qs.toString()}`),
+        apiRequest<Array<Record<string, unknown>>>(
+          isSales ? '/api/v1/sales/invoices/' : '/api/v1/purchases/invoices/'
+        ),
+      ]);
+      setVouchers(vList);
+      setInvoices(
+        invList
+          .filter((i) => i.status === 'POSTED' || i.status === 'PARTIALLY_RETURNED')
+          .map((i) => ({
+            id: String(i.id),
+            invoice_number: String(i.invoice_number),
+            party_name: String(isSales ? i.customer_name : i.supplier_name),
+            invoice_date: String(i.invoice_date),
+            currency: String(i.currency || 'IQD'),
+            total_amount: String(i.total_amount || '0'),
+            remaining_amount: String(i.remaining_amount || '0'),
+            status: String(i.status),
+          }))
+      );
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : t('common.error'));
+    } finally {
+      setLoading(false);
+    }
+  }, [apiBase, isSales, search, statusFilter, t]);
+
+  useEffect(() => {
+    void loadData();
+  }, [loadData, session?.active_company?.id, session?.active_branch?.id]);
+
+  const partyOptions = useMemo(() => {
+    const names = Array.from(new Set(invoices.map((i) => i.party_name))).sort();
+    return names.map((n) => ({ id: n, name: n }));
+  }, [invoices]);
+
+  const filteredInvoices = useMemo(
+    () => (selectedParty ? invoices.filter((i) => i.party_name === selectedParty) : invoices),
+    [invoices, selectedParty]
+  );
+
+  const handlePreview = async () => {
+    if (!selectedInvoice) {
+      setModalError(t('vouchers.selectInvoiceFirst'));
+      return;
+    }
+    setModalError(null);
+    try {
+      const data = await apiRequest<PreviewData>(`${apiBase}/preview/`, {
+        method: 'POST',
+        body: {
+          voucher_kind: voucherKind,
+          invoice_id: selectedInvoice.id,
+          amount: calcMode === 'AMOUNT' ? amount : undefined,
+          percentage: calcMode === 'PERCENT' ? percentage : undefined,
+          reason,
+        },
+      });
+      setPreview(data);
+    } catch (err) {
+      setPreview(null);
+      setModalError(err instanceof ApiError ? err.message : t('common.error'));
+    }
+  };
+
+  const handleSave = async (postNow: boolean) => {
+    if (!selectedInvoice) {
+      setModalError(t('vouchers.selectInvoiceFirst'));
+      return;
+    }
+    setSaving(true);
+    setModalError(null);
+    try {
+      await apiRequest(`${apiBase}/`, {
+        method: 'POST',
+        body: {
+          voucher_kind: voucherKind,
+          invoice_id: selectedInvoice.id,
+          voucher_date: voucherDate,
+          amount: calcMode === 'AMOUNT' ? amount : undefined,
+          percentage: calcMode === 'PERCENT' ? percentage : undefined,
+          reason: reason.trim(),
+          notes: notes.trim(),
+          post_now: postNow,
+        },
+      });
+      setModalOpen(false);
+      setPreview(null);
+      setSuccess(postNow ? t('vouchers.postedSuccess') : t('vouchers.draftSaved'));
+      await loadData();
+    } catch (err) {
+      setModalError(err instanceof ApiError ? err.message : t('common.error'));
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const handlePostExisting = async (v: VoucherItem) => {
+    setError(null);
+    try {
+      await apiRequest(`${apiBase}/${v.id}/post/`, { method: 'POST', body: {} });
+      setSuccess(t('vouchers.postedSuccess'));
+      await loadData();
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : t('common.error'));
+    }
+  };
+
+  const handleConfirmCancel = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!cancelTarget) return;
+    setSaving(true);
+    setError(null);
+    try {
+      await apiRequest(`${apiBase}/${cancelTarget.id}/cancel/`, {
+        method: 'POST',
+        body: { reason: cancelReason.trim() },
+      });
+      setCancelTarget(null);
+      setCancelReason('');
+      setSuccess(t('vouchers.cancelledSuccess'));
+      await loadData();
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : t('common.error'));
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const printSingleVoucherA4 = (v: VoucherItem) => {
+    const win = window.open('', '_blank', 'width=900,height=720');
+    if (!win) return;
+    const companyName = session?.active_company?.name || 'LEDAR | ليدار';
+    const company = getStoredCompanyProfile(companyName);
+    const repCfg = getStoredPrintSettings().report;
+    const kindTitle = t(`vouchers.kinds.${v.voucher_kind}`);
+    const statusTitle = t(`vouchers.status.${v.status}`);
+    const html = renderReportDocument(
+      {
+        title: `${kindTitle} — ${v.voucher_number} (${statusTitle})`,
+        headers: [t('vouchers.printField'), t('vouchers.printValue')],
+        rows: [
+          [t('vouchers.voucherNumber'), v.voucher_number],
+          [t('vouchers.kind'), kindTitle],
+          [t('vouchers.statusLabel'), statusTitle],
+          [t('accounting.entry.date'), v.voucher_date],
+          [t('accounting.entry.branch'), v.branch_name],
+          [isSales ? t('reports.col.customer') : t('reports.col.supplier'), v.party_name],
+          [t('vouchers.invoice'), v.invoice_number || '—'],
+          [t('vouchers.amount'), `${v.balance_direction} ${formatDecimalString(v.amount, true)} ${v.currency}`],
+          [t('vouchers.reason'), v.reason],
+          [t('vouchers.notes'), v.notes || '—'],
+          [t('vouchers.journalEntry'), v.journal_entry_number || '—'],
+          ...(v.status === 'CANCELLED' ? [[t('vouchers.cancelReason'), v.cancel_reason || '—']] : []),
+        ],
+        printDate: new Date().toISOString().slice(0, 10),
+        pageLabel: '1 / 1',
+      },
+      { ...company, name: companyName },
+      repCfg,
+      { dir, autoPrint: true }
+    );
+    win.document.open();
+    win.document.write(html);
+    win.document.close();
+  };
+
+  const shareWhatsApp = (v: VoucherItem) => {
+    const companyName = session?.active_company?.name || 'LEDAR | ليدار';
+    const msg = [
+      `${companyName}`,
+      `${t(`vouchers.kinds.${v.voucher_kind}`)}: ${v.voucher_number}`,
+      `${t('vouchers.statusLabel')}: ${t(`vouchers.status.${v.status}`)}`,
+      `${isSales ? t('reports.col.customer') : t('reports.col.supplier')}: ${v.party_name}`,
+      `${t('vouchers.invoice')}: ${v.invoice_number || '—'}`,
+      `${t('vouchers.amount')}: ${v.balance_direction}${formatDecimalString(v.amount, true)} ${v.currency}`,
+      `${t('vouchers.reason')}: ${v.reason}`,
+    ].join('\n');
+    window.open(`https://wa.me/?text=${encodeURIComponent(msg)}`, '_blank', 'noopener,noreferrer');
+  };
+
+  const exportRows = () =>
+    vouchers.map((v) => [
+      v.voucher_number,
+      t(`vouchers.kinds.${v.voucher_kind}`),
+      v.voucher_date,
+      v.party_name,
+      v.invoice_number || '',
+      `${v.balance_direction}${v.amount} ${v.currency}`,
+      v.reason,
+      t(`vouchers.status.${v.status}`),
+    ]);
+
+  return (
+    <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
+      <div className="ref-card">
+        <div className="ref-card-header" style={{ flexWrap: 'wrap', gap: 10 }}>
+          <div>
+            <h2 className="card-title">
+              {isSales ? t('vouchers.salesTitle') : t('vouchers.purchasesTitle')}
+            </h2>
+            <p className="card-subtitle">
+              {isSales ? t('vouchers.salesSubtitle') : t('vouchers.purchasesSubtitle')}
+            </p>
+          </div>
+          <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
+            <TableToolbarActions
+              onExportExcel={() =>
+                exportTableToExcel(
+                  isSales ? 'sales_discount_vouchers' : 'purchase_discount_vouchers',
+                  [
+                    t('vouchers.voucherNumber'),
+                    t('vouchers.kind'),
+                    t('accounting.entry.date'),
+                    isSales ? t('reports.col.customer') : t('reports.col.supplier'),
+                    t('vouchers.invoice'),
+                    t('vouchers.amount'),
+                    t('vouchers.reason'),
+                    t('vouchers.statusLabel'),
+                  ],
+                  exportRows()
+                )
+              }
+              onPrintPdf={() =>
+                printTableReport(
+                  isSales ? t('vouchers.salesTitle') : t('vouchers.purchasesTitle'),
+                  session?.active_company?.name || 'LEDAR | ليدار',
+                  [
+                    t('vouchers.voucherNumber'),
+                    t('vouchers.kind'),
+                    t('accounting.entry.date'),
+                    isSales ? t('reports.col.customer') : t('reports.col.supplier'),
+                    t('vouchers.invoice'),
+                    t('vouchers.amount'),
+                    t('vouchers.statusLabel'),
+                  ],
+                  vouchers.map((v) => [
+                    v.voucher_number,
+                    t(`vouchers.kinds.${v.voucher_kind}`),
+                    v.voucher_date,
+                    v.party_name,
+                    v.invoice_number || '',
+                    `${v.balance_direction}${formatDecimalString(v.amount, true)} ${v.currency}`,
+                    t(`vouchers.status.${v.status}`),
+                  ]),
+                  dir
+                )
+              }
+            />
+            {canCreate && (
+              <button
+                type="button"
+                className="btn btn-primary"
+                onClick={() => {
+                  setVoucherKind(allowKind);
+                  setSelectedParty('');
+                  setSelectedInvoice(null);
+                  setAmount('');
+                  setPercentage('');
+                  setReason('');
+                  setNotes('');
+                  setPreview(null);
+                  setModalError(null);
+                  setModalOpen(true);
+                }}
+                data-testid="new-discount-voucher-btn"
+              >
+                <Plus size={15} /> {t('vouchers.newBtn')}
+              </button>
+            )}
+          </div>
+        </div>
+
+        <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap', marginBottom: 14 }}>
+          <div style={{ position: 'relative', flex: '1 1 240px' }}>
+            <Search size={15} style={{ position: 'absolute', top: 11, insetInlineStart: 10, color: '#64748b' }} />
+            <input
+              className="input"
+              style={{ paddingInlineStart: 32 }}
+              placeholder={t('vouchers.searchPlaceholder')}
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+            />
+          </div>
+          <select
+            className="select"
+            style={{ width: 170 }}
+            value={statusFilter}
+            onChange={(e) => setStatusFilter(e.target.value)}
+          >
+            <option value="">{t('vouchers.allStatuses')}</option>
+            <option value="DRAFT">{t('vouchers.status.DRAFT')}</option>
+            <option value="POSTED">{t('vouchers.status.POSTED')}</option>
+            <option value="CANCELLED">{t('vouchers.status.CANCELLED')}</option>
+          </select>
+        </div>
+
+        {error && <div className="alert alert-error" style={{ marginBottom: 12 }}>{error}</div>}
+        {success && <div className="alert alert-success" style={{ marginBottom: 12 }}>{success}</div>}
+
+        {loading ? (
+          <p className="card-subtitle">{t('common.loading')}</p>
+        ) : vouchers.length === 0 ? (
+          <p className="card-subtitle">{t('vouchers.empty')}</p>
+        ) : (
+          <>
+            <div className="table-wrap desktop-table-only">
+              <table className="navy-table">
+                <thead>
+                  <tr>
+                    <th>{t('vouchers.voucherNumber')}</th>
+                    <th>{t('vouchers.kind')}</th>
+                    <th>{t('accounting.entry.date')}</th>
+                    <th>{isSales ? t('reports.col.customer') : t('reports.col.supplier')}</th>
+                    <th>{t('vouchers.invoice')}</th>
+                    <th>{t('vouchers.amount')}</th>
+                    <th>{t('vouchers.statusLabel')}</th>
+                    <th className="col-actions">{t('common.actions')}</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {vouchers.map((v) => (
+                    <tr key={v.id}>
+                      <td><span className="pill-doc" dir="ltr">{v.voucher_number}</span></td>
+                      <td>{t(`vouchers.kinds.${v.voucher_kind}`)}</td>
+                      <td dir="ltr">{v.voucher_date}</td>
+                      <td style={{ fontWeight: 700 }}>{v.party_name}</td>
+                      <td>
+                        {v.invoice_id && onOpenInvoice ? (
+                          <button
+                            type="button"
+                            className="btn-link"
+                            onClick={() => onOpenInvoice(v.invoice_id!, v.invoice_number || undefined)}
+                          >
+                            {v.invoice_number}
+                          </button>
+                        ) : (
+                          v.invoice_number || '—'
+                        )}
+                      </td>
+                      <td
+                        dir="ltr"
+                        className="num-cell"
+                        style={{ fontWeight: 700, color: v.balance_direction === '-' ? '#059669' : '#dc2626' }}
+                      >
+                        {v.balance_direction} {formatDecimalString(v.amount, true)} {v.currency}
+                      </td>
+                      <td>
+                        <span
+                          className={`status-pill ${
+                            v.status === 'POSTED'
+                              ? 'status-active'
+                              : v.status === 'DRAFT'
+                              ? 'status-draft'
+                              : 'status-inactive'
+                          }`}
+                        >
+                          {t(`vouchers.status.${v.status}`)}
+                        </span>
+                      </td>
+                      <td className="col-actions">
+                        <RowActions
+                          actions={[
+                            {
+                              key: 'post',
+                              label: t('vouchers.postBtn'),
+                              icon: <CheckCircle2 size={14} />,
+                              tone: 'green',
+                              hidden: !canPost || v.status !== 'DRAFT',
+                              onClick: () => { void handlePostExisting(v); },
+                            },
+                            {
+                              key: 'print',
+                              label: t('vouchers.printA4'),
+                              icon: <Printer size={14} />,
+                              tone: 'navy',
+                              hidden: !canPrint,
+                              onClick: () => printSingleVoucherA4(v),
+                            },
+                            {
+                              key: 'whatsapp',
+                              label: t('vouchers.whatsappShare'),
+                              icon: <MessageCircle size={14} />,
+                              tone: 'teal',
+                              onClick: () => shareWhatsApp(v),
+                            },
+                            {
+                              key: 'je',
+                              label: `${t('vouchers.journalEntry')} (${v.journal_entry_number || ''})`,
+                              icon: <BookOpen size={14} />,
+                              tone: 'blue',
+                              hidden: !v.journal_entry_id || !onOpenJournalEntry,
+                              onClick: () => {
+                                if (v.journal_entry_id) {
+                                  onOpenJournalEntry?.(v.journal_entry_id, v.journal_entry_number || undefined);
+                                }
+                              },
+                            },
+                            {
+                              key: 'cancel',
+                              label: t('vouchers.cancelBtn'),
+                              icon: <RotateCcw size={14} />,
+                              tone: 'red',
+                              hidden: !canCancel || v.status === 'CANCELLED',
+                              onClick: () => {
+                                setCancelTarget(v);
+                                setCancelReason('');
+                              },
+                            },
+                          ]}
+                        />
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+
+            {/* Mobile Cards */}
+            <div className="mobile-cards-list">
+              {vouchers.map((v) => (
+                <div key={v.id} className="mobile-data-card">
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                    <span className="pill-doc" dir="ltr">{v.voucher_number}</span>
+                    <span className={`status-pill ${v.status === 'POSTED' ? 'status-active' : v.status === 'DRAFT' ? 'status-draft' : 'status-inactive'}`}>
+                      {t(`vouchers.status.${v.status}`)}
+                    </span>
+                  </div>
+                  <div style={{ fontWeight: 700, marginTop: 6 }}>{v.party_name} — {t(`vouchers.kinds.${v.voucher_kind}`)}</div>
+                  <div className="card-subtitle" dir="ltr">
+                    {v.voucher_date} · {v.invoice_number} · <strong>{v.balance_direction}{formatDecimalString(v.amount, true)} {v.currency}</strong>
+                  </div>
+                  <div style={{ display: 'flex', gap: 8, marginTop: 10, flexWrap: 'wrap' }}>
+                    {canPrint && (
+                      <button type="button" className="btn btn-secondary" style={{ flex: 1 }} onClick={() => printSingleVoucherA4(v)}>
+                        <Printer size={14} /> {t('vouchers.printA4')}
+                      </button>
+                    )}
+                    <button type="button" className="btn btn-secondary" style={{ flex: 1 }} onClick={() => shareWhatsApp(v)}>
+                      <MessageCircle size={14} /> WhatsApp
+                    </button>
+                    {canCancel && v.status !== 'CANCELLED' && (
+                      <button
+                        type="button"
+                        className="btn btn-danger"
+                        style={{ flex: 1 }}
+                        onClick={() => {
+                          setCancelTarget(v);
+                          setCancelReason('');
+                        }}
+                      >
+                        <RotateCcw size={14} /> {t('vouchers.cancelBtn')}
+                      </button>
+                    )}
+                  </div>
+                </div>
+              ))}
+            </div>
+          </>
+        )}
+      </div>
+
+      {/* New Voucher Modal */}
+      {modalOpen && (
+        <div className="modal-backdrop">
+          <div className="modal-card" style={{ maxWidth: 680 }}>
+            <h3 className="card-title" style={{ marginBottom: 12 }}>
+              {isSales ? t('vouchers.newSalesTitle') : t('vouchers.newPurchasesTitle')}
+            </h3>
+            {modalError && <div className="alert alert-error" style={{ marginBottom: 12 }}>{modalError}</div>}
+
+            <div className="form-grid">
+              <div className="field">
+                <label className="field-label">{t('vouchers.kind')}</label>
+                <div style={{ display: 'flex', gap: 8 }}>
+                  <button
+                    type="button"
+                    className={`btn ${voucherKind === allowKind ? 'btn-primary' : 'btn-secondary'}`}
+                    style={{ flex: 1 }}
+                    onClick={() => { setVoucherKind(allowKind); setPreview(null); }}
+                  >
+                    {t(`vouchers.kinds.${allowKind}`)} (−)
+                  </button>
+                  <button
+                    type="button"
+                    className={`btn ${voucherKind === chargeKind ? 'btn-primary' : 'btn-secondary'}`}
+                    style={{ flex: 1 }}
+                    onClick={() => { setVoucherKind(chargeKind); setPreview(null); }}
+                  >
+                    {t(`vouchers.kinds.${chargeKind}`)} (+)
+                  </button>
+                </div>
+              </div>
+
+              <div className="field">
+                <label className="field-label">{t('accounting.entry.date')}</label>
+                <input
+                  type="date"
+                  className="input"
+                  dir="ltr"
+                  value={voucherDate}
+                  onChange={(e) => setVoucherDate(e.target.value)}
+                />
+              </div>
+
+              <div className="field">
+                <label className="field-label">{isSales ? t('reports.col.customer') : t('reports.col.supplier')}</label>
+                <SearchCombobox
+                  items={partyOptions}
+                  selectedText={selectedParty}
+                  onSelect={(item) => {
+                    setSelectedParty(item.name);
+                    setSelectedInvoice(null);
+                    setPreview(null);
+                  }}
+                  onClear={() => {
+                    setSelectedParty('');
+                    setSelectedInvoice(null);
+                    setPreview(null);
+                  }}
+                  filterFn={(item, q) => item.name.toLowerCase().includes(q.toLowerCase())}
+                  renderOption={(item) => <span>{item.name}</span>}
+                  getKey={(item) => item.id}
+                  placeholder={t('vouchers.searchParty')}
+                  emptyText={t('common.noResults')}
+                />
+              </div>
+
+              <div className="field">
+                <label className="field-label">{t('vouchers.invoice')} *</label>
+                <SearchCombobox
+                  items={filteredInvoices}
+                  selectedText={selectedInvoice ? `${selectedInvoice.invoice_number} (${selectedInvoice.party_name})` : ''}
+                  onSelect={(inv) => {
+                    setSelectedInvoice(inv);
+                    setSelectedParty(inv.party_name);
+                    setPreview(null);
+                  }}
+                  onClear={() => {
+                    setSelectedInvoice(null);
+                    setPreview(null);
+                  }}
+                  filterFn={(inv, q) =>
+                    inv.invoice_number.toLowerCase().includes(q.toLowerCase()) ||
+                    inv.party_name.toLowerCase().includes(q.toLowerCase())
+                  }
+                  renderOption={(inv) => (
+                    <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8 }}>
+                      <span><strong>{inv.invoice_number}</strong> — {inv.party_name}</span>
+                      <span dir="ltr" style={{ fontSize: 12, color: '#64748b' }}>
+                        {t('reports.remaining')}: {formatDecimalString(inv.remaining_amount, true)} {inv.currency}
+                      </span>
+                    </div>
+                  )}
+                  getKey={(inv) => inv.id}
+                  placeholder={t('vouchers.searchInvoice')}
+                  emptyText={t('common.noResults')}
+                />
+              </div>
+
+              <div className="field">
+                <label className="field-label">{t('vouchers.calcMode')}</label>
+                <div style={{ display: 'flex', gap: 8 }}>
+                  <button
+                    type="button"
+                    className={`btn ${calcMode === 'AMOUNT' ? 'btn-primary' : 'btn-secondary'}`}
+                    style={{ flex: 1 }}
+                    onClick={() => { setCalcMode('AMOUNT'); setPreview(null); }}
+                  >
+                    {t('vouchers.amount')}
+                  </button>
+                  <button
+                    type="button"
+                    className={`btn ${calcMode === 'PERCENT' ? 'btn-primary' : 'btn-secondary'}`}
+                    style={{ flex: 1 }}
+                    onClick={() => { setCalcMode('PERCENT'); setPreview(null); }}
+                  >
+                    {t('vouchers.percentage')} %
+                  </button>
+                </div>
+              </div>
+
+              <div className="field">
+                <label className="field-label">
+                  {calcMode === 'AMOUNT' ? `${t('vouchers.amount')} (${selectedInvoice?.currency || 'IQD'})` : `${t('vouchers.percentage')} (%)`}
+                </label>
+                <input
+                  type="number"
+                  step="0.01"
+                  className="input"
+                  dir="ltr"
+                  value={calcMode === 'AMOUNT' ? amount : percentage}
+                  onChange={(e) => {
+                    if (calcMode === 'AMOUNT') setAmount(e.target.value);
+                    else setPercentage(e.target.value);
+                    setPreview(null);
+                  }}
+                />
+              </div>
+
+              <div className="field" style={{ gridColumn: '1 / -1' }}>
+                <label className="field-label">{t('vouchers.reason')} *</label>
+                <input
+                  className="input"
+                  value={reason}
+                  onChange={(e) => setReason(e.target.value)}
+                  required
+                />
+              </div>
+
+              <div className="field" style={{ gridColumn: '1 / -1' }}>
+                <label className="field-label">{t('vouchers.notes')}</label>
+                <input
+                  className="input"
+                  value={notes}
+                  onChange={(e) => setNotes(e.target.value)}
+                />
+              </div>
+            </div>
+
+            {preview && (
+              <div className="alert alert-gold" style={{ marginTop: 14 }}>
+                <div style={{ fontWeight: 700, marginBottom: 6 }}>
+                  {t('vouchers.previewImpact')}: {preview.balance_direction} {formatDecimalString(preview.amount, true)} {preview.currency}
+                </div>
+                <div style={{ fontSize: 13, marginBottom: 8 }} dir="ltr">
+                  {t('vouchers.invoiceRemaining')}: {formatDecimalString(preview.invoice_remaining_before, true)} → <strong>{formatDecimalString(preview.invoice_remaining_after, true)} {preview.currency}</strong>
+                </div>
+                <table className="navy-table" style={{ fontSize: 12 }}>
+                  <thead>
+                    <tr>
+                      <th>{t('accounting.account')}</th>
+                      <th>{t('accounting.debit')}</th>
+                      <th>{t('accounting.credit')}</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {preview.journal_lines.map((ln, idx) => (
+                      <tr key={idx}>
+                        <td>{ln.account_code} — {ln.account_name} {ln.party_name ? `(${ln.party_name})` : ''}</td>
+                        <td dir="ltr" className="num-cell">{formatDecimalString(ln.debit, true)}</td>
+                        <td dir="ltr" className="num-cell">{formatDecimalString(ln.credit, true)}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
+
+            <div style={{ display: 'flex', gap: 8, justifyContent: 'flex-end', marginTop: 16, flexWrap: 'wrap' }}>
+              <button type="button" className="btn btn-secondary" onClick={() => setModalOpen(false)}>
+                {t('common.cancel')}
+              </button>
+              <button type="button" className="btn btn-secondary" onClick={() => void handlePreview()}>
+                <Eye size={14} /> {t('vouchers.previewJournal')}
+              </button>
+              <button type="button" className="btn btn-secondary" disabled={saving} onClick={() => void handleSave(false)}>
+                {t('vouchers.saveDraft')}
+              </button>
+              {canPost && (
+                <button type="button" className="btn btn-primary" disabled={saving} onClick={() => void handleSave(true)}>
+                  <CheckCircle2 size={14} /> {t('vouchers.postNow')}
+                </button>
+              )}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Cancel Modal */}
+      {cancelTarget && (
+        <div className="modal-backdrop">
+          <div className="modal-card" style={{ maxWidth: 460 }}>
+            <h3 className="card-title">{t('vouchers.cancelTitle')} ({cancelTarget.voucher_number})</h3>
+            <p className="card-subtitle" style={{ marginBottom: 12 }}>{t('vouchers.cancelHint')}</p>
+            <form onSubmit={handleConfirmCancel} style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+              <div className="field">
+                <label className="field-label">{t('vouchers.cancelReason')} *</label>
+                <input
+                  className="input"
+                  value={cancelReason}
+                  onChange={(e) => setCancelReason(e.target.value)}
+                  required
+                />
+              </div>
+              <div style={{ display: 'flex', gap: 8, justifyContent: 'flex-end' }}>
+                <button type="button" className="btn btn-secondary" onClick={() => setCancelTarget(null)}>
+                  {t('common.cancel')}
+                </button>
+                <button type="submit" className="btn btn-danger" disabled={saving}>
+                  {t('vouchers.confirmCancel')}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+};

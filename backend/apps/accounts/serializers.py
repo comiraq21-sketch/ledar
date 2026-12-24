@@ -28,6 +28,10 @@ class CompanyMembershipSerializer(serializers.ModelSerializer):
     preferred_language = serializers.CharField(source="user.preferred_language", read_only=True)
     assigned_branch_id = serializers.UUIDField(source="assigned_branch.id", read_only=True, allow_null=True)
     assigned_branch_name = serializers.CharField(source="assigned_branch.name", read_only=True, allow_null=True)
+    is_customized = serializers.SerializerMethodField()
+
+    def get_is_customized(self, obj):
+        return obj.custom_permissions is not None
 
     class Meta:
         model = CompanyMembership
@@ -41,6 +45,7 @@ class CompanyMembershipSerializer(serializers.ModelSerializer):
             "branch_scope",
             "assigned_branch_id",
             "assigned_branch_name",
+            "is_customized",
             "is_active",
             "created_at",
         ]

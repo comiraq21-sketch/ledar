@@ -187,3 +187,63 @@ class ChangeOwnPasswordView(APIView):
             request=request,
         )
         return Response({"status": "PASSWORD_CHANGED"})
+
+
+class PermissionsCatalogView(APIView):
+    permission_classes = [require_tenant_permission("user.view")]
+
+    def get(self, request):
+        data = UserManagementService.get_permissions_catalog(
+            company=request.tenant_company,
+            actor_membership=request.tenant_membership,
+        )
+        return Response(data)
+
+
+class CompanyUserPermissionsView(APIView):
+    def get_permissions(self):
+        if self.request.method == "GET":
+            return [require_tenant_permission("user.view")()]
+        return [require_tenant_permission("user.manage")()]
+
+    def get(self, request, membership_id):
+        data = UserManagementService.get_membership_permissions(
+            company=request.tenant_company,
+            actor_membership=request.tenant_membership,
+            membership_id=membership_id,
+        )
+        return Response(data)
+
+    def put(self, request, membership_id):
+        body = request.data or {}
+        data = UserManagementService.update_membership_permissions(
+            company=request.tenant_company,
+            actor_membership=request.tenant_membership,
+            membership_id=membership_id,
+            permissions=body.get("permissions"),
+            allowed_branch_ids=body.get("allowed_branch_ids"),
+            allowed_warehouse_ids=body.get("allowed_warehouse_ids"),
+            allowed_cash_account_ids=body.get("allowed_cash_account_ids"),
+            template_role=body.get("template_role"),
+            actor=request.user,
+            active_branch=request.tenant_branch,
+            request=request,
+        )
+        return Response(data)
+
+
+class CopyUserPermissionsView(APIView):
+    permission_classes = [require_tenant_permission("user.manage")]
+
+    def post(self, request, membership_id):
+        source_id = (request.data or {}).get("source_membership_id")
+        data = UserManagementService.copy_membership_permissions(
+            company=request.tenant_company,
+            actor_membership=request.tenant_membership,
+            membership_id=membership_id,
+            source_membership_id=source_id,
+            actor=request.user,
+            active_branch=request.tenant_branch,
+            request=request,
+        )
+        return Response(data)

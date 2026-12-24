@@ -55,6 +55,17 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     void refreshSession();
   }, [refreshSession]);
 
+  // Immediately pick up permission/scope changes made by an admin without logout/login
+  useEffect(() => {
+    const onFocus = () => {
+      if (session?.authenticated) {
+        void refreshSession();
+      }
+    };
+    window.addEventListener('focus', onFocus);
+    return () => window.removeEventListener('focus', onFocus);
+  }, [refreshSession, session?.authenticated]);
+
   const login = useCallback(
     async (email: string, password: string, rememberMe: boolean) => {
       const data = await apiRequest<SessionPayload>('/api/v1/auth/login/', {

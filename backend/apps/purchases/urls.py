@@ -1,4 +1,5 @@
 from django.urls import path
+from apps.contacts.voucher_views import make_discount_voucher_views
 from apps.purchases.views import (
     PurchaseCatalogView,
     PurchaseInvoiceCancelView,
@@ -9,6 +10,13 @@ from apps.purchases.views import (
     SupplierPaymentListCreateView,
 )
 
+(
+    PurchaseDiscountVoucherListCreateView,
+    PurchaseDiscountVoucherPreviewView,
+    PurchaseDiscountVoucherPostView,
+    PurchaseDiscountVoucherCancelView,
+) = make_discount_voucher_views("PURCHASES")
+
 urlpatterns = [
     path("catalog/", PurchaseCatalogView.as_view(), name="purchases-catalog"),
     path("invoices/", PurchaseInvoiceListCreateView.as_view(), name="purchases-invoices"),
@@ -17,4 +25,8 @@ urlpatterns = [
     path("invoices/<uuid:invoice_id>/cancel/", PurchaseInvoiceCancelView.as_view(), name="purchases-invoice-cancel"),
     path("returns/", PurchaseReturnListCreateView.as_view(), name="purchases-returns"),
     path("payments/", SupplierPaymentListCreateView.as_view(), name="purchases-payments"),
+    path("discount-vouchers/", PurchaseDiscountVoucherListCreateView.as_view(), name="purchases-discount-vouchers"),
+    path("discount-vouchers/preview/", PurchaseDiscountVoucherPreviewView.as_view(), name="purchases-discount-vouchers-preview"),
+    path("discount-vouchers/<uuid:voucher_id>/post/", PurchaseDiscountVoucherPostView.as_view(), name="purchases-discount-vouchers-post"),
+    path("discount-vouchers/<uuid:voucher_id>/cancel/", PurchaseDiscountVoucherCancelView.as_view(), name="purchases-discount-vouchers-cancel"),
 ]

@@ -1,6 +1,6 @@
 import type { LanguageCode } from '../i18n/types';
 
-export type RoleCode = 'OWNER' | 'MANAGER' | 'ACCOUNTANT' | 'CASHIER' | 'WAREHOUSE_KEEPER' | 'VIEWER';
+export type RoleCode = 'OWNER' | 'MANAGER' | 'ACCOUNTANT' | 'CASHIER' | 'EMPLOYEE' | 'WAREHOUSE_KEEPER' | 'VIEWER';
 export type BranchScopeCode = 'ALL_BRANCHES' | 'SINGLE_BRANCH';
 
 export interface UserProfile {

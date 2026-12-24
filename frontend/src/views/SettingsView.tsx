@@ -1,5 +1,8 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
+import { ShieldCheck } from 'lucide-react';
 import { ApiError, apiRequest } from '../api/client';
+import { RowActions } from '../components/RowActions';
+import { UserPermissionsPanel } from './settings/UserPermissionsPanel';
 import type {
   AuditLogItem,
   BranchScopeCode,
@@ -19,7 +22,7 @@ interface SettingsViewProps {
   initialSubTab?: SettingsSubTab;
 }
 
-const ROLES: RoleCode[] = ['OWNER', 'MANAGER', 'ACCOUNTANT', 'CASHIER', 'WAREHOUSE_KEEPER', 'VIEWER'];
+const ROLES: RoleCode[] = ['OWNER', 'MANAGER', 'ACCOUNTANT', 'CASHIER', 'EMPLOYEE', 'WAREHOUSE_KEEPER', 'VIEWER'];
 
 export const SettingsView: React.FC<SettingsViewProps> = ({
   onDirtyChange,
@@ -51,6 +54,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   const [newUserRole, setNewUserRole] = useState<RoleCode>('VIEWER');
   const [newUserScope, setNewUserScope] = useState<BranchScopeCode>('SINGLE_BRANCH');
   const [newUserBranchId, setNewUserBranchId] = useState('');
+  const [selectedPermUserId, setSelectedPermUserId] = useState<string | null>(null);
 
   // Audit state
   const [auditLogs, setAuditLogs] = useState<AuditLogItem[]>([]);
@@ -571,8 +575,8 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                 </form>
               )}
 
-              <div className="table-wrap">
-                <table className="table">
+              <div className="table-wrap desktop-table-only">
+                <table className="navy-table">
                   <thead>
                     <tr>
                       <th>{t('settings.usersSection.fullName')}</th>
@@ -580,21 +584,62 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                       <th>{t('settings.usersSection.role')}</th>
                       <th>{t('settings.usersSection.scope')}</th>
                       <th>{t('settings.usersSection.assignedBranch')}</th>
+                      <th className="col-actions">{t('common.actions')}</th>
                     </tr>
                   </thead>
                   <tbody>
                     {users.map((u) => (
                       <tr key={u.id}>
-                        <td>{u.full_name}</td>
+                        <td style={{ fontWeight: 700 }}>{u.full_name}</td>
                         <td dir="ltr">{u.email}</td>
                         <td>{t(`roles.${u.role}`)}</td>
                         <td>{t(`scopes.${u.branch_scope}`)}</td>
                         <td>{u.assigned_branch_name ?? '—'}</td>
+                        <td className="col-actions">
+                          <RowActions
+                            actions={[
+                              {
+                                key: 'permissions',
+                                label: t('permissionsUi.openTabBtn'),
+                                icon: <ShieldCheck size={14} />,
+                                tone: 'navy',
+                                onClick: () => setSelectedPermUserId(u.id),
+                              },
+                            ]}
+                          />
+                        </td>
                       </tr>
                     ))}
                   </tbody>
                 </table>
               </div>
+
+              <div className="mobile-cards-list">
+                {users.map((u) => (
+                  <div key={u.id} className="mobile-data-card">
+                    <div style={{ fontWeight: 700 }}>{u.full_name}</div>
+                    <div className="card-subtitle" dir="ltr">{u.email}</div>
+                    <div className="card-subtitle">{t(`roles.${u.role}`)} · {t(`scopes.${u.branch_scope}`)}</div>
+                    <button
+                      type="button"
+                      className="btn btn-primary"
+                      style={{ width: '100%', marginTop: 10 }}
+                      onClick={() => setSelectedPermUserId(u.id)}
+                    >
+                      <ShieldCheck size={14} /> {t('permissionsUi.openTabBtn')}
+                    </button>
+                  </div>
+                ))}
+              </div>
+
+              {selectedPermUserId && (
+                <UserPermissionsPanel
+                  membershipId={selectedPermUserId}
+                  allUsers={users}
+                  onClose={() => setSelectedPermUserId(null)}
+                  onSaved={() => void loadUsers()}
+                />
+              )}
             </>
           )}
         </div>

@@ -1,7 +1,10 @@
 from datetime import date
+from django.http import HttpResponse
 from rest_framework import status
+from rest_framework.parsers import FormParser, JSONParser, MultiPartParser
 from rest_framework.response import Response
 from rest_framework.views import APIView
+from apps.contacts.import_service import ContactImportService
 from apps.contacts.models import Contact
 from apps.contacts.services import ContactLedgerService, ContactService
 from apps.core.exceptions import NotFoundServiceError, ValidationServiceError
@@ -128,5 +131,93 @@ class DebtsOverviewView(APIView):
         data = ContactService.get_debts_overview(
             company=request.tenant_company,
             membership=request.tenant_membership,
+        )
+        return Response(data)
+
+
+class ContactImportTemplateView(APIView):
+    permission_classes = [require_tenant_permission("contacts.import")]
+
+    def get(self, request):
+        contact_type = request.query_params.get("contact_type", Contact.ContactType.CUSTOMER)
+        fmt = (request.query_params.get("file_format") or "xlsx").lower()
+        content, content_type, filename = ContactImportService.generate_template(
+            contact_type=contact_type,
+            fmt=fmt,
+        )
+        resp = HttpResponse(content, content_type=content_type)
+        resp["Content-Disposition"] = f'attachment; filename="{filename}"'
+        return resp
+
+
+class ContactImportPreviewView(APIView):
+    permission_classes = [require_tenant_permission("contacts.import")]
+    parser_classes = [MultiPartParser, FormParser]
+
+    def post(self, request):
+        uploaded = request.FILES.get("file")
+        if uploaded is None:
+            raise ValidationServiceError(code="FILE_REQUIRED", message="يرجى اختيار ملف Excel أو CSV.")
+        contact_type = request.data.get("contact_type", Contact.ContactType.CUSTOMER)
+        opening_date = _parse_date(request.data.get("opening_date"), fallback=date.today())
+        data = ContactImportService.preview_import(
+            company=request.tenant_company,
+            membership=request.tenant_membership,
+            contact_type=contact_type,
+            uploaded_file=uploaded,
+            opening_date=opening_date,
+            active_branch=request.tenant_branch,
+        )
+        return Response(data)
+
+
+class ContactImportCommitView(APIView):
+    permission_classes = [require_tenant_permission("contacts.import")]
+    parser_classes = [JSONParser]
+
+    def post(self, request):
+        body = request.data or {}
+        contact_type = body.get("contact_type", Contact.ContactType.CUSTOMER)
+        opening_date = _parse_date(body.get("opening_date"), fallback=date.today())
+        data = ContactImportService.commit_import(
+            company=request.tenant_company,
+            membership=request.tenant_membership,
+            contact_type=contact_type,
+            opening_date=opening_date,
+            filename=body.get("filename", ""),
+            rows=body.get("rows") or [],
+            allow_skip_errors=bool(body.get("allow_skip_errors", True)),
+            actor=request.user,
+            active_branch=request.tenant_branch,
+            request=request,
+        )
+        return Response(data, status=status.HTTP_201_CREATED)
+
+
+class ContactImportBatchListView(APIView):
+    permission_classes = [require_tenant_permission("contacts.view")]
+
+    def get(self, request):
+        data = ContactImportService.list_batches(
+            company=request.tenant_company,
+            membership=request.tenant_membership,
+            contact_type=request.query_params.get("contact_type"),
+        )
+        return Response(data)
+
+
+class ContactImportBatchRollbackView(APIView):
+    permission_classes = [require_tenant_permission("contacts.import_rollback")]
+
+    def post(self, request, batch_id):
+        body = request.data or {}
+        data = ContactImportService.rollback_batch(
+            company=request.tenant_company,
+            membership=request.tenant_membership,
+            batch_id=batch_id,
+            reason=body.get("reason", ""),
+            actor=request.user,
+            active_branch=request.tenant_branch,
+            request=request,
         )
         return Response(data)

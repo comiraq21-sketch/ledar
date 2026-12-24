@@ -1,201 +1,363 @@
 from rest_framework.permissions import BasePermission
 
 
-# Role -> allowed permission keys
+# Structured granular permission catalog for UI matrix & backend validation.
+# Actions: view, create, edit, delete, print, export, approve, post, cancel
+PERMISSION_MATRIX_SECTIONS = [
+    {
+        "key": "dashboard",
+        "module_permission": "module.dashboard",
+        "actions": {
+            "view": "module.dashboard",
+        },
+    },
+    {
+        "key": "sales",
+        "module_permission": "module.sales",
+        "actions": {
+            "view": "sales.view",
+            "create": "sales.manage",
+            "edit": "sales.edit",
+            "delete": "sales.delete",
+            "print": "sales.print",
+            "export": "sales.export",
+            "approve": "sales.pos",
+            "post": "sales.receipt",
+            "cancel": "sales.return_cancel",
+        },
+        "extra": ["sales.view_prices", "sales.view_quantities_only"],
+    },
+    {
+        "key": "sales_vouchers",
+        "module_permission": "module.sales",
+        "actions": {
+            "view": "sales.discount_voucher_view",
+            "create": "sales.discount_voucher_create",
+            "print": "sales.discount_voucher_print",
+            "export": "sales.discount_voucher_export",
+            "post": "sales.discount_voucher_post",
+            "cancel": "sales.discount_voucher_cancel",
+        },
+    },
+    {
+        "key": "purchases",
+        "module_permission": "module.purchases",
+        "actions": {
+            "view": "purchases.view",
+            "create": "purchases.manage",
+            "edit": "purchases.edit",
+            "delete": "purchases.delete",
+            "print": "purchases.print",
+            "export": "purchases.export",
+            "approve": "purchases.return",
+            "post": "purchases.payment",
+            "cancel": "purchases.cancel",
+        },
+    },
+    {
+        "key": "purchases_vouchers",
+        "module_permission": "module.purchases",
+        "actions": {
+            "view": "purchases.discount_voucher_view",
+            "create": "purchases.discount_voucher_create",
+            "print": "purchases.discount_voucher_print",
+            "export": "purchases.discount_voucher_export",
+            "post": "purchases.discount_voucher_post",
+            "cancel": "purchases.discount_voucher_cancel",
+        },
+    },
+    {
+        "key": "inventory",
+        "module_permission": "module.inventory",
+        "actions": {
+            "view": "inventory.view",
+            "create": "inventory.manage",
+            "edit": "inventory.edit",
+            "delete": "inventory.delete",
+            "print": "inventory.print",
+            "export": "inventory.export",
+            "approve": "inventory.approve_adjustment",
+        },
+    },
+    {
+        "key": "contacts",
+        "module_permission": "module.contacts",
+        "actions": {
+            "view": "contacts.view",
+            "create": "contacts.manage",
+            "edit": "contacts.edit",
+            "delete": "contacts.delete",
+            "print": "contacts.print",
+            "export": "contacts.export",
+            "approve": "contacts.opening_balance",
+            "post": "contacts.import",
+            "cancel": "contacts.import_rollback",
+        },
+    },
+    {
+        "key": "treasury",
+        "module_permission": "module.cash_banks",
+        "actions": {
+            "view": "treasury.view",
+            "create": "treasury.manage",
+            "print": "treasury.print",
+            "export": "treasury.export",
+            "post": "treasury.receipt",
+            "cancel": "treasury.cancel",
+        },
+    },
+    {
+        "key": "accounting",
+        "module_permission": "module.accounts",
+        "actions": {
+            "view": "accounting.view",
+            "create": "accounting.manage",
+            "edit": "accounting.edit",
+            "delete": "accounting.delete",
+            "print": "accounting.print",
+            "export": "accounting.export",
+            "post": "accounting.post",
+            "cancel": "accounting.cancel",
+        },
+    },
+    {
+        "key": "reports",
+        "module_permission": "module.reports",
+        "actions": {
+            "view": "reports.view",
+            "print": "reports.print",
+            "export": "reports.export",
+        },
+    },
+    {
+        "key": "ai",
+        "module_permission": "module.ai",
+        "actions": {
+            "view": "ai.view",
+            "create": "ai.manage",
+        },
+    },
+    {
+        "key": "settings",
+        "module_permission": "module.settings",
+        "actions": {
+            "view": "company.view",
+            "edit": "company.manage",
+            "approve": "user.manage",
+            "export": "backup.manage",
+        },
+        "extra": [
+            "exchange_rate.view",
+            "exchange_rate.manage",
+            "branch.view",
+            "branch.manage",
+            "user.view",
+            "subscription.view",
+            "subscription.manage",
+            "backup.view",
+            "audit.view",
+        ],
+    },
+]
+
+# Legacy-to-granular implication map: if a user has legacy `.manage` and no explicit
+# granular override, or when toggling in the UI, keep consistent.
+ALL_PERMISSION_KEYS: set[str] = set()
+for _sec in PERMISSION_MATRIX_SECTIONS:
+    ALL_PERMISSION_KEYS.add(_sec["module_permission"])
+    ALL_PERMISSION_KEYS.update(_sec["actions"].values())
+    ALL_PERMISSION_KEYS.update(_sec.get("extra", []))
+
+
+_OWNER_PERMISSIONS = set(ALL_PERMISSION_KEYS) - {"sales.view_quantities_only"}
+
+_MANAGER_PERMISSIONS = _OWNER_PERMISSIONS - {
+    "company.manage",
+    "user.manage",
+    "subscription.manage",
+    "backup.manage",
+}
+
+_ACCOUNTANT_PERMISSIONS = {
+    "company.view",
+    "exchange_rate.view",
+    "exchange_rate.manage",
+    "branch.view",
+    "audit.view",
+    "accounting.view",
+    "accounting.manage",
+    "accounting.edit",
+    "accounting.print",
+    "accounting.export",
+    "accounting.post",
+    "accounting.cancel",
+    "inventory.view",
+    "inventory.print",
+    "inventory.export",
+    "inventory.approve_adjustment",
+    "sales.view",
+    "sales.print",
+    "sales.export",
+    "sales.return_cancel",
+    "sales.view_prices",
+    "sales.discount_voucher_view",
+    "sales.discount_voucher_create",
+    "sales.discount_voucher_post",
+    "sales.discount_voucher_cancel",
+    "sales.discount_voucher_print",
+    "sales.discount_voucher_export",
+    "purchases.view",
+    "purchases.print",
+    "purchases.export",
+    "purchases.return",
+    "purchases.cancel",
+    "purchases.payment",
+    "purchases.discount_voucher_view",
+    "purchases.discount_voucher_create",
+    "purchases.discount_voucher_post",
+    "purchases.discount_voucher_cancel",
+    "purchases.discount_voucher_print",
+    "purchases.discount_voucher_export",
+    "contacts.view",
+    "contacts.manage",
+    "contacts.edit",
+    "contacts.print",
+    "contacts.export",
+    "contacts.opening_balance",
+    "contacts.import",
+    "contacts.import_rollback",
+    "treasury.view",
+    "treasury.manage",
+    "treasury.print",
+    "treasury.export",
+    "treasury.receipt",
+    "treasury.cancel",
+    "reports.view",
+    "reports.print",
+    "reports.export",
+    "ai.view",
+    "ai.manage",
+    "module.dashboard",
+    "module.sales",
+    "module.purchases",
+    "module.inventory",
+    "module.contacts",
+    "module.accounts",
+    "module.cash_banks",
+    "module.reports",
+    "module.ai",
+    "module.settings",
+}
+
+_CASHIER_PERMISSIONS = {
+    "company.view",
+    "exchange_rate.view",
+    "branch.view",
+    "sales.view",
+    "sales.manage",
+    "sales.pos",
+    "sales.receipt",
+    "sales.print",
+    "sales.view_prices",
+    "sales.discount_voucher_view",
+    "contacts.view",
+    "treasury.view",
+    "treasury.receipt",
+    "treasury.print",
+    "module.dashboard",
+    "module.sales",
+    "module.contacts",
+    "module.cash_banks",
+}
+
+_EMPLOYEE_PERMISSIONS = {
+    "company.view",
+    "branch.view",
+    "sales.view",
+    "sales.manage",
+    "sales.print",
+    "sales.view_prices",
+    "sales.discount_voucher_view",
+    "purchases.view",
+    "purchases.print",
+    "inventory.view",
+    "inventory.print",
+    "contacts.view",
+    "contacts.manage",
+    "module.dashboard",
+    "module.sales",
+    "module.purchases",
+    "module.inventory",
+    "module.contacts",
+}
+
+_WAREHOUSE_KEEPER_PERMISSIONS = {
+    "company.view",
+    "branch.view",
+    "inventory.view",
+    "inventory.manage",
+    "inventory.edit",
+    "inventory.print",
+    "inventory.export",
+    "inventory.approve_adjustment",
+    "sales.view_quantities_only",
+    "purchases.view",
+    "purchases.manage",
+    "purchases.return",
+    "purchases.print",
+    "contacts.view",
+    "module.dashboard",
+    "module.sales",
+    "module.purchases",
+    "module.inventory",
+    "module.contacts",
+}
+
+_VIEWER_PERMISSIONS = {
+    "company.view",
+    "exchange_rate.view",
+    "branch.view",
+    "accounting.view",
+    "accounting.print",
+    "inventory.view",
+    "inventory.print",
+    "sales.view",
+    "sales.print",
+    "sales.view_prices",
+    "sales.discount_voucher_view",
+    "sales.discount_voucher_print",
+    "purchases.view",
+    "purchases.print",
+    "purchases.discount_voucher_view",
+    "purchases.discount_voucher_print",
+    "contacts.view",
+    "contacts.print",
+    "treasury.view",
+    "treasury.print",
+    "reports.view",
+    "reports.print",
+    "ai.view",
+    "module.dashboard",
+    "module.sales",
+    "module.purchases",
+    "module.inventory",
+    "module.contacts",
+    "module.accounts",
+    "module.cash_banks",
+    "module.reports",
+    "module.ai",
+}
+
+
+# Role -> default template permission keys
 ROLE_PERMISSIONS = {
-    "OWNER": {
-        "company.view",
-        "company.manage",
-        "exchange_rate.view",
-        "exchange_rate.manage",
-        "branch.view",
-        "branch.manage",
-        "user.view",
-        "user.manage",
-        "subscription.view",
-        "subscription.manage",
-        "backup.view",
-        "backup.manage",
-        "audit.view",
-        "accounting.view",
-        "accounting.manage",
-        "inventory.view",
-        "inventory.manage",
-        "inventory.approve_adjustment",
-        "sales.view",
-        "sales.manage",
-        "sales.pos",
-        "sales.return_cancel",
-        "sales.receipt",
-        "sales.view_prices",
-        "purchases.view",
-        "purchases.manage",
-        "purchases.return",
-        "purchases.cancel",
-        "purchases.payment",
-        "contacts.view",
-        "contacts.manage",
-        "contacts.opening_balance",
-        "treasury.view",
-        "treasury.manage",
-        "treasury.receipt",
-        "treasury.cancel",
-        "reports.view",
-        "ai.view",
-        "ai.manage",
-        "module.dashboard",
-        "module.sales",
-        "module.purchases",
-        "module.inventory",
-        "module.contacts",
-        "module.accounts",
-        "module.cash_banks",
-        "module.reports",
-        "module.ai",
-        "module.settings",
-    },
-    "MANAGER": {
-        "company.view",
-        "exchange_rate.view",
-        "exchange_rate.manage",
-        "branch.view",
-        "branch.manage",
-        "user.view",
-        "subscription.view",
-        "backup.view",
-        "audit.view",
-        "accounting.view",
-        "accounting.manage",
-        "inventory.view",
-        "inventory.manage",
-        "inventory.approve_adjustment",
-        "sales.view",
-        "sales.manage",
-        "sales.pos",
-        "sales.return_cancel",
-        "sales.receipt",
-        "sales.view_prices",
-        "purchases.view",
-        "purchases.manage",
-        "purchases.return",
-        "purchases.cancel",
-        "purchases.payment",
-        "contacts.view",
-        "contacts.manage",
-        "contacts.opening_balance",
-        "treasury.view",
-        "treasury.manage",
-        "treasury.receipt",
-        "treasury.cancel",
-        "reports.view",
-        "ai.view",
-        "ai.manage",
-        "module.dashboard",
-        "module.sales",
-        "module.purchases",
-        "module.inventory",
-        "module.contacts",
-        "module.accounts",
-        "module.cash_banks",
-        "module.reports",
-        "module.ai",
-        "module.settings",
-    },
-    "ACCOUNTANT": {
-        "company.view",
-        "exchange_rate.view",
-        "exchange_rate.manage",
-        "branch.view",
-        "audit.view",
-        "accounting.view",
-        "accounting.manage",
-        "inventory.view",
-        "inventory.approve_adjustment",
-        "sales.view",
-        "sales.return_cancel",
-        "sales.view_prices",
-        "purchases.view",
-        "purchases.return",
-        "purchases.cancel",
-        "purchases.payment",
-        "contacts.view",
-        "contacts.manage",
-        "contacts.opening_balance",
-        "treasury.view",
-        "treasury.manage",
-        "treasury.receipt",
-        "treasury.cancel",
-        "reports.view",
-        "ai.view",
-        "ai.manage",
-        "module.dashboard",
-        "module.sales",
-        "module.purchases",
-        "module.inventory",
-        "module.contacts",
-        "module.accounts",
-        "module.cash_banks",
-        "module.reports",
-        "module.ai",
-        "module.settings",
-    },
-    "CASHIER": {
-        "company.view",
-        "exchange_rate.view",
-        "branch.view",
-        "sales.view",
-        "sales.manage",
-        "sales.pos",
-        "sales.receipt",
-        "sales.view_prices",
-        "contacts.view",
-        "treasury.view",
-        "treasury.receipt",
-        "module.dashboard",
-        "module.sales",
-        "module.contacts",
-        "module.cash_banks",
-    },
-    "WAREHOUSE_KEEPER": {
-        "company.view",
-        "branch.view",
-        "inventory.view",
-        "inventory.manage",
-        "inventory.approve_adjustment",
-        "sales.view_quantities_only",
-        "purchases.view",
-        "purchases.manage",
-        "purchases.return",
-        "contacts.view",
-        "module.dashboard",
-        "module.sales",
-        "module.purchases",
-        "module.inventory",
-        "module.contacts",
-    },
-    "VIEWER": {
-        "company.view",
-        "exchange_rate.view",
-        "branch.view",
-        "accounting.view",
-        "inventory.view",
-        "sales.view",
-        "sales.view_prices",
-        "purchases.view",
-        "contacts.view",
-        "treasury.view",
-        "reports.view",
-        "ai.view",
-        "module.dashboard",
-        "module.sales",
-        "module.purchases",
-        "module.inventory",
-        "module.contacts",
-        "module.accounts",
-        "module.cash_banks",
-        "module.reports",
-        "module.ai",
-    },
+    "OWNER": _OWNER_PERMISSIONS,
+    "MANAGER": _MANAGER_PERMISSIONS,
+    "ACCOUNTANT": _ACCOUNTANT_PERMISSIONS,
+    "CASHIER": _CASHIER_PERMISSIONS,
+    "EMPLOYEE": _EMPLOYEE_PERMISSIONS,
+    "WAREHOUSE_KEEPER": _WAREHOUSE_KEEPER_PERMISSIONS,
+    "VIEWER": _VIEWER_PERMISSIONS,
 }
 
 
@@ -203,10 +365,77 @@ def get_role_permissions(role: str) -> set[str]:
     return set(ROLE_PERMISSIONS.get(role, set()))
 
 
+def _derive_module_permissions(perms: set[str]) -> set[str]:
+    """Ensure module.* permissions stay consistent with granted section actions."""
+    out = set(perms)
+    for sec in PERMISSION_MATRIX_SECTIONS:
+        sec_keys = set(sec["actions"].values()) | set(sec.get("extra", []))
+        if out & sec_keys:
+            out.add(sec["module_permission"])
+    return out
+
+
+def get_effective_permissions(membership) -> set[str]:
+    """Return effective permissions for a CompanyMembership.
+
+    - Inactive or missing membership -> empty set
+    - OWNER -> always full permissions (cannot be locked out)
+    - Non-OWNER with custom_permissions list -> exact customized permissions
+    - Non-OWNER with custom_permissions=None -> role template permissions
+    """
+    if membership is None or not getattr(membership, "is_active", False):
+        return set()
+    if membership.role == "OWNER":
+        return set(_OWNER_PERMISSIONS)
+    custom = getattr(membership, "custom_permissions", None)
+    if custom is not None:
+        clean = {p for p in custom if p in ALL_PERMISSION_KEYS}
+        return _derive_module_permissions(clean)
+    return get_role_permissions(membership.role)
+
+
 def membership_has_permission(membership, perm_key: str) -> bool:
-    if membership is None or not membership.is_active:
+    if membership is None or not getattr(membership, "is_active", False):
         return False
-    return perm_key in ROLE_PERMISSIONS.get(membership.role, set())
+    return perm_key in get_effective_permissions(membership)
+
+
+def get_allowed_branch_ids(company, membership) -> set | None:
+    """Return set of allowed branch UUIDs, or None if all company branches are allowed."""
+    if membership is None or not getattr(membership, "is_active", False):
+        return set()
+    if membership.role == "OWNER":
+        return None
+    explicit_ids = list(membership.allowed_branches.values_list("id", flat=True))
+    if explicit_ids:
+        return set(explicit_ids)
+    if membership.branch_scope == "SINGLE_BRANCH":
+        return {membership.assigned_branch_id} if membership.assigned_branch_id else set()
+    return None
+
+
+def get_allowed_warehouse_ids(company, membership) -> set | None:
+    """Return set of explicitly allowed warehouse UUIDs, or None if all warehouses in allowed branches are allowed."""
+    if membership is None or not getattr(membership, "is_active", False):
+        return set()
+    if membership.role == "OWNER":
+        return None
+    explicit_ids = list(membership.allowed_warehouses.values_list("id", flat=True))
+    if explicit_ids:
+        return set(explicit_ids)
+    return None
+
+
+def get_allowed_cash_account_ids(company, membership) -> set | None:
+    """Return set of explicitly allowed CashBankAccount UUIDs, or None if all accounts in allowed branches are allowed."""
+    if membership is None or not getattr(membership, "is_active", False):
+        return set()
+    if membership.role == "OWNER":
+        return None
+    explicit_ids = list(membership.allowed_cash_accounts.values_list("id", flat=True))
+    if explicit_ids:
+        return set(explicit_ids)
+    return None
 
 
 class HasActiveTenantContext(BasePermission):

@@ -7,8 +7,8 @@ BASE_DIR = Path(__file__).resolve().parent.parent
 load_dotenv(BASE_DIR / ".env")
 
 APP_NAME = "LEDAR | ليدار"
-APP_VERSION = "1.0.30-sales-ui-pro"
-BUILD_DATE = "2026-12-23"
+APP_VERSION = "1.0.31-import-vouchers-rbac"
+BUILD_DATE = "2026-12-24"
 
 DEBUG = os.getenv("DJANGO_DEBUG", "False").lower() == "true"
 IS_TESTING = "test" in sys.argv

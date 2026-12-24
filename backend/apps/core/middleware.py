@@ -32,10 +32,28 @@ class TenantContextMiddleware:
                     request.tenant_membership = membership
                     request.tenant_company = membership.company
 
+                    from apps.core.permissions import get_allowed_branch_ids
+
+                    allowed_branch_ids = get_allowed_branch_ids(membership.company, membership)
                     branch = None
-                    if membership.branch_scope == CompanyMembership.BranchScope.SINGLE_BRANCH:
-                        if membership.assigned_branch and membership.assigned_branch.is_active:
-                            branch = membership.assigned_branch
+                    if allowed_branch_ids is not None:
+                        if branch_id:
+                            branch = Branch.objects.filter(
+                                id=branch_id,
+                                company=membership.company,
+                                is_active=True,
+                            ).filter(id__in=allowed_branch_ids).first()
+                        if branch is None:
+                            branch = (
+                                Branch.objects.filter(
+                                    company=membership.company,
+                                    is_active=True,
+                                    id__in=allowed_branch_ids,
+                                )
+                                .order_by("created_at")
+                                .first()
+                            )
+                        if branch:
                             request.session["active_branch_id"] = str(branch.id)
                     else:
                         if branch_id:

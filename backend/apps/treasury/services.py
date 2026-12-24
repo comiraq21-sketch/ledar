@@ -102,11 +102,17 @@ class TreasurySetupService:
 class CashBankService:
     @staticmethod
     def allowed_accounts_qs(*, company: Company, membership: CompanyMembership, kind: str | None = None):
+        from apps.core.permissions import get_allowed_branch_ids, get_allowed_cash_account_ids
+
         qs = CashBankAccount.objects.for_company(company).select_related("branch", "gl_account").filter(is_active=True)
         if kind in (CashBankAccount.AccountKind.CASHBOX, CashBankAccount.AccountKind.BANK):
             qs = qs.filter(kind=kind)
-        if membership.branch_scope == CompanyMembership.BranchScope.SINGLE_BRANCH:
-            qs = qs.filter(branch_id=membership.assigned_branch_id)
+        allowed_branches = get_allowed_branch_ids(company, membership)
+        if allowed_branches is not None:
+            qs = qs.filter(branch_id__in=allowed_branches)
+        allowed_cash = get_allowed_cash_account_ids(company, membership)
+        if allowed_cash is not None:
+            qs = qs.filter(id__in=allowed_cash)
         return qs
 
     @staticmethod

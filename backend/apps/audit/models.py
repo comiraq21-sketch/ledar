@@ -66,6 +66,12 @@ class AuditLog(models.Model):
         AI_INVOICE_OCR = "AI_INVOICE_OCR", "AI Invoice OCR Draft"
         AI_SUGGESTION_APPROVED = "AI_SUGGESTION_APPROVED", "AI Suggestion Approved"
         AI_SUGGESTION_REJECTED = "AI_SUGGESTION_REJECTED", "AI Suggestion Rejected"
+        PERMISSIONS_UPDATED = "PERMISSIONS_UPDATED", "Permissions Updated"
+        CONTACTS_IMPORTED = "CONTACTS_IMPORTED", "Contacts Imported"
+        CONTACTS_IMPORT_ROLLED_BACK = "CONTACTS_IMPORT_ROLLED_BACK", "Contacts Import Rolled Back"
+        DISCOUNT_VOUCHER_CREATED = "DISCOUNT_VOUCHER_CREATED", "Discount/Allowance Voucher Created"
+        DISCOUNT_VOUCHER_POSTED = "DISCOUNT_VOUCHER_POSTED", "Discount/Allowance Voucher Posted"
+        DISCOUNT_VOUCHER_CANCELLED = "DISCOUNT_VOUCHER_CANCELLED", "Discount/Allowance Voucher Cancelled"
 
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
     company = models.ForeignKey(
