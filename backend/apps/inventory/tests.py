@@ -102,7 +102,7 @@ class LedarInventoryPhase03TestSuite(TestCase):
         )
         self.assertEqual(r_opn2.status_code, 201)
 
-        # 3. Transfer 3 fridges from Baghdad to Basra (NO journal entry)
+        # 3. Transfer 3 fridges from Baghdad to Basra (posts balanced inter-branch GL 1104 <-> 1199)
         r_trf = self.client.post(
             "/api/v1/inventory/transfers/",
             {
@@ -114,7 +114,7 @@ class LedarInventoryPhase03TestSuite(TestCase):
             format="json",
         )
         self.assertEqual(r_trf.status_code, 201)
-        self.assertIsNone(r_trf.data["journal_entry_id"])
+        self.assertIsNotNone(r_trf.data["journal_entry_id"])
 
         # 4. Stocktake Baghdad: TV actual 28 (shortage 2 @ 140,000 = 280,000)
         r_adj = self.client.post(
@@ -154,12 +154,13 @@ class LedarInventoryPhase03TestSuite(TestCase):
         self.assertEqual(Decimal(tv["total_quantity"]), Decimal("28.000"))
         self.assertEqual(Decimal(tv["total_value_iqd"]), Decimal("3920000.00"))
 
-        # AC #3: Auto JEs balanced & posted (2 openings + 1 adjustment = 3 entries, zero sales entries)
+        # AC #3: Auto JEs balanced & posted (2 openings + 2 inter-branch transfer legs + 1 adjustment = 5 entries)
         entries = self.client.get("/api/v1/accounting/entries/?branch_id=ALL").data
-        self.assertEqual(len(entries), 3)
+        self.assertEqual(len(entries), 5)
         accounts = {a["system_code"]: Decimal(a["balance_iqd"]) for a in self.client.get("/api/v1/accounting/accounts/?branch_id=ALL").data if a["system_code"]}
-        # Inventory = 18,200,000 + 4,900,000 - 280,000 = 22,820,000
+        # Inventory = 18,200,000 + 4,900,000 - 280,000 = 22,820,000; Inter-branch clearing nets to 0
         self.assertEqual(accounts["INVENTORY"], Decimal("22820000.00"))
+        self.assertEqual(accounts.get("INTERBRANCH_TRANSFER", Decimal("0.00")), Decimal("0.00"))
         self.assertEqual(accounts["CAPITAL"], Decimal("23100000.00"))
         self.assertEqual(accounts["EXPENSES"], Decimal("280000.00"))
         self.assertEqual(accounts["SALES"], Decimal("0.00"))

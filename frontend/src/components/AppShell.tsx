@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   BarChart3,
   BookOpen,
@@ -7,6 +7,7 @@ import {
   ChevronLeft,
   ChevronRight,
   Landmark,
+  Layers,
   LayoutDashboard,
   Menu,
   Package,
@@ -285,6 +286,57 @@ export const AppShell: React.FC = () => {
   const [activeTabId, setActiveTabId] = useState<string>('dashboard');
   const [dirtyTabs, setDirtyTabs] = useState<Record<string, boolean>>({});
   const [pendingCloseTabId, setPendingCloseTabId] = useState<string | null>(null);
+  const [tabsMenuOpen, setTabsMenuOpen] = useState(false);
+  const tabsScrollRef = useRef<HTMLDivElement>(null);
+  const tabsMenuRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    const el = tabsScrollRef.current;
+    if (!el) return;
+    const activeEl = el.querySelector<HTMLElement>('.tab-item.active');
+    if (activeEl) {
+      activeEl.scrollIntoView({ inline: 'nearest', block: 'nearest', behavior: 'smooth' });
+    }
+  }, [activeTabId, openTabs.length]);
+
+  useEffect(() => {
+    if (!tabsMenuOpen) return;
+    const onDown = (e: MouseEvent) => {
+      if (tabsMenuRef.current && !tabsMenuRef.current.contains(e.target as Node)) {
+        setTabsMenuOpen(false);
+      }
+    };
+    document.addEventListener('mousedown', onDown);
+    return () => document.removeEventListener('mousedown', onDown);
+  }, [tabsMenuOpen]);
+
+  const scrollTabs = useCallback(
+    (direction: 'prev' | 'next') => {
+      const el = tabsScrollRef.current;
+      if (!el) return;
+      const step = 240;
+      const signed =
+        dir === 'rtl'
+          ? direction === 'next'
+            ? -step
+            : step
+          : direction === 'next'
+          ? step
+          : -step;
+      el.scrollBy({ left: signed, behavior: 'smooth' });
+    },
+    [dir]
+  );
+
+  const closeOtherTabs = useCallback(() => {
+    setDirtyTabs((prev) => {
+      const next: Record<string, boolean> = {};
+      if (prev[activeTabId]) next[activeTabId] = true;
+      return next;
+    });
+    setOpenTabs((prev) => prev.filter((item) => item.id === 'dashboard' || item.id === activeTabId));
+    setTabsMenuOpen(false);
+  }, [activeTabId]);
 
   useEffect(() => {
     const mq = window.matchMedia('(max-width: 767px)');
@@ -1102,46 +1154,134 @@ export const AppShell: React.FC = () => {
           </div>
         </header>
 
-        {/* Desktop-only internal Tabs bar (each sub-item has its own independent tab) */}
+        {/* Desktop-only internal Tabs bar (smooth scroll + arrows + open tabs menu + close others) */}
         {!isMobile && (
-          <div className="tabs-bar" role="tablist" data-testid="desktop-tabs-bar">
-            {openTabs.map((tab) => {
-              const isActive = activeTabId === tab.id;
-              const isTabDirty = Boolean(dirtyTabs[tab.id]);
-              return (
-                <div
-                  key={tab.id}
-                  role="tab"
-                  aria-selected={isActive}
-                  className={`tab-item ${isActive ? 'active' : ''}`}
-                  onClick={() => setActiveTabId(tab.id)}
-                  data-testid={`tab-${tab.id}`}
-                >
-                  <span>{getTabLabel(tab)}</span>
-                  {isTabDirty && (
-                    <span
-                      className="tab-dirty-dot"
-                      title={t('tabs.unsavedIndicator')}
-                      aria-label={t('tabs.unsavedIndicator')}
-                    />
-                  )}
-                  {tab.id !== 'dashboard' && (
-                    <button
-                      type="button"
-                      className="tab-close"
-                      aria-label={t('tabs.close')}
-                      data-testid={`close-tab-${tab.id}`}
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        requestCloseTab(tab.id);
-                      }}
-                    >
-                      <X size={14} />
-                    </button>
-                  )}
+          <div className="tabs-bar-shell" data-testid="desktop-tabs-bar">
+            <button
+              type="button"
+              className="tabs-nav-btn"
+              onClick={() => scrollTabs('prev')}
+              aria-label={t('tabs.scrollPrev')}
+              title={t('tabs.scrollPrev')}
+              data-testid="tabs-scroll-prev"
+            >
+              {dir === 'rtl' ? <ChevronRight size={15} /> : <ChevronLeft size={15} />}
+            </button>
+
+            <div className="tabs-bar" role="tablist" ref={tabsScrollRef}>
+              {openTabs.map((tab) => {
+                const isActive = activeTabId === tab.id;
+                const isTabDirty = Boolean(dirtyTabs[tab.id]);
+                return (
+                  <div
+                    key={tab.id}
+                    role="tab"
+                    aria-selected={isActive}
+                    className={`tab-item ${isActive ? 'active' : ''}`}
+                    onClick={() => setActiveTabId(tab.id)}
+                    data-testid={`tab-${tab.id}`}
+                  >
+                    <span>{getTabLabel(tab)}</span>
+                    {isTabDirty && (
+                      <span
+                        className="tab-dirty-dot"
+                        title={t('tabs.unsavedIndicator')}
+                        aria-label={t('tabs.unsavedIndicator')}
+                      />
+                    )}
+                    {tab.id !== 'dashboard' && (
+                      <button
+                        type="button"
+                        className="tab-close"
+                        aria-label={t('tabs.close')}
+                        data-testid={`close-tab-${tab.id}`}
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          requestCloseTab(tab.id);
+                        }}
+                      >
+                        <X size={14} />
+                      </button>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
+
+            <button
+              type="button"
+              className="tabs-nav-btn"
+              onClick={() => scrollTabs('next')}
+              aria-label={t('tabs.scrollNext')}
+              title={t('tabs.scrollNext')}
+              data-testid="tabs-scroll-next"
+            >
+              {dir === 'rtl' ? <ChevronLeft size={15} /> : <ChevronRight size={15} />}
+            </button>
+
+            <div className="tabs-menu-wrap" ref={tabsMenuRef}>
+              <button
+                type="button"
+                className={`tabs-menu-trigger ${tabsMenuOpen ? 'active' : ''}`}
+                onClick={() => setTabsMenuOpen((prev) => !prev)}
+                aria-haspopup="menu"
+                aria-expanded={tabsMenuOpen}
+                title={t('tabs.openTabsMenu')}
+                data-testid="tabs-menu-trigger"
+              >
+                <Layers size={14} />
+                <span className="tabs-count-pill">{openTabs.length}</span>
+                <ChevronDown size={13} />
+              </button>
+
+              {tabsMenuOpen && (
+                <div className="tabs-menu-popover" role="menu" data-testid="tabs-menu-popover">
+                  <div className="tabs-menu-head">
+                    <span>{t('tabs.openTabsTitle', { count: openTabs.length })}</span>
+                    {openTabs.length > 1 && (
+                      <button
+                        type="button"
+                        className="tabs-close-others-btn"
+                        onClick={closeOtherTabs}
+                        data-testid="tabs-close-others"
+                      >
+                        {t('tabs.closeOthers')}
+                      </button>
+                    )}
+                  </div>
+                  <div className="tabs-menu-list">
+                    {openTabs.map((tab) => {
+                      const isActive = activeTabId === tab.id;
+                      return (
+                        <div
+                          key={tab.id}
+                          className={`tabs-menu-item ${isActive ? 'active' : ''}`}
+                          onClick={() => {
+                            setActiveTabId(tab.id);
+                            setTabsMenuOpen(false);
+                          }}
+                        >
+                          <span className="tabs-menu-item-label">{getTabLabel(tab)}</span>
+                          {tab.id !== 'dashboard' && (
+                            <button
+                              type="button"
+                              className="tab-close"
+                              aria-label={t('tabs.close')}
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                requestCloseTab(tab.id);
+                              }}
+                            >
+                              <X size={13} />
+                            </button>
+                          )}
+                        </div>
+                      );
+                    })}
+                  </div>
                 </div>
-              );
-            })}
+              )}
+            </div>
           </div>
         )}
 

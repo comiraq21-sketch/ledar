@@ -719,8 +719,37 @@ export const BackupSecurityView: React.FC = () => {
 };
 
 // =========================================================================
-// Immutable Audit Log View (Search, Filter, Export)
+// Immutable Audit Log View (Search, Filter, Export) — 100% Localized
 // =========================================================================
+const AUDIT_FILTER_ACTIONS = [
+  'LOGIN_SUCCESS',
+  'LOGIN_FAILED',
+  'SALE_CREATED',
+  'SALE_POSTED',
+  'SALE_CANCELLED',
+  'SALE_RETURN_POSTED',
+  'PURCHASE_POSTED',
+  'PURCHASE_RETURN_POSTED',
+  'JOURNAL_CREATED',
+  'JOURNAL_POSTED',
+  'JOURNAL_REVERSED',
+  'VOUCHER_POSTED',
+  'EXPENSE_POSTED',
+  'DISCOUNT_VOUCHER_POSTED',
+  'DISCOUNT_VOUCHER_CANCELLED',
+  'CONTACTS_IMPORTED',
+  'CONTACTS_IMPORT_ROLLED_BACK',
+  'STOCK_TRANSFER_POSTED',
+  'STOCK_ADJUSTMENT_POSTED',
+  'PERMISSIONS_UPDATED',
+  'ROLE_CREATED',
+  'ROLE_UPDATED',
+  'MEMBERSHIP_UPDATED',
+  'EXCHANGE_RATE_UPDATED',
+  'SUBSCRIPTION_UPDATED',
+  'BACKUP_CREATED',
+];
+
 export const AuditLogEnhancedView: React.FC = () => {
   const { t, dir } = useI18n();
   const { session } = useAuth();
@@ -729,6 +758,54 @@ export const AuditLogEnhancedView: React.FC = () => {
   const [actionFilter, setActionFilter] = useState('');
   const [dateFrom, setDateFrom] = useState('');
   const [dateTo, setDateTo] = useState('');
+
+  const translateAction = useCallback(
+    (action: string) => {
+      const normalized = String(action || '').trim().toUpperCase().replace(/\./g, '_');
+      const key = `audit.actions.${normalized}`;
+      const res = t(key);
+      if (res && res !== key) return res;
+      return t('audit.actions.OTHER');
+    },
+    [t]
+  );
+
+  const formatTargetDisplay = useCallback(
+    (log: AuditLogItem) => {
+      const rawType = String(log.target_type || '').trim();
+      const typeKey = rawType ? `audit.targets.${rawType}` : '';
+      const translatedType = typeKey ? t(typeKey) : '';
+      const typeLabel =
+        translatedType && translatedType !== typeKey
+          ? translatedType
+          : rawType
+          ? t('audit.targets.Record')
+          : '—';
+
+      const meta = (log.metadata && typeof log.metadata === 'object' ? log.metadata : {}) as Record<
+        string,
+        unknown
+      >;
+      const readableRef =
+        meta.invoice_number ||
+        meta.entry_number ||
+        meta.reversal_entry_number ||
+        meta.voucher_number ||
+        meta.document_number ||
+        meta.quotation_number ||
+        meta.batch_number ||
+        meta.role_name ||
+        meta.code ||
+        meta.name ||
+        meta.email ||
+        '';
+      if (readableRef) {
+        return `${typeLabel} — ${String(readableRef)}`;
+      }
+      return typeLabel;
+    },
+    [t]
+  );
 
   const load = useCallback(async () => {
     const qs = new URLSearchParams({ limit: '250' });
@@ -749,7 +826,12 @@ export const AuditLogEnhancedView: React.FC = () => {
 
   const handleExport = (out: 'excel' | 'print') => {
     const headers = [t('accounting.entry.date'), t('settingsP9.auditAction'), t('settingsP9.auditActor'), t('settingsP9.auditTarget')];
-    const rows = logs.map((l) => [l.created_at.slice(0, 19).replace('T', ' '), l.action, l.actor_email ?? '', `${l.target_type} ${l.target_id}`]);
+    const rows = logs.map((l) => [
+      l.created_at.slice(0, 19).replace('T', ' '),
+      translateAction(l.action),
+      l.actor_email ?? '—',
+      formatTargetDisplay(l),
+    ]);
     if (out === 'excel') exportTableToExcel('ledar-audit-log.csv', headers, rows);
     else printTableReport(t('settingsP9.auditTitle'), session?.active_company?.name ?? t('brand.name'), headers, rows, dir);
   };
@@ -767,12 +849,11 @@ export const AuditLogEnhancedView: React.FC = () => {
           <DateField value={dateTo} onChange={setDateTo} placeholder={t('ai.dateTo')} testId="audit-date-to" />
           <select className="select" style={{ width: 'auto' }} value={actionFilter} onChange={(e) => setActionFilter(e.target.value)}>
             <option value="">{t('settingsP9.allActions')}</option>
-            <option value="LOGIN_SUCCESS">LOGIN_SUCCESS</option>
-            <option value="EXCHANGE_RATE_UPDATED">EXCHANGE_RATE_UPDATED</option>
-            <option value="SUBSCRIPTION_UPDATED">SUBSCRIPTION_UPDATED</option>
-            <option value="BACKUP_CREATED">BACKUP_CREATED</option>
-            <option value="MEMBERSHIP_UPDATED">MEMBERSHIP_UPDATED</option>
-            <option value="VOUCHER_POSTED">VOUCHER_POSTED</option>
+            {AUDIT_FILTER_ACTIONS.map((act) => (
+              <option key={act} value={act}>
+                {translateAction(act)}
+              </option>
+            ))}
           </select>
           <TableToolbarActions onExportExcel={() => handleExport('excel')} onPrintPdf={() => handleExport('print')} testIdPrefix="audit" />
         </div>
@@ -793,9 +874,14 @@ export const AuditLogEnhancedView: React.FC = () => {
               {logs.map((l) => (
                 <tr key={l.id}>
                   <td dir="ltr">{l.created_at.slice(0, 19).replace('T', ' ')}</td>
-                  <td><span className="pill-badge pill-teal">{l.action}</span></td>
+                  <td><span className="pill-badge pill-teal">{translateAction(l.action)}</span></td>
                   <td dir="ltr">{l.actor_email ?? '—'}</td>
-                  <td dir="ltr"><FileText size={12} style={{ marginInlineEnd: 4 }} />{l.target_type} {l.target_id ? `#${String(l.target_id).slice(0, 8)}` : ''}</td>
+                  <td>
+                    <span style={{ display: 'inline-flex', alignItems: 'center', gap: 5 }}>
+                      <FileText size={13} color="#64748b" />
+                      <span>{formatTargetDisplay(l)}</span>
+                    </span>
+                  </td>
                 </tr>
               ))}
             </tbody>
@@ -805,10 +891,11 @@ export const AuditLogEnhancedView: React.FC = () => {
           {logs.slice(0, 30).map((l) => (
             <div key={l.id} className="mobile-data-card">
               <div className="mobile-card-top">
-                <span className="pill-badge pill-teal">{l.action}</span>
+                <span className="pill-badge pill-teal">{translateAction(l.action)}</span>
                 <span dir="ltr" style={{ fontSize: 11.5, color: '#64748b' }}>{l.created_at.slice(0, 16).replace('T', ' ')}</span>
               </div>
               <div style={{ fontSize: 12.5, color: '#0b2142', fontWeight: 600 }} dir="ltr">{l.actor_email ?? '—'}</div>
+              <div style={{ fontSize: 12, color: '#475569', marginTop: 4 }}>{formatTargetDisplay(l)}</div>
             </div>
           ))}
         </div>

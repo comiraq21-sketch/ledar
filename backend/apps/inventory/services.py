@@ -1,7 +1,7 @@
 from datetime import date
 from decimal import Decimal, ROUND_HALF_UP
 from django.db import IntegrityError, transaction
-from django.db.models import Q, Sum
+from django.db.models import Case, DecimalField, F, Q, Sum, Value, When
 from django.utils import timezone
 from apps.accounting.models import Account, JournalEntry, JournalLine
 from apps.accounting.services import ChartOfAccountsService, JournalEntryService
@@ -213,25 +213,41 @@ class WarehouseService:
         warehouses = list(qs)
         wh_ids = [w.id for w in warehouses]
 
-        # Compute net quantity & weighted-avg value per warehouse from StockMovement
-        exact_cost_map = InventoryAnalyticsService.compute_exact_weighted_average_costs(company=company)
+        # Compute net quantity & exact movement cost value per warehouse from StockMovement (matches GL 1104)
         agg = (
             StockMovement.objects.for_company(company)
             .filter(warehouse_id__in=wh_ids)
             .values("warehouse_id", "product_id")
-            .annotate(q_in=Sum("quantity_in"), q_out=Sum("quantity_out"))
+            .annotate(
+                q_in=Sum("quantity_in"),
+                q_out=Sum("quantity_out"),
+                v_in=Sum(
+                    Case(
+                        When(quantity_in__gt=ZERO_QTY, then=F("total_cost_iqd")),
+                        default=Value(ZERO),
+                        output_field=DecimalField(max_digits=18, decimal_places=2),
+                    )
+                ),
+                v_out=Sum(
+                    Case(
+                        When(quantity_out__gt=ZERO_QTY, then=F("total_cost_iqd")),
+                        default=Value(ZERO),
+                        output_field=DecimalField(max_digits=18, decimal_places=2),
+                    )
+                ),
+            )
         )
         qty_by_wh: dict = {}
         val_by_wh: dict = {}
         sku_by_wh: dict = {}
         for row in agg:
             net = (row["q_in"] or ZERO_QTY) - (row["q_out"] or ZERO_QTY)
+            net_val = (row["v_in"] or ZERO) - (row["v_out"] or ZERO)
             wid = row["warehouse_id"]
             qty_by_wh[wid] = qty_by_wh.get(wid, ZERO_QTY) + net
+            val_by_wh[wid] = val_by_wh.get(wid, ZERO) + net_val
             if net > ZERO_QTY:
                 sku_by_wh[wid] = sku_by_wh.get(wid, 0) + 1
-                unit_cost = exact_cost_map.get(row["product_id"], ZERO)
-                val_by_wh[wid] = val_by_wh.get(wid, ZERO) + (net * unit_cost).quantize(TWO_PLACES, rounding=ROUND_HALF_UP)
 
         return [
             {
@@ -510,22 +526,44 @@ class ProductService:
             StockMovement.objects.for_company(company)
             .filter(warehouse_id__in=wh_ids)
             .values("product_id", "warehouse_id")
-            .annotate(q_in=Sum("quantity_in"), q_out=Sum("quantity_out"))
+            .annotate(
+                q_in=Sum("quantity_in"),
+                q_out=Sum("quantity_out"),
+                v_in=Sum(
+                    Case(
+                        When(quantity_in__gt=ZERO_QTY, then=F("total_cost_iqd")),
+                        default=Value(ZERO),
+                        output_field=DecimalField(max_digits=18, decimal_places=2),
+                    )
+                ),
+                v_out=Sum(
+                    Case(
+                        When(quantity_out__gt=ZERO_QTY, then=F("total_cost_iqd")),
+                        default=Value(ZERO),
+                        output_field=DecimalField(max_digits=18, decimal_places=2),
+                    )
+                ),
+            )
         )
         stock_map: dict = {}
+        val_map: dict = {}
         for row in agg:
             net = (row["q_in"] or ZERO_QTY) - (row["q_out"] or ZERO_QTY)
+            net_val = (row["v_in"] or ZERO) - (row["v_out"] or ZERO)
             stock_map[(row["product_id"], row["warehouse_id"])] = net
+            val_map[(row["product_id"], row["warehouse_id"])] = net_val
 
         total_inventory_value = ZERO
         items = []
         for p in products:
             wh_stocks = []
             total_qty = ZERO_QTY
+            stock_value = ZERO
             has_low = False
             for w in warehouses:
                 q = stock_map.get((p.id, w.id), ZERO_QTY)
                 total_qty += q
+                stock_value += val_map.get((p.id, w.id), ZERO)
                 if p.reorder_level > ZERO_QTY and q <= p.reorder_level:
                     has_low = True
                 wh_stocks.append(
@@ -538,8 +576,7 @@ class ProductService:
                 )
 
             avg_cost = avg_costs.get(p.id, ZERO)
-            exact_cost = exact_costs.get(p.id, ZERO)
-            stock_value = (total_qty * exact_cost).quantize(TWO_PLACES, rounding=ROUND_HALF_UP)
+            stock_value = stock_value.quantize(TWO_PLACES, rounding=ROUND_HALF_UP)
             total_inventory_value += stock_value
 
             stock_status = InventoryAnalyticsService.evaluate_stock_status(
@@ -1103,7 +1140,85 @@ class InventoryMovementService:
             company=company, doc_type=InventoryDocument.DocType.TRANSFER, doc_date=doc_date
         )
         now = timezone.now()
-        # Transfers do NOT create a sales entry or change company totals
+        total_transfer_value = sum((lt for _, _, _, lt in prepared), ZERO).quantize(TWO_PLACES, rounding=ROUND_HALF_UP)
+
+        # Inter-branch transfers post balanced branch-to-branch GL entries so each branch's GL 1104 matches its stock
+        src_je = None
+        if src_wh.branch_id != dst_wh.branch_id and total_transfer_value > ZERO:
+            ChartOfAccountsService.ensure_default_chart(company=company, actor=actor)
+            inv_acc = Account.objects.for_company(company).get(system_code="INVENTORY")
+            parent_ca = Account.objects.for_company(company).filter(system_code="CURRENT_ASSETS").first()
+            ib_acc, _ = Account.objects.get_or_create(
+                company=company,
+                system_code="INTERBRANCH_TRANSFER",
+                defaults={
+                    "code": "1199",
+                    "name": "تحويلات مخزنية بين الفروع",
+                    "parent": parent_ca,
+                    "account_type": Account.AccountType.ASSET,
+                    "normal_balance": Account.NormalBalance.DEBIT,
+                    "is_postable": True,
+                    "is_active": True,
+                    "is_system": True,
+                },
+            )
+            src_je = JournalEntryService.create_system_entry(
+                company=company,
+                branch=src_wh.branch,
+                entry_date=doc_date,
+                currency="IQD",
+                entry_type=JournalEntry.EntryType.MANUAL,
+                description=f"تحويل مخزني صادر إلى {dst_wh.branch.name} — {doc_num}",
+                source_module="INVENTORY",
+                source_reference=doc_num,
+                lines=[
+                    {
+                        "account_id": str(ib_acc.id),
+                        "movement_type": JournalLine.MovementType.ADJUSTMENT,
+                        "debit": str(total_transfer_value),
+                        "credit": "0.00",
+                        "description": f"{doc_num} — صادر إلى {dst_wh.name}",
+                    },
+                    {
+                        "account_id": str(inv_acc.id),
+                        "movement_type": JournalLine.MovementType.ADJUSTMENT,
+                        "debit": "0.00",
+                        "credit": str(total_transfer_value),
+                        "description": f"{doc_num} — خروج من {src_wh.name}",
+                    },
+                ],
+                actor=actor,
+                request=request,
+            )
+            JournalEntryService.create_system_entry(
+                company=company,
+                branch=dst_wh.branch,
+                entry_date=doc_date,
+                currency="IQD",
+                entry_type=JournalEntry.EntryType.MANUAL,
+                description=f"تحويل مخزني وارد من {src_wh.branch.name} — {doc_num}",
+                source_module="INVENTORY",
+                source_reference=doc_num,
+                lines=[
+                    {
+                        "account_id": str(inv_acc.id),
+                        "movement_type": JournalLine.MovementType.ADJUSTMENT,
+                        "debit": str(total_transfer_value),
+                        "credit": "0.00",
+                        "description": f"{doc_num} — دخول إلى {dst_wh.name}",
+                    },
+                    {
+                        "account_id": str(ib_acc.id),
+                        "movement_type": JournalLine.MovementType.ADJUSTMENT,
+                        "debit": "0.00",
+                        "credit": str(total_transfer_value),
+                        "description": f"{doc_num} — وارد من {src_wh.name}",
+                    },
+                ],
+                actor=actor,
+                request=request,
+            )
+
         doc = InventoryDocument.objects.create(
             company=company,
             branch=src_wh.branch,
@@ -1115,7 +1230,7 @@ class InventoryMovementService:
             status=InventoryDocument.Status.POSTED,
             notes=(notes or "").strip(),
             reference_key=(reference_key or "").strip(),
-            journal_entry=None,
+            journal_entry=src_je,
             created_by=actor,
             approved_by=actor,
             approved_at=now,

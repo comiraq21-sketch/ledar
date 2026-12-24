@@ -538,6 +538,12 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
                     <td>{t('reports.salesReturns')}</td>
                     <td dir="ltr" className="num-cell" style={{ color: '#dc2626' }}>({formatDecimalString(data.sales_returns, true)})</td>
                   </tr>
+                  {Number(data.sales_allowances ?? 0) !== 0 && (
+                    <tr>
+                      <td>{t('reports.salesAllowances')}</td>
+                      <td dir="ltr" className="num-cell" style={{ color: '#dc2626' }}>({formatDecimalString(data.sales_allowances, true)})</td>
+                    </tr>
+                  )}
                   <tr style={{ background: '#f8fafc', fontWeight: 800 }}>
                     <td>{t('reports.netSales')}</td>
                     <td dir="ltr" className="num-cell">{formatDecimalString(data.net_sales, true)}</td>

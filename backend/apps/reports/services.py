@@ -308,6 +308,7 @@ class ReportsService:
 
         gross_sales = ZERO
         sales_returns = ZERO
+        sales_allowances = ZERO
         other_revenue = ZERO
         cogs = ZERO
         total_opex_gl = ZERO
@@ -331,7 +332,7 @@ class ReportsService:
                         if dr > ZERO:
                             sales_returns += dr
                 elif sys_code == "SALES_ALLOWANCES":
-                    sales_returns += dr - cr
+                    sales_allowances += dr - cr
                 else:
                     other_revenue += cr - dr
             elif ln.account.account_type == Account.AccountType.EXPENSE:
@@ -392,7 +393,7 @@ class ReportsService:
                 }
             )
 
-        net_sales = gross_sales - sales_returns
+        net_sales = gross_sales - sales_returns - sales_allowances
         gross_profit = net_sales + other_revenue - cogs
         net_profit = gross_profit - total_opex_gl
 
@@ -404,6 +405,7 @@ class ReportsService:
             "branch_id": _branch_id_display(eff_branch_ids),
             "gross_sales": _q2(gross_sales),
             "sales_returns": _q2(sales_returns),
+            "sales_allowances": _q2(sales_allowances),
             "net_sales": _q2(net_sales),
             "other_revenue": _q2(other_revenue),
             "cogs": _q2(cogs),
@@ -727,16 +729,9 @@ class ReportsService:
             warehouse_id=warehouse_id,
             category_id=category_id,
             search=search,
+            branch_ids=eff_branch_ids,
         )
         warehouses = data["warehouses"]
-        if eff_branch_ids is not None:
-            branch_wh_ids = set(
-                str(wid)
-                for wid in Warehouse.objects.for_company(company)
-                .filter(branch_id__in=eff_branch_ids)
-                .values_list("id", flat=True)
-            )
-            warehouses = [w for w in warehouses if w["id"] in branch_wh_ids]
         allowed_wh_ids = {w["id"] for w in warehouses}
 
         products = []
@@ -746,12 +741,7 @@ class ReportsService:
         for p in data["products"]:
             wh_stocks = [ws for ws in p["warehouse_stocks"] if ws["warehouse_id"] in allowed_wh_ids]
             qty_sum = sum((Decimal(str(ws["quantity"])) for ws in wh_stocks), ZERO)
-            avg_cost = Decimal(str(p["average_cost_iqd"]))
-            val = (
-                Decimal(str(p["total_value_iqd"]))
-                if eff_branch_ids is None
-                else (qty_sum * avg_cost).quantize(TWO_PLACES, rounding=ROUND_HALF_UP)
-            )
+            val = Decimal(str(p["total_value_iqd"]))
             reorder = Decimal(str(p.get("reorder_level", "0")))
             wh_qtys = [Decimal(str(ws["quantity"])) for ws in wh_stocks]
             computed_status = InventoryAnalyticsService.evaluate_stock_status(qty_sum, reorder, wh_qtys)
@@ -1030,15 +1020,18 @@ class ReportsService:
             branch_view_mode=branch_view_mode,
         )
 
-        # 1) System account balances (Sales, AR, AP) + Sales Chart series from exact same posted+reversed journal lines
+        # 1) System account balances (Sales, Sales Allowances, AR, AP) + Sales Chart series
+        #    Single source of truth matching Sales Report & P&L Net Sales
         sys_accounts = {
             a.system_code: a
             for a in Account.objects.for_company(company).filter(
-                system_code__in=["SALES", "AR", "AP"]
+                system_code__in=["SALES", "SALES_ALLOWANCES", "AR", "AP"]
             )
         }
-        acc_balances = {"SALES": ZERO, "AR": ZERO, "AP": ZERO}
+        acc_balances = {"SALES": ZERO, "SALES_ALLOWANCES": ZERO, "AR": ZERO, "AP": ZERO}
         acc_balances_usd = {"AR": ZERO, "AP": ZERO}
+        sales_gross_iqd = ZERO
+        sales_returns_iqd = ZERO
         sales_by_date: dict[str, dict] = {}
         if sys_accounts:
             lines_qs = JournalLine.objects.filter(
@@ -1062,6 +1055,13 @@ class ReportsService:
                 if code in acc_balances_usd and ln.entry.currency == Currency.USD:
                     acc_balances_usd[code] += delta_native
                 if code == "SALES":
+                    if ln.entry.entry_type == JournalEntry.EntryType.REVERSAL:
+                        sales_gross_iqd += ln.credit_iqd - ln.debit_iqd
+                    else:
+                        if ln.credit_iqd > ZERO:
+                            sales_gross_iqd += ln.credit_iqd
+                        if ln.debit_iqd > ZERO:
+                            sales_returns_iqd += ln.debit_iqd
                     d_key = ln.entry.entry_date.isoformat()
                     if d_key not in sales_by_date:
                         sales_by_date[d_key] = {
@@ -1072,6 +1072,17 @@ class ReportsService:
                         }
                     sales_by_date[d_key]["total_iqd"] += delta
                     sales_by_date[d_key]["count"] += 1
+                elif code == "SALES_ALLOWANCES":
+                    d_key = ln.entry.entry_date.isoformat()
+                    if d_key not in sales_by_date:
+                        sales_by_date[d_key] = {
+                            "date": d_key,
+                            "total_iqd": ZERO,
+                            "total_usd": ZERO,
+                            "count": 0,
+                        }
+                    # SALES_ALLOWANCES is a contra-revenue (debit normal): reduces net sales
+                    sales_by_date[d_key]["total_iqd"] -= (ln.debit_iqd - ln.credit_iqd)
 
         # 2) Purchases total from posted / partially returned PurchaseInvoice documents
         pur_qs = PurchaseInvoice.objects.for_company(company).exclude(
@@ -1126,7 +1137,9 @@ class ReportsService:
                     }
                 )
 
-        sales_total_iqd = acc_balances["SALES"]
+        # Net Sales = SALES (credit-debit) - SALES_ALLOWANCES (debit-credit)
+        sales_allowances_iqd = acc_balances["SALES_ALLOWANCES"]
+        sales_total_iqd = acc_balances["SALES"] - sales_allowances_iqd
         sales_series = [
             {
                 "date": item["date"],
@@ -1283,7 +1296,10 @@ class ReportsService:
         return {
             "branch_id": _branch_id_display(eff_branch_ids),
             "kpis": {
-                "sales_iqd": _q2(acc_balances["SALES"]),
+                "sales_iqd": _q2(sales_total_iqd),
+                "sales_gross_iqd": _q2(sales_gross_iqd),
+                "sales_returns_iqd": _q2(sales_returns_iqd),
+                "sales_allowances_iqd": _q2(sales_allowances_iqd),
                 "sales_label": sys_accounts["SALES"].name if "SALES" in sys_accounts else None,
                 "purchases_iqd": _q2(purchases_iqd),
                 "purchases_usd": _q2(purchases_usd),

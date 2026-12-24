@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { MoreVertical } from 'lucide-react';
+import { useI18n } from '../i18n/I18nContext';
 
 export type ActionTone = 'navy' | 'teal' | 'blue' | 'amber' | 'green' | 'red' | 'purple' | 'gray';
 
@@ -23,6 +24,7 @@ interface RowActionsProps {
 }
 
 export const RowActions: React.FC<RowActionsProps> = ({ actions, rowTestId }) => {
+  const { t } = useI18n();
   const visible = actions.filter((a) => !a.hidden);
   const [open, setOpen] = useState(false);
   const [menuStyle, setMenuStyle] = useState<React.CSSProperties>({
@@ -137,7 +139,8 @@ export const RowActions: React.FC<RowActionsProps> = ({ actions, rowTestId }) =>
         className={`row-act-trigger ${open ? 'active' : ''}`}
         aria-haspopup="menu"
         aria-expanded={open}
-        aria-label="Actions"
+        aria-label={t('tableActions.column')}
+        title={t('tableActions.column')}
         onClick={(e) => {
           e.stopPropagation();
           setOpen((prev) => !prev);

@@ -739,12 +739,11 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
             <div className="dash-widget-head-end">
               <span
                 className={`pill-badge ${(summary?.low_stock.count ?? 0) > 0 ? 'pill-red' : 'pill-green'}`}
+                data-testid="dashboard-low-stock-badge"
               >
                 {(summary?.low_stock.count ?? 0) > 0
                   ? t('dashboard.lowStockCount', { count: summary?.low_stock.count ?? 0 })
-                  : t('dashboard.activeProductsCount', {
-                      count: summary?.low_stock.total_active_products ?? 0,
-                    })}
+                  : t('dashboard.noLowStock')}
               </span>
               <NavArrow size={15} className="dash-link-arrow" />
             </div>
@@ -752,14 +751,9 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
 
           <div className="dash-widget-list">
             {!summary || summary.low_stock.items.length === 0 ? (
-              <div className="dash-healthy-stock-box">
+              <div className="dash-healthy-stock-box" data-testid="dashboard-low-stock-empty">
                 <CheckCircle2 size={30} color="#059669" />
-                <div className="dash-healthy-title">{t('dashboard.allStockHealthy')}</div>
-                <div className="dash-healthy-sub">
-                  {t('dashboard.activeProductsCount', {
-                    count: summary?.low_stock.total_active_products ?? 0,
-                  })}
-                </div>
+                <div className="dash-healthy-title">{t('dashboard.noLowStock')}</div>
               </div>
             ) : (
               summary.low_stock.items.map((item) => (

@@ -598,10 +598,16 @@ export function renderSalesInvoiceDocument(
       logoRawSrc
     );
     if (!hasStatusToken && invoice.status_label) {
+      const safeStatus = escapeHtmlText(invoice.status_label);
       rendered = rendered.replace(
-        /(مدفوعة جزئياً|مدفوعة جزئيا|مدفوعة بالكامل|Partially Paid)/gi,
-        escapeHtmlText(invoice.status_label)
+        /(مدفوعة جزئياً|مدفوعة جزئيا|مدفوعة بالكامل|مرحّلة|مرحلة|مؤكدة|Partially Paid|Posted|Paid)/gi,
+        safeStatus
       );
+      if (!rendered.includes(safeStatus)) {
+        rendered = `<div class="ledar-invoice-status-strip" style="display:flex;justify-content:flex-end;align-items:center;margin-bottom:6px"><span style="display:inline-block;padding:3px 12px;border-radius:999px;font-size:11.5px;font-weight:800;background:${cfg.primary_color};color:#fff;border:1px solid ${cfg.accent_color}">${escapeHtmlText(
+          labels.status
+        )}: ${safeStatus}</span></div>${rendered}`;
+      }
     }
     if (cfg.header_note && !hasHeaderNoteToken) {
       rendered = `<div style="text-align:center;font-weight:700;color:${cfg.accent_color};padding:6px 10px;border-bottom:1px dashed #cbd5e1;margin-bottom:8px">${escapeHtmlText(
@@ -1252,10 +1258,16 @@ export function renderThermalSalesReceiptDocument(
       logoRawSrc
     );
     if (!hasStatusToken && invoice.status_label) {
+      const safeStatus = escapeHtmlText(invoice.status_label);
       rendered = rendered.replace(
-        /(مدفوعة جزئياً|مدفوعة جزئيا|مدفوعة بالكامل|Partially Paid)/gi,
-        escapeHtmlText(invoice.status_label)
+        /(مدفوعة جزئياً|مدفوعة جزئيا|مدفوعة بالكامل|مرحّلة|مرحلة|مؤكدة|Partially Paid|Posted|Paid)/gi,
+        safeStatus
       );
+      if (!rendered.includes(safeStatus)) {
+        rendered = `<div class="ledar-invoice-status-strip" style="display:flex;justify-content:flex-end;align-items:center;margin-bottom:6px"><span style="display:inline-block;padding:3px 12px;border-radius:999px;font-size:11.5px;font-weight:800;background:${cfg.primary_color};color:#fff;border:1px solid ${cfg.accent_color}">${escapeHtmlText(
+          labels.status
+        )}: ${safeStatus}</span></div>${rendered}`;
+      }
     }
     const hasThermalHeaderNoteToken = /\{\{\s*(header_note|header_text)\s*\}\}/i.test(
       cfg.external_template_html
