@@ -12,6 +12,7 @@ import type {
 import { ProductThumbnail } from '../../components/ProductThumbnail';
 import { RowActions } from '../../components/RowActions';
 import { SearchCombobox } from '../../components/SearchCombobox';
+import { DocumentStatusFilter, matchesDocumentStatusFilter } from '../../components/DocumentStatusFilter';
 import { TableToolbarActions } from '../../components/TableToolbarActions';
 import { useAuth } from '../../context/AuthContext';
 import { useI18n } from '../../i18n/I18nContext';
@@ -36,6 +37,7 @@ export const SalesReturnsView: React.FC<SalesSubViewNavProps> = ({
   const canReturn = hasPermission('sales.return_cancel');
 
   const [returns, setReturns] = useState<SalesReturnItem[]>([]);
+  const [returnStatusFilter, setReturnStatusFilter] = useState('ACTIVE');
   const [invoices, setInvoices] = useState<SalesInvoiceItem[]>([]);
   const [selectedInv, setSelectedInv] = useState<SalesInvoiceItem | null>(null);
   const [settlement, setSettlement] = useState<'CASH' | 'AR_CREDIT'>('CASH');
@@ -199,7 +201,14 @@ export const SalesReturnsView: React.FC<SalesSubViewNavProps> = ({
       )}
 
       <div className="ref-card">
-        <div style={{ padding: '12px 16px', display: 'flex', justifyContent: 'flex-end', borderBottom: '1px solid #eef2f6' }}>
+        <div style={{ padding: '12px 16px', display: 'flex', flexWrap: 'wrap', gap: 10, justifyContent: 'space-between', alignItems: 'center', borderBottom: '1px solid #eef2f6' }}>
+          <DocumentStatusFilter
+            value={returnStatusFilter}
+            onChange={setReturnStatusFilter}
+            cancelledCount={returns.filter((r) => ((r as { status?: string }).status || 'POSTED') === 'CANCELLED').length}
+            testIdPrefix="sales-returns"
+            extraOptions={[{ value: 'POSTED', label: t('sales.invoices.statuses.POSTED') }]}
+          />
           <TableToolbarActions
             onExportExcel={() =>
               exportTableToExcel(
@@ -235,7 +244,20 @@ export const SalesReturnsView: React.FC<SalesSubViewNavProps> = ({
               </tr>
             </thead>
             <tbody>
-              {returns.map((r) => (
+              {(() => {
+                const filtered = returns.filter((r) =>
+                  matchesDocumentStatusFilter((r as { status?: string }).status, returnStatusFilter)
+                );
+                if (filtered.length === 0) {
+                  return (
+                    <tr>
+                      <td colSpan={8} style={{ textAlign: 'center', padding: 20, color: 'var(--ledar-muted)' }}>
+                        {returnStatusFilter === 'CANCELLED' ? t('common.noCancelledDocs') : t('common.noData')}
+                      </td>
+                    </tr>
+                  );
+                }
+                return filtered.map((r) => (
                 <tr key={r.id}>
                   <td><span className="pill-doc" dir="ltr">{r.return_number}</span></td>
                   <td dir="ltr">{r.return_date}</td>
@@ -299,7 +321,8 @@ export const SalesReturnsView: React.FC<SalesSubViewNavProps> = ({
                     />
                   </td>
                 </tr>
-              ))}
+              ));
+              })()}
             </tbody>
           </table>
         </div>
@@ -593,19 +616,16 @@ export const QuotationsView: React.FC<{
             }
             testIdPrefix="quotations"
           />
-          <select
-            className="select"
-            style={{ width: 'auto' }}
+          <DocumentStatusFilter
             value={statusFilter}
-            onChange={(e) => setStatusFilter(e.target.value as 'ACTIVE' | 'ALL' | 'OPEN' | 'CONVERTED' | 'CANCELLED')}
-            data-testid="quotations-status-filter"
-          >
-            <option value="ACTIVE">{t('sales.invoices.filterActive')}</option>
-            <option value="ALL">{t('common.all')}</option>
-            <option value="OPEN">{t('sales.quotations.statuses.OPEN')}</option>
-            <option value="CONVERTED">{t('sales.quotations.statuses.CONVERTED')}</option>
-            <option value="CANCELLED">{t('sales.quotations.statuses.CANCELLED')}</option>
-          </select>
+            onChange={(val) => setStatusFilter(val as 'ACTIVE' | 'ALL' | 'OPEN' | 'CONVERTED' | 'CANCELLED')}
+            cancelledCount={quotations.filter((q) => q.status === 'CANCELLED').length}
+            testIdPrefix="quotations"
+            extraOptions={[
+              { value: 'OPEN', label: t('sales.quotations.statuses.OPEN') },
+              { value: 'CONVERTED', label: t('sales.quotations.statuses.CONVERTED') },
+            ]}
+          />
         </div>
         <div className="table-wrap" style={{ marginTop: 0 }}>
           <table className="navy-table">
@@ -620,13 +640,18 @@ export const QuotationsView: React.FC<{
               </tr>
             </thead>
             <tbody>
-              {quotations
-                .filter((q) => {
-                  if (statusFilter === 'ACTIVE') return q.status !== 'CANCELLED';
-                  if (statusFilter === 'ALL') return true;
-                  return q.status === statusFilter;
-                })
-                .map((q) => (
+              {(() => {
+                const filtered = quotations.filter((q) => matchesDocumentStatusFilter(q.status, statusFilter));
+                if (filtered.length === 0) {
+                  return (
+                    <tr>
+                      <td colSpan={6} style={{ textAlign: 'center', padding: 20, color: 'var(--ledar-muted)' }}>
+                        {statusFilter === 'CANCELLED' ? t('common.noCancelledDocs') : t('common.noData')}
+                      </td>
+                    </tr>
+                  );
+                }
+                return filtered.map((q) => (
                 <tr key={q.id}>
                   <td><span className="pill-doc" dir="ltr">{q.quotation_number}</span></td>
                   <td dir="ltr">{q.quotation_date}</td>
@@ -673,7 +698,8 @@ export const QuotationsView: React.FC<{
                     />
                   </td>
                 </tr>
-              ))}
+              ));
+              })()}
             </tbody>
           </table>
         </div>
@@ -691,6 +717,7 @@ export const CustomerReceiptsView: React.FC<SalesSubViewNavProps> = ({
   const canReceipt = hasPermission('sales.receipt');
 
   const [receipts, setReceipts] = useState<CustomerReceiptItem[]>([]);
+  const [receiptStatusFilter, setReceiptStatusFilter] = useState('ACTIVE');
   const [unpaidInvoices, setUnpaidInvoices] = useState<SalesInvoiceItem[]>([]);
   const [selectedCustomer, setSelectedCustomer] = useState('');
   const [selectedInv, setSelectedInv] = useState<SalesInvoiceItem | null>(null);
@@ -862,7 +889,14 @@ export const CustomerReceiptsView: React.FC<SalesSubViewNavProps> = ({
       )}
 
       <div className="ref-card">
-        <div style={{ padding: '12px 16px', display: 'flex', justifyContent: 'flex-end', borderBottom: '1px solid #eef2f6' }}>
+        <div style={{ padding: '12px 16px', display: 'flex', flexWrap: 'wrap', gap: 10, justifyContent: 'space-between', alignItems: 'center', borderBottom: '1px solid #eef2f6' }}>
+          <DocumentStatusFilter
+            value={receiptStatusFilter}
+            onChange={setReceiptStatusFilter}
+            cancelledCount={receipts.filter((r) => ((r as { status?: string }).status || 'POSTED') === 'CANCELLED').length}
+            testIdPrefix="customer-receipts"
+            extraOptions={[{ value: 'POSTED', label: t('sales.invoices.statuses.POSTED') }]}
+          />
           <TableToolbarActions
             onExportExcel={() =>
               exportTableToExcel(
@@ -897,7 +931,20 @@ export const CustomerReceiptsView: React.FC<SalesSubViewNavProps> = ({
               </tr>
             </thead>
             <tbody>
-              {receipts.map((r) => (
+              {(() => {
+                const filtered = receipts.filter((r) =>
+                  matchesDocumentStatusFilter((r as { status?: string }).status, receiptStatusFilter)
+                );
+                if (filtered.length === 0) {
+                  return (
+                    <tr>
+                      <td colSpan={7} style={{ textAlign: 'center', padding: 20, color: 'var(--ledar-muted)' }}>
+                        {receiptStatusFilter === 'CANCELLED' ? t('common.noCancelledDocs') : t('common.noData')}
+                      </td>
+                    </tr>
+                  );
+                }
+                return filtered.map((r) => (
                 <tr key={r.id}>
                   <td><span className="pill-doc" dir="ltr">{r.receipt_number}</span></td>
                   <td dir="ltr">{r.receipt_date}</td>
@@ -963,7 +1010,8 @@ export const CustomerReceiptsView: React.FC<SalesSubViewNavProps> = ({
                     />
                   </td>
                 </tr>
-              ))}
+              ));
+              })()}
             </tbody>
           </table>
         </div>

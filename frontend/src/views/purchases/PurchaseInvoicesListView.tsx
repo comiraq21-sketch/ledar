@@ -4,6 +4,7 @@ import { ApiError, apiRequest } from '../../api/client';
 import type { PurchaseInvoiceDetail, PurchaseInvoiceSummary } from '../../api/types';
 import { ConfirmActionDialog, type ConfirmActionConfig } from '../../components/ConfirmActionDialog';
 import { RowActions } from '../../components/RowActions';
+import { DocumentStatusFilter } from '../../components/DocumentStatusFilter';
 import { TableToolbarActions } from '../../components/TableToolbarActions';
 import { useAuth } from '../../context/AuthContext';
 import { useI18n } from '../../i18n/I18nContext';
@@ -216,31 +217,18 @@ export const PurchaseInvoicesListView: React.FC<PurchaseInvoicesListViewProps> =
               data-testid="purchase-invoices-search"
             />
           </div>
-          <select
-            className="select"
-            style={{ width: 'auto' }}
+          <DocumentStatusFilter
             value={statusFilter}
-            onChange={(e) => setStatusFilter(e.target.value)}
-            data-testid="purchase-invoices-status-filter"
-          >
-            <option value="ACTIVE">{t('sales.invoices.filterActive')}</option>
-            <option value="ALL">{t('common.all')}</option>
-            <option value="DRAFT">{t('purchases.invoices.statuses.DRAFT')}</option>
-            <option value="POSTED">{t('purchases.invoices.statuses.POSTED')}</option>
-            <option value="PARTIALLY_RETURNED">{t('purchases.invoices.statuses.PARTIALLY_RETURNED')}</option>
-            <option value="RETURNED">{t('purchases.invoices.statuses.RETURNED')}</option>
-            <option value="CANCELLED">{t('purchases.invoices.statuses.CANCELLED')}</option>
-          </select>
-          {((data?.invoices ?? []).filter((i) => i.status === 'CANCELLED').length > 0 && statusFilter !== 'CANCELLED') && (
-            <button
-              type="button"
-              className="pill-badge pill-red"
-              style={{ border: '1px solid #fecaca', cursor: 'pointer', padding: '6px 10px', fontSize: 12 }}
-              onClick={() => setStatusFilter('CANCELLED')}
-            >
-              {t('purchases.invoices.statuses.CANCELLED')} ({(data?.invoices ?? []).filter((i) => i.status === 'CANCELLED').length})
-            </button>
-          )}
+            onChange={setStatusFilter}
+            cancelledCount={(data?.invoices ?? []).filter((i) => i.status === 'CANCELLED').length}
+            testIdPrefix="purchase-invoices"
+            extraOptions={[
+              { value: 'DRAFT', label: t('purchases.invoices.statuses.DRAFT') },
+              { value: 'POSTED', label: t('purchases.invoices.statuses.POSTED') },
+              { value: 'PARTIALLY_RETURNED', label: t('purchases.invoices.statuses.PARTIALLY_RETURNED') },
+              { value: 'RETURNED', label: t('purchases.invoices.statuses.RETURNED') },
+            ]}
+          />
           <button
             type="button"
             className={`adv-search-btn ${advOpen || activeAdvCount > 0 ? 'active' : ''}`}

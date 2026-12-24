@@ -300,7 +300,8 @@
     "close": "إغلاق",
     "noResults": "لا توجد نتائج",
     "noData": "لا توجد بيانات",
-    "delete": "حذف"
+    "delete": "حذف",
+    "noCancelledDocs": "لا توجد مستندات ملغاة"
   },
   "accounting": {
     "subnav": {

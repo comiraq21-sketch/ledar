@@ -16,6 +16,7 @@ import {
 import { ApiError, apiRequest } from '../../api/client';
 import type { SalesInvoiceItem } from '../../api/types';
 import { ConfirmActionDialog, type ConfirmActionConfig } from '../../components/ConfirmActionDialog';
+import { DocumentStatusFilter } from '../../components/DocumentStatusFilter';
 import { RowActions } from '../../components/RowActions';
 import { TableToolbarActions } from '../../components/TableToolbarActions';
 import { useAuth } from '../../context/AuthContext';
@@ -235,33 +236,18 @@ export const SalesInvoicesListView: React.FC<SalesInvoicesListViewProps> = ({
             />
           </div>
 
-          <select
-            className="select"
-            style={{ width: 'auto' }}
+          <DocumentStatusFilter
             value={statusFilter}
-            onChange={(e) => setStatusFilter(e.target.value)}
-            data-testid="sales-invoices-status-filter"
-          >
-            <option value="ACTIVE">{t('sales.invoices.filterActive')}</option>
-            <option value="ALL">{t('common.all')}</option>
-            <option value="DRAFT">{t('sales.invoices.statuses.DRAFT')}</option>
-            <option value="POSTED">{t('sales.invoices.statuses.POSTED')}</option>
-            <option value="PARTIALLY_RETURNED">{t('sales.invoices.statuses.PARTIALLY_RETURNED')}</option>
-            <option value="RETURNED">{t('sales.invoices.statuses.RETURNED')}</option>
-            <option value="CANCELLED">{t('sales.invoices.statuses.CANCELLED')}</option>
-          </select>
-
-          {cancelledCount > 0 && statusFilter !== 'CANCELLED' && (
-            <button
-              type="button"
-              className="pill-badge pill-red"
-              style={{ border: '1px solid #fecaca', cursor: 'pointer', padding: '6px 10px', fontSize: 12 }}
-              onClick={() => setStatusFilter('CANCELLED')}
-              data-testid="sales-invoices-cancelled-pill"
-            >
-              {t('sales.invoices.statuses.CANCELLED')} ({cancelledCount})
-            </button>
-          )}
+            onChange={setStatusFilter}
+            cancelledCount={cancelledCount}
+            testIdPrefix="sales-invoices"
+            extraOptions={[
+              { value: 'DRAFT', label: t('sales.invoices.statuses.DRAFT') },
+              { value: 'POSTED', label: t('sales.invoices.statuses.POSTED') },
+              { value: 'PARTIALLY_RETURNED', label: t('sales.invoices.statuses.PARTIALLY_RETURNED') },
+              { value: 'RETURNED', label: t('sales.invoices.statuses.RETURNED') },
+            ]}
+          />
 
           <button
             type="button"

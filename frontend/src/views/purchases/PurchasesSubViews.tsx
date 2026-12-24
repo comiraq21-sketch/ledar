@@ -10,6 +10,7 @@ import type {
 import { ProductThumbnail } from '../../components/ProductThumbnail';
 import { RowActions } from '../../components/RowActions';
 import { SearchCombobox } from '../../components/SearchCombobox';
+import { DocumentStatusFilter, matchesDocumentStatusFilter } from '../../components/DocumentStatusFilter';
 import { TableToolbarActions } from '../../components/TableToolbarActions';
 import { useAuth } from '../../context/AuthContext';
 import { useI18n } from '../../i18n/I18nContext';
@@ -47,6 +48,7 @@ export const PurchaseReturnsView: React.FC<PurchasesSubViewProps> = ({
   const canReturn = hasPermission('purchases.return');
 
   const [returns, setReturns] = useState<PurchaseReturnItem[]>([]);
+  const [returnStatusFilter, setReturnStatusFilter] = useState('ACTIVE');
   const [invoices, setInvoices] = useState<PurchaseInvoiceSummary[]>([]);
   const [selectedInvoiceId, setSelectedInvoiceId] = useState('');
   const [selectedDetail, setSelectedDetail] = useState<PurchaseInvoiceDetail | null>(null);
@@ -205,6 +207,13 @@ export const PurchaseReturnsView: React.FC<PurchasesSubViewProps> = ({
           </div>
         </div>
         <div className="ref-toolbar">
+          <DocumentStatusFilter
+            value={returnStatusFilter}
+            onChange={setReturnStatusFilter}
+            cancelledCount={returns.filter((r) => ((r as { status?: string }).status || 'POSTED') === 'CANCELLED').length}
+            testIdPrefix="purchase-returns"
+            extraOptions={[{ value: 'POSTED', label: t('purchases.invoices.statuses.POSTED') }]}
+          />
           <TableToolbarActions
             onExportExcel={() => handleExportReturns('excel')}
             onPrintPdf={() => handleExportReturns('print')}
@@ -414,10 +423,20 @@ export const PurchaseReturnsView: React.FC<PurchasesSubViewProps> = ({
             <tbody>
               {loading ? (
                 <tr><td colSpan={8} style={{ textAlign: 'center', padding: 20 }}>{t('common.loading')}</td></tr>
-              ) : returns.length === 0 ? (
-                <tr><td colSpan={8} style={{ textAlign: 'center', padding: 20, color: 'var(--ledar-muted)' }}>{t('common.noData')}</td></tr>
-              ) : (
-                returns.map((r) => (
+              ) : (() => {
+                const filtered = returns.filter((r) =>
+                  matchesDocumentStatusFilter((r as { status?: string }).status, returnStatusFilter)
+                );
+                if (filtered.length === 0) {
+                  return (
+                    <tr>
+                      <td colSpan={8} style={{ textAlign: 'center', padding: 20, color: 'var(--ledar-muted)' }}>
+                        {returnStatusFilter === 'CANCELLED' ? t('common.noCancelledDocs') : t('common.noData')}
+                      </td>
+                    </tr>
+                  );
+                }
+                return filtered.map((r) => (
                   <tr key={r.id}>
                     <td><span className="pill-doc" dir="ltr">{r.return_number}</span></td>
                     <td dir="ltr">{r.return_date}</td>
@@ -489,8 +508,8 @@ export const PurchaseReturnsView: React.FC<PurchasesSubViewProps> = ({
                       />
                     </td>
                   </tr>
-                ))
-              )}
+                ));
+              })()}
             </tbody>
           </table>
         </div>
@@ -511,6 +530,7 @@ export const SupplierPaymentsView: React.FC<PurchasesSubViewProps> = ({
   const canPay = hasPermission('purchases.payment');
 
   const [payments, setPayments] = useState<SupplierPaymentItem[]>([]);
+  const [paymentStatusFilter, setPaymentStatusFilter] = useState('ACTIVE');
   const [invoices, setInvoices] = useState<PurchaseInvoiceSummary[]>([]);
   const [supplierFilter, setSupplierFilter] = useState('');
   const [invoiceId, setInvoiceId] = useState('');
@@ -626,6 +646,13 @@ export const SupplierPaymentsView: React.FC<PurchasesSubViewProps> = ({
           </div>
         </div>
         <div className="ref-toolbar">
+          <DocumentStatusFilter
+            value={paymentStatusFilter}
+            onChange={setPaymentStatusFilter}
+            cancelledCount={payments.filter((p) => ((p as { status?: string }).status || 'POSTED') === 'CANCELLED').length}
+            testIdPrefix="supplier-payments"
+            extraOptions={[{ value: 'POSTED', label: t('purchases.invoices.statuses.POSTED') }]}
+          />
           <TableToolbarActions
             onExportExcel={() => handleExportPayments('excel')}
             onPrintPdf={() => handleExportPayments('print')}
@@ -742,10 +769,20 @@ export const SupplierPaymentsView: React.FC<PurchasesSubViewProps> = ({
             <tbody>
               {loading ? (
                 <tr><td colSpan={7} style={{ textAlign: 'center', padding: 20 }}>{t('common.loading')}</td></tr>
-              ) : payments.length === 0 ? (
-                <tr><td colSpan={7} style={{ textAlign: 'center', padding: 20, color: 'var(--ledar-muted)' }}>{t('common.noData')}</td></tr>
-              ) : (
-                payments.map((p) => (
+              ) : (() => {
+                const filtered = payments.filter((p) =>
+                  matchesDocumentStatusFilter((p as { status?: string }).status, paymentStatusFilter)
+                );
+                if (filtered.length === 0) {
+                  return (
+                    <tr>
+                      <td colSpan={7} style={{ textAlign: 'center', padding: 20, color: 'var(--ledar-muted)' }}>
+                        {paymentStatusFilter === 'CANCELLED' ? t('common.noCancelledDocs') : t('common.noData')}
+                      </td>
+                    </tr>
+                  );
+                }
+                return filtered.map((p) => (
                   <tr key={p.id}>
                     <td><span className="pill-doc" dir="ltr">{p.payment_number}</span></td>
                     <td dir="ltr">{p.payment_date}</td>
@@ -811,8 +848,8 @@ export const SupplierPaymentsView: React.FC<PurchasesSubViewProps> = ({
                       />
                     </td>
                   </tr>
-                ))
-              )}
+                ));
+              })()}
             </tbody>
           </table>
         </div>

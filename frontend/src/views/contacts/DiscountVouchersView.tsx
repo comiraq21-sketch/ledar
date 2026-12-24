@@ -13,6 +13,7 @@ import {
 } from 'lucide-react';
 import { ApiError, apiRequest } from '../../api/client';
 import { RowActions } from '../../components/RowActions';
+import { DocumentStatusFilter, matchesDocumentStatusFilter } from '../../components/DocumentStatusFilter';
 import { SearchCombobox } from '../../components/SearchCombobox';
 import { TableToolbarActions } from '../../components/TableToolbarActions';
 import { useAuth } from '../../context/AuthContext';
@@ -374,8 +375,14 @@ export const DiscountVouchersView: React.FC<DiscountVouchersViewProps> = ({
     maxAmount,
   ].filter(Boolean).length;
 
+  const cancelledCount = useMemo(
+    () => vouchers.filter((v) => v.status === 'CANCELLED').length,
+    [vouchers]
+  );
+
   const displayedVouchers = useMemo(() => {
     return vouchers.filter((v) => {
+      if (!matchesDocumentStatusFilter(v.status, statusFilter)) return false;
       if (kindFilter && v.voucher_kind !== kindFilter) return false;
       if (currencyFilter !== 'ALL' && v.currency !== currencyFilter) return false;
       if (dateFrom && v.voucher_date < dateFrom) return false;
@@ -424,6 +431,16 @@ export const DiscountVouchersView: React.FC<DiscountVouchersViewProps> = ({
               style={{ width: 190, backgroundColor: '#ffffff' }}
             />
           </div>
+          <DocumentStatusFilter
+            value={statusFilter}
+            onChange={setStatusFilter}
+            cancelledCount={cancelledCount}
+            testIdPrefix={isSales ? 'sales-discount-vouchers' : 'purchases-discount-vouchers'}
+            extraOptions={[
+              { value: 'DRAFT', label: t('vouchers.status.DRAFT') },
+              { value: 'POSTED', label: t('vouchers.status.POSTED') },
+            ]}
+          />
           <button
             type="button"
             className={`adv-search-btn ${advOpen || activeAdvCount > 0 ? 'active' : ''}`}
@@ -617,7 +634,9 @@ export const DiscountVouchersView: React.FC<DiscountVouchersViewProps> = ({
         {loading ? (
           <p className="card-subtitle">{t('common.loading')}</p>
         ) : displayedVouchers.length === 0 ? (
-          <p className="card-subtitle">{t('vouchers.empty')}</p>
+          <p className="card-subtitle">
+            {statusFilter === 'CANCELLED' ? t('common.noCancelledDocs') : t('vouchers.empty')}
+          </p>
         ) : (
           <>
             <div className="table-wrap desktop-table-only">

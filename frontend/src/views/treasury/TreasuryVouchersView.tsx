@@ -11,6 +11,7 @@ import type {
 } from '../../api/types';
 import { ConfirmActionDialog, type ConfirmActionConfig } from '../../components/ConfirmActionDialog';
 import { DateField } from '../../components/DateField';
+import { DocumentStatusFilter } from '../../components/DocumentStatusFilter';
 import { RowActions } from '../../components/RowActions';
 import { SearchCombobox } from '../../components/SearchCombobox';
 import { TableToolbarActions } from '../../components/TableToolbarActions';
@@ -268,28 +269,15 @@ export const TreasuryVouchersView: React.FC<TreasuryVouchersViewProps> = ({
         <div className="ref-toolbar">
           <DateField value={dateFrom} onChange={setDateFrom} placeholder={t('ai.dateFrom')} />
           <DateField value={dateTo} onChange={setDateTo} placeholder={t('ai.dateTo')} />
-          <select
-            className="select"
-            style={{ width: 'auto' }}
+          <DocumentStatusFilter
             value={statusFilter}
-            onChange={(e) => setStatusFilter(e.target.value as 'ACTIVE' | 'ALL' | 'POSTED' | 'CANCELLED')}
-            data-testid="treasury-vouchers-status-filter"
-          >
-            <option value="ACTIVE">{t('sales.invoices.filterActive')}</option>
-            <option value="ALL">{t('common.all')}</option>
-            <option value="POSTED">{t('sales.invoices.statuses.POSTED')}</option>
-            <option value="CANCELLED">{t('sales.invoices.statuses.CANCELLED')}</option>
-          </select>
-          {cancelledCount > 0 && statusFilter !== 'CANCELLED' && (
-            <button
-              type="button"
-              className="pill-badge pill-red"
-              style={{ border: '1px solid #fecaca', cursor: 'pointer', padding: '6px 10px', fontSize: 12 }}
-              onClick={() => setStatusFilter('CANCELLED')}
-            >
-              {t('sales.invoices.statuses.CANCELLED')} ({cancelledCount})
-            </button>
-          )}
+            onChange={(val) => setStatusFilter(val as 'ACTIVE' | 'ALL' | 'POSTED' | 'CANCELLED')}
+            cancelledCount={cancelledCount}
+            testIdPrefix={`treasury-${mode.toLowerCase()}`}
+            extraOptions={[
+              { value: 'POSTED', label: t('sales.invoices.statuses.POSTED') },
+            ]}
+          />
           {mode === 'EXPENSE' && (
             <select
               className="select"

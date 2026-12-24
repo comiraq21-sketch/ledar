@@ -300,7 +300,8 @@
     "close": "داخستن",
     "noResults": "هیچ ئەنجامێک نییە",
     "noData": "هیچ زانیارییەک نییە",
-    "delete": "سڕینەوە"
+    "delete": "سڕینەوە",
+    "noCancelledDocs": "هیچ بەڵگەنامەیەکی هەڵوەشاوە نییە"
   },
   "accounting": {
     "subnav": {

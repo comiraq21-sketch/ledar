@@ -700,6 +700,77 @@
   white-space: nowrap;
 }
 
+/* Unified Document Status Filter & Cancelled Count Pill */
+.doc-status-filter {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.doc-status-select {
+  width: auto;
+  min-width: 150px;
+}
+
+.doc-status-cancelled-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 36px;
+  padding: 0 11px;
+  border-radius: 10px;
+  border: 1px solid #cbd5e1;
+  background: #f8fafc;
+  color: #475569;
+  font-size: 12.5px;
+  font-weight: 700;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+}
+
+.doc-status-cancelled-btn:hover {
+  border-color: #94a3b8;
+  background: #f1f5f9;
+}
+
+.doc-status-cancelled-btn.has-items {
+  border-color: #fecaca;
+  background: #fef2f2;
+  color: #b91c1c;
+}
+
+.doc-status-cancelled-btn.active {
+  border-color: #dc2626;
+  background: #dc2626;
+  color: #ffffff;
+}
+
+.doc-status-cancelled-count {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 20px;
+  height: 20px;
+  padding: 0 6px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+  background: rgba(15, 23, 42, 0.08);
+}
+
+.doc-status-cancelled-btn.has-items .doc-status-cancelled-count {
+  background: #fee2e2;
+  color: #b91c1c;
+}
+
+.doc-status-cancelled-btn.active .doc-status-cancelled-count {
+  background: rgba(255, 255, 255, 0.22);
+  color: #ffffff;
+}
+
 .tab-item {
   flex: 0 0 auto;
   display: inline-flex;
@@ -2312,6 +2383,21 @@ html[dir="ltr"] .daily-table td[dir="ltr"] {
   .tabs-bar-shell,
   .tabs-bar {
     display: none;
+  }
+
+  .doc-status-filter {
+    width: 100%;
+    justify-content: space-between;
+  }
+
+  .doc-status-select {
+    flex: 1 1 auto;
+    min-height: 40px;
+  }
+
+  .doc-status-cancelled-btn {
+    min-height: 40px;
+    padding: 0 12px;
   }
 
   .topbar {

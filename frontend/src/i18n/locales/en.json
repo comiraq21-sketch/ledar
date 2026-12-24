@@ -300,7 +300,8 @@
     "close": "Close",
     "noResults": "No results",
     "noData": "No data available",
-    "delete": "Delete"
+    "delete": "Delete",
+    "noCancelledDocs": "No cancelled documents"
   },
   "accounting": {
     "subnav": {
