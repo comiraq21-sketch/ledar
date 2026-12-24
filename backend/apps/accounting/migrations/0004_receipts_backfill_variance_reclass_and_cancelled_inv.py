@@ -223,20 +223,32 @@ def run_reconciliation_0004(apps, schema_editor):
         exp_root = Account.objects.filter(
             company_id=doc.company_id, system_code="EXPENSE_ROOT"
         ).first()
-        var_acc, _ = Account.objects.get_or_create(
-            company_id=doc.company_id,
-            system_code="INVENTORY_VARIANCE",
-            defaults={
-                "code": "5105",
-                "name": "عجز/زيادة المخزون",
-                "parent_id": exp_root.id if exp_root else None,
-                "account_type": "EXPENSE",
-                "normal_balance": "DEBIT",
-                "is_postable": True,
-                "is_active": True,
-                "is_system": True,
-            },
+        var_acc = (
+            Account.objects.filter(
+                company_id=doc.company_id, system_code="INVENTORY_VARIANCE"
+            ).first()
+            or Account.objects.filter(
+                company_id=doc.company_id, code="5105"
+            ).first()
         )
+        if var_acc is None:
+            candidate_code = "5105"
+            if Account.objects.filter(company_id=doc.company_id, code=candidate_code).exists():
+                candidate_code = "5109"
+            var_acc = Account.objects.create(
+                company_id=doc.company_id,
+                code=candidate_code,
+                name="عجز/زيادة المخزون",
+                parent_id=exp_root.id if exp_root else None,
+                account_type="EXPENSE",
+                normal_balance="DEBIT",
+                is_postable=True,
+                is_active=True,
+                is_system=True,
+                system_code="INVENTORY_VARIANCE",
+            )
+        elif var_acc.system_code != "INVENTORY_VARIANCE":
+            Account.objects.filter(pk=var_acc.id).update(system_code="INVENTORY_VARIANCE")
 
         je_num = _next_seq(
             JournalEntry,
@@ -256,7 +268,7 @@ def run_reconciliation_0004(apps, schema_editor):
                 f"قيد إعادة تصنيف فروقات الجرد {doc.document_number} "
                 f"من المصروفات التشغيلية (5103) إلى حساب عجز/زيادة المخزون (5105)"
             ),
-            status="POSTED",
+            status="DRAFT",
             source_module="RECONCILIATION",
             source_reference=doc.document_number,
             created_by_id=doc.created_by_id,
@@ -299,6 +311,7 @@ def run_reconciliation_0004(apps, schema_editor):
             credit_iqd=abs_amt,
             description=f"إخراج من المصروفات التشغيلية (5103) — {doc.document_number}",
         )
+        JournalEntry.objects.filter(pk=reclass_je.id).update(status="POSTED", posted_at=now)
 
         AuditLog.objects.create(
             company_id=doc.company_id,
