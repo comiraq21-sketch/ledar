@@ -1429,5 +1429,22 @@
     "newPasswordOptional": "New Password (Optional)",
     "createdSuccess": "User created successfully.",
     "updatedSuccess": "User updated successfully."
+  },
+  "advSearch": {
+    "button": "Advanced Search",
+    "title": "Advanced Search & Smart Filters",
+    "today": "Today",
+    "thisWeek": "Last 7 Days",
+    "thisMonth": "This Month",
+    "thisYear": "This Year",
+    "reset": "Reset",
+    "invoiceType": "Invoice Type",
+    "standardInvoice": "Standard Invoice",
+    "posInvoice": "POS Cashier",
+    "paymentState": "Payment State",
+    "fullyPaid": "Fully Paid",
+    "hasRemaining": "Has Remaining Balance",
+    "minAmount": "Min Amount",
+    "maxAmount": "Max Amount"
   }
 }

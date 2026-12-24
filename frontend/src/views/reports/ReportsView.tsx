@@ -7,7 +7,9 @@ import {
   CheckCircle2,
   Landmark,
   Package,
+  RotateCcw,
   Scale,
+  SlidersHorizontal,
   TrendingUp,
   X,
 } from 'lucide-react';
@@ -79,6 +81,9 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
   const [partyFilter, setPartyFilter] = useState('');
   const [lowStockOnly, setLowStockOnly] = useState(false);
   const [catFilter, setCatFilter] = useState('');
+  const [salesAdvOpen, setSalesAdvOpen] = useState(false);
+  const [salesPosFilter, setSalesPosFilter] = useState<'ALL' | 'POS' | 'STANDARD'>('ALL');
+  const [salesPayFilter, setSalesPayFilter] = useState<'ALL' | 'PAID' | 'UNPAID'>('ALL');
 
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const [data, setData] = useState<any>(null);
@@ -280,6 +285,27 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
               ))}
             </select>
           )}
+          {kind === 'sales' && (
+            <button
+              type="button"
+              className={`adv-search-btn ${
+                salesAdvOpen ||
+                Boolean(dateFrom || dateTo || branchId || currency !== 'ALL' || partyFilter || salesPosFilter !== 'ALL' || salesPayFilter !== 'ALL')
+                  ? 'active'
+                  : ''
+              }`}
+              onClick={() => setSalesAdvOpen((v) => !v)}
+              data-testid="sales-report-adv-search-btn"
+            >
+              <SlidersHorizontal size={15} />
+              <span>{t('advSearch.button')}</span>
+              {[dateFrom, dateTo, branchId, currency !== 'ALL' ? currency : '', partyFilter, salesPosFilter !== 'ALL' ? salesPosFilter : '', salesPayFilter !== 'ALL' ? salesPayFilter : ''].filter(Boolean).length > 0 && (
+                <span className="adv-search-badge">
+                  {[dateFrom, dateTo, branchId, currency !== 'ALL' ? currency : '', partyFilter, salesPosFilter !== 'ALL' ? salesPosFilter : '', salesPayFilter !== 'ALL' ? salesPayFilter : ''].filter(Boolean).length}
+                </span>
+              )}
+            </button>
+          )}
           <TableToolbarActions
             onExportExcel={() => handleExport('excel')}
             onPrintPdf={() => handleExport('print')}
@@ -287,6 +313,71 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
           />
         </div>
       </div>
+
+      {kind === 'sales' && salesAdvOpen && (
+        <div className="adv-search-panel" data-testid="sales-report-adv-search-panel">
+          <div className="adv-search-header">
+            <span className="adv-search-title">
+              <SlidersHorizontal size={16} /> {t('advSearch.title')}
+            </span>
+            <div className="adv-presets-row">
+              {(['today', 'week', 'month', 'year'] as const).map((preset) => (
+                <button
+                  key={preset}
+                  type="button"
+                  className="adv-preset-chip"
+                  onClick={() => {
+                    const today = new Date();
+                    const toStr = today.toISOString().slice(0, 10);
+                    const from = new Date(today);
+                    if (preset === 'week') from.setDate(today.getDate() - 7);
+                    else if (preset === 'month') from.setDate(1);
+                    else if (preset === 'year') { from.setMonth(0); from.setDate(1); }
+                    setDateFrom(from.toISOString().slice(0, 10));
+                    setDateTo(toStr);
+                  }}
+                >
+                  {t(`advSearch.${preset === 'week' ? 'thisWeek' : preset === 'month' ? 'thisMonth' : preset === 'year' ? 'thisYear' : 'today'}`)}
+                </button>
+              ))}
+              <button
+                type="button"
+                className="btn btn-secondary"
+                style={{ fontSize: 12, padding: '4px 10px' }}
+                onClick={() => {
+                  setDateFrom('');
+                  setDateTo('');
+                  setBranchId('');
+                  setCurrency('ALL');
+                  setPartyFilter('');
+                  setSalesPosFilter('ALL');
+                  setSalesPayFilter('ALL');
+                }}
+              >
+                <RotateCcw size={13} /> {t('advSearch.reset')}
+              </button>
+            </div>
+          </div>
+          <div className="adv-search-grid">
+            <div className="field">
+              <label className="field-label">{t('advSearch.invoiceType')}</label>
+              <select className="select" value={salesPosFilter} onChange={(e) => setSalesPosFilter(e.target.value as 'ALL' | 'POS' | 'STANDARD')}>
+                <option value="ALL">{t('common.all')}</option>
+                <option value="STANDARD">{t('advSearch.standardInvoice')}</option>
+                <option value="POS">{t('advSearch.posInvoice')}</option>
+              </select>
+            </div>
+            <div className="field">
+              <label className="field-label">{t('advSearch.paymentState')}</label>
+              <select className="select" value={salesPayFilter} onChange={(e) => setSalesPayFilter(e.target.value as 'ALL' | 'PAID' | 'UNPAID')}>
+                <option value="ALL">{t('common.all')}</option>
+                <option value="PAID">{t('advSearch.fullyPaid')}</option>
+                <option value="UNPAID">{t('advSearch.hasRemaining')}</option>
+              </select>
+            </div>
+          </div>
+        </div>
+      )}
 
       {error && <div className="alert alert-error" style={{ marginBottom: 14 }}>{error}</div>}
       {loading && !data && <div className="ref-card ref-card-pad" style={{ textAlign: 'center', color: '#64748b' }}>{t('common.loading')}</div>}
@@ -537,7 +628,17 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
                     <tr><td colSpan={7} style={{ textAlign: 'center', padding: 24, color: '#64748b' }}>{t('reports.emptyPeriod')}</td></tr>
                   ) : (
                     // eslint-disable-next-line @typescript-eslint/no-explicit-any
-                    data.invoices.map((inv: any) => (
+                    data.invoices
+                      .filter((inv: any) => {
+                        if (kind !== 'sales') return true;
+                        if (salesPosFilter === 'POS' && !inv.is_pos) return false;
+                        if (salesPosFilter === 'STANDARD' && inv.is_pos) return false;
+                        const rem = Number(inv.remaining_amount ?? 0);
+                        if (salesPayFilter === 'PAID' && rem > 0) return false;
+                        if (salesPayFilter === 'UNPAID' && rem <= 0) return false;
+                        return true;
+                      })
+                      .map((inv: any) => (
                       <tr
                         key={inv.id}
                         style={{ cursor: 'pointer' }}

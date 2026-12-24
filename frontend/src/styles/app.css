@@ -4292,60 +4292,216 @@ body,
 
 
 /* ==========================================================================
-   LEDAR Sales Suite Pro Unified Design (v1.0.30-sales-ui-pro)
+   LEDAR Executive Sales Suite Pro v2 (v1.0.34-sales-executive-v2)
    ========================================================================== */
 .sales-pro-view {
   display: flex;
   flex-direction: column;
-  gap: 16px;
+  gap: 18px;
   max-width: 100%;
   min-width: 0;
 }
 
 .sales-pro-hero {
+  position: relative;
+  overflow: hidden;
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 14px;
+  gap: 16px;
   flex-wrap: wrap;
-  padding: 16px 20px;
-  background: linear-gradient(135deg, #ffffff 0%, #f8fafc 100%);
-  border: 1px solid #dbe4ef;
-  border-radius: 16px;
-  box-shadow: 0 6px 20px rgba(11, 33, 66, 0.065);
+  padding: 20px 24px;
+  background: linear-gradient(135deg, #0b2142 0%, #132f5e 58%, #1b3d75 100%);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  border-radius: 18px;
+  box-shadow: 0 14px 34px rgba(11, 33, 66, 0.18), inset 0 1px 0 rgba(255, 255, 255, 0.12);
+  color: #ffffff;
+}
+
+.sales-pro-hero::before {
+  content: '';
+  position: absolute;
+  inset-block-start: 0;
+  inset-inline: 0;
+  height: 3px;
+  background: linear-gradient(90deg, #dc2626 0%, #f59e0b 45%, #14b8a6 100%);
 }
 
 .sales-pro-hero-start {
   display: flex;
   align-items: center;
-  gap: 13px;
+  gap: 14px;
   min-width: 0;
 }
 
 .sales-pro-icon-box {
-  width: 44px;
-  height: 44px;
-  border-radius: 12px;
+  width: 48px;
+  height: 48px;
+  border-radius: 14px;
   color: #ffffff;
   display: inline-flex;
   align-items: center;
   justify-content: center;
   flex-shrink: 0;
-  box-shadow: 0 6px 14px rgba(11, 33, 66, 0.18);
+  box-shadow: 0 8px 20px rgba(0, 0, 0, 0.28), inset 0 1px 0 rgba(255, 255, 255, 0.28);
+  border: 1px solid rgba(255, 255, 255, 0.2);
 }
 
 .sales-pro-hero .ref-page-title {
   margin: 0;
-  font-size: 20px;
+  font-size: 21px;
   font-weight: 800;
-  color: #0b2142;
+  color: #ffffff;
+  letter-spacing: -0.01em;
   line-height: 1.25;
 }
 
 .sales-pro-hero .card-subtitle {
-  margin: 3px 0 0;
-  font-size: 12.5px;
-  color: #64748b;
+  margin: 4px 0 0;
+  font-size: 13px;
+  color: rgba(226, 232, 240, 0.85);
+}
+
+.sales-pro-hero .ref-toolbar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.sales-pro-hero .topbar-search input {
+  background: rgba(255, 255, 255, 0.96) !important;
+  color: #0b2142 !important;
+  border: 1px solid rgba(255, 255, 255, 0.35);
+  border-radius: 10px;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.12);
+}
+
+.sales-pro-hero .select {
+  background-color: rgba(255, 255, 255, 0.96);
+  color: #0b2142;
+  border-radius: 10px;
+  border: 1px solid rgba(255, 255, 255, 0.35);
+  font-weight: 600;
+}
+
+.sales-pro-hero .btn-ref-teal {
+  background: linear-gradient(135deg, #0d9488 0%, #059669 100%);
+  box-shadow: 0 8px 18px rgba(13, 148, 136, 0.35);
+  border-radius: 11px;
+  font-weight: 700;
+  transition: transform 0.16s ease, box-shadow 0.16s ease;
+}
+
+.sales-pro-hero .btn-ref-teal:hover {
+  transform: translateY(-1px);
+  box-shadow: 0 12px 24px rgba(13, 148, 136, 0.45);
+}
+
+/* Advanced Search Trigger & Collapsible Executive Panel */
+.adv-search-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 8px 14px;
+  border-radius: 11px;
+  border: 1px solid rgba(255, 255, 255, 0.28);
+  background: rgba(255, 255, 255, 0.14);
+  color: #ffffff;
+  font-size: 13px;
+  font-weight: 700;
+  cursor: pointer;
+  backdrop-filter: blur(8px);
+  transition: all 0.16s ease;
+}
+
+.adv-search-btn:hover,
+.adv-search-btn.active {
+  background: rgba(255, 255, 255, 0.26);
+  border-color: rgba(255, 255, 255, 0.55);
+  transform: translateY(-1px);
+}
+
+.adv-search-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 20px;
+  height: 20px;
+  padding: 0 6px;
+  border-radius: 999px;
+  background: #ef4444;
+  color: #ffffff;
+  font-size: 11px;
+  font-weight: 800;
+}
+
+.adv-search-panel {
+  background: linear-gradient(180deg, #ffffff 0%, #f8fafc 100%);
+  border: 1.5px solid #cbd5e1;
+  border-inline-start: 4px solid #0d9488;
+  border-radius: 16px;
+  padding: 18px 20px;
+  box-shadow: 0 12px 28px rgba(11, 33, 66, 0.08);
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  animation: advSlideIn 0.18s ease-out;
+}
+
+@keyframes advSlideIn {
+  from { opacity: 0; transform: translateY(-6px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+.adv-search-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.adv-search-title {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 14.5px;
+  font-weight: 800;
+  color: #0b2142;
+}
+
+.adv-presets-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.adv-preset-chip {
+  padding: 5px 11px;
+  border-radius: 999px;
+  border: 1px solid #cbd5e1;
+  background: #ffffff;
+  color: #334155;
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: all 0.15s ease;
+}
+
+.adv-preset-chip:hover,
+.adv-preset-chip.active {
+  background: #0b2142;
+  color: #ffffff;
+  border-color: #0b2142;
+}
+
+.adv-search-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(180px, 1fr));
+  gap: 12px;
+  align-items: end;
 }
 
 .sales-pro-kpi-strip {
@@ -4355,48 +4511,53 @@ body,
 }
 
 .sales-pro-kpi {
-  background: #ffffff;
-  border: 1px solid #dbe4ef;
-  border-radius: 14px;
-  padding: 14px 16px;
-  box-shadow: 0 6px 18px rgba(11, 33, 66, 0.06);
+  position: relative;
+  overflow: hidden;
+  background: linear-gradient(180deg, #ffffff 0%, #f8fafc 100%);
+  border: 1px solid #d8e3f0;
+  border-radius: 16px;
+  padding: 16px 18px;
+  box-shadow: 0 8px 22px rgba(11, 33, 66, 0.065);
   display: flex;
   align-items: center;
-  gap: 12px;
+  gap: 14px;
   min-width: 0;
-  transition: transform 0.16s ease, box-shadow 0.16s ease;
+  transition: transform 0.18s ease, box-shadow 0.18s ease, border-color 0.18s ease;
 }
 
 .sales-pro-kpi:hover {
-  transform: translateY(-2px);
-  box-shadow: 0 10px 24px rgba(11, 33, 66, 0.1);
+  transform: translateY(-3px);
+  border-color: #94a3b8;
+  box-shadow: 0 14px 30px rgba(11, 33, 66, 0.11);
 }
 
 .sales-pro-kpi-icon {
-  width: 38px;
-  height: 38px;
-  border-radius: 11px;
+  width: 44px;
+  height: 44px;
+  border-radius: 13px;
   color: #ffffff;
   display: inline-flex;
   align-items: center;
   justify-content: center;
   flex-shrink: 0;
+  box-shadow: 0 6px 14px rgba(11, 33, 66, 0.18);
 }
 
 .sales-pro-kpi-meta {
   min-width: 0;
   display: flex;
   flex-direction: column;
+  gap: 2px;
 }
 
 .sales-pro-kpi-label {
-  font-size: 12px;
-  font-weight: 600;
+  font-size: 12.5px;
+  font-weight: 700;
   color: #64748b;
 }
 
 .sales-pro-kpi-value {
-  font-size: 16.5px;
+  font-size: 18px;
   font-weight: 800;
   color: #0b2142;
   font-variant-numeric: tabular-nums;
@@ -4406,33 +4567,42 @@ body,
 }
 
 .sales-pro-view .ref-card {
-  border-radius: 15px;
-  border: 1px solid #d7e2ee;
-  box-shadow: 0 8px 24px rgba(11, 33, 66, 0.075);
+  border-radius: 16px;
+  border: 1px solid #d5e1ee;
+  box-shadow: 0 10px 28px rgba(11, 33, 66, 0.07);
+}
+
+.sales-pro-view .navy-table tbody tr {
+  transition: background-color 0.14s ease;
+}
+
+.sales-pro-view .navy-table tbody tr:hover {
+  background-color: #f0f9ff;
 }
 
 .sales-pro-view .pos-product-card {
-  border-radius: 14px;
+  border-radius: 15px;
   border: 1.5px solid #e2e8f0;
-  background: #ffffff;
-  box-shadow: 0 4px 12px rgba(11, 33, 66, 0.05);
+  background: linear-gradient(180deg, #ffffff 0%, #f8fafc 100%);
+  box-shadow: 0 6px 16px rgba(11, 33, 66, 0.06);
   transition: transform 0.16s ease, border-color 0.16s ease, box-shadow 0.16s ease;
 }
 
 .sales-pro-view .pos-product-card:hover:not(:disabled) {
-  transform: translateY(-2px);
+  transform: translateY(-3px);
   border-color: #0d9488;
-  box-shadow: 0 10px 22px rgba(13, 148, 136, 0.16);
+  box-shadow: 0 12px 26px rgba(13, 148, 136, 0.2);
 }
 
 .sales-pro-cart-header {
-  background: linear-gradient(135deg, #0b2142 0%, #133666 100%);
+  background: linear-gradient(135deg, #0b2142 0%, #173a70 100%);
   color: #ffffff;
-  padding: 15px 18px;
+  padding: 16px 20px;
   display: flex;
   align-items: center;
   justify-content: space-between;
-  border-radius: 14px 14px 0 0;
+  border-radius: 15px 15px 0 0;
+  border-bottom: 2px solid #0d9488;
 }
 
 @media (max-width: 1024px) {

@@ -6,8 +6,10 @@ import {
   MessageCircle,
   Plus,
   Printer,
+  Receipt,
   RotateCcw,
   Search,
+  SlidersHorizontal,
 } from 'lucide-react';
 import { ApiError, apiRequest } from '../../api/client';
 import { RowActions } from '../../components/RowActions';
@@ -114,6 +116,13 @@ export const DiscountVouchersView: React.FC<DiscountVouchersViewProps> = ({
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState('');
   const [statusFilter, setStatusFilter] = useState('');
+  const [advOpen, setAdvOpen] = useState(false);
+  const [kindFilter, setKindFilter] = useState('');
+  const [currencyFilter, setCurrencyFilter] = useState<'ALL' | 'IQD' | 'USD'>('ALL');
+  const [dateFrom, setDateFrom] = useState('');
+  const [dateTo, setDateTo] = useState('');
+  const [minAmount, setMinAmount] = useState('');
+  const [maxAmount, setMaxAmount] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [success, setSuccess] = useState<string | null>(null);
 
@@ -337,116 +346,257 @@ export const DiscountVouchersView: React.FC<DiscountVouchersViewProps> = ({
       t(`vouchers.status.${v.status}`),
     ]);
 
+  const activeAdvCount = [
+    kindFilter,
+    statusFilter,
+    currencyFilter !== 'ALL' ? currencyFilter : '',
+    dateFrom,
+    dateTo,
+    minAmount,
+    maxAmount,
+  ].filter(Boolean).length;
+
+  const displayedVouchers = useMemo(() => {
+    return vouchers.filter((v) => {
+      if (kindFilter && v.voucher_kind !== kindFilter) return false;
+      if (currencyFilter !== 'ALL' && v.currency !== currencyFilter) return false;
+      if (dateFrom && v.voucher_date < dateFrom) return false;
+      if (dateTo && v.voucher_date > dateTo) return false;
+      const amt = Number(v.amount || 0);
+      if (minAmount !== '' && amt < Number(minAmount)) return false;
+      if (maxAmount !== '' && amt > Number(maxAmount)) return false;
+      return true;
+    });
+  }, [vouchers, kindFilter, currencyFilter, dateFrom, dateTo, minAmount, maxAmount]);
+
+  const resetAdvanced = () => {
+    setKindFilter('');
+    setStatusFilter('');
+    setCurrencyFilter('ALL');
+    setDateFrom('');
+    setDateTo('');
+    setMinAmount('');
+    setMaxAmount('');
+  };
+
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
-      <div className="ref-card">
-        <div className="ref-card-header" style={{ flexWrap: 'wrap', gap: 10 }}>
+    <div className="sales-pro-view" data-testid={`discount-vouchers-${domain.toLowerCase()}-view`}>
+      <div className="sales-pro-hero">
+        <div className="sales-pro-hero-start">
+          <span className="sales-pro-icon-box" style={{ backgroundColor: isSales ? '#7c3aed' : '#d97706' }}>
+            <Receipt size={20} />
+          </span>
           <div>
-            <h2 className="card-title">
+            <h1 className="ref-page-title">
               {isSales ? t('vouchers.salesTitle') : t('vouchers.purchasesTitle')}
-            </h2>
+            </h1>
             <p className="card-subtitle">
               {isSales ? t('vouchers.salesSubtitle') : t('vouchers.purchasesSubtitle')}
             </p>
           </div>
-          <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
-            <TableToolbarActions
-              onExportExcel={() =>
-                exportTableToExcel(
-                  isSales ? 'sales_discount_vouchers' : 'purchase_discount_vouchers',
-                  [
-                    t('vouchers.voucherNumber'),
-                    t('vouchers.kind'),
-                    t('accounting.entry.date'),
-                    isSales ? t('reports.col.customer') : t('reports.col.supplier'),
-                    t('vouchers.invoice'),
-                    t('vouchers.amount'),
-                    t('vouchers.reason'),
-                    t('vouchers.statusLabel'),
-                  ],
-                  exportRows()
-                )
-              }
-              onPrintPdf={() =>
-                printTableReport(
-                  isSales ? t('vouchers.salesTitle') : t('vouchers.purchasesTitle'),
-                  session?.active_company?.name || 'LEDAR | ليدار',
-                  [
-                    t('vouchers.voucherNumber'),
-                    t('vouchers.kind'),
-                    t('accounting.entry.date'),
-                    isSales ? t('reports.col.customer') : t('reports.col.supplier'),
-                    t('vouchers.invoice'),
-                    t('vouchers.amount'),
-                    t('vouchers.statusLabel'),
-                  ],
-                  vouchers.map((v) => [
-                    v.voucher_number,
-                    t(`vouchers.kinds.${v.voucher_kind}`),
-                    v.voucher_date,
-                    v.party_name,
-                    v.invoice_number || '',
-                    `${v.balance_direction}${formatDecimalString(v.amount, true)} ${v.currency}`,
-                    t(`vouchers.status.${v.status}`),
-                  ]),
-                  dir
-                )
-              }
-            />
-            {canCreate && (
-              <button
-                type="button"
-                className="btn btn-primary"
-                onClick={() => {
-                  setVoucherKind(allowKind);
-                  setSelectedParty('');
-                  setSelectedInvoice(null);
-                  setAmount('');
-                  setPercentage('');
-                  setReason('');
-                  setNotes('');
-                  setPreview(null);
-                  setModalError(null);
-                  setModalOpen(true);
-                }}
-                data-testid="new-discount-voucher-btn"
-              >
-                <Plus size={15} /> {t('vouchers.newBtn')}
-              </button>
-            )}
-          </div>
         </div>
-
-        <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap', marginBottom: 14 }}>
-          <div style={{ position: 'relative', flex: '1 1 240px' }}>
-            <Search size={15} style={{ position: 'absolute', top: 11, insetInlineStart: 10, color: '#64748b' }} />
+        <div className="ref-toolbar">
+          <div className="topbar-search">
+            <Search size={15} className="topbar-search-icon" />
             <input
-              className="input"
-              style={{ paddingInlineStart: 32 }}
+              type="text"
               placeholder={t('vouchers.searchPlaceholder')}
               value={search}
               onChange={(e) => setSearch(e.target.value)}
+              style={{ width: 190, backgroundColor: '#ffffff' }}
             />
           </div>
-          <select
-            className="select"
-            style={{ width: 170 }}
-            value={statusFilter}
-            onChange={(e) => setStatusFilter(e.target.value)}
+          <button
+            type="button"
+            className={`adv-search-btn ${advOpen || activeAdvCount > 0 ? 'active' : ''}`}
+            onClick={() => setAdvOpen((v) => !v)}
+            data-testid="vouchers-adv-search-btn"
           >
-            <option value="">{t('vouchers.allStatuses')}</option>
-            <option value="DRAFT">{t('vouchers.status.DRAFT')}</option>
-            <option value="POSTED">{t('vouchers.status.POSTED')}</option>
-            <option value="CANCELLED">{t('vouchers.status.CANCELLED')}</option>
-          </select>
+            <SlidersHorizontal size={15} />
+            <span>{t('advSearch.button')}</span>
+            {activeAdvCount > 0 && <span className="adv-search-badge">{activeAdvCount}</span>}
+          </button>
+          <TableToolbarActions
+            onExportExcel={() =>
+              exportTableToExcel(
+                isSales ? 'sales_discount_vouchers' : 'purchase_discount_vouchers',
+                [
+                  t('vouchers.voucherNumber'),
+                  t('vouchers.kind'),
+                  t('accounting.entry.date'),
+                  isSales ? t('reports.col.customer') : t('reports.col.supplier'),
+                  t('vouchers.invoice'),
+                  t('vouchers.amount'),
+                  t('vouchers.reason'),
+                  t('vouchers.statusLabel'),
+                ],
+                exportRows()
+              )
+            }
+            onPrintPdf={() =>
+              printTableReport(
+                isSales ? t('vouchers.salesTitle') : t('vouchers.purchasesTitle'),
+                session?.active_company?.name || 'LEDAR | ليدار',
+                [
+                  t('vouchers.voucherNumber'),
+                  t('vouchers.kind'),
+                  t('accounting.entry.date'),
+                  isSales ? t('reports.col.customer') : t('reports.col.supplier'),
+                  t('vouchers.invoice'),
+                  t('vouchers.amount'),
+                  t('vouchers.statusLabel'),
+                ],
+                displayedVouchers.map((v) => [
+                  v.voucher_number,
+                  t(`vouchers.kinds.${v.voucher_kind}`),
+                  v.voucher_date,
+                  v.party_name,
+                  v.invoice_number || '',
+                  `${v.balance_direction}${formatDecimalString(v.amount, true)} ${v.currency}`,
+                  t(`vouchers.status.${v.status}`),
+                ]),
+                dir
+              )
+            }
+          />
+          {canCreate && (
+            <button
+              type="button"
+              className="btn-ref-teal"
+              onClick={() => {
+                setVoucherKind(allowKind);
+                setSelectedParty('');
+                setSelectedInvoice(null);
+                setAmount('');
+                setPercentage('');
+                setReason('');
+                setNotes('');
+                setPreview(null);
+                setModalError(null);
+                setModalOpen(true);
+              }}
+              data-testid="new-discount-voucher-btn"
+            >
+              <Plus size={15} /> {t('vouchers.newBtn')}
+            </button>
+          )}
         </div>
+      </div>
 
+      {advOpen && (
+        <div className="adv-search-panel" data-testid="vouchers-adv-search-panel">
+          <div className="adv-search-header">
+            <span className="adv-search-title">
+              <SlidersHorizontal size={16} /> {t('advSearch.title')}
+            </span>
+            <button type="button" className="btn btn-secondary" style={{ fontSize: 12, padding: '4px 10px' }} onClick={resetAdvanced}>
+              <RotateCcw size={13} /> {t('advSearch.reset')}
+            </button>
+          </div>
+          <div className="adv-search-grid">
+            <div className="field">
+              <label className="field-label">{t('vouchers.kind')}</label>
+              <select className="select" value={kindFilter} onChange={(e) => setKindFilter(e.target.value)}>
+                <option value="">{t('common.all')}</option>
+                <option value={allowKind}>{t(`vouchers.kinds.${allowKind}`)}</option>
+                <option value={chargeKind}>{t(`vouchers.kinds.${chargeKind}`)}</option>
+              </select>
+            </div>
+            <div className="field">
+              <label className="field-label">{t('vouchers.statusLabel')}</label>
+              <select className="select" value={statusFilter} onChange={(e) => setStatusFilter(e.target.value)}>
+                <option value="">{t('vouchers.allStatuses')}</option>
+                <option value="DRAFT">{t('vouchers.status.DRAFT')}</option>
+                <option value="POSTED">{t('vouchers.status.POSTED')}</option>
+                <option value="CANCELLED">{t('vouchers.status.CANCELLED')}</option>
+              </select>
+            </div>
+            <div className="field">
+              <label className="field-label">{t('accounting.entry.currency')}</label>
+              <select className="select" value={currencyFilter} onChange={(e) => setCurrencyFilter(e.target.value as 'ALL' | 'IQD' | 'USD')}>
+                <option value="ALL">{t('common.all')}</option>
+                <option value="IQD">IQD</option>
+                <option value="USD">USD</option>
+              </select>
+            </div>
+            <div className="field">
+              <label className="field-label">{t('ai.dateFrom')}</label>
+              <input type="date" className="input" dir="ltr" value={dateFrom} onChange={(e) => setDateFrom(e.target.value)} />
+            </div>
+            <div className="field">
+              <label className="field-label">{t('ai.dateTo')}</label>
+              <input type="date" className="input" dir="ltr" value={dateTo} onChange={(e) => setDateTo(e.target.value)} />
+            </div>
+            <div className="field">
+              <label className="field-label">{t('advSearch.minAmount')}</label>
+              <input type="number" className="input" dir="ltr" value={minAmount} onChange={(e) => setMinAmount(e.target.value)} placeholder="0" />
+            </div>
+            <div className="field">
+              <label className="field-label">{t('advSearch.maxAmount')}</label>
+              <input type="number" className="input" dir="ltr" value={maxAmount} onChange={(e) => setMaxAmount(e.target.value)} placeholder="∞" />
+            </div>
+          </div>
+        </div>
+      )}
+
+      <div className="sales-pro-kpi-strip">
+        <div className="sales-pro-kpi">
+          <span className="sales-pro-kpi-icon" style={{ backgroundColor: '#0b2142' }}><Receipt size={18} /></span>
+          <div className="sales-pro-kpi-meta">
+            <span className="sales-pro-kpi-label">{t('vouchers.voucherNumber')}</span>
+            <span className="sales-pro-kpi-value" dir="ltr">{displayedVouchers.length}</span>
+          </div>
+        </div>
+        <div className="sales-pro-kpi">
+          <span className="sales-pro-kpi-icon" style={{ backgroundColor: '#059669' }}><CheckCircle2 size={18} /></span>
+          <div className="sales-pro-kpi-meta">
+            <span className="sales-pro-kpi-label">{t('vouchers.status.POSTED')}</span>
+            <span className="sales-pro-kpi-value" dir="ltr">
+              {displayedVouchers.filter((v) => v.status === 'POSTED').length}
+            </span>
+          </div>
+        </div>
+        <div className="sales-pro-kpi">
+          <span className="sales-pro-kpi-icon" style={{ backgroundColor: '#0d9488' }}><BookOpen size={18} /></span>
+          <div className="sales-pro-kpi-meta">
+            <span className="sales-pro-kpi-label">{t(`vouchers.kinds.${allowKind}`)} (IQD)</span>
+            <span className="sales-pro-kpi-value" dir="ltr">
+              {formatDecimalString(
+                String(
+                  displayedVouchers
+                    .filter((v) => v.status === 'POSTED' && v.currency === 'IQD' && v.voucher_kind === allowKind)
+                    .reduce((acc, v) => acc + (Number(v.amount) || 0), 0)
+                ),
+                true
+              )} {t('common.iqdShort')}
+            </span>
+          </div>
+        </div>
+        <div className="sales-pro-kpi">
+          <span className="sales-pro-kpi-icon" style={{ backgroundColor: '#dc2626' }}><RotateCcw size={18} /></span>
+          <div className="sales-pro-kpi-meta">
+            <span className="sales-pro-kpi-label">{t(`vouchers.kinds.${chargeKind}`)} (IQD)</span>
+            <span className="sales-pro-kpi-value" dir="ltr">
+              {formatDecimalString(
+                String(
+                  displayedVouchers
+                    .filter((v) => v.status === 'POSTED' && v.currency === 'IQD' && v.voucher_kind === chargeKind)
+                    .reduce((acc, v) => acc + (Number(v.amount) || 0), 0)
+                ),
+                true
+              )} {t('common.iqdShort')}
+            </span>
+          </div>
+        </div>
+      </div>
+
+      <div className="ref-card">
         {error && <div className="alert alert-error" style={{ marginBottom: 12 }}>{error}</div>}
         {success && <div className="alert alert-success" style={{ marginBottom: 12 }}>{success}</div>}
 
         {loading ? (
           <p className="card-subtitle">{t('common.loading')}</p>
-        ) : vouchers.length === 0 ? (
+        ) : displayedVouchers.length === 0 ? (
           <p className="card-subtitle">{t('vouchers.empty')}</p>
         ) : (
           <>
@@ -465,7 +615,7 @@ export const DiscountVouchersView: React.FC<DiscountVouchersViewProps> = ({
                   </tr>
                 </thead>
                 <tbody>
-                  {vouchers.map((v) => (
+                  {displayedVouchers.map((v) => (
                     <tr key={v.id}>
                       <td><span className="pill-doc" dir="ltr">{v.voucher_number}</span></td>
                       <td>{t(`vouchers.kinds.${v.voucher_kind}`)}</td>
@@ -564,7 +714,7 @@ export const DiscountVouchersView: React.FC<DiscountVouchersViewProps> = ({
 
             {/* Mobile Cards */}
             <div className="mobile-cards-list">
-              {vouchers.map((v) => (
+              {displayedVouchers.map((v) => (
                 <div key={v.id} className="mobile-data-card">
                   <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
                     <span className="pill-doc" dir="ltr">{v.voucher_number}</span>

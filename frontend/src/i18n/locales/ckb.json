@@ -1429,5 +1429,22 @@
     "newPasswordOptional": "وشەی نهێنی نوێ (ئارەزوومەندانە)",
     "createdSuccess": "بەکارهێنەر بە سەرکەوتوویی دروستکرا.",
     "updatedSuccess": "زانیاری بەکارهێنەر نوێکرایەوە."
+  },
+  "advSearch": {
+    "button": "گەڕانی پێشکەوتوو",
+    "title": "هەڵبژاردەکانی گەڕانی پێشکەوتوو و فلتەر",
+    "today": "ئەمڕۆ",
+    "thisWeek": "٧ ڕۆژی ڕابردوو",
+    "thisMonth": "ئەم مانگە",
+    "thisYear": "ئەم ساڵە",
+    "reset": "سفرکردنەوە",
+    "invoiceType": "جۆری پسوڵە",
+    "standardInvoice": "پسوڵەی ئاسایی",
+    "posInvoice": "کاشێر POS",
+    "paymentState": "دۆخی پارەدان",
+    "fullyPaid": "بە تەواوی دراوە",
+    "hasRemaining": "قەرزی ماوەتەوە",
+    "minAmount": "کەمترین بڕ",
+    "maxAmount": "زۆرترین بڕ"
   }
 }

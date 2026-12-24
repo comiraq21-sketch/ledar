@@ -1429,5 +1429,22 @@
     "newPasswordOptional": "كلمة مرور جديدة (اختياري)",
     "createdSuccess": "تم إنشاء المستخدم بنجاح.",
     "updatedSuccess": "تم تحديث بيانات المستخدم بنجاح."
+  },
+  "advSearch": {
+    "button": "بحث متقدم",
+    "title": "خيارات البحث المتقدم والتصفية الذكية",
+    "today": "اليوم",
+    "thisWeek": "آخر 7 أيام",
+    "thisMonth": "هذا الشهر",
+    "thisYear": "هذه السنة",
+    "reset": "إعادة تعيين",
+    "invoiceType": "نوع الفاتورة",
+    "standardInvoice": "فاتورة بيع عادية",
+    "posInvoice": "كاشير POS",
+    "paymentState": "حالة السداد",
+    "fullyPaid": "مسددة بالكامل",
+    "hasRemaining": "متبقي عليها رصيد",
+    "minAmount": "الحد الأدنى للمبلغ",
+    "maxAmount": "الحد الأعلى للمبلغ"
   }
 }

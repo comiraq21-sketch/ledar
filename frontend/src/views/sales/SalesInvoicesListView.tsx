@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   BookOpen,
   Copy,
@@ -9,6 +9,7 @@ import {
   Receipt,
   RotateCcw,
   Search,
+  SlidersHorizontal,
   Trash2,
   XCircle,
 } from 'lucide-react';
@@ -46,6 +47,14 @@ export const SalesInvoicesListView: React.FC<SalesInvoicesListViewProps> = ({
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState('');
   const [statusFilter, setStatusFilter] = useState('');
+  const [advOpen, setAdvOpen] = useState(false);
+  const [dateFrom, setDateFrom] = useState('');
+  const [dateTo, setDateTo] = useState('');
+  const [currencyFilter, setCurrencyFilter] = useState<'ALL' | 'IQD' | 'USD'>('ALL');
+  const [posFilter, setPosFilter] = useState<'ALL' | 'POS' | 'STANDARD'>('ALL');
+  const [paymentFilter, setPaymentFilter] = useState<'ALL' | 'PAID' | 'UNPAID'>('ALL');
+  const [minAmount, setMinAmount] = useState('');
+  const [maxAmount, setMaxAmount] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [confirmCfg, setConfirmCfg] = useState<ConfirmActionConfig | null>(null);
   const [printTarget, setPrintTarget] = useState<{ invoice: SalesInvoiceItem; mode: 'A4' | 'THERMAL' } | null>(null);
@@ -56,13 +65,63 @@ export const SalesInvoicesListView: React.FC<SalesInvoicesListViewProps> = ({
       const params = new URLSearchParams();
       if (search.trim()) params.set('search', search.trim());
       if (statusFilter) params.set('status', statusFilter);
+      if (dateFrom) params.set('date_from', dateFrom);
+      if (dateTo) params.set('date_to', dateTo);
       setInvoices(await apiRequest<SalesInvoiceItem[]>(`/api/v1/sales/invoices/?${params.toString()}`));
     } catch {
       setInvoices([]);
     } finally {
       setLoading(false);
     }
-  }, [search, statusFilter]);
+  }, [search, statusFilter, dateFrom, dateTo]);
+
+  const applyDatePreset = (preset: 'today' | 'week' | 'month' | 'year') => {
+    const today = new Date();
+    const toStr = today.toISOString().slice(0, 10);
+    const from = new Date(today);
+    if (preset === 'week') from.setDate(today.getDate() - 7);
+    else if (preset === 'month') from.setDate(1);
+    else if (preset === 'year') { from.setMonth(0); from.setDate(1); }
+    setDateFrom(from.toISOString().slice(0, 10));
+    setDateTo(toStr);
+  };
+
+  const resetAdvanced = () => {
+    setDateFrom('');
+    setDateTo('');
+    setStatusFilter('');
+    setCurrencyFilter('ALL');
+    setPosFilter('ALL');
+    setPaymentFilter('ALL');
+    setMinAmount('');
+    setMaxAmount('');
+  };
+
+  const activeAdvCount = [
+    dateFrom,
+    dateTo,
+    statusFilter,
+    currencyFilter !== 'ALL' ? currencyFilter : '',
+    posFilter !== 'ALL' ? posFilter : '',
+    paymentFilter !== 'ALL' ? paymentFilter : '',
+    minAmount,
+    maxAmount,
+  ].filter(Boolean).length;
+
+  const displayedInvoices = useMemo(() => {
+    return invoices.filter((inv) => {
+      if (currencyFilter !== 'ALL' && inv.currency !== currencyFilter) return false;
+      if (posFilter === 'POS' && !inv.is_pos) return false;
+      if (posFilter === 'STANDARD' && inv.is_pos) return false;
+      const rem = Number(inv.remaining_amount ?? 0);
+      if (paymentFilter === 'PAID' && rem > 0) return false;
+      if (paymentFilter === 'UNPAID' && rem <= 0) return false;
+      const tot = Number(inv.total_amount ?? 0);
+      if (minAmount !== '' && tot < Number(minAmount)) return false;
+      if (maxAmount !== '' && tot > Number(maxAmount)) return false;
+      return true;
+    });
+  }, [invoices, currencyFilter, posFilter, paymentFilter, minAmount, maxAmount]);
 
   useEffect(() => {
     void loadInvoices();
@@ -177,6 +236,17 @@ export const SalesInvoicesListView: React.FC<SalesInvoicesListViewProps> = ({
             <option value="CANCELLED">{t('sales.invoices.statuses.CANCELLED')}</option>
           </select>
 
+          <button
+            type="button"
+            className={`adv-search-btn ${advOpen || activeAdvCount > 0 ? 'active' : ''}`}
+            onClick={() => setAdvOpen((v) => !v)}
+            data-testid="sales-invoices-adv-search-btn"
+          >
+            <SlidersHorizontal size={15} />
+            <span>{t('advSearch.button')}</span>
+            {activeAdvCount > 0 && <span className="adv-search-badge">{activeAdvCount}</span>}
+          </button>
+
           <TableToolbarActions
             onExportExcel={() => handleExport('excel')}
             onPrintPdf={() => handleExport('print')}
@@ -192,6 +262,67 @@ export const SalesInvoicesListView: React.FC<SalesInvoicesListViewProps> = ({
         </div>
       </div>
 
+      {advOpen && (
+        <div className="adv-search-panel" data-testid="sales-invoices-adv-search-panel">
+          <div className="adv-search-header">
+            <span className="adv-search-title">
+              <SlidersHorizontal size={16} /> {t('advSearch.title')}
+            </span>
+            <div className="adv-presets-row">
+              <button type="button" className="adv-preset-chip" onClick={() => applyDatePreset('today')}>{t('advSearch.today')}</button>
+              <button type="button" className="adv-preset-chip" onClick={() => applyDatePreset('week')}>{t('advSearch.thisWeek')}</button>
+              <button type="button" className="adv-preset-chip" onClick={() => applyDatePreset('month')}>{t('advSearch.thisMonth')}</button>
+              <button type="button" className="adv-preset-chip" onClick={() => applyDatePreset('year')}>{t('advSearch.thisYear')}</button>
+              <button type="button" className="btn btn-secondary" style={{ fontSize: 12, padding: '4px 10px' }} onClick={resetAdvanced}>
+                <RotateCcw size={13} /> {t('advSearch.reset')}
+              </button>
+            </div>
+          </div>
+          <div className="adv-search-grid">
+            <div className="field">
+              <label className="field-label">{t('ai.dateFrom')}</label>
+              <input type="date" className="input" dir="ltr" value={dateFrom} onChange={(e) => setDateFrom(e.target.value)} />
+            </div>
+            <div className="field">
+              <label className="field-label">{t('ai.dateTo')}</label>
+              <input type="date" className="input" dir="ltr" value={dateTo} onChange={(e) => setDateTo(e.target.value)} />
+            </div>
+            <div className="field">
+              <label className="field-label">{t('accounting.entry.currency')}</label>
+              <select className="select" value={currencyFilter} onChange={(e) => setCurrencyFilter(e.target.value as 'ALL' | 'IQD' | 'USD')}>
+                <option value="ALL">{t('common.all')}</option>
+                <option value="IQD">IQD</option>
+                <option value="USD">USD</option>
+              </select>
+            </div>
+            <div className="field">
+              <label className="field-label">{t('advSearch.invoiceType')}</label>
+              <select className="select" value={posFilter} onChange={(e) => setPosFilter(e.target.value as 'ALL' | 'POS' | 'STANDARD')}>
+                <option value="ALL">{t('common.all')}</option>
+                <option value="STANDARD">{t('advSearch.standardInvoice')}</option>
+                <option value="POS">{t('advSearch.posInvoice')}</option>
+              </select>
+            </div>
+            <div className="field">
+              <label className="field-label">{t('advSearch.paymentState')}</label>
+              <select className="select" value={paymentFilter} onChange={(e) => setPaymentFilter(e.target.value as 'ALL' | 'PAID' | 'UNPAID')}>
+                <option value="ALL">{t('common.all')}</option>
+                <option value="PAID">{t('advSearch.fullyPaid')}</option>
+                <option value="UNPAID">{t('advSearch.hasRemaining')}</option>
+              </select>
+            </div>
+            <div className="field">
+              <label className="field-label">{t('advSearch.minAmount')}</label>
+              <input type="number" className="input" dir="ltr" value={minAmount} onChange={(e) => setMinAmount(e.target.value)} placeholder="0" />
+            </div>
+            <div className="field">
+              <label className="field-label">{t('advSearch.maxAmount')}</label>
+              <input type="number" className="input" dir="ltr" value={maxAmount} onChange={(e) => setMaxAmount(e.target.value)} placeholder="∞" />
+            </div>
+          </div>
+        </div>
+      )}
+
       {canViewPrices && (
         <div className="sales-pro-kpi-strip" data-testid="sales-invoices-kpi-strip">
           <div className="sales-pro-kpi">
@@ -200,7 +331,7 @@ export const SalesInvoicesListView: React.FC<SalesInvoicesListViewProps> = ({
             </span>
             <div className="sales-pro-kpi-meta">
               <span className="sales-pro-kpi-label">{t('sales.invoices.title')}</span>
-              <span className="sales-pro-kpi-value" dir="ltr">{invoices.length}</span>
+              <span className="sales-pro-kpi-value" dir="ltr">{displayedInvoices.length}</span>
             </div>
           </div>
           <div className="sales-pro-kpi">
@@ -212,7 +343,7 @@ export const SalesInvoicesListView: React.FC<SalesInvoicesListViewProps> = ({
               <span className="sales-pro-kpi-value" dir="ltr">
                 {formatDecimalString(
                   String(
-                    invoices
+                    displayedInvoices
                       .filter((i) => i.currency === 'IQD' && i.status !== 'CANCELLED' && i.status !== 'DRAFT')
                       .reduce((acc, i) => acc + (Number(i.total_amount) || 0), 0)
                   ),
@@ -231,7 +362,7 @@ export const SalesInvoicesListView: React.FC<SalesInvoicesListViewProps> = ({
               <span className="sales-pro-kpi-value" style={{ color: '#059669' }} dir="ltr">
                 {formatDecimalString(
                   String(
-                    invoices
+                    displayedInvoices
                       .filter((i) => i.currency === 'IQD' && i.status !== 'CANCELLED' && i.status !== 'DRAFT')
                       .reduce((acc, i) => acc + (Number(i.paid_amount) || 0), 0)
                   ),
@@ -250,7 +381,7 @@ export const SalesInvoicesListView: React.FC<SalesInvoicesListViewProps> = ({
               <span className="sales-pro-kpi-value" style={{ color: '#dc2626' }} dir="ltr">
                 {formatDecimalString(
                   String(
-                    invoices
+                    displayedInvoices
                       .filter((i) => i.currency === 'IQD' && i.status !== 'CANCELLED' && i.status !== 'DRAFT')
                       .reduce((acc, i) => acc + (Number(i.remaining_amount) || 0), 0)
                   ),
@@ -292,14 +423,14 @@ export const SalesInvoicesListView: React.FC<SalesInvoicesListViewProps> = ({
                     {t('common.loading')}
                   </td>
                 </tr>
-              ) : invoices.length === 0 ? (
+              ) : displayedInvoices.length === 0 ? (
                 <tr>
                   <td colSpan={canViewPrices ? 9 : 6} style={{ textAlign: 'center', padding: 28, color: '#64748b' }}>
                     {t('sales.invoices.empty')}
                   </td>
                 </tr>
               ) : (
-                invoices.map((inv) => {
+                displayedInvoices.map((inv) => {
                   const cls =
                     inv.status === 'POSTED'
                       ? 'pill-green'
