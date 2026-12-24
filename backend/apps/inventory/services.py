@@ -70,7 +70,102 @@ class CategoryService:
         try:
             return Category.objects.create(company=company, code=clean_code, name=clean_name, is_active=True)
         except IntegrityError as exc:
-            raise ValidationServiceError(code="DUPLICATE_CATEGORY_CODE", message="Category code already exists.") from exc
+            raise ValidationServiceError(code="DUPLICATE_CATEGORY_CODE", message="رمز التصنيف مستخدم مسبقاً.") from exc
+
+    @staticmethod
+    @transaction.atomic
+    def update_category(*, company: Company, membership: CompanyMembership, category_id, data: dict) -> Category:
+        if not membership_has_permission(membership, "inventory.manage"):
+            raise PermissionDeniedError(message="Not allowed to manage categories.")
+        cat = Category.objects.for_company(company).filter(id=category_id).first()
+        if cat is None:
+            raise NotFoundServiceError(code="CATEGORY_NOT_FOUND", message="التصنيف غير موجود.")
+        if "code" in data and (data["code"] or "").strip():
+            cat.code = data["code"].strip().upper()
+        if "name" in data and (data["name"] or "").strip():
+            cat.name = data["name"].strip()
+        if "is_active" in data:
+            cat.is_active = bool(data["is_active"])
+        try:
+            cat.save()
+        except IntegrityError as exc:
+            raise ValidationServiceError(code="DUPLICATE_CATEGORY_CODE", message="رمز التصنيف مستخدم مسبقاً.") from exc
+        return cat
+
+    @staticmethod
+    @transaction.atomic
+    def delete_category(*, company: Company, membership: CompanyMembership, category_id) -> None:
+        if not membership_has_permission(membership, "inventory.manage"):
+            raise PermissionDeniedError(message="Not allowed to manage categories.")
+        cat = Category.objects.for_company(company).filter(id=category_id).first()
+        if cat is None:
+            raise NotFoundServiceError(code="CATEGORY_NOT_FOUND", message="التصنيف غير موجود.")
+        linked_count = Product.objects.for_company(company).filter(category=cat).count()
+        if linked_count > 0:
+            raise ValidationServiceError(
+                code="CATEGORY_IN_USE",
+                message=f"لا يمكن حذف التصنيف لارتباطه بـ {linked_count} منتج. قم بتعديل تصنيف تلك المنتجات أولاً.",
+            )
+        cat.delete()
+
+
+class UnitService:
+    @staticmethod
+    def list_units(*, company: Company, membership: CompanyMembership):
+        if not membership_has_permission(membership, "inventory.view"):
+            raise PermissionDeniedError(message="Not allowed to view units.")
+        InventorySetupService.ensure_defaults(company=company)
+        return UnitOfMeasure.objects.for_company(company).filter(is_active=True).order_by("name")
+
+    @staticmethod
+    @transaction.atomic
+    def create_unit(*, company: Company, membership: CompanyMembership, code: str, name: str) -> UnitOfMeasure:
+        if not membership_has_permission(membership, "inventory.manage"):
+            raise PermissionDeniedError(message="Not allowed to manage units.")
+        clean_code = (code or "").strip().upper()
+        clean_name = (name or "").strip()
+        if not clean_code or not clean_name:
+            raise ValidationServiceError(code="INVALID_UNIT", message="رمز الوحدة واسمها مطلوبان.")
+        try:
+            return UnitOfMeasure.objects.create(company=company, code=clean_code, name=clean_name, is_active=True)
+        except IntegrityError as exc:
+            raise ValidationServiceError(code="DUPLICATE_UNIT_CODE", message="رمز الوحدة مستخدم مسبقاً.") from exc
+
+    @staticmethod
+    @transaction.atomic
+    def update_unit(*, company: Company, membership: CompanyMembership, unit_id, data: dict) -> UnitOfMeasure:
+        if not membership_has_permission(membership, "inventory.manage"):
+            raise PermissionDeniedError(message="Not allowed to manage units.")
+        unit = UnitOfMeasure.objects.for_company(company).filter(id=unit_id).first()
+        if unit is None:
+            raise NotFoundServiceError(code="UNIT_NOT_FOUND", message="الوحدة غير موجودة.")
+        if "code" in data and (data["code"] or "").strip():
+            unit.code = data["code"].strip().upper()
+        if "name" in data and (data["name"] or "").strip():
+            unit.name = data["name"].strip()
+        if "is_active" in data:
+            unit.is_active = bool(data["is_active"])
+        try:
+            unit.save()
+        except IntegrityError as exc:
+            raise ValidationServiceError(code="DUPLICATE_UNIT_CODE", message="رمز الوحدة مستخدم مسبقاً.") from exc
+        return unit
+
+    @staticmethod
+    @transaction.atomic
+    def delete_unit(*, company: Company, membership: CompanyMembership, unit_id) -> None:
+        if not membership_has_permission(membership, "inventory.manage"):
+            raise PermissionDeniedError(message="Not allowed to manage units.")
+        unit = UnitOfMeasure.objects.for_company(company).filter(id=unit_id).first()
+        if unit is None:
+            raise NotFoundServiceError(code="UNIT_NOT_FOUND", message="الوحدة غير موجودة.")
+        linked_count = Product.objects.for_company(company).filter(Q(base_unit=unit) | Q(secondary_unit=unit)).count()
+        if linked_count > 0:
+            raise ValidationServiceError(
+                code="UNIT_IN_USE",
+                message=f"لا يمكن حذف الوحدة لارتباطها بـ {linked_count} منتج. قم بتغيير وحدة تلك المنتجات أولاً.",
+            )
+        unit.delete()
 
 
 class WarehouseService:
@@ -593,12 +688,35 @@ class ProductService:
             product.name_en = (data["name_en"] or "").strip()
         if "name_ckb" in data:
             product.name_ckb = (data["name_ckb"] or "").strip()
+        if "category_id" in data:
+            cid = data["category_id"]
+            if cid is None:
+                product.category = None
+            else:
+                cat = Category.objects.for_company(company).filter(id=cid).first()
+                if cat is None:
+                    raise ValidationServiceError(code="CATEGORY_NOT_FOUND", message="التصنيف غير موجود.")
+                product.category = cat
+        if "base_unit_id" in data and data["base_unit_id"]:
+            u = UnitOfMeasure.objects.for_company(company).filter(id=data["base_unit_id"]).first()
+            if u is None:
+                raise ValidationServiceError(code="UNIT_NOT_FOUND", message="الوحدة الأساسية غير موجودة.")
+            product.base_unit = u
+        if "barcode" in data:
+            product.barcode = (data["barcode"] or "").strip() or None
         if "retail_price_iqd" in data:
             product.retail_price_iqd = to_decimal(data["retail_price_iqd"]).quantize(TWO_PLACES)
         if "wholesale_price_iqd" in data:
             product.wholesale_price_iqd = to_decimal(data["wholesale_price_iqd"]).quantize(TWO_PLACES)
+        if "retail_price_usd" in data:
+            raw_usd = (data["retail_price_usd"] or "").strip()
+            product.retail_price_usd = to_decimal(raw_usd).quantize(TWO_PLACES) if raw_usd else None
         if "reorder_level" in data:
             product.reorder_level = to_decimal(data["reorder_level"]).quantize(THREE_PLACES)
+        if "track_expiry" in data:
+            product.track_expiry = bool(data["track_expiry"])
+        if "track_serial" in data:
+            product.track_serial = bool(data["track_serial"])
         if "is_active" in data and data["is_active"] != product.is_active:
             product.is_active = bool(data["is_active"])
             if not product.is_active:

@@ -529,8 +529,15 @@
         "TRANSFER_OUT": "Transfer Out",
         "TRANSFER_IN": "Transfer In",
         "ADJUSTMENT_IN": "Adjustment Surplus",
-        "ADJUSTMENT_OUT": "Adjustment Shortage"
-      }
+        "ADJUSTMENT_OUT": "Adjustment Shortage",
+        "PURCHASE_IN": "Purchase In",
+        "PURCHASE_RETURN_OUT": "Purchase Return Out",
+        "SALE_OUT": "Sale Out",
+        "SALE_RETURN_IN": "Sale Return In"
+      },
+      "searchPlaceholder": "Search doc, product, or warehouse...",
+      "direction": "Direction",
+      "kpiCount": "Total Movements"
     },
     "categories": {
       "title": "Product Categories",
@@ -542,6 +549,27 @@
       "title": "Low Stock Alerts",
       "subtitle": "Products at or below their reorder level in a warehouse",
       "empty": "No low stock alerts at this time."
+    },
+    "productModalSubtitle": "Configure product identity, category, base unit, and pricing",
+    "adv": {
+      "activityStatus": "Active Status",
+      "minPrice": "Min Retail Price",
+      "maxPrice": "Max Retail Price"
+    },
+    "lookup": {
+      "manageBtn": "Manage",
+      "manageCategories": "Manage Product Categories",
+      "categoriesHint": "Add, edit, or delete categories and click any item to select it",
+      "manageUnits": "Manage Base Units",
+      "unitsHint": "Add, edit, or delete units of measure and click any item to select it",
+      "unitName": "Unit Name",
+      "categoryPlaceholder": "e.g. Electronics, Groceries...",
+      "unitPlaceholder": "e.g. Piece, Box, Kg, Meter...",
+      "addBtn": "Add",
+      "searchPlaceholder": "Search by name or code...",
+      "selected": "Selected",
+      "confirmDelete": "Confirm Delete",
+      "done": "Done"
     }
   },
   "sales": {

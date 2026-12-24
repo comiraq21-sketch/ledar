@@ -19,6 +19,23 @@ class CategoryCreateSerializer(serializers.Serializer):
     name = serializers.CharField(max_length=150)
 
 
+class CategoryUpdateSerializer(serializers.Serializer):
+    code = serializers.CharField(max_length=50, required=False)
+    name = serializers.CharField(max_length=150, required=False)
+    is_active = serializers.BooleanField(required=False)
+
+
+class UnitCreateSerializer(serializers.Serializer):
+    code = serializers.CharField(max_length=32)
+    name = serializers.CharField(max_length=100)
+
+
+class UnitUpdateSerializer(serializers.Serializer):
+    code = serializers.CharField(max_length=32, required=False)
+    name = serializers.CharField(max_length=100, required=False)
+    is_active = serializers.BooleanField(required=False)
+
+
 class WarehouseCreateSerializer(serializers.Serializer):
     branch_id = serializers.UUIDField()
     code = serializers.CharField(max_length=50)
@@ -55,9 +72,15 @@ class ProductUpdateSerializer(serializers.Serializer):
     name = serializers.CharField(max_length=200, required=False)
     name_en = serializers.CharField(max_length=200, required=False, allow_blank=True)
     name_ckb = serializers.CharField(max_length=200, required=False, allow_blank=True)
+    category_id = serializers.UUIDField(required=False, allow_null=True)
+    base_unit_id = serializers.UUIDField(required=False)
+    barcode = serializers.CharField(max_length=100, required=False, allow_blank=True, allow_null=True)
     retail_price_iqd = serializers.CharField(max_length=32, required=False)
     wholesale_price_iqd = serializers.CharField(max_length=32, required=False)
+    retail_price_usd = serializers.CharField(max_length=32, required=False, allow_blank=True, allow_null=True)
     reorder_level = serializers.CharField(max_length=32, required=False)
+    track_expiry = serializers.BooleanField(required=False)
+    track_serial = serializers.BooleanField(required=False)
     is_active = serializers.BooleanField(required=False)
 
 

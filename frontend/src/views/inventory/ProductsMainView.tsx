@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   AlertTriangle,
   ArrowLeftRight,
@@ -6,12 +6,18 @@ import {
   Boxes,
   Copy,
   Eye,
+  PackagePlus,
   Pencil,
   Plus,
   Power,
+  RotateCcw,
+  Ruler,
   Search,
+  SlidersHorizontal,
+  Tag,
   Trash2,
   Warehouse,
+  X,
 } from 'lucide-react';
 import { ApiError, apiRequest, apiUpload } from '../../api/client';
 import type {
@@ -31,6 +37,7 @@ import { exportTableToExcel, printBarcodeLabel, printTableReport } from '../../u
 import { useAuth } from '../../context/AuthContext';
 import { useI18n } from '../../i18n/I18nContext';
 import { formatDecimalString } from '../accounting/formatters';
+import { InventoryLookupManagerModal } from './InventoryLookupManagerModal';
 
 interface ProductsMainViewProps {
   onGoTransfer: () => void;
@@ -57,6 +64,12 @@ export const ProductsMainView: React.FC<ProductsMainViewProps> = ({
   const [search, setSearch] = useState('');
   const [categoryFilter, setCategoryFilter] = useState('');
   const [warehouseFilter, setWarehouseFilter] = useState('');
+  const [advOpen, setAdvOpen] = useState(false);
+  const [stockStatusFilter, setStockStatusFilter] = useState<'ALL' | 'IN_STOCK' | 'LOW_STOCK' | 'OUT_OF_STOCK'>('ALL');
+  const [activeFilter, setActiveFilter] = useState<'ALL' | 'ACTIVE' | 'INACTIVE'>('ALL');
+  const [minPrice, setMinPrice] = useState('');
+  const [maxPrice, setMaxPrice] = useState('');
+  const [lookupModal, setLookupModal] = useState<'category' | 'unit' | null>(null);
 
   // Add / Edit Product modal state
   const [modalOpen, setModalOpen] = useState(false);
@@ -270,9 +283,15 @@ export const ProductsMainView: React.FC<ProductsMainViewProps> = ({
             name: name.trim(),
             name_en: nameEn.trim(),
             name_ckb: nameCkb.trim(),
+            category_id: categoryId || null,
+            base_unit_id: baseUnitId,
+            barcode: barcode.trim() || null,
             retail_price_iqd: retailIqd.trim() || '0',
             wholesale_price_iqd: wholesaleIqd.trim() || '0',
+            retail_price_usd: retailUsd.trim() || null,
             reorder_level: reorderLevel.trim() || '0',
+            track_expiry: trackExpiry,
+            track_serial: trackSerial,
           },
         });
         targetProductId = editingProduct.id;
@@ -318,17 +337,75 @@ export const ProductsMainView: React.FC<ProductsMainViewProps> = ({
   const products = data?.products ?? [];
   const whCols = data?.warehouses ?? [];
 
+  const activeAdvCount = useMemo(() => {
+    let c = 0;
+    if (categoryFilter) c++;
+    if (warehouseFilter) c++;
+    if (stockStatusFilter !== 'ALL') c++;
+    if (activeFilter !== 'ALL') c++;
+    if (minPrice.trim()) c++;
+    if (maxPrice.trim()) c++;
+    return c;
+  }, [categoryFilter, warehouseFilter, stockStatusFilter, activeFilter, minPrice, maxPrice]);
+
+  const resetAdvanced = () => {
+    setCategoryFilter('');
+    setWarehouseFilter('');
+    setStockStatusFilter('ALL');
+    setActiveFilter('ALL');
+    setMinPrice('');
+    setMaxPrice('');
+  };
+
+  const displayedProducts = useMemo(() => {
+    const minVal = minPrice.trim() ? Number(minPrice) : null;
+    const maxVal = maxPrice.trim() ? Number(maxPrice) : null;
+    return products.filter((p) => {
+      if (stockStatusFilter !== 'ALL' && p.stock_status !== stockStatusFilter) return false;
+      if (activeFilter === 'ACTIVE' && !p.is_active) return false;
+      if (activeFilter === 'INACTIVE' && p.is_active) return false;
+      const price = Number(p.retail_price_iqd || 0);
+      if (minVal !== null && !Number.isNaN(minVal) && price < minVal) return false;
+      if (maxVal !== null && !Number.isNaN(maxVal) && price > maxVal) return false;
+      return true;
+    });
+  }, [products, stockStatusFilter, activeFilter, minPrice, maxPrice]);
+
   return (
-    <div data-testid="inventory-products-view">
-      <div className="ref-page-header">
-        <div>
-          <h1 className="ref-page-title">{t('inventory.title')}</h1>
-          <p className="card-subtitle" style={{ marginTop: 4 }}>
-            {t('inventory.subtitle')}
-          </p>
+    <div className="sales-pro-view" data-testid="inventory-products-view">
+      <div className="sales-pro-hero">
+        <div className="sales-pro-hero-start">
+          <span className="sales-pro-icon-box" style={{ backgroundColor: '#0d9488' }}>
+            <Boxes size={20} />
+          </span>
+          <div>
+            <h1 className="ref-page-title">{t('inventory.title')}</h1>
+            <p className="card-subtitle">{t('inventory.subtitle')}</p>
+          </div>
         </div>
 
         <div className="ref-toolbar">
+          <div className="topbar-search">
+            <Search size={15} className="topbar-search-icon" />
+            <input
+              type="text"
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+              placeholder={t('inventory.searchPlaceholder')}
+              style={{ width: 200, backgroundColor: '#ffffff' }}
+              data-testid="inv-search-input"
+            />
+          </div>
+          <button
+            type="button"
+            className={`adv-search-btn ${advOpen || activeAdvCount > 0 ? 'active' : ''}`}
+            onClick={() => setAdvOpen((v) => !v)}
+            data-testid="inv-adv-search-btn"
+          >
+            <SlidersHorizontal size={15} />
+            <span>{t('advSearch.button')}</span>
+            {activeAdvCount > 0 && <span className="adv-search-badge">{activeAdvCount}</span>}
+          </button>
           <TableToolbarActions
             onExportExcel={() => handleExportProducts('excel')}
             onPrintPdf={() => handleExportProducts('print')}
@@ -340,6 +417,7 @@ export const ProductsMainView: React.FC<ProductsMainViewProps> = ({
                 type="button"
                 className="btn-ref-outline"
                 onClick={onGoTransfer}
+                style={{ background: 'rgba(255,255,255,0.12)', color: '#ffffff', borderColor: 'rgba(255,255,255,0.28)' }}
                 data-testid="inv-transfer-shortcut-btn"
               >
                 <ArrowLeftRight size={15} />
@@ -358,6 +436,64 @@ export const ProductsMainView: React.FC<ProductsMainViewProps> = ({
           )}
         </div>
       </div>
+
+      {advOpen && (
+        <div className="adv-search-panel" data-testid="inv-adv-search-panel">
+          <div className="adv-search-header">
+            <span className="adv-search-title">
+              <SlidersHorizontal size={16} /> {t('advSearch.title')}
+            </span>
+            <button type="button" className="btn btn-secondary" style={{ fontSize: 12, padding: '4px 10px' }} onClick={resetAdvanced}>
+              <RotateCcw size={13} /> {t('advSearch.reset')}
+            </button>
+          </div>
+          <div className="adv-search-grid">
+            <div className="field">
+              <label className="field-label">{t('inventory.category')}</label>
+              <select className="select" value={categoryFilter} onChange={(e) => setCategoryFilter(e.target.value)}>
+                <option value="">{t('inventory.allCategories')}</option>
+                {categories.map((c) => (
+                  <option key={c.id} value={c.id}>{c.name}</option>
+                ))}
+              </select>
+            </div>
+            <div className="field">
+              <label className="field-label">{t('inventory.movements.warehouse')}</label>
+              <select className="select" value={warehouseFilter} onChange={(e) => setWarehouseFilter(e.target.value)}>
+                <option value="">{t('inventory.allWarehouses')}</option>
+                {warehouses.map((w) => (
+                  <option key={w.id} value={w.id}>{w.name}</option>
+                ))}
+              </select>
+            </div>
+            <div className="field">
+              <label className="field-label">{t('inventory.status')}</label>
+              <select className="select" value={stockStatusFilter} onChange={(e) => setStockStatusFilter(e.target.value as 'ALL' | 'IN_STOCK' | 'LOW_STOCK' | 'OUT_OF_STOCK')}>
+                <option value="ALL">{t('common.all')}</option>
+                <option value="IN_STOCK">{t('inventory.statuses.IN_STOCK')}</option>
+                <option value="LOW_STOCK">{t('inventory.statuses.LOW_STOCK')}</option>
+                <option value="OUT_OF_STOCK">{t('inventory.statuses.OUT_OF_STOCK')}</option>
+              </select>
+            </div>
+            <div className="field">
+              <label className="field-label">{t('inventory.adv.activityStatus')}</label>
+              <select className="select" value={activeFilter} onChange={(e) => setActiveFilter(e.target.value as 'ALL' | 'ACTIVE' | 'INACTIVE')}>
+                <option value="ALL">{t('common.all')}</option>
+                <option value="ACTIVE">{t('settings.branchesSection.active')}</option>
+                <option value="INACTIVE">{t('settings.branchesSection.inactive')}</option>
+              </select>
+            </div>
+            <div className="field">
+              <label className="field-label">{t('inventory.adv.minPrice')}</label>
+              <input type="number" className="input" dir="ltr" value={minPrice} onChange={(e) => setMinPrice(e.target.value)} placeholder="0" />
+            </div>
+            <div className="field">
+              <label className="field-label">{t('inventory.adv.maxPrice')}</label>
+              <input type="number" className="input" dir="ltr" value={maxPrice} onChange={(e) => setMaxPrice(e.target.value)} placeholder="∞" />
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* KPI Cards: Total Inventory Value + Warehouses + Low Stock Alerts */}
       <div className="kpi-grid-4">
@@ -413,62 +549,8 @@ export const ProductsMainView: React.FC<ProductsMainViewProps> = ({
 
       {actionError && <div className="alert alert-error" style={{ marginBottom: 14 }}>{actionError}</div>}
 
-      {/* Filters & Products Table (Deep Navy Header) */}
+      {/* Products Table (Deep Navy Header) */}
       <div className="ref-card">
-        <div
-          style={{
-            padding: '14px 18px',
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'space-between',
-            gap: 10,
-            flexWrap: 'wrap',
-            borderBottom: '1px solid #eef2f6',
-          }}
-        >
-          <div className="topbar-search">
-            <Search size={15} className="topbar-search-icon" />
-            <input
-              type="text"
-              value={search}
-              onChange={(e) => setSearch(e.target.value)}
-              placeholder={t('inventory.searchPlaceholder')}
-              style={{ width: 240, backgroundColor: '#f8fafc' }}
-              data-testid="inv-search-input"
-            />
-          </div>
-
-          <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
-            <select
-              className="select"
-              style={{ width: 'auto' }}
-              value={categoryFilter}
-              onChange={(e) => setCategoryFilter(e.target.value)}
-            >
-              <option value="">{t('inventory.allCategories')}</option>
-              {categories.map((c) => (
-                <option key={c.id} value={c.id}>
-                  {c.name}
-                </option>
-              ))}
-            </select>
-
-            <select
-              className="select"
-              style={{ width: 'auto' }}
-              value={warehouseFilter}
-              onChange={(e) => setWarehouseFilter(e.target.value)}
-            >
-              <option value="">{t('inventory.allWarehouses')}</option>
-              {warehouses.map((w) => (
-                <option key={w.id} value={w.id}>
-                  {w.name}
-                </option>
-              ))}
-            </select>
-          </div>
-        </div>
-
         <div className="table-wrap desktop-table-only" style={{ marginTop: 0 }}>
           <table className="navy-table">
             <thead>
@@ -495,14 +577,14 @@ export const ProductsMainView: React.FC<ProductsMainViewProps> = ({
                     {t('common.loading')}
                   </td>
                 </tr>
-              ) : products.length === 0 ? (
+              ) : displayedProducts.length === 0 ? (
                 <tr>
                   <td colSpan={10 + whCols.length} style={{ textAlign: 'center', padding: 28, color: '#64748b' }}>
                     {t('inventory.movements.empty')}
                   </td>
                 </tr>
               ) : (
-                products.map((p) => {
+                displayedProducts.map((p) => {
                   const statusCls =
                     p.stock_status === 'IN_STOCK'
                       ? 'pill-green'
@@ -637,10 +719,10 @@ export const ProductsMainView: React.FC<ProductsMainViewProps> = ({
         <div className="mobile-cards-list" data-testid="mobile-products-cards">
           {loading ? (
             <div className="mobile-empty">{t('common.loading')}</div>
-          ) : products.length === 0 ? (
+          ) : displayedProducts.length === 0 ? (
             <div className="mobile-empty">{t('inventory.movements.empty')}</div>
           ) : (
-            products.map((p) => {
+            displayedProducts.map((p) => {
               const statusCls =
                 p.stock_status === 'IN_STOCK'
                   ? 'pill-green'
@@ -689,125 +771,302 @@ export const ProductsMainView: React.FC<ProductsMainViewProps> = ({
         </div>
       </div>
 
-      {/* Add / Edit Product Modal */}
+      {/* Executive Add / Edit Product Modal */}
       {modalOpen && (
-        <div className="modal-backdrop" role="dialog" aria-modal="true" data-testid="product-modal">
-          <div className="modal-card" style={{ maxWidth: 580, maxHeight: '90vh', overflowY: 'auto' }}>
-            <h2 className="card-title" style={{ marginBottom: 14 }}>
-              {editingProduct ? t('productImage.editProduct') : t('inventory.addProduct')}
-            </h2>
-
-            {modalError && (
-              <div className="alert alert-error" style={{ marginBottom: 12 }}>
-                {modalError}
+        <div
+          className="modal-backdrop"
+          role="dialog"
+          aria-modal="true"
+          onClick={(e) => {
+            if (e.target === e.currentTarget) setModalOpen(false);
+          }}
+          data-testid="product-modal"
+        >
+          <div
+            className="modal-card"
+            style={{
+              maxWidth: 680,
+              width: '95vw',
+              maxHeight: '92vh',
+              padding: 0,
+              overflow: 'hidden',
+              display: 'flex',
+              flexDirection: 'column',
+              borderRadius: 18,
+              border: '1px solid #cbd5e1',
+              boxShadow: '0 24px 60px rgba(11, 33, 66, 0.28)',
+            }}
+          >
+            {/* Modal Executive Header */}
+            <div
+              style={{
+                background: 'linear-gradient(135deg, #0b2142 0%, #153462 100%)',
+                color: '#ffffff',
+                padding: '16px 22px',
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'space-between',
+                gap: 12,
+              }}
+            >
+              <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
+                <span
+                  style={{
+                    width: 40,
+                    height: 40,
+                    borderRadius: 12,
+                    background: 'rgba(20, 184, 166, 0.22)',
+                    color: '#5eead4',
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                  }}
+                >
+                  <PackagePlus size={20} />
+                </span>
+                <div>
+                  <h2 style={{ margin: 0, fontSize: 17, fontWeight: 800 }}>
+                    {editingProduct ? t('productImage.editProduct') : t('inventory.addProduct')}
+                  </h2>
+                  <p style={{ margin: '2px 0 0', fontSize: 12, color: 'rgba(255,255,255,0.75)' }}>
+                    {t('inventory.productModalSubtitle')}
+                  </p>
+                </div>
               </div>
-            )}
-
-            <form onSubmit={handleSaveProduct} className="auth-form">
-              <ProductImageUploader
-                productName={name}
-                currentImageUrl={editingProduct?.image_url}
-                previewUrl={imagePreviewUrl}
-                removed={imageRemoved}
-                onSelectFile={(file, url) => {
-                  setImageFile(file);
-                  setImagePreviewUrl(url);
-                  setImageRemoved(false);
+              <button
+                type="button"
+                onClick={() => setModalOpen(false)}
+                style={{
+                  background: 'rgba(255,255,255,0.12)',
+                  border: 'none',
+                  color: '#ffffff',
+                  width: 34,
+                  height: 34,
+                  borderRadius: 10,
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  cursor: 'pointer',
                 }}
-                onRemove={() => {
-                  setImageFile(null);
-                  setImagePreviewUrl(null);
-                  setImageRemoved(true);
+                aria-label={t('common.cancel')}
+              >
+                <X size={17} />
+              </button>
+            </div>
+
+            <form
+              onSubmit={handleSaveProduct}
+              style={{ display: 'flex', flexDirection: 'column', flex: 1, minHeight: 0 }}
+            >
+              <div style={{ padding: 20, overflowY: 'auto', display: 'flex', flexDirection: 'column', gap: 16 }}>
+                {modalError && (
+                  <div className="alert alert-error" style={{ margin: 0 }}>
+                    {modalError}
+                  </div>
+                )}
+
+                {/* Section 1: Image & Identity */}
+                <div
+                  style={{
+                    background: '#f8fafc',
+                    border: '1px solid #e2e8f0',
+                    borderRadius: 14,
+                    padding: 16,
+                    display: 'flex',
+                    flexDirection: 'column',
+                    gap: 12,
+                  }}
+                >
+                  <ProductImageUploader
+                    productName={name}
+                    currentImageUrl={editingProduct?.image_url}
+                    previewUrl={imagePreviewUrl}
+                    removed={imageRemoved}
+                    onSelectFile={(file, url) => {
+                      setImageFile(file);
+                      setImagePreviewUrl(url);
+                      setImageRemoved(false);
+                    }}
+                    onRemove={() => {
+                      setImageFile(null);
+                      setImagePreviewUrl(null);
+                      setImageRemoved(true);
+                    }}
+                    error={imageError}
+                    onError={setImageError}
+                  />
+
+                  <div className="form-grid">
+                    <div className="field" style={{ marginBottom: 0 }}>
+                      <label className="field-label">{t('inventory.code')}</label>
+                      <input className="input" dir="ltr" value={code} onChange={(e) => setCode(e.target.value)} disabled={Boolean(editingProduct)} required />
+                    </div>
+                    <div className="field" style={{ marginBottom: 0 }}>
+                      <label className="field-label">{t('inventory.barcode')}</label>
+                      <input className="input" dir="ltr" value={barcode} onChange={(e) => setBarcode(e.target.value)} />
+                    </div>
+                  </div>
+
+                  <div className="field" style={{ marginBottom: 0 }}>
+                    <label className="field-label">{t('inventory.name')}</label>
+                    <input className="input" value={name} onChange={(e) => setName(e.target.value)} required />
+                  </div>
+
+                  <div className="form-grid">
+                    <div className="field" style={{ marginBottom: 0 }}>
+                      <label className="field-label">{t('inventory.nameEn')}</label>
+                      <input className="input" dir="ltr" value={nameEn} onChange={(e) => setNameEn(e.target.value)} />
+                    </div>
+                    <div className="field" style={{ marginBottom: 0 }}>
+                      <label className="field-label">{t('inventory.nameCkb')}</label>
+                      <input className="input" value={nameCkb} onChange={(e) => setNameCkb(e.target.value)} />
+                    </div>
+                  </div>
+                </div>
+
+                {/* Section 2: Category & Base Unit with Popup Managers */}
+                <div
+                  style={{
+                    background: '#ffffff',
+                    border: '1px solid #e2e8f0',
+                    borderRadius: 14,
+                    padding: 16,
+                  }}
+                >
+                  <div className="form-grid">
+                    <div className="field" style={{ marginBottom: 0 }}>
+                      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, marginBottom: 6 }}>
+                        <label className="field-label" style={{ margin: 0 }}>{t('inventory.category')}</label>
+                        {canManage && (
+                          <button
+                            type="button"
+                            onClick={() => setLookupModal('category')}
+                            data-testid="manage-categories-inline-btn"
+                            style={{
+                              display: 'inline-flex',
+                              alignItems: 'center',
+                              gap: 4,
+                              background: '#f0fdfa',
+                              color: '#0f766e',
+                              border: '1px solid #99f6e4',
+                              borderRadius: 8,
+                              padding: '3px 9px',
+                              fontSize: 11.5,
+                              fontWeight: 700,
+                              cursor: 'pointer',
+                            }}
+                          >
+                            <Tag size={12} />
+                            <span>{t('inventory.lookup.manageBtn')}</span>
+                          </button>
+                        )}
+                      </div>
+                      <select className="select" value={categoryId} onChange={(e) => setCategoryId(e.target.value)}>
+                        <option value="">—</option>
+                        {categories.map((c) => (
+                          <option key={c.id} value={c.id}>
+                            {c.name}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+
+                    <div className="field" style={{ marginBottom: 0 }}>
+                      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, marginBottom: 6 }}>
+                        <label className="field-label" style={{ margin: 0 }}>{t('inventory.baseUnit')}</label>
+                        {canManage && (
+                          <button
+                            type="button"
+                            onClick={() => setLookupModal('unit')}
+                            data-testid="manage-units-inline-btn"
+                            style={{
+                              display: 'inline-flex',
+                              alignItems: 'center',
+                              gap: 4,
+                              background: '#eff6ff',
+                              color: '#1d4ed8',
+                              border: '1px solid #bfdbfe',
+                              borderRadius: 8,
+                              padding: '3px 9px',
+                              fontSize: 11.5,
+                              fontWeight: 700,
+                              cursor: 'pointer',
+                            }}
+                          >
+                            <Ruler size={12} />
+                            <span>{t('inventory.lookup.manageBtn')}</span>
+                          </button>
+                        )}
+                      </div>
+                      <select className="select" value={baseUnitId} onChange={(e) => setBaseUnitId(e.target.value)} required>
+                        {units.map((u) => (
+                          <option key={u.id} value={u.id}>
+                            {u.name}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+                  </div>
+                </div>
+
+                {/* Section 3: Pricing & Stock Controls */}
+                <div
+                  style={{
+                    background: '#f8fafc',
+                    border: '1px solid #e2e8f0',
+                    borderRadius: 14,
+                    padding: 16,
+                    display: 'flex',
+                    flexDirection: 'column',
+                    gap: 12,
+                  }}
+                >
+                  <div className="form-grid">
+                    <div className="field" style={{ marginBottom: 0 }}>
+                      <label className="field-label">{t('inventory.retailIqd')}</label>
+                      <input className="input" dir="ltr" inputMode="decimal" value={retailIqd} onChange={(e) => setRetailIqd(e.target.value)} required />
+                    </div>
+                    <div className="field" style={{ marginBottom: 0 }}>
+                      <label className="field-label">{t('inventory.wholesaleIqd')}</label>
+                      <input className="input" dir="ltr" inputMode="decimal" value={wholesaleIqd} onChange={(e) => setWholesaleIqd(e.target.value)} required />
+                    </div>
+                  </div>
+
+                  <div className="form-grid">
+                    <div className="field" style={{ marginBottom: 0 }}>
+                      <label className="field-label">{t('inventory.retailUsd')}</label>
+                      <input className="input" dir="ltr" inputMode="decimal" value={retailUsd} onChange={(e) => setRetailUsd(e.target.value)} />
+                    </div>
+                    <div className="field" style={{ marginBottom: 0 }}>
+                      <label className="field-label">{t('inventory.reorderLevel')}</label>
+                      <input className="input" dir="ltr" inputMode="decimal" value={reorderLevel} onChange={(e) => setReorderLevel(e.target.value)} />
+                    </div>
+                  </div>
+
+                  <div style={{ display: 'flex', gap: 18, flexWrap: 'wrap', paddingTop: 4 }}>
+                    <label className="checkbox-row">
+                      <input type="checkbox" checked={trackExpiry} onChange={(e) => setTrackExpiry(e.target.checked)} />
+                      <span>{t('inventory.trackExpiry')}</span>
+                    </label>
+                    <label className="checkbox-row">
+                      <input type="checkbox" checked={trackSerial} onChange={(e) => setTrackSerial(e.target.checked)} />
+                      <span>{t('inventory.trackSerial')}</span>
+                    </label>
+                  </div>
+                </div>
+              </div>
+
+              {/* Modal Footer */}
+              <div
+                style={{
+                  padding: '14px 22px',
+                  borderTop: '1px solid #e2e8f0',
+                  background: '#ffffff',
+                  display: 'flex',
+                  justifyContent: 'flex-end',
+                  gap: 10,
                 }}
-                error={imageError}
-                onError={setImageError}
-              />
-
-              <div className="form-grid">
-                <div className="field">
-                  <label className="field-label">{t('inventory.code')}</label>
-                  <input className="input" dir="ltr" value={code} onChange={(e) => setCode(e.target.value)} disabled={Boolean(editingProduct)} required />
-                </div>
-                <div className="field">
-                  <label className="field-label">{t('inventory.barcode')}</label>
-                  <input className="input" dir="ltr" value={barcode} onChange={(e) => setBarcode(e.target.value)} />
-                </div>
-              </div>
-
-              <div className="field">
-                <label className="field-label">{t('inventory.name')}</label>
-                <input className="input" value={name} onChange={(e) => setName(e.target.value)} required />
-              </div>
-
-              <div className="form-grid">
-                <div className="field">
-                  <label className="field-label">{t('inventory.nameEn')}</label>
-                  <input className="input" dir="ltr" value={nameEn} onChange={(e) => setNameEn(e.target.value)} />
-                </div>
-                <div className="field">
-                  <label className="field-label">{t('inventory.nameCkb')}</label>
-                  <input className="input" value={nameCkb} onChange={(e) => setNameCkb(e.target.value)} />
-                </div>
-              </div>
-
-              <div className="form-grid">
-                <div className="field">
-                  <label className="field-label">{t('inventory.category')}</label>
-                  <select className="select" value={categoryId} onChange={(e) => setCategoryId(e.target.value)}>
-                    <option value="">—</option>
-                    {categories.map((c) => (
-                      <option key={c.id} value={c.id}>
-                        {c.name}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-                <div className="field">
-                  <label className="field-label">{t('inventory.baseUnit')}</label>
-                  <select className="select" value={baseUnitId} onChange={(e) => setBaseUnitId(e.target.value)} required>
-                    {units.map((u) => (
-                      <option key={u.id} value={u.id}>
-                        {u.name}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-              </div>
-
-              <div className="form-grid">
-                <div className="field">
-                  <label className="field-label">{t('inventory.retailIqd')}</label>
-                  <input className="input" dir="ltr" inputMode="decimal" value={retailIqd} onChange={(e) => setRetailIqd(e.target.value)} required />
-                </div>
-                <div className="field">
-                  <label className="field-label">{t('inventory.wholesaleIqd')}</label>
-                  <input className="input" dir="ltr" inputMode="decimal" value={wholesaleIqd} onChange={(e) => setWholesaleIqd(e.target.value)} required />
-                </div>
-              </div>
-
-              <div className="form-grid">
-                <div className="field">
-                  <label className="field-label">{t('inventory.retailUsd')}</label>
-                  <input className="input" dir="ltr" inputMode="decimal" value={retailUsd} onChange={(e) => setRetailUsd(e.target.value)} />
-                </div>
-                <div className="field">
-                  <label className="field-label">{t('inventory.reorderLevel')}</label>
-                  <input className="input" dir="ltr" inputMode="decimal" value={reorderLevel} onChange={(e) => setReorderLevel(e.target.value)} />
-                </div>
-              </div>
-
-              <div style={{ display: 'flex', gap: 18, flexWrap: 'wrap' }}>
-                <label className="checkbox-row">
-                  <input type="checkbox" checked={trackExpiry} onChange={(e) => setTrackExpiry(e.target.checked)} />
-                  <span>{t('inventory.trackExpiry')}</span>
-                </label>
-                <label className="checkbox-row">
-                  <input type="checkbox" checked={trackSerial} onChange={(e) => setTrackSerial(e.target.checked)} />
-                  <span>{t('inventory.trackSerial')}</span>
-                </label>
-              </div>
-
-              <div className="modal-actions">
+              >
                 <button type="button" className="btn btn-secondary" onClick={() => setModalOpen(false)}>
                   {t('common.cancel')}
                 </button>
@@ -819,6 +1078,36 @@ export const ProductsMainView: React.FC<ProductsMainViewProps> = ({
           </div>
         </div>
       )}
+
+      {lookupModal === 'category' && (
+        <InventoryLookupManagerModal
+          mode="category"
+          items={categories}
+          selectedId={categoryId}
+          onClose={() => setLookupModal(null)}
+          onUpdated={(fresh, nextSelected) => {
+            setCategories(fresh as CategoryItem[]);
+            if (nextSelected !== undefined) setCategoryId(nextSelected);
+          }}
+        />
+      )}
+
+      {lookupModal === 'unit' && (
+        <InventoryLookupManagerModal
+          mode="unit"
+          items={units}
+          selectedId={baseUnitId}
+          onClose={() => setLookupModal(null)}
+          onUpdated={(fresh, nextSelected) => {
+            const nextUnits = fresh as UnitOfMeasureItem[];
+            setUnits(nextUnits);
+            if (nextSelected !== undefined) {
+              setBaseUnitId(nextSelected || nextUnits[0]?.id || '');
+            }
+          }}
+        />
+      )}
+
       <ConfirmActionDialog config={confirmCfg} onClose={() => setConfirmCfg(null)} />
     </div>
   );

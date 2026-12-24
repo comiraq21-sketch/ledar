@@ -85,27 +85,32 @@ export const StocktakeView: React.FC = () => {
   };
 
   return (
-    <div data-testid="inventory-stocktake-view">
-      <div className="ref-page-header">
-        <div>
-          <h1 className="ref-page-title">{t('inventory.stocktake.title')}</h1>
-          <p className="card-subtitle" style={{ marginTop: 4 }}>
-            {t('inventory.stocktake.subtitle')}
-          </p>
+    <div className="sales-pro-view" data-testid="inventory-stocktake-view">
+      <div className="sales-pro-hero">
+        <div className="sales-pro-hero-start">
+          <span className="sales-pro-icon-box" style={{ backgroundColor: '#0284c7' }}>
+            <ClipboardCheck size={20} />
+          </span>
+          <div>
+            <h1 className="ref-page-title">{t('inventory.stocktake.title')}</h1>
+            <p className="card-subtitle">{t('inventory.stocktake.subtitle')}</p>
+          </div>
         </div>
 
-        {canApprove && (
-          <button
-            type="button"
-            className="btn-ref-teal"
-            disabled={submitting || !warehouseId}
-            onClick={() => void handleApprove()}
-            data-testid="stocktake-approve-btn"
-          >
-            <ClipboardCheck size={16} />
-            <span>{t('inventory.stocktake.approve')}</span>
-          </button>
-        )}
+        <div className="ref-toolbar">
+          {canApprove && (
+            <button
+              type="button"
+              className="btn-ref-teal"
+              disabled={submitting || !warehouseId}
+              onClick={() => void handleApprove()}
+              data-testid="stocktake-approve-btn"
+            >
+              <ClipboardCheck size={16} />
+              <span>{t('inventory.stocktake.approve')}</span>
+            </button>
+          )}
+        </div>
       </div>
 
       {msg && (

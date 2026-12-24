@@ -1,5 +1,15 @@
-import React, { useCallback, useEffect, useState } from 'react';
-import { AlertTriangle, Plus } from 'lucide-react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import {
+  AlertTriangle,
+  Boxes,
+  Check,
+  Pencil,
+  Plus,
+  Tag,
+  Trash2,
+  Warehouse,
+  X,
+} from 'lucide-react';
 import { ApiError, apiRequest } from '../../api/client';
 import type { CategoryItem, LowStockAlertItem, WarehouseStatsItem } from '../../api/types';
 import { useAuth } from '../../context/AuthContext';
@@ -28,6 +38,18 @@ export const WarehousesSubView: React.FC = () => {
     void load();
   }, [load]);
 
+  const totals = useMemo(() => {
+    let skus = 0;
+    let qty = 0;
+    let val = 0;
+    for (const w of warehouses) {
+      skus += w.products_count;
+      qty += Number(w.total_quantity || 0);
+      val += Number(w.total_value_iqd || 0);
+    }
+    return { count: warehouses.length, skus, qty, val };
+  }, [warehouses]);
+
   const handleAdd = async (e: React.FormEvent) => {
     e.preventDefault();
     setErr(null);
@@ -45,17 +67,56 @@ export const WarehousesSubView: React.FC = () => {
   };
 
   return (
-    <div data-testid="inventory-warehouses-view">
-      <div className="ref-page-header">
-        <h1 className="ref-page-title">{t('inventory.warehouses.title')}</h1>
+    <div className="sales-pro-view" data-testid="inventory-warehouses-view">
+      <div className="sales-pro-hero">
+        <div className="sales-pro-hero-start">
+          <span className="sales-pro-icon-box" style={{ backgroundColor: '#059669' }}>
+            <Warehouse size={20} />
+          </span>
+          <div>
+            <h1 className="ref-page-title">{t('inventory.warehouses.title')}</h1>
+            <p className="card-subtitle">{session?.active_company?.name}</p>
+          </div>
+        </div>
+      </div>
+
+      <div className="kpi-grid-4" style={{ marginBottom: 18 }}>
+        <div className="kpi-card">
+          <div>
+            <div className="kpi-label">{t('inventory.warehouses.title')}</div>
+            <div className="kpi-value" dir="ltr">{totals.count}</div>
+          </div>
+          <span className="kpi-icon-box kpi-icon-navy"><Warehouse size={20} /></span>
+        </div>
+        <div className="kpi-card">
+          <div>
+            <div className="kpi-label">{t('inventory.warehouses.productsCount')}</div>
+            <div className="kpi-value" dir="ltr">{totals.skus}</div>
+          </div>
+          <span className="kpi-icon-box kpi-icon-blue"><Boxes size={20} /></span>
+        </div>
+        <div className="kpi-card">
+          <div>
+            <div className="kpi-label">{t('inventory.warehouses.totalQty')}</div>
+            <div className="kpi-value" dir="ltr">{formatDecimalString(totals.qty.toFixed(3), true)}</div>
+          </div>
+          <span className="kpi-icon-box kpi-icon-green"><Boxes size={20} /></span>
+        </div>
+        <div className="kpi-card">
+          <div>
+            <div className="kpi-label">{t('inventory.warehouses.totalValue')}</div>
+            <div className="kpi-value" dir="ltr">{formatDecimalString(totals.val.toFixed(2), true)} {t('common.iqdShort')}</div>
+          </div>
+          <span className="kpi-icon-box kpi-icon-amber"><Warehouse size={20} /></span>
+        </div>
       </div>
 
       {err && <div className="alert alert-error" style={{ marginBottom: 14 }}>{err}</div>}
 
       {canManage && (
         <form onSubmit={handleAdd} className="ref-card ref-card-pad" style={{ marginBottom: 18 }}>
-          <div className="form-grid">
-            <div className="field">
+          <div className="form-grid" style={{ alignItems: 'end' }}>
+            <div className="field" style={{ marginBottom: 0 }}>
               <label className="field-label">{t('inventory.warehouses.branch')}</label>
               <select className="select" value={branchId} onChange={(e) => setBranchId(e.target.value)}>
                 {(session?.available_branches ?? []).map((b) => (
@@ -65,16 +126,16 @@ export const WarehousesSubView: React.FC = () => {
                 ))}
               </select>
             </div>
-            <div className="field">
+            <div className="field" style={{ marginBottom: 0 }}>
               <label className="field-label">{t('inventory.warehouses.code')}</label>
               <input className="input" dir="ltr" value={code} onChange={(e) => setCode(e.target.value)} required />
             </div>
-            <div className="field">
+            <div className="field" style={{ marginBottom: 0 }}>
               <label className="field-label">{t('inventory.warehouses.name')}</label>
               <input className="input" value={name} onChange={(e) => setName(e.target.value)} required />
             </div>
             <div>
-              <button type="submit" className="btn-ref-teal">
+              <button type="submit" className="btn-ref-teal" style={{ width: '100%', justifyContent: 'center' }}>
                 <Plus size={15} />
                 <span>{t('inventory.warehouses.addWarehouse')}</span>
               </button>
@@ -84,16 +145,16 @@ export const WarehousesSubView: React.FC = () => {
       )}
 
       <div className="ref-card">
-        <div className="table-wrap" style={{ marginTop: 0 }}>
+        <div className="table-wrap desktop-table-only" style={{ marginTop: 0 }}>
           <table className="navy-table">
             <thead>
               <tr>
                 <th>{t('inventory.warehouses.code')}</th>
                 <th>{t('inventory.warehouses.name')}</th>
                 <th>{t('inventory.warehouses.branch')}</th>
-                <th>{t('inventory.warehouses.productsCount')}</th>
-                <th>{t('inventory.warehouses.totalQty')}</th>
-                <th>{t('inventory.warehouses.totalValue')}</th>
+                <th style={{ textAlign: 'center' }}>{t('inventory.warehouses.productsCount')}</th>
+                <th style={{ textAlign: 'center' }}>{t('inventory.warehouses.totalQty')}</th>
+                <th style={{ textAlign: 'center' }}>{t('inventory.warehouses.totalValue')}</th>
               </tr>
             </thead>
             <tbody>
@@ -102,13 +163,31 @@ export const WarehousesSubView: React.FC = () => {
                   <td><span className="pill-doc" dir="ltr">{w.code}</span></td>
                   <td style={{ fontWeight: 700, color: '#0b2142' }}>{w.name}</td>
                   <td>{w.branch_name}</td>
-                  <td dir="ltr" className="num-cell">{w.products_count}</td>
-                  <td dir="ltr" className="num-cell">{formatDecimalString(w.total_quantity, true)}</td>
-                  <td dir="ltr" className="num-cell">{formatDecimalString(w.total_value_iqd, true)} {t('common.iqdShort')}</td>
+                  <td dir="ltr" style={{ textAlign: 'center', fontWeight: 600 }}>{w.products_count}</td>
+                  <td dir="ltr" style={{ textAlign: 'center', fontWeight: 600 }}>{formatDecimalString(w.total_quantity, true)}</td>
+                  <td dir="ltr" style={{ textAlign: 'center', fontWeight: 700, color: '#0b2142' }}>
+                    {formatDecimalString(w.total_value_iqd, true)} {t('common.iqdShort')}
+                  </td>
                 </tr>
               ))}
             </tbody>
           </table>
+        </div>
+
+        <div className="mobile-cards-list">
+          {warehouses.map((w) => (
+            <div key={w.id} className="mobile-data-card">
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 }}>
+                <strong style={{ color: '#0b2142', fontSize: 14.5 }}>{w.name}</strong>
+                <span className="pill-doc" dir="ltr">{w.code}</span>
+              </div>
+              <div className="mobile-card-grid">
+                <div><span>{t('inventory.warehouses.branch')}</span><strong>{w.branch_name}</strong></div>
+                <div><span>{t('inventory.warehouses.totalQty')}</span><strong dir="ltr">{formatDecimalString(w.total_quantity, true)}</strong></div>
+                <div><span>{t('inventory.warehouses.totalValue')}</span><strong dir="ltr">{formatDecimalString(w.total_value_iqd, true)} {t('common.iqdShort')}</strong></div>
+              </div>
+            </div>
+          ))}
         </div>
       </div>
     </div>
@@ -117,11 +196,15 @@ export const WarehousesSubView: React.FC = () => {
 
 export const CategoriesSubView: React.FC = () => {
   const { t } = useI18n();
-  const { hasPermission } = useAuth();
+  const { session, hasPermission } = useAuth();
   const canManage = hasPermission('inventory.manage');
   const [cats, setCats] = useState<CategoryItem[]>([]);
   const [code, setCode] = useState('');
   const [name, setName] = useState('');
+  const [editingId, setEditingId] = useState<string | null>(null);
+  const [editCode, setEditCode] = useState('');
+  const [editName, setEditName] = useState('');
+  const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
   const [err, setErr] = useState<string | null>(null);
 
   const load = useCallback(async () => {
@@ -152,27 +235,61 @@ export const CategoriesSubView: React.FC = () => {
     }
   };
 
+  const handleSaveEdit = async (id: string) => {
+    setErr(null);
+    try {
+      await apiRequest(`/api/v1/inventory/categories/${id}/`, {
+        method: 'PATCH',
+        body: { code: editCode.trim(), name: editName.trim() },
+      });
+      setEditingId(null);
+      await load();
+    } catch (ex) {
+      setErr(ex instanceof ApiError ? ex.message : t('common.error'));
+    }
+  };
+
+  const handleDelete = async (id: string) => {
+    setErr(null);
+    try {
+      await apiRequest(`/api/v1/inventory/categories/${id}/`, { method: 'DELETE' });
+      setConfirmDeleteId(null);
+      await load();
+    } catch (ex) {
+      setErr(ex instanceof ApiError ? ex.message : t('common.error'));
+      setConfirmDeleteId(null);
+    }
+  };
+
   return (
-    <div data-testid="inventory-categories-view">
-      <div className="ref-page-header">
-        <h1 className="ref-page-title">{t('inventory.categories.title')}</h1>
+    <div className="sales-pro-view" data-testid="inventory-categories-view">
+      <div className="sales-pro-hero">
+        <div className="sales-pro-hero-start">
+          <span className="sales-pro-icon-box" style={{ backgroundColor: '#0d9488' }}>
+            <Tag size={20} />
+          </span>
+          <div>
+            <h1 className="ref-page-title">{t('inventory.categories.title')}</h1>
+            <p className="card-subtitle">{session?.active_company?.name}</p>
+          </div>
+        </div>
       </div>
 
       {err && <div className="alert alert-error" style={{ marginBottom: 14 }}>{err}</div>}
 
       {canManage && (
         <form onSubmit={handleAdd} className="ref-card ref-card-pad" style={{ marginBottom: 18 }}>
-          <div className="form-grid">
-            <div className="field">
+          <div className="form-grid" style={{ alignItems: 'end' }}>
+            <div className="field" style={{ marginBottom: 0 }}>
               <label className="field-label">{t('inventory.categories.code')}</label>
               <input className="input" dir="ltr" value={code} onChange={(e) => setCode(e.target.value)} required />
             </div>
-            <div className="field">
+            <div className="field" style={{ marginBottom: 0 }}>
               <label className="field-label">{t('inventory.categories.name')}</label>
               <input className="input" value={name} onChange={(e) => setName(e.target.value)} required />
             </div>
             <div>
-              <button type="submit" className="btn-ref-teal">
+              <button type="submit" className="btn-ref-teal" style={{ width: '100%', justifyContent: 'center' }}>
                 <Plus size={15} />
                 <span>{t('inventory.categories.addCategory')}</span>
               </button>
@@ -188,21 +305,89 @@ export const CategoriesSubView: React.FC = () => {
               <tr>
                 <th>{t('inventory.categories.code')}</th>
                 <th>{t('inventory.categories.name')}</th>
-                <th>{t('inventory.status')}</th>
+                <th style={{ textAlign: 'center' }}>{t('inventory.status')}</th>
+                {canManage && <th className="col-actions">{t('tableActions.column')}</th>}
               </tr>
             </thead>
             <tbody>
-              {cats.map((c) => (
-                <tr key={c.id}>
-                  <td><span className="pill-doc" dir="ltr">{c.code}</span></td>
-                  <td style={{ fontWeight: 700, color: '#0b2142' }}>{c.name}</td>
-                  <td>
-                    <span className={`status-pill ${c.is_active ? 'status-active' : 'status-inactive'}`}>
-                      {c.is_active ? t('settings.branchesSection.active') : t('settings.branchesSection.inactive')}
-                    </span>
-                  </td>
-                </tr>
-              ))}
+              {cats.map((c) => {
+                const isEditing = editingId === c.id;
+                const isConfirmDel = confirmDeleteId === c.id;
+                return (
+                  <tr key={c.id}>
+                    <td>
+                      {isEditing ? (
+                        <input className="input" dir="ltr" value={editCode} onChange={(e) => setEditCode(e.target.value)} style={{ width: 110 }} />
+                      ) : (
+                        <span className="pill-doc" dir="ltr">{c.code}</span>
+                      )}
+                    </td>
+                    <td style={{ fontWeight: 700, color: '#0b2142' }}>
+                      {isEditing ? (
+                        <input className="input" value={editName} onChange={(e) => setEditName(e.target.value)} />
+                      ) : (
+                        c.name
+                      )}
+                    </td>
+                    <td style={{ textAlign: 'center' }}>
+                      <span className={`status-pill ${c.is_active ? 'status-active' : 'status-inactive'}`}>
+                        {c.is_active ? t('settings.branchesSection.active') : t('settings.branchesSection.inactive')}
+                      </span>
+                    </td>
+                    {canManage && (
+                      <td className="col-actions">
+                        <div style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
+                          {isEditing ? (
+                            <>
+                              <button type="button" className="btn-ref-teal" style={{ padding: '5px 10px' }} onClick={() => void handleSaveEdit(c.id)}>
+                                <Check size={14} />
+                              </button>
+                              <button type="button" className="btn btn-secondary" style={{ padding: '5px 10px' }} onClick={() => setEditingId(null)}>
+                                <X size={14} />
+                              </button>
+                            </>
+                          ) : isConfirmDel ? (
+                            <>
+                              <button type="button" className="btn" style={{ background: '#dc2626', color: '#fff', fontSize: 12, padding: '4px 10px' }} onClick={() => void handleDelete(c.id)}>
+                                {t('inventory.lookup.confirmDelete')}
+                              </button>
+                              <button type="button" className="btn btn-secondary" style={{ fontSize: 12, padding: '4px 10px' }} onClick={() => setConfirmDeleteId(null)}>
+                                {t('common.cancel')}
+                              </button>
+                            </>
+                          ) : (
+                            <>
+                              <button
+                                type="button"
+                                className="icon-btn"
+                                title={t('tableActions.edit')}
+                                onClick={() => {
+                                  setEditingId(c.id);
+                                  setEditCode(c.code);
+                                  setEditName(c.name);
+                                  setConfirmDeleteId(null);
+                                }}
+                                style={{ background: '#eff6ff', color: '#2563eb', borderRadius: 8, padding: 6 }}
+                              >
+                                <Pencil size={14} />
+                              </button>
+                              <button
+                                type="button"
+                                className="icon-btn"
+                                title={t('tableActions.delete')}
+                                onClick={() => setConfirmDeleteId(c.id)}
+                                style={{ background: '#fef2f2', color: '#dc2626', borderRadius: 8, padding: 6 }}
+                              >
+                                <Trash2 size={14} />
+                              </button>
+                            </>
+                          )}
+                        </div>
+                      </td>
+                    )}
+                  </tr>
+                );
+              })}
             </tbody>
           </table>
         </div>
@@ -221,26 +406,58 @@ export const LowStockAlertsSubView: React.FC = () => {
       .catch(() => setAlerts([]));
   }, []);
 
+  const outCount = useMemo(() => alerts.filter((a) => a.severity === 'OUT_OF_STOCK').length, [alerts]);
+  const lowCount = useMemo(() => alerts.filter((a) => a.severity !== 'OUT_OF_STOCK').length, [alerts]);
+
   return (
-    <div data-testid="inventory-alerts-view">
-      <div className="ref-page-header">
-        <div>
-          <h1 className="ref-page-title">{t('inventory.alerts.title')}</h1>
-          <p className="card-subtitle" style={{ marginTop: 4 }}>{t('inventory.alerts.subtitle')}</p>
+    <div className="sales-pro-view" data-testid="inventory-alerts-view">
+      <div className="sales-pro-hero">
+        <div className="sales-pro-hero-start">
+          <span className="sales-pro-icon-box" style={{ backgroundColor: '#dc2626' }}>
+            <AlertTriangle size={20} />
+          </span>
+          <div>
+            <h1 className="ref-page-title">{t('inventory.alerts.title')}</h1>
+            <p className="card-subtitle">{t('inventory.alerts.subtitle')}</p>
+          </div>
+        </div>
+      </div>
+
+      <div className="kpi-grid-4" style={{ marginBottom: 18 }}>
+        <div className="kpi-card">
+          <div>
+            <div className="kpi-label">{t('inventory.lowAlertsCount')}</div>
+            <div className="kpi-value" dir="ltr" style={{ color: alerts.length > 0 ? '#dc2626' : '#059669' }}>{alerts.length}</div>
+          </div>
+          <span className={`kpi-icon-box ${alerts.length > 0 ? 'kpi-icon-red' : 'kpi-icon-green'}`}><AlertTriangle size={20} /></span>
+        </div>
+        <div className="kpi-card">
+          <div>
+            <div className="kpi-label">{t('inventory.statuses.OUT_OF_STOCK')}</div>
+            <div className="kpi-value" dir="ltr" style={{ color: '#dc2626' }}>{outCount}</div>
+          </div>
+          <span className="kpi-icon-box kpi-icon-red"><AlertTriangle size={20} /></span>
+        </div>
+        <div className="kpi-card">
+          <div>
+            <div className="kpi-label">{t('inventory.statuses.LOW_STOCK')}</div>
+            <div className="kpi-value" dir="ltr" style={{ color: '#d97706' }}>{lowCount}</div>
+          </div>
+          <span className="kpi-icon-box kpi-icon-amber"><AlertTriangle size={20} /></span>
         </div>
       </div>
 
       <div className="ref-card">
-        <div className="table-wrap" style={{ marginTop: 0 }}>
+        <div className="table-wrap desktop-table-only" style={{ marginTop: 0 }}>
           <table className="navy-table">
             <thead>
               <tr>
                 <th>{t('inventory.code')}</th>
                 <th>{t('inventory.name')}</th>
                 <th>{t('inventory.movements.warehouse')}</th>
-                <th>{t('inventory.totalQty')}</th>
-                <th>{t('inventory.reorderLevel')}</th>
-                <th>{t('inventory.status')}</th>
+                <th style={{ textAlign: 'center' }}>{t('inventory.totalQty')}</th>
+                <th style={{ textAlign: 'center' }}>{t('inventory.reorderLevel')}</th>
+                <th style={{ textAlign: 'center' }}>{t('inventory.status')}</th>
               </tr>
             </thead>
             <tbody>
@@ -256,9 +473,13 @@ export const LowStockAlertsSubView: React.FC = () => {
                     <td><span className="pill-doc" dir="ltr">{a.product_code}</span></td>
                     <td style={{ fontWeight: 700, color: '#0b2142' }}>{a.product_name}</td>
                     <td>{a.warehouse_name}</td>
-                    <td dir="ltr" className="num-cell">{formatDecimalString(a.quantity, true)}</td>
-                    <td dir="ltr" className="num-cell">{formatDecimalString(a.reorder_level, true)}</td>
-                    <td>
+                    <td dir="ltr" style={{ textAlign: 'center', fontWeight: 700, color: '#dc2626' }}>
+                      {formatDecimalString(a.quantity, true)}
+                    </td>
+                    <td dir="ltr" style={{ textAlign: 'center', fontWeight: 600 }}>
+                      {formatDecimalString(a.reorder_level, true)}
+                    </td>
+                    <td style={{ textAlign: 'center' }}>
                       <span className={`pill-badge ${a.severity === 'OUT_OF_STOCK' ? 'pill-red' : 'pill-amber'}`}>
                         <AlertTriangle size={13} />
                         <span>{t(`inventory.statuses.${a.severity}`)}</span>
@@ -269,6 +490,28 @@ export const LowStockAlertsSubView: React.FC = () => {
               )}
             </tbody>
           </table>
+        </div>
+
+        <div className="mobile-cards-list">
+          {alerts.length === 0 ? (
+            <div className="mobile-empty">{t('inventory.alerts.empty')}</div>
+          ) : (
+            alerts.map((a) => (
+              <div key={`${a.product_id}-${a.warehouse_id}`} className="mobile-data-card">
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, marginBottom: 8 }}>
+                  <strong style={{ color: '#0b2142', fontSize: 14 }}>{a.product_name}</strong>
+                  <span className={`pill-badge ${a.severity === 'OUT_OF_STOCK' ? 'pill-red' : 'pill-amber'}`}>
+                    {t(`inventory.statuses.${a.severity}`)}
+                  </span>
+                </div>
+                <div className="mobile-card-grid">
+                  <div><span>{t('inventory.movements.warehouse')}</span><strong>{a.warehouse_name}</strong></div>
+                  <div><span>{t('inventory.totalQty')}</span><strong dir="ltr" style={{ color: '#dc2626' }}>{formatDecimalString(a.quantity, true)}</strong></div>
+                  <div><span>{t('inventory.reorderLevel')}</span><strong dir="ltr">{formatDecimalString(a.reorder_level, true)}</strong></div>
+                </div>
+              </div>
+            ))
+          )}
         </div>
       </div>
     </div>

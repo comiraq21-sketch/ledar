@@ -1,7 +1,9 @@
 import React, { useEffect, useState } from 'react';
-import { PackagePlus, Receipt, UserPlus, X } from 'lucide-react';
+import { PackagePlus, Receipt, Ruler, Tag, UserPlus, X } from 'lucide-react';
 import { ApiError, apiRequest } from '../../api/client';
+import type { CategoryItem, UnitOfMeasureItem } from '../../api/types';
 import { useI18n } from '../../i18n/I18nContext';
+import { InventoryLookupManagerModal } from '../inventory/InventoryLookupManagerModal';
 
 interface QuickCustomerModalProps {
   contactType?: 'CUSTOMER' | 'SUPPLIER';
@@ -104,8 +106,9 @@ interface QuickProductModalProps {
 
 export const QuickAddProductModal: React.FC<QuickProductModalProps> = ({ warehouseId, onClose, onCreated }) => {
   const { t } = useI18n();
-  const [categories, setCategories] = useState<Array<{ id: string; name: string }>>([]);
-  const [units, setUnits] = useState<Array<{ id: string; name: string }>>([]);
+  const [categories, setCategories] = useState<CategoryItem[]>([]);
+  const [units, setUnits] = useState<UnitOfMeasureItem[]>([]);
+  const [lookupModal, setLookupModal] = useState<'category' | 'unit' | null>(null);
 
   const [code, setCode] = useState(() => `PRD-${Date.now().toString().slice(-5)}`);
   const [name, setName] = useState('');
@@ -121,8 +124,8 @@ export const QuickAddProductModal: React.FC<QuickProductModalProps> = ({ warehou
 
   useEffect(() => {
     Promise.all([
-      apiRequest<Array<{ id: string; name: string }>>('/api/v1/inventory/categories/'),
-      apiRequest<Array<{ id: string; name: string }>>('/api/v1/inventory/units/'),
+      apiRequest<CategoryItem[]>('/api/v1/inventory/categories/'),
+      apiRequest<UnitOfMeasureItem[]>('/api/v1/inventory/units/'),
     ])
       .then(([cats, uoms]) => {
         setCategories(cats);
@@ -211,7 +214,17 @@ export const QuickAddProductModal: React.FC<QuickProductModalProps> = ({ warehou
               <input className="input" dir="ltr" value={barcode} onChange={(e) => setBarcode(e.target.value)} />
             </div>
             <div className="field">
-              <label className="field-label">{t('salesQuick.unit')} *</label>
+              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 6, marginBottom: 4 }}>
+                <label className="field-label" style={{ margin: 0 }}>{t('salesQuick.unit')} *</label>
+                <button
+                  type="button"
+                  onClick={() => setLookupModal('unit')}
+                  style={{ display: 'inline-flex', alignItems: 'center', gap: 4, background: '#eff6ff', color: '#1d4ed8', border: '1px solid #bfdbfe', borderRadius: 7, padding: '2px 8px', fontSize: 11, fontWeight: 700, cursor: 'pointer' }}
+                >
+                  <Ruler size={11} />
+                  <span>{t('inventory.lookup.manageBtn')}</span>
+                </button>
+              </div>
               <select className="select" value={unitId} onChange={(e) => setUnitId(e.target.value)} required>
                 {units.map((u) => (
                   <option key={u.id} value={u.id}>{u.name}</option>
@@ -219,7 +232,17 @@ export const QuickAddProductModal: React.FC<QuickProductModalProps> = ({ warehou
               </select>
             </div>
             <div className="field">
-              <label className="field-label">{t('salesQuick.category')}</label>
+              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 6, marginBottom: 4 }}>
+                <label className="field-label" style={{ margin: 0 }}>{t('salesQuick.category')}</label>
+                <button
+                  type="button"
+                  onClick={() => setLookupModal('category')}
+                  style={{ display: 'inline-flex', alignItems: 'center', gap: 4, background: '#f0fdfa', color: '#0f766e', border: '1px solid #99f6e4', borderRadius: 7, padding: '2px 8px', fontSize: 11, fontWeight: 700, cursor: 'pointer' }}
+                >
+                  <Tag size={11} />
+                  <span>{t('inventory.lookup.manageBtn')}</span>
+                </button>
+              </div>
               <select className="select" value={categoryId} onChange={(e) => setCategoryId(e.target.value)}>
                 <option value="">—</option>
                 {categories.map((c) => (
@@ -252,6 +275,31 @@ export const QuickAddProductModal: React.FC<QuickProductModalProps> = ({ warehou
           </div>
         </form>
       </div>
+      {lookupModal === 'category' && (
+        <InventoryLookupManagerModal
+          mode="category"
+          items={categories}
+          selectedId={categoryId}
+          onClose={() => setLookupModal(null)}
+          onUpdated={(fresh, nextSelected) => {
+            setCategories(fresh as CategoryItem[]);
+            if (nextSelected !== undefined) setCategoryId(nextSelected);
+          }}
+        />
+      )}
+      {lookupModal === 'unit' && (
+        <InventoryLookupManagerModal
+          mode="unit"
+          items={units}
+          selectedId={unitId}
+          onClose={() => setLookupModal(null)}
+          onUpdated={(fresh, nextSelected) => {
+            const nextUnits = fresh as UnitOfMeasureItem[];
+            setUnits(nextUnits);
+            if (nextSelected !== undefined) setUnitId(nextSelected || nextUnits[0]?.id || '');
+          }}
+        />
+      )}
     </div>
   );
 };

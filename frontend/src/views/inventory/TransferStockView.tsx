@@ -93,13 +93,16 @@ export const TransferStockView: React.FC = () => {
   }
 
   return (
-    <div data-testid="inventory-transfer-view">
-      <div className="ref-page-header">
-        <div>
-          <h1 className="ref-page-title">{t('inventory.transfer.title')}</h1>
-          <p className="card-subtitle" style={{ marginTop: 4 }}>
-            {t('inventory.transfer.subtitle')}
-          </p>
+    <div className="sales-pro-view" data-testid="inventory-transfer-view">
+      <div className="sales-pro-hero">
+        <div className="sales-pro-hero-start">
+          <span className="sales-pro-icon-box" style={{ backgroundColor: '#7c3aed' }}>
+            <ArrowLeftRight size={20} />
+          </span>
+          <div>
+            <h1 className="ref-page-title">{t('inventory.transfer.title')}</h1>
+            <p className="card-subtitle">{t('inventory.transfer.subtitle')}</p>
+          </div>
         </div>
       </div>
 

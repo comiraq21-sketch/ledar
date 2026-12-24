@@ -1,5 +1,6 @@
 from django.urls import path
 from apps.inventory.views import (
+    CategoryDetailView,
     CategoryListCreateView,
     LowStockAlertsView,
     OpeningStockView,
@@ -9,13 +10,16 @@ from apps.inventory.views import (
     StockMovementListView,
     StocktakeAdjustmentView,
     TransferView,
+    UnitDetailView,
     UnitListView,
     WarehouseListCreateView,
 )
 
 urlpatterns = [
     path("units/", UnitListView.as_view(), name="inventory-units"),
+    path("units/<uuid:unit_id>/", UnitDetailView.as_view(), name="inventory-unit-detail"),
     path("categories/", CategoryListCreateView.as_view(), name="inventory-categories"),
+    path("categories/<uuid:category_id>/", CategoryDetailView.as_view(), name="inventory-category-detail"),
     path("warehouses/", WarehouseListCreateView.as_view(), name="inventory-warehouses"),
     path("products/", ProductListCreateView.as_view(), name="inventory-products"),
     path("products/<uuid:product_id>/", ProductDetailView.as_view(), name="inventory-product-detail"),

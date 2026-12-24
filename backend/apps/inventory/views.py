@@ -10,6 +10,7 @@ from apps.inventory.models import Product, UnitOfMeasure
 from apps.inventory.serializers import (
     CategoryCreateSerializer,
     CategorySerializer,
+    CategoryUpdateSerializer,
     InventoryDocumentOutputSerializer,
     OpeningStockSerializer,
     ProductCreateSerializer,
@@ -17,7 +18,9 @@ from apps.inventory.serializers import (
     StockMovementOutputSerializer,
     StocktakeAdjustmentSerializer,
     TransferSerializer,
+    UnitCreateSerializer,
     UnitOfMeasureSerializer,
+    UnitUpdateSerializer,
     WarehouseCreateSerializer,
 )
 from apps.inventory.services import (
@@ -26,6 +29,7 @@ from apps.inventory.services import (
     InventoryMovementService,
     InventorySetupService,
     ProductService,
+    UnitService,
     WarehouseService,
 )
 
@@ -43,9 +47,42 @@ class UnitListView(APIView):
     permission_classes = [require_tenant_permission("inventory.view")]
 
     def get(self, request):
-        InventorySetupService.ensure_defaults(company=request.tenant_company)
-        units = UnitOfMeasure.objects.for_company(request.tenant_company).filter(is_active=True)
+        units = UnitService.list_units(company=request.tenant_company, membership=request.tenant_membership)
         return Response(UnitOfMeasureSerializer(units, many=True).data)
+
+    def post(self, request):
+        s = UnitCreateSerializer(data=request.data)
+        s.is_valid(raise_exception=True)
+        unit = UnitService.create_unit(
+            company=request.tenant_company,
+            membership=request.tenant_membership,
+            code=s.validated_data["code"],
+            name=s.validated_data["name"],
+        )
+        return Response(UnitOfMeasureSerializer(unit).data, status=status.HTTP_201_CREATED)
+
+
+class UnitDetailView(APIView):
+    permission_classes = [require_tenant_permission("inventory.manage")]
+
+    def patch(self, request, unit_id):
+        s = UnitUpdateSerializer(data=request.data)
+        s.is_valid(raise_exception=True)
+        unit = UnitService.update_unit(
+            company=request.tenant_company,
+            membership=request.tenant_membership,
+            unit_id=unit_id,
+            data=s.validated_data,
+        )
+        return Response(UnitOfMeasureSerializer(unit).data)
+
+    def delete(self, request, unit_id):
+        UnitService.delete_unit(
+            company=request.tenant_company,
+            membership=request.tenant_membership,
+            unit_id=unit_id,
+        )
+        return Response(status=status.HTTP_204_NO_CONTENT)
 
 
 class CategoryListCreateView(APIView):
@@ -67,6 +104,29 @@ class CategoryListCreateView(APIView):
             name=s.validated_data["name"],
         )
         return Response(CategorySerializer(cat).data, status=status.HTTP_201_CREATED)
+
+
+class CategoryDetailView(APIView):
+    permission_classes = [require_tenant_permission("inventory.manage")]
+
+    def patch(self, request, category_id):
+        s = CategoryUpdateSerializer(data=request.data)
+        s.is_valid(raise_exception=True)
+        cat = CategoryService.update_category(
+            company=request.tenant_company,
+            membership=request.tenant_membership,
+            category_id=category_id,
+            data=s.validated_data,
+        )
+        return Response(CategorySerializer(cat).data)
+
+    def delete(self, request, category_id):
+        CategoryService.delete_category(
+            company=request.tenant_company,
+            membership=request.tenant_membership,
+            category_id=category_id,
+        )
+        return Response(status=status.HTTP_204_NO_CONTENT)
 
 
 class WarehouseListCreateView(APIView):
