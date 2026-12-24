@@ -64,6 +64,17 @@ class PurchaseInvoice(TenantModel):
     def __str__(self):
         return f"{self.invoice_number} - {self.supplier_name}"
 
+    def delete(self, *args, **kwargs):
+        if self.status != self.Status.DRAFT:
+            from apps.core.exceptions import ValidationServiceError
+
+            raise ValidationServiceError(
+                code="POSTED_INVOICE_IMMUTABLE",
+                message="لا يمكن حذف فاتورة مشتريات مرحّلة. استخدم الإلغاء أو المرتجع لتوثيق الأثر في سجل التدقيق.",
+                status_code=400,
+            )
+        return super().delete(*args, **kwargs)
+
 
 class PurchaseInvoiceLine(TenantModel):
     invoice = models.ForeignKey(PurchaseInvoice, on_delete=models.CASCADE, related_name="lines")

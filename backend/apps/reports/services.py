@@ -976,6 +976,61 @@ class ReportsService:
                 }
             )
 
+        # Include GL-only operating expenses posted directly to EXPENSES (5103) (e.g., stocktake shortages)
+        # so Expenses Report matches P&L and Trial Balance 5103 to the exact fil.
+        if not expense_category_id or str(expense_category_id) == "GL_OTHER":
+            voucher_je_ids = {v.journal_entry_id for v in qs if v.journal_entry_id}
+            gl_exp_qs = (
+                JournalLine.objects.filter(
+                    entry__company=company,
+                    entry__status__in=POSTED_STATUSES,
+                    account__system_code="EXPENSES",
+                )
+                .exclude(entry_id__in=voucher_je_ids)
+                .select_related("entry", "entry__branch")
+                .order_by("-entry__entry_date", "-entry__created_at")
+            )
+            if eff_branch_ids is not None:
+                gl_exp_qs = gl_exp_qs.filter(entry__branch_id__in=eff_branch_ids)
+            if date_from:
+                gl_exp_qs = gl_exp_qs.filter(entry__entry_date__gte=date_from)
+            if date_to:
+                gl_exp_qs = gl_exp_qs.filter(entry__entry_date__lte=date_to)
+            if curr_filter in (Currency.IQD, Currency.USD):
+                gl_exp_qs = gl_exp_qs.filter(entry__currency=curr_filter)
+
+            for ln in gl_exp_qs:
+                net_amt = (ln.debit - ln.credit) if ln.entry.currency == Currency.USD else (ln.debit_iqd - ln.credit_iqd)
+                if net_amt == ZERO:
+                    continue
+                cid = "GL_OTHER"
+                cname = "مصروفات وتسويات أخرى (قيود)"
+                if cid not in by_cat:
+                    by_cat[cid] = {"category_id": cid, "category_name": cname, "count": 0, "total_iqd": ZERO, "total_usd": ZERO}
+                by_cat[cid]["count"] += 1
+                if ln.entry.currency == Currency.USD:
+                    by_cat[cid]["total_usd"] += net_amt
+                    total_usd += net_amt
+                else:
+                    by_cat[cid]["total_iqd"] += net_amt
+                    total_iqd += net_amt
+                items.append(
+                    {
+                        "id": str(ln.id),
+                        "voucher_number": ln.entry.source_reference or ln.entry.entry_number,
+                        "voucher_date": ln.entry.entry_date.isoformat(),
+                        "branch_name": ln.entry.branch.name,
+                        "cash_account_name": "قيد محاسبي (مخزون/تسويات)",
+                        "expense_category_id": cid,
+                        "expense_category_name": cname,
+                        "currency": ln.entry.currency,
+                        "amount": _q2(net_amt),
+                        "description": ln.description or ln.entry.description,
+                        "journal_entry_id": str(ln.entry_id),
+                        "journal_entry_number": ln.entry.entry_number,
+                    }
+                )
+
         return {
             "date_from": date_from.isoformat() if date_from else None,
             "date_to": date_to.isoformat() if date_to else None,

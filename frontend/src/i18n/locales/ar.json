@@ -905,7 +905,9 @@
     },
     "remainingCredit": "المتبقي من حد الائتمان",
     "cardTitle": "بطاقة العميل / المورد",
-    "viewCard": "بطاقة الطرف"
+    "viewCard": "بطاقة الطرف",
+    "advanceCreditCustomer": "له / دفعة مقدمة",
+    "advanceCreditSupplier": "عليه / دفعة مقدمة"
   },
   "treasury": {
     "cashboxesTitle": "الصناديق",

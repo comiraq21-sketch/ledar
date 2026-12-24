@@ -307,12 +307,29 @@ export const ContactsListView: React.FC<ContactsListViewProps> = ({
                     <td
                       dir="ltr"
                       className="num-cell"
-                      style={{ fontWeight: 800, color: Number(c.balance_iqd) > 0 ? (isCustomer ? '#0d9488' : '#dc2626') : '#0b2142' }}
+                      style={{
+                        fontWeight: 800,
+                        color:
+                          Number(c.balance_iqd) < 0
+                            ? '#2563eb'
+                            : Number(c.balance_iqd) > 0
+                            ? isCustomer
+                              ? '#0d9488'
+                              : '#dc2626'
+                            : '#0b2142',
+                      }}
                       data-testid={`contact-balance-${c.code}`}
                     >
-                      {formatDecimalString(c.balance_iqd, true)} {t('common.iqdShort')}
-                      {Number(c.balance_usd) > 0 && (
-                        <div style={{ fontSize: 11.5, color: '#2563eb' }}>${formatDecimalString(c.balance_usd, true)}</div>
+                      {formatDecimalString(String(Math.abs(Number(c.balance_iqd))), true)} {t('common.iqdShort')}
+                      {Number(c.balance_iqd) < 0 && (
+                        <div style={{ fontSize: 11, fontWeight: 700, color: '#2563eb' }}>
+                          {isCustomer ? t('contacts.advanceCreditCustomer') : t('contacts.advanceCreditSupplier')}
+                        </div>
+                      )}
+                      {Number(c.balance_usd) !== 0 && (
+                        <div style={{ fontSize: 11.5, color: '#2563eb' }}>
+                          ${formatDecimalString(String(Math.abs(Number(c.balance_usd))), true)}
+                        </div>
                       )}
                     </td>
                     <td className="col-hide-sm">

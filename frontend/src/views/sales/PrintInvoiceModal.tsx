@@ -97,6 +97,17 @@ export const PrintInvoiceModal: React.FC<PrintInvoiceModalProps> = ({
         ? t('printStudio.payPartial')
         : t('printStudio.payCredit');
 
+    const totalNum = Number(liveInvoice.total_amount || 0);
+    const impliedAllowance = Math.max(0, Number((totalNum - paidNum - remNum).toFixed(2)));
+    const adjVouchers = (
+      (liveInvoice as SalesInvoiceItem & {
+        adjustment_vouchers?: Array<{ status: string; voucher_kind: string; amount: string; voucher_number: string }>;
+      }).adjustment_vouchers ?? []
+    ).filter((v) => v.status === 'POSTED' && v.voucher_kind === 'SALES_ALLOWANCE');
+    const voucherAllowances = adjVouchers.reduce((acc, v) => acc + Number(v.amount || 0), 0);
+    const allowanceVal = voucherAllowances > 0 ? voucherAllowances : impliedAllowance;
+    const allowanceNumbers = adjVouchers.map((v) => v.voucher_number).join('، ');
+
     const printableInvoice = {
       invoice_number: liveInvoice.invoice_number,
       invoice_date: liveInvoice.invoice_date,
@@ -112,6 +123,10 @@ export const PrintInvoiceModal: React.FC<PrintInvoiceModalProps> = ({
       discount: formatDecimalString(liveInvoice.discount_amount, true),
       total: formatDecimalString(liveInvoice.total_amount, true),
       paid: formatDecimalString(liveInvoice.paid_amount, true),
+      allowances: allowanceVal > 0 ? formatDecimalString(String(allowanceVal), true) : undefined,
+      allowances_label: allowanceNumbers
+        ? `${t('reports.salesAllowances')} (${allowanceNumbers})`
+        : t('reports.salesAllowances'),
       remaining: formatDecimalString(liveInvoice.remaining_amount, true),
       notes: liveInvoice.notes,
       lines: liveInvoice.lines.map((l) => ({

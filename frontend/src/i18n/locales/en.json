@@ -905,7 +905,9 @@
     },
     "remainingCredit": "Remaining Credit",
     "cardTitle": "Contact Card",
-    "viewCard": "Contact Card"
+    "viewCard": "Contact Card",
+    "advanceCreditCustomer": "Credit / Advance Payment",
+    "advanceCreditSupplier": "Debit / Advance Payment"
   },
   "treasury": {
     "cashboxesTitle": "Cashboxes",

@@ -125,15 +125,20 @@ class ContactLedgerService:
         so the subledger statement and contacts list ALWAYS match the Trial Balance 100%."""
         is_cust = contact.contact_type == Contact.ContactType.CUSTOMER
         sys_code = "AR" if is_cust else "AP"
+        non_reversal_op_modules = OPERATIONAL_CONTACT_SOURCE_MODULES - {"REVERSAL"}
         qs = (
             JournalLine.objects.for_company(company)
             .filter(
-                entry__status=JournalEntry.Status.POSTED,
+                entry__status__in=[JournalEntry.Status.POSTED, JournalEntry.Status.REVERSED],
                 account__system_code=sys_code,
                 party_name__iexact=contact.name,
             )
-            .exclude(entry__source_module__in=OPERATIONAL_CONTACT_SOURCE_MODULES)
-            .select_related("entry", "entry__branch")
+            .exclude(entry__source_module__in=non_reversal_op_modules)
+            .exclude(
+                entry__entry_type=JournalEntry.EntryType.REVERSAL,
+                entry__reversed_entry__source_module__in=non_reversal_op_modules,
+            )
+            .select_related("entry", "entry__branch", "entry__reversed_entry")
         )
         if branch_ids is not None:
             qs = qs.filter(entry__branch_id__in=branch_ids)

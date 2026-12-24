@@ -124,6 +124,8 @@ export interface PrintableInvoiceData {
   discount: string;
   extra_charges?: string;
   extra_charges_label?: string;
+  allowances?: string;
+  allowances_label?: string;
   total: string;
   paid: string;
   remaining: string;
@@ -146,6 +148,8 @@ export interface PrintableInvoiceLabels {
   discount: string;
   extra_charges?: string;
   extra_charges_label?: string;
+  allowances?: string;
+  allowances_label?: string;
   total: string;
   paid: string;
   remaining: string;
@@ -933,6 +937,7 @@ export function renderSalesInvoiceDocument(
       ${Number(invoice.extra_charges || 0) > 0 ? `<div><span class="sum-lbl">${escapeHtmlText(invoice.extra_charges_label || 'مصاريف إضافية')}</span><span class="sum-val" dir="ltr">${escapeHtmlText(invoice.extra_charges || '0')} ${escapeHtmlText(invoice.currency)}</span></div>` : ''}
       <div><span class="sum-lbl">${escapeHtmlText(labels.total)}</span><span class="sum-val" style="color:${cfg.primary_color}" dir="ltr">${escapeHtmlText(invoice.total)} ${escapeHtmlText(invoice.currency)}</span></div>
       <div><span class="sum-lbl">${escapeHtmlText(labels.paid)}</span><span class="sum-val" style="color:#059669" dir="ltr">${escapeHtmlText(invoice.paid)} ${escapeHtmlText(invoice.currency)}</span></div>
+      ${invoice.allowances ? `<div><span class="sum-lbl">${escapeHtmlText(invoice.allowances_label || 'تخفيضات وسماحات')}</span><span class="sum-val" style="color:#d97706" dir="ltr">-${escapeHtmlText(invoice.allowances)} ${escapeHtmlText(invoice.currency)}</span></div>` : ''}
       <div><span class="sum-lbl">${escapeHtmlText(labels.remaining)}</span><span class="sum-val" style="color:#dc2626" dir="ltr">${escapeHtmlText(invoice.remaining)} ${escapeHtmlText(invoice.currency)}</span></div>
     </div>
 

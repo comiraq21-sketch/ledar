@@ -905,7 +905,9 @@
     },
     "remainingCredit": "ماوەی سنووری قەرز",
     "cardTitle": "کارتی کڕیار / دابینکەر",
-    "viewCard": "کارتی لایەن"
+    "viewCard": "کارتی لایەن",
+    "advanceCreditCustomer": "بۆی / پارەی پێشەکی",
+    "advanceCreditSupplier": "لەسەری / پارەی پێشەکی"
   },
   "treasury": {
     "cashboxesTitle": "سندوقەکان",

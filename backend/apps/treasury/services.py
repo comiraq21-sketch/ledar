@@ -466,6 +466,80 @@ class TreasuryVoucherService:
                 total_iqd += v.amount
             else:
                 total_usd += v.amount
+        serialized = [TreasuryVoucherService._serialize(v) for v in items]
+
+        # When listing EXPENSE vouchers without a specific treasury category filter,
+        # also include GL-only operating expenses posted directly to EXPENSES (5103)
+        # (e.g., stocktake shortage adjustments) so Expenses List matches Expenses Report, P&L, and Trial Balance 5103.
+        if voucher_type == TreasuryVoucher.VoucherType.EXPENSE and not expense_category_id:
+            voucher_je_ids = {v.journal_entry_id for v in items if v.journal_entry_id}
+            gl_qs = (
+                JournalLine.objects.filter(
+                    entry__company=company,
+                    entry__status__in=[JournalEntry.Status.POSTED, JournalEntry.Status.REVERSED],
+                    account__system_code="EXPENSES",
+                )
+                .exclude(entry_id__in=voucher_je_ids)
+                .select_related("entry", "entry__branch")
+                .order_by("-entry__entry_date", "-entry__created_at")
+            )
+            if branch_ids is not None:
+                gl_qs = gl_qs.filter(entry__branch_id__in=branch_ids)
+            elif membership.branch_scope == CompanyMembership.BranchScope.SINGLE_BRANCH:
+                gl_qs = gl_qs.filter(entry__branch_id=membership.assigned_branch_id)
+            if date_from:
+                gl_qs = gl_qs.filter(entry__entry_date__gte=date_from)
+            if date_to:
+                gl_qs = gl_qs.filter(entry__entry_date__lte=date_to)
+            if search:
+                term = search.strip()
+                gl_qs = gl_qs.filter(
+                    Q(entry__entry_number__icontains=term)
+                    | Q(entry__source_reference__icontains=term)
+                    | Q(description__icontains=term)
+                    | Q(entry__description__icontains=term)
+                )
+            for ln in gl_qs:
+                net_amt = (ln.debit - ln.credit) if ln.entry.currency == Currency.USD else (ln.debit_iqd - ln.credit_iqd)
+                if net_amt == ZERO:
+                    continue
+                if ln.entry.currency == Currency.USD:
+                    total_usd += net_amt
+                else:
+                    total_iqd += net_amt
+                serialized.append(
+                    {
+                        "id": str(ln.id),
+                        "voucher_number": ln.entry.source_reference or ln.entry.entry_number,
+                        "voucher_type": TreasuryVoucher.VoucherType.EXPENSE,
+                        "voucher_date": ln.entry.entry_date.isoformat(),
+                        "branch_id": str(ln.entry.branch_id),
+                        "branch_name": ln.entry.branch.name,
+                        "cash_account_id": "",
+                        "cash_account_name": "قيد محاسبي (مخزون/تسويات)",
+                        "destination_cash_account_id": None,
+                        "destination_cash_account_name": None,
+                        "contact_id": None,
+                        "contact_name": None,
+                        "sales_invoice_id": None,
+                        "sales_invoice_number": None,
+                        "purchase_invoice_id": None,
+                        "purchase_invoice_number": None,
+                        "expense_category_id": "GL_OTHER",
+                        "expense_category_name": "مصروفات وتسويات أخرى (قيود)",
+                        "currency": ln.entry.currency,
+                        "exchange_rate": str(ln.entry.exchange_rate),
+                        "amount": str(net_amt.quantize(TWO_PLACES)),
+                        "amount_iqd": str((ln.debit_iqd - ln.credit_iqd).quantize(TWO_PLACES)),
+                        "description": ln.description or ln.entry.description,
+                        "status": TreasuryVoucher.Status.POSTED,
+                        "journal_entry_id": str(ln.entry_id),
+                        "journal_entry_number": ln.entry.entry_number,
+                        "reversal_journal_entry_id": None,
+                        "is_gl_only": True,
+                    }
+                )
+
         TreasurySetupService.ensure_defaults(company=company)
         cats = list(
             ExpenseCategory.objects.for_company(company)
@@ -474,12 +548,12 @@ class TreasuryVoucherService:
         )
         return {
             "summary": {
-                "count": len(items),
+                "count": len(serialized),
                 "total_iqd": str(total_iqd.quantize(TWO_PLACES)),
                 "total_usd": str(total_usd.quantize(TWO_PLACES)),
             },
             "categories": [{"id": str(c.id), "code": c.code, "name": c.name} for c in cats],
-            "vouchers": [TreasuryVoucherService._serialize(v) for v in items],
+            "vouchers": serialized,
         }
 
     @staticmethod
