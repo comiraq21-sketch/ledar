@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import { ArrowRightLeft, BookOpen, CheckCircle2, Eye, Plus, Printer, Trash2 } from 'lucide-react';
+import { ArrowRightLeft, BookOpen, CheckCircle2, Eye, MessageCircle, Plus, Printer, Trash2 } from 'lucide-react';
 import { ApiError, apiRequest } from '../../api/client';
 import type {
   CustomerReceiptItem,
@@ -313,9 +313,19 @@ export const SalesReturnsView: React.FC<SalesSubViewNavProps> = ({
                               `${t('sales.returns.title')} ${r.return_number}`,
                               session?.active_company?.name ?? t('brand.name'),
                               [t('sales.returns.number'), t('sales.returns.invoice'), t('sales.invoices.customer'), t('sales.invoices.total')],
-                              [[r.return_number, r.invoice_number, r.customer_name, r.total_amount]],
+                              [[r.return_number, r.invoice_number, r.customer_name, `${r.total_amount} IQD`]],
                               dir
                             ),
+                        },
+                        {
+                          key: 'whatsapp',
+                          label: t('sales.invoices.whatsapp'),
+                          icon: <MessageCircle size={14} />,
+                          tone: 'green',
+                          onClick: () => {
+                            const msg = `${session?.active_company?.name ?? t('brand.name')}\n${t('sales.returns.title')}: ${r.return_number}\n${t('sales.invoices.customer')}: ${r.customer_name}\n${t('sales.invoices.date')}: ${r.return_date}\n${t('sales.invoices.total')}: ${formatDecimalString(r.total_amount, true)} ${t('common.iqdShort')}`;
+                            window.open(`https://wa.me/?text=${encodeURIComponent(msg)}`, '_blank', 'noopener,noreferrer');
+                          },
                         },
                       ]}
                     />
@@ -1005,6 +1015,17 @@ export const CustomerReceiptsView: React.FC<SalesSubViewNavProps> = ({
                               [[r.receipt_number, r.receipt_date, r.customer_name, `${r.amount} ${r.currency}`]],
                               dir
                             ),
+                        },
+                        {
+                          key: 'whatsapp',
+                          label: t('sales.invoices.whatsapp'),
+                          icon: <MessageCircle size={14} />,
+                          tone: 'green',
+                          onClick: () => {
+                            const amtText = r.currency === 'USD' ? `$${formatDecimalString(r.amount, true)}` : `${formatDecimalString(r.amount, true)} ${t('common.iqdShort')}`;
+                            const msg = `${session?.active_company?.name ?? t('brand.name')}\n${t('sales.receipts.title')}: ${r.receipt_number}\n${t('sales.invoices.customer')}: ${r.customer_name}\n${t('sales.invoices.date')}: ${r.receipt_date}\n${t('sales.receipts.amount')}: ${amtText}`;
+                            window.open(`https://wa.me/?text=${encodeURIComponent(msg)}`, '_blank', 'noopener,noreferrer');
+                          },
                         },
                       ]}
                     />

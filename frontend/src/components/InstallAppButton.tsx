@@ -49,16 +49,18 @@ if (typeof window !== 'undefined') {
   });
 }
 
-export const InstallAppButton: React.FC = () => {
-  const { t } = useI18n();
+export function usePwaInstall() {
   const [canInstall, setCanInstall] = useState<boolean>(
-    () => Boolean(globalDeferredPrompt) && !globalInstalled
+    () => Boolean(globalDeferredPrompt) && !globalInstalled && !detectStandalone()
   );
+  const [isInstalled, setIsInstalled] = useState<boolean>(() => globalInstalled || detectStandalone());
   const [installing, setInstalling] = useState(false);
 
   useEffect(() => {
     const sync = () => {
-      setCanInstall(Boolean(globalDeferredPrompt) && !globalInstalled && !detectStandalone());
+      const standalone = detectStandalone();
+      setIsInstalled(globalInstalled || standalone);
+      setCanInstall(Boolean(globalDeferredPrompt) && !globalInstalled && !standalone);
     };
     listeners.add(sync);
     sync();
@@ -67,9 +69,7 @@ export const InstallAppButton: React.FC = () => {
     };
   }, []);
 
-  if (!canInstall) return null;
-
-  const handleInstallClick = async () => {
+  const triggerInstall = async () => {
     const promptEvt = globalDeferredPrompt;
     if (!promptEvt || installing) return;
     setInstalling(true);
@@ -88,11 +88,20 @@ export const InstallAppButton: React.FC = () => {
     }
   };
 
+  return { canInstall, isInstalled, installing, triggerInstall };
+}
+
+export const InstallAppButton: React.FC = () => {
+  const { t } = useI18n();
+  const { canInstall, installing, triggerInstall } = usePwaInstall();
+
+  if (!canInstall) return null;
+
   return (
     <button
       type="button"
       className="pwa-install-btn"
-      onClick={() => void handleInstallClick()}
+      onClick={() => void triggerInstall()}
       disabled={installing}
       title={t('pwa.installTooltip')}
       aria-label={t('pwa.installApp')}

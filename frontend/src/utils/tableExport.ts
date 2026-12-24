@@ -34,6 +34,41 @@ export function exportTableToExcel(
   URL.revokeObjectURL(url);
 }
 
+function formatPrintAmount(rawNum: string): string {
+  const cleaned = rawNum.replace(/,/g, '').trim();
+  const num = Number(cleaned);
+  if (!Number.isFinite(num)) return rawNum;
+  const hasRealDecimals = Math.abs(num - Math.trunc(num)) > 1e-9;
+  return num.toLocaleString('en-US', {
+    minimumFractionDigits: hasRealDecimals ? 2 : 0,
+    maximumFractionDigits: hasRealDecimals ? 2 : 0,
+  });
+}
+
+function formatPrintCell(val: string | number | null | undefined, dir: 'rtl' | 'ltr'): string | number | null | undefined {
+  if (val == null) return val;
+  const s = String(val).trim();
+  if (!s) return s;
+
+  // Match "1000000.00 IQD" or "1,000,000.00 IQD" or "-500.00 USD"
+  const m = s.match(/^([+-]?)\s*([\d,]+(?:\.\d+)?)\s*(IQD|USD|د\.ع|\$)$/i);
+  if (m) {
+    const sign = m[1] || '';
+    const formatted = formatPrintAmount(m[2]);
+    const curr = m[3].toUpperCase();
+    if (curr === 'USD' || curr === '$') {
+      return `${sign}$${formatted}`;
+    }
+    return dir === 'rtl' ? `${sign}${formatted} د.ع` : `${sign}${formatted} IQD`;
+  }
+
+  // Pure decimal string like "1000000.00" (leave document numbers / dates untouched)
+  if (/^[+-]?\d+\.\d{2}$/.test(s)) {
+    return formatPrintAmount(s);
+  }
+  return val;
+}
+
 export function printTableReport(
   title: string,
   companyName: string,
@@ -45,11 +80,12 @@ export function printTableReport(
   if (!win) return;
   const repCfg = getStoredPrintSettings().report;
   const company = getStoredCompanyProfile(companyName);
+  const formattedRows = rows.map((row) => row.map((cell) => formatPrintCell(cell, dir)));
   const html = renderReportDocument(
     {
       title,
       headers,
-      rows,
+      rows: formattedRows,
       printDate: new Date().toISOString().slice(0, 10),
       pageLabel: '1 / 1',
     },

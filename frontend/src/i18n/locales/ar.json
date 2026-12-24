@@ -13,7 +13,8 @@
   },
   "pwa": {
     "installApp": "تثبيت التطبيق",
-    "installTooltip": "تثبيت نظام LEDAR | ليدار كتطبيق مستقل على جهازك"
+    "installTooltip": "تثبيت نظام LEDAR | ليدار كتطبيق مستقل على جهازك",
+    "installedBadge": "تطبيق LEDAR مثبّت"
   },
   "languages": {
     "ar": "العربية",
@@ -1490,7 +1491,9 @@
     "customizeForThisUser": "تخصيص صلاحيات هذا المستخدم",
     "newPasswordOptional": "كلمة مرور جديدة (اختياري)",
     "createdSuccess": "تم إنشاء المستخدم بنجاح.",
-    "updatedSuccess": "تم تحديث بيانات المستخدم بنجاح."
+    "updatedSuccess": "تم تحديث بيانات المستخدم بنجاح.",
+    "lastOwnerProtected": "لا يمكن تعطيل آخر مالك في الشركة",
+    "cannotDeactivateSelf": "لا يمكنك تعطيل حسابك الشخصي"
   },
   "advSearch": {
     "button": "بحث متقدم",

@@ -257,7 +257,18 @@ export const UsersSettingsView: React.FC = () => {
                   </tr>
                 </thead>
                 <tbody>
-                  {users.map((u) => (
+                  {(() => {
+                    const activeOwnersCount = users.filter((x) => x.role === 'OWNER' && x.is_active).length;
+                    return users.map((u) => {
+                      const isLastOwner = u.role === 'OWNER' && u.is_active && activeOwnersCount <= 1;
+                      const isSelf = Boolean(session?.user?.email && u.email.toLowerCase() === session.user.email.toLowerCase());
+                      const disableToggle = u.is_active && (isLastOwner || isSelf);
+                      const disableReason = isLastOwner
+                        ? t('usersView.lastOwnerProtected')
+                        : isSelf
+                        ? t('usersView.cannotDeactivateSelf')
+                        : undefined;
+                      return (
                     <tr key={u.id}>
                       <td style={{ fontWeight: 700 }}>{u.full_name}</td>
                       <td dir="ltr">{u.email}</td>
@@ -278,6 +289,7 @@ export const UsersSettingsView: React.FC = () => {
                       </td>
                       <td className="col-actions">
                         <RowActions
+                          rowTestId={u.email}
                           actions={[
                             {
                               key: 'perms',
@@ -308,13 +320,17 @@ export const UsersSettingsView: React.FC = () => {
                               icon: <Power size={14} />,
                               tone: u.is_active ? 'red' : 'green',
                               hidden: !canManage,
+                              disabled: disableToggle,
+                              disabledReason: disableReason,
                               onClick: () => void handleToggleActive(u),
                             },
                           ]}
                         />
                       </td>
                     </tr>
-                  ))}
+                      );
+                    });
+                  })()}
                 </tbody>
               </table>
             </div>

@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import { BookOpen, CheckCircle2, Eye, Minus, Plus, Printer, RotateCcw, Trash2 } from 'lucide-react';
+import { BookOpen, CheckCircle2, Eye, MessageCircle, Minus, Plus, Printer, RotateCcw, Trash2 } from 'lucide-react';
 import { ApiError, apiRequest } from '../../api/client';
 import type {
   PurchaseInvoiceDetail,
@@ -504,6 +504,17 @@ export const PurchaseReturnsView: React.FC<PurchasesSubViewProps> = ({
                                 dir
                               ),
                           },
+                          {
+                            key: 'whatsapp',
+                            label: t('sales.invoices.whatsapp'),
+                            icon: <MessageCircle size={14} />,
+                            tone: 'green',
+                            onClick: () => {
+                              const amtText = r.currency === 'USD' ? `$${formatDecimalString(r.total_amount, true)}` : `${formatDecimalString(r.total_amount, true)} ${t('common.iqdShort')}`;
+                              const msg = `${session?.active_company?.name ?? t('brand.name')}\n${t('purchases.returns.title')}: ${r.return_number}\n${t('purchases.invoices.supplier')}: ${r.supplier_name}\n${t('purchases.invoices.date')}: ${r.return_date}\n${t('purchases.invoices.total')}: ${amtText}`;
+                              window.open(`https://wa.me/?text=${encodeURIComponent(msg)}`, '_blank', 'noopener,noreferrer');
+                            },
+                          },
                         ]}
                       />
                     </td>
@@ -843,6 +854,17 @@ export const SupplierPaymentsView: React.FC<PurchasesSubViewProps> = ({
                                 [[p.payment_number, p.payment_date, p.supplier_name, `${p.amount} ${p.currency}`]],
                                 dir
                               ),
+                          },
+                          {
+                            key: 'whatsapp',
+                            label: t('sales.invoices.whatsapp'),
+                            icon: <MessageCircle size={14} />,
+                            tone: 'green',
+                            onClick: () => {
+                              const amtText = p.currency === 'USD' ? `$${formatDecimalString(p.amount, true)}` : `${formatDecimalString(p.amount, true)} ${t('common.iqdShort')}`;
+                              const msg = `${session?.active_company?.name ?? t('brand.name')}\n${t('purchases.payments.title')}: ${p.payment_number}\n${t('purchases.invoices.supplier')}: ${p.supplier_name}\n${t('purchases.invoices.date')}: ${p.payment_date}\n${t('purchases.payments.amount')}: ${amtText}`;
+                              window.open(`https://wa.me/?text=${encodeURIComponent(msg)}`, '_blank', 'noopener,noreferrer');
+                            },
                           },
                         ]}
                       />

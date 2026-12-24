@@ -7,6 +7,7 @@ import {
   CheckCheck,
   Crown,
   Database,
+  Download,
   FileText,
   Globe,
   KeyRound,
@@ -26,6 +27,7 @@ import {
 import { ApiError, apiRequest } from '../api/client';
 import { useAuth } from '../context/AuthContext';
 import { useI18n } from '../i18n/I18nContext';
+import { usePwaInstall } from './InstallAppButton';
 import type { LanguageCode } from '../i18n/types';
 import {
   initNotificationAudioUnlock,
@@ -92,6 +94,7 @@ export const TopbarControls: React.FC<TopbarControlsProps> = ({
 }) => {
   const { t, language, setLanguage, dir } = useI18n();
   const { session, logout } = useAuth();
+  const { canInstall: canInstallPwa, isInstalled: isPwaInstalled, installing: pwaInstalling, triggerInstall: triggerPwaInstall } = usePwaInstall();
 
   const [notifOpen, setNotifOpen] = useState(false);
   const [profileOpen, setProfileOpen] = useState(false);
@@ -452,6 +455,25 @@ export const TopbarControls: React.FC<TopbarControlsProps> = ({
               </span>
               <span className="profile-item-label">{t('topbarMenu.testSound')}</span>
             </button>
+            {(canInstallPwa || isPwaInstalled) && (
+              <button
+                type="button"
+                className="profile-menu-item"
+                disabled={isPwaInstalled || pwaInstalling}
+                onClick={() => {
+                  setProfileOpen(false);
+                  void triggerPwaInstall();
+                }}
+                data-testid="profile-install-pwa-btn"
+              >
+                <span className="profile-item-icon" style={{ background: isPwaInstalled ? '#059669' : '#0b2142' }}>
+                  {isPwaInstalled ? <Check size={15} color="#ffffff" /> : <Download size={15} color="#ffffff" />}
+                </span>
+                <span className="profile-item-label">
+                  {isPwaInstalled ? t('pwa.installedBadge') : t('pwa.installApp')}
+                </span>
+              </button>
+            )}
 
             <div className="profile-lang-row">
               <span style={{ display: 'inline-flex', alignItems: 'center', gap: 10, fontSize: 13, color: '#0b2142', fontWeight: 700 }}>

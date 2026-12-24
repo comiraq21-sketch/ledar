@@ -13,7 +13,8 @@
   },
   "pwa": {
     "installApp": "Install App",
-    "installTooltip": "Install LEDAR as a standalone desktop or mobile app"
+    "installTooltip": "Install LEDAR as a standalone desktop or mobile app",
+    "installedBadge": "LEDAR App Installed"
   },
   "languages": {
     "ar": "العربية",
@@ -1490,7 +1491,9 @@
     "customizeForThisUser": "Customize Permissions for This User",
     "newPasswordOptional": "New Password (Optional)",
     "createdSuccess": "User created successfully.",
-    "updatedSuccess": "User updated successfully."
+    "updatedSuccess": "User updated successfully.",
+    "lastOwnerProtected": "Cannot deactivate the last company owner",
+    "cannotDeactivateSelf": "Cannot deactivate your own account"
   },
   "advSearch": {
     "button": "Advanced Search",

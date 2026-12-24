@@ -608,6 +608,26 @@ class UserManagementService:
         if target.role == CompanyMembership.Role.OWNER and actor_membership.role != CompanyMembership.Role.OWNER:
             raise PermissionDeniedError(message="Only a company owner can modify an Owner membership.")
 
+        # Self-deactivation protection: never let a user deactivate their own account
+        if target.user_id == actor_membership.user_id and is_active is False:
+            AuditService.log(
+                action=AuditLog.Action.MEMBERSHIP_UPDATED,
+                actor=actor,
+                company=company,
+                target_type="CompanyMembership",
+                target_id=target.id,
+                metadata={
+                    "email": target.user.email,
+                    "rejected": True,
+                    "reason": "تم رفض محاولة تعطيل الحساب الشخصي أثناء تسجيل الدخول",
+                },
+                request=request,
+            )
+            raise ValidationServiceError(
+                code="SELF_DEACTIVATE_FORBIDDEN",
+                message="لا يمكنك تعطيل حسابك الشخصي أثناء تسجيل الدخول.",
+            )
+
         # Last-owner protection: never demote or deactivate the last active OWNER
         if target.role == CompanyMembership.Role.OWNER and target.is_active:
             active_owners = (
@@ -617,6 +637,19 @@ class UserManagementService:
             )
             if active_owners <= 1:
                 if (role is not None and role != CompanyMembership.Role.OWNER) or (is_active is False):
+                    AuditService.log(
+                        action=AuditLog.Action.MEMBERSHIP_UPDATED,
+                        actor=actor,
+                        company=company,
+                        target_type="CompanyMembership",
+                        target_id=target.id,
+                        metadata={
+                            "email": target.user.email,
+                            "rejected": True,
+                            "reason": "تم رفض محاولة تعطيل آخر مالك في الشركة أو سحب صلاحياته",
+                        },
+                        request=request,
+                    )
                     raise ValidationServiceError(
                         code="LAST_OWNER_PROTECTED",
                         message="لا يمكن تعطيل آخر مالك في الشركة أو سحب صلاحيات المالك منه.",

@@ -7,7 +7,7 @@ BASE_DIR = Path(__file__).resolve().parent.parent
 load_dotenv(BASE_DIR / ".env")
 
 APP_NAME = "LEDAR | ليدار"
-APP_VERSION = "1.0.49-unified-status-filter-pro"
+APP_VERSION = "1.0.50-pwa-owner-guard-whatsapp-pro"
 BUILD_DATE = "2026-12-24"
 
 DEBUG = os.getenv("DJANGO_DEBUG", "False").lower() == "true"

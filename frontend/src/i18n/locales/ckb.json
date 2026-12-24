@@ -13,7 +13,8 @@
   },
   "pwa": {
     "installApp": "دامەزراندنی ئەپ",
-    "installTooltip": "دامەزراندنی LEDAR وەک ئەپێکی سەربەخۆ لەسەر ئامێرەکەت"
+    "installTooltip": "دامەزراندنی LEDAR وەک ئەپێکی سەربەخۆ لەسەر ئامێرەکەت",
+    "installedBadge": "ئەپی LEDAR دامەزراوە"
   },
   "languages": {
     "ar": "العربية",
@@ -1490,7 +1491,9 @@
     "customizeForThisUser": "تایبەتکردنی دەسەڵاتەکانی ئەم بەکارهێنەرە",
     "newPasswordOptional": "وشەی نهێنی نوێ (ئارەزوومەندانە)",
     "createdSuccess": "بەکارهێنەر بە سەرکەوتوویی دروستکرا.",
-    "updatedSuccess": "زانیاری بەکارهێنەر نوێکرایەوە."
+    "updatedSuccess": "زانیاری بەکارهێنەر نوێکرایەوە.",
+    "lastOwnerProtected": "ناتوانرێت دوایین خاوەنی کۆمپانیا ناچالاک بکرێت",
+    "cannotDeactivateSelf": "ناتوانیت هەژماری خۆت ناچالاک بکەیت"
   },
   "advSearch": {
     "button": "گەڕانی پێشکەوتوو",
