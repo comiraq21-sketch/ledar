@@ -66,7 +66,7 @@ export const PurchaseReturnsView: React.FC<PurchasesSubViewProps> = ({
         apiRequest<{ invoices: PurchaseInvoiceSummary[] }>('/api/v1/purchases/invoices/'),
       ]);
       setReturns(retRes.returns);
-      setInvoices(invRes.invoices.filter((i) => i.status === 'POSTED' || i.status === 'PARTIALLY_RETURNED'));
+      setInvoices(invRes.invoices.filter((i) => i.status !== 'DRAFT' && i.status !== 'CANCELLED'));
     } catch (err) {
       setError(err instanceof ApiError ? err.message : t('common.error'));
     } finally {

@@ -492,6 +492,7 @@ export const DiscountVouchersView: React.FC<DiscountVouchersViewProps> = ({
                 setPreview(null);
                 setModalError(null);
                 setModalOpen(true);
+                void loadData();
               }}
               data-testid="new-discount-voucher-btn"
             >

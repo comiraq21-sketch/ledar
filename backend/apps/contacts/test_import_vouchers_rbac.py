@@ -467,6 +467,18 @@ class ImportVouchersRbacAndConsistencyTests(TestCase):
         pinv.refresh_from_db()
         self.assertEqual(pinv.remaining_amount, Decimal("125000.00"))
 
+        # Verify exact accounting direction of PURCHASE_ALLOWANCE: Dr AP (2101) / Cr 5105
+        je_p = JournalEntry.objects.get(id=pv.json()["journal_entry_id"])
+        lines_p = list(je_p.lines.select_related("account").all())
+        ap_line = next(l for l in lines_p if l.account.system_code == "AP")
+        self.assertEqual(ap_line.debit, Decimal("25000.00"))
+        self.assertEqual(ap_line.credit, Decimal("0.00"))
+
+        # Verify adjustment_vouchers appears on purchase invoice detail
+        p_detail = self.client.get(f"/api/v1/purchases/invoices/{pinv.id}/").json()
+        self.assertEqual(len(p_detail["adjustment_vouchers"]), 1)
+        self.assertEqual(p_detail["adjustment_vouchers"][0]["voucher_number"], pv.json()["voucher_number"])
+
     def test_custom_roles_crud_immediate_effect_delete_guard_and_user_creation_override(self):
         # 1) List default 7 seeded roles
         r_list = self.client.get("/api/v1/auth/roles/")

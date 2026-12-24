@@ -382,7 +382,28 @@ class PurchaseInvoiceService:
             for p in inv.payments.select_related("journal_entry").all()
         ]
 
+        from apps.contacts.models import AdjustmentVoucher
+        adj_vouchers_list = [
+            {
+                "id": str(v.id),
+                "voucher_number": v.voucher_number,
+                "voucher_kind": v.voucher_kind,
+                "voucher_date": v.voucher_date.isoformat(),
+                "amount": str(v.amount),
+                "currency": v.currency,
+                "balance_direction": "-" if v.voucher_kind == AdjustmentVoucher.VoucherKind.PURCHASE_ALLOWANCE else "+",
+                "reason": v.reason,
+                "journal_entry_id": str(v.journal_entry_id) if v.journal_entry_id else None,
+                "journal_entry_number": v.journal_entry.entry_number if v.journal_entry else None,
+            }
+            for v in AdjustmentVoucher.objects.filter(
+                purchase_invoice=inv,
+                status=AdjustmentVoucher.Status.POSTED,
+            ).select_related("journal_entry").order_by("voucher_date", "created_at")
+        ]
+
         data = PurchaseInvoiceService._serialize_summary(inv)
+        data["adjustment_vouchers"] = adj_vouchers_list
         data["lines"] = lines_data
         data["movements"] = movements
         data["returns"] = returns_list

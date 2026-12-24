@@ -253,6 +253,56 @@ export const SalesInvoiceDetailView: React.FC<SalesInvoiceDetailViewProps> = ({
         </div>
       </div>
 
+      {/* Adjustment Vouchers (Discount / Allowance impact) */}
+      {canViewPrices && Array.isArray((invoice as { adjustment_vouchers?: Array<{ id: string; voucher_number: string; voucher_kind: string; voucher_date: string; amount: string; currency: string; balance_direction: string; reason: string; journal_entry_id?: string | null; journal_entry_number?: string | null }> }).adjustment_vouchers) && ((invoice as { adjustment_vouchers?: Array<unknown> }).adjustment_vouchers?.length ?? 0) > 0 && (
+        <div className="ref-card" style={{ marginBottom: 18 }} data-testid="sales-invoice-vouchers-impact">
+          <div className="ref-card-pad" style={{ borderBottom: '1px solid var(--ledar-border)', fontWeight: 700, color: '#0b2142' }}>
+            {t('vouchers.salesTitle')}
+          </div>
+          <div className="table-wrap" style={{ marginTop: 0 }}>
+            <table className="navy-table">
+              <thead>
+                <tr>
+                  <th>{t('vouchers.voucherNumber')}</th>
+                  <th>{t('vouchers.kind')}</th>
+                  <th>{t('accounting.entry.date')}</th>
+                  <th>{t('vouchers.amount')}</th>
+                  <th>{t('vouchers.reason')}</th>
+                  <th>{t('vouchers.journalEntry')}</th>
+                </tr>
+              </thead>
+              <tbody>
+                {((invoice as { adjustment_vouchers?: Array<{ id: string; voucher_number: string; voucher_kind: string; voucher_date: string; amount: string; currency: string; balance_direction: string; reason: string; journal_entry_id?: string | null; journal_entry_number?: string | null }> }).adjustment_vouchers ?? []).map((av) => (
+                  <tr key={av.id}>
+                    <td><span className="pill-doc" dir="ltr">{av.voucher_number}</span></td>
+                    <td>{t(`vouchers.kinds.${av.voucher_kind}`)}</td>
+                    <td dir="ltr">{av.voucher_date}</td>
+                    <td dir="ltr" className="num-cell" style={{ fontWeight: 700, color: av.balance_direction === '-' ? '#059669' : '#dc2626' }}>
+                      {av.balance_direction} {formatDecimalString(av.amount, true)} {av.currency}
+                    </td>
+                    <td>{av.reason}</td>
+                    <td>
+                      {av.journal_entry_id && onOpenJournalEntry ? (
+                        <button
+                          type="button"
+                          className="pill-doc"
+                          style={{ border: 'none', cursor: 'pointer' }}
+                          onClick={() => onOpenJournalEntry(av.journal_entry_id!, av.journal_entry_number ?? undefined)}
+                        >
+                          {av.journal_entry_number}
+                        </button>
+                      ) : (
+                        av.journal_entry_number || '—'
+                      )}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      )}
+
       {/* Totals KPI Cards */}
       {canViewPrices && (
         <div className="kpi-grid-4">

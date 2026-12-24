@@ -137,6 +137,33 @@ class SalesInvoiceOutputSerializer(serializers.ModelSerializer):
     quotation_number = serializers.CharField(source="quotation.quotation_number", read_only=True, allow_null=True)
     created_by_name = serializers.CharField(source="created_by.full_name", read_only=True)
     lines = SalesInvoiceLineOutputSerializer(many=True, read_only=True)
+    adjustment_vouchers = serializers.SerializerMethodField()
+
+    def get_adjustment_vouchers(self, obj):
+        from apps.contacts.models import AdjustmentVoucher
+        qs = (
+            AdjustmentVoucher.objects.filter(
+                sales_invoice=obj,
+                status=AdjustmentVoucher.Status.POSTED,
+            )
+            .select_related("journal_entry")
+            .order_by("voucher_date", "created_at")
+        )
+        return [
+            {
+                "id": str(v.id),
+                "voucher_number": v.voucher_number,
+                "voucher_kind": v.voucher_kind,
+                "voucher_date": v.voucher_date.isoformat(),
+                "amount": str(v.amount),
+                "currency": v.currency,
+                "balance_direction": "-" if v.voucher_kind == AdjustmentVoucher.VoucherKind.SALES_ALLOWANCE else "+",
+                "reason": v.reason,
+                "journal_entry_id": str(v.journal_entry_id) if v.journal_entry_id else None,
+                "journal_entry_number": v.journal_entry.entry_number if v.journal_entry else None,
+            }
+            for v in qs
+        ]
 
     class Meta:
         model = SalesInvoice
@@ -167,6 +194,7 @@ class SalesInvoiceOutputSerializer(serializers.ModelSerializer):
             "created_by_name",
             "created_at",
             "lines",
+            "adjustment_vouchers",
         ]
 
     def to_representation(self, instance):

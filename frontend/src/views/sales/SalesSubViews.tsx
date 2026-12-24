@@ -49,7 +49,7 @@ export const SalesReturnsView: React.FC<SalesSubViewNavProps> = ({
         apiRequest<SalesInvoiceItem[]>('/api/v1/sales/invoices/'),
       ]);
       setReturns(r);
-      setInvoices(i.filter((inv) => inv.status === 'POSTED' || inv.status === 'PARTIALLY_RETURNED'));
+      setInvoices(i.filter((inv) => inv.status !== 'DRAFT' && inv.status !== 'CANCELLED'));
     } catch {
       // ignore
     }
