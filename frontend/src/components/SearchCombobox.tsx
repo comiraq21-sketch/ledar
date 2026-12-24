@@ -14,6 +14,7 @@ interface SearchComboboxProps<T> {
   emptyText: string;
   disabled?: boolean;
   testId?: string;
+  inputId?: string;
 }
 
 export function SearchCombobox<T>({
@@ -29,6 +30,7 @@ export function SearchCombobox<T>({
   emptyText,
   disabled = false,
   testId,
+  inputId,
 }: SearchComboboxProps<T>) {
   const [query, setQuery] = useState(selectedText);
   const [open, setOpen] = useState(false);
@@ -121,6 +123,7 @@ export function SearchCombobox<T>({
         <Search size={14} className="search-combo-icon" />
         <input
           ref={inputRef}
+          id={inputId}
           type="text"
           className="input search-combo-input"
           value={query}

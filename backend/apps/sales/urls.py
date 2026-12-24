@@ -1,6 +1,7 @@
 from django.urls import path
 from apps.contacts.voucher_views import make_discount_voucher_views
 from apps.sales.views import (
+    CustomerLastPricesView,
     CustomerReceiptListCreateView,
     QuotationConvertView,
     QuotationListCreateView,
@@ -21,6 +22,7 @@ from apps.sales.views import (
 
 urlpatterns = [
     path("catalog/", SalesCatalogView.as_view(), name="sales-catalog"),
+    path("customer-last-prices/", CustomerLastPricesView.as_view(), name="sales-customer-last-prices"),
     path("invoices/", SalesInvoiceListCreateView.as_view(), name="sales-invoices"),
     path("invoices/<uuid:invoice_id>/", SalesInvoiceDetailView.as_view(), name="sales-invoice-detail"),
     path("invoices/<uuid:invoice_id>/post/", SalesInvoicePostView.as_view(), name="sales-invoice-post"),

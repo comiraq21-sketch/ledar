@@ -101,12 +101,43 @@ def _next_seq(*, model_cls, company: Company, field_name: str, prefix: str) -> s
 
 class SalesCatalogService:
     @staticmethod
-    def get_sellable_catalog(*, company: Company, membership: CompanyMembership, active_branch=None, search: str | None = None) -> dict:
+    def _preview_next_invoice_number(*, company: Company, on_date: date | None = None) -> str:
+        d = on_date or timezone.localdate()
+        prefix = f"INV-{d.year}-"
+        last = (
+            SalesInvoice.objects.for_company(company)
+            .filter(invoice_number__startswith=prefix)
+            .order_by("-invoice_number")
+            .values_list("invoice_number", flat=True)
+            .first()
+        )
+        seq = 1
+        if last:
+            try:
+                seq = int(last.split("-")[-1]) + 1
+            except (ValueError, IndexError):
+                seq = SalesInvoice.objects.for_company(company).filter(invoice_number__startswith=prefix).count() + 1
+        return f"{prefix}{seq:04d}"
+
+    @staticmethod
+    def get_sellable_catalog(
+        *,
+        company: Company,
+        membership: CompanyMembership,
+        active_branch=None,
+        branch_id=None,
+        warehouse_id=None,
+        search: str | None = None,
+    ) -> dict:
         if not membership_has_permission(membership, "sales.view"):
             raise PermissionDeniedError(message="Not allowed to access sales catalog.")
 
         branch, wh = _resolve_branch_and_warehouse(
-            company=company, membership=membership, fallback_branch=active_branch
+            company=company,
+            membership=membership,
+            branch_id=branch_id,
+            warehouse_id=warehouse_id,
+            fallback_branch=active_branch,
         )
         qs = Product.objects.for_company(company).filter(is_active=True).select_related("category", "base_unit")
         if search:
@@ -129,6 +160,8 @@ class SalesCatalogService:
         latest_rate = ExchangeRateService.get_latest_rate(company=company)
         from apps.contacts.models import Contact
         from apps.contacts.services import ContactLedgerService
+        from apps.treasury.services import CashBankService, TreasurySetupService
+
         contacts_list = []
         for c in Contact.objects.for_company(company).filter(contact_type=Contact.ContactType.CUSTOMER).order_by("name"):
             bal_iqd, _ = ContactLedgerService.get_contact_balance(company=company, membership=membership, contact=c)
@@ -138,16 +171,69 @@ class SalesCatalogService:
                     "code": c.code,
                     "name": c.name,
                     "phone": c.phone,
+                    "address": c.address,
                     "is_active": c.is_active,
                     "credit_limit_iqd": str(c.credit_limit_iqd) if c.credit_limit_iqd is not None else None,
                     "balance_iqd": str(bal_iqd),
                 }
             )
 
+        # Warehouses allowed in selected branch
+        allowed_whs = list(
+            WarehouseService.allowed_warehouses_qs(company=company, membership=membership).filter(branch=branch)
+        )
+        if not any(w.id == wh.id for w in allowed_whs):
+            allowed_whs.insert(0, wh)
+
+        # Cash & Bank accounts allowed for payment card
+        TreasurySetupService.ensure_defaults(company=company)
+        cash_accounts = [
+            {
+                "id": str(ca.id),
+                "code": ca.code,
+                "name": ca.name,
+                "kind": ca.kind,
+                "currency": ca.currency,
+                "branch_id": str(ca.branch_id),
+                "is_default": ca.is_default,
+            }
+            for ca in CashBankService.allowed_accounts_qs(company=company, membership=membership).order_by(
+                "-is_default", "kind", "name"
+            )
+        ]
+
+        # Postable accounts for Extra Charges lines
+        ChartOfAccountsService.ensure_default_chart(company=company)
+        charge_accounts = [
+            {"id": str(a.id), "code": a.code, "name": a.name, "account_type": a.account_type}
+            for a in Account.objects.for_company(company)
+            .filter(is_postable=True, is_active=True, account_type__in=[Account.AccountType.REVENUE, Account.AccountType.EXPENSE, Account.AccountType.LIABILITY])
+            .order_by("code")
+        ]
+
+        # Active company users as Sales Reps
+        sales_reps = [
+            {"id": str(m.user_id), "name": m.user.full_name, "role": m.role}
+            for m in CompanyMembership.objects.for_company(company)
+            .filter(is_active=True)
+            .select_related("user")
+            .order_by("user__full_name")
+        ]
+
+        is_approver = membership.role in (CompanyMembership.Role.OWNER, CompanyMembership.Role.MANAGER)
         return {
+            "next_invoice_number": SalesCatalogService._preview_next_invoice_number(company=company),
             "branch": {"id": str(branch.id), "name": branch.name},
             "warehouse": {"id": str(wh.id), "name": wh.name, "code": wh.code},
+            "warehouses": [{"id": str(w.id), "code": w.code, "name": w.name, "branch_id": str(w.branch_id)} for w in allowed_whs],
             "latest_usd_rate": str(latest_rate.rate) if latest_rate else "1310.000000",
+            "latest_usd_rate_date": latest_rate.effective_date.isoformat() if latest_rate else timezone.localdate().isoformat(),
+            "cash_accounts": cash_accounts,
+            "charge_accounts": charge_accounts,
+            "sales_reps": sales_reps,
+            "max_discount_percent": 100 if is_approver else 10,
+            "can_approve_discount": is_approver,
+            "can_override_credit_limit": is_approver,
             "customers": contacts_list,
             "products": [
                 {
@@ -167,6 +253,38 @@ class SalesCatalogService:
                 for p in products
             ],
         }
+
+    @staticmethod
+    def get_customer_last_prices(*, company: Company, membership: CompanyMembership, customer_name: str) -> dict:
+        if not membership_has_permission(membership, "sales.view"):
+            raise PermissionDeniedError(message="Not allowed to access sales prices.")
+        clean = (customer_name or "").strip()
+        if not clean:
+            return {}
+        lines = (
+            SalesInvoiceLine.objects.for_company(company)
+            .filter(
+                invoice__customer_name__iexact=clean,
+                invoice__status__in=[
+                    SalesInvoice.Status.POSTED,
+                    SalesInvoice.Status.PARTIALLY_RETURNED,
+                    SalesInvoice.Status.RETURNED,
+                ],
+            )
+            .select_related("invoice")
+            .order_by("-invoice__invoice_date", "-invoice__created_at")[:200]
+        )
+        out: dict[str, dict] = {}
+        for ln in lines:
+            pid = str(ln.product_id)
+            if pid not in out:
+                out[pid] = {
+                    "unit_price": str(ln.unit_price),
+                    "currency": ln.invoice.currency,
+                    "invoice_number": ln.invoice.invoice_number,
+                    "invoice_date": ln.invoice.invoice_date.isoformat(),
+                }
+        return out
 
 
 class SalesInvoiceService:
@@ -247,14 +365,30 @@ class SalesInvoiceService:
         exchange_rate=None,
         price_tier: str = PriceTier.RETAIL,
         discount_amount="0",
+        extra_charges: list[dict] | None = None,
         paid_amount="0",
+        due_date: date | None = None,
+        payment_mode: str = "CASH",
+        cash_account_id=None,
         is_pos: bool = False,
         auto_post: bool = False,
         notes: str = "",
+        internal_notes: str = "",
+        sales_rep_name: str = "",
+        commission_type: str = "PERCENT",
+        commission_value="0",
+        delivery_mode: str = "PICKUP",
+        delivery_address: str = "",
+        delivery_phone: str = "",
+        save_delivery_to_customer: bool = False,
+        override_credit_limit: bool = False,
+        approve_discount: bool = False,
+        attachments: list[dict] | None = None,
         reference_key: str = "",
         branch_id=None,
         warehouse_id=None,
         quotation: Quotation | None = None,
+        quotation_id=None,
         lines: list[dict],
         actor,
         active_branch=None,
@@ -266,6 +400,24 @@ class SalesInvoiceService:
             raise PermissionDeniedError(message="Not allowed to use POS.")
         if not lines:
             raise ValidationServiceError(code="EMPTY_LINES", message="At least one invoice line is required.")
+
+        # Idempotency guard against accidental double-click submission
+        clean_ref = (reference_key or "").strip()[:100]
+        if clean_ref:
+            dup = SalesInvoice.objects.for_company(company).filter(reference_key=clean_ref).first()
+            if dup is not None:
+                return SalesInvoiceService.get_invoice(company=company, membership=membership, invoice_id=dup.id)
+
+        # Resolve quotation if passed by ID
+        if quotation is None and quotation_id:
+            quotation = Quotation.objects.for_company(company).filter(id=quotation_id).first()
+            if quotation is None:
+                raise NotFoundServiceError(code="QUOTATION_NOT_FOUND", message="عرض السعر غير موجود.")
+            if quotation.status != Quotation.Status.OPEN:
+                raise ValidationServiceError(
+                    code="QUOTATION_ALREADY_CONVERTED",
+                    message="عرض السعر هذا محوّل مسبقاً أو ملغي ولا يمكن تحويله مرة ثانية.",
+                )
 
         branch, wh = _resolve_branch_and_warehouse(
             company=company,
@@ -279,14 +431,56 @@ class SalesInvoiceService:
         try:
             inv_discount = to_decimal(discount_amount).quantize(TWO_PLACES, rounding=ROUND_HALF_UP)
             paid = to_decimal(paid_amount).quantize(TWO_PLACES, rounding=ROUND_HALF_UP)
+            comm_val = to_decimal(commission_value or "0").quantize(TWO_PLACES, rounding=ROUND_HALF_UP)
         except ValueError as exc:
             raise ValidationServiceError(code=str(exc), message="Discount and paid amounts must be Decimal.") from exc
 
-        if inv_discount < ZERO or paid < ZERO:
+        if inv_discount < ZERO or paid < ZERO or comm_val < ZERO:
             raise ValidationServiceError(code="NEGATIVE_AMOUNT", message="Amounts cannot be negative.")
+
+        if due_date and due_date < invoice_date:
+            raise ValidationServiceError(
+                code="INVALID_DUE_DATE",
+                message="تاريخ الاستحقاق يجب أن يكون في نفس تاريخ الفاتورة أو بعده.",
+            )
+
+        # Validate & prepare extra charges (from '+ مصاريف إضافية' button)
+        prepared_charges = []
+        extra_charges_total = ZERO
+        for ch in (extra_charges or []):
+            desc = (ch.get("description") or "").strip()
+            try:
+                ch_amt = validate_positive_decimal(ch.get("amount")).quantize(TWO_PLACES, rounding=ROUND_HALF_UP)
+            except ValueError as exc:
+                raise ValidationServiceError(code="INVALID_EXTRA_CHARGE", message="مبلغ المصروف الإضافي يجب أن يكون أكبر من صفر.") from exc
+            acc_obj = None
+            if ch.get("account_id"):
+                acc_obj = Account.objects.for_company(company).filter(id=ch["account_id"], is_postable=True, is_active=True).first()
+                if acc_obj is None:
+                    raise ValidationServiceError(code="INVALID_CHARGE_ACCOUNT", message="حساب المصروف الإضافي غير صالح.")
+            extra_charges_total += ch_amt
+            prepared_charges.append(
+                {
+                    "description": desc or "مصاريف إضافية",
+                    "amount": str(ch_amt),
+                    "account_id": str(acc_obj.id) if acc_obj else None,
+                    "account_code": acc_obj.code if acc_obj else None,
+                    "account_name": acc_obj.name if acc_obj else None,
+                }
+            )
+
+        # Resolve optional Cash/Bank account
+        cash_acc_obj = None
+        if cash_account_id:
+            from apps.treasury.services import CashBankService
+            cash_acc_obj = CashBankService.allowed_accounts_qs(company=company, membership=membership).filter(id=cash_account_id).first()
+            if cash_acc_obj is None:
+                raise ValidationServiceError(code="INVALID_CASH_ACCOUNT", message="الصندوق أو البنك المختار غير متاح.")
 
         prepared_lines = []
         subtotal = ZERO
+        gross_before_line_disc = ZERO
+        total_line_disc = ZERO
         for idx, raw in enumerate(lines, start=1):
             prod = Product.objects.for_company(company).filter(id=raw["product_id"], is_active=True).first()
             if prod is None:
@@ -300,9 +494,12 @@ class SalesInvoiceService:
 
             if unit_price < ZERO or line_disc < ZERO:
                 raise ValidationServiceError(code="NEGATIVE_AMOUNT", message="Price and discount cannot be negative.")
-            line_total = (qty * unit_price - line_disc).quantize(TWO_PLACES, rounding=ROUND_HALF_UP)
+            gross_line = (qty * unit_price).quantize(TWO_PLACES, rounding=ROUND_HALF_UP)
+            line_total = (gross_line - line_disc).quantize(TWO_PLACES, rounding=ROUND_HALF_UP)
             if line_total < ZERO:
                 raise ValidationServiceError(code="NEGATIVE_LINE_TOTAL", message="Line discount exceeds line subtotal.")
+            gross_before_line_disc += gross_line
+            total_line_disc += line_disc
             subtotal += line_total
             prepared_lines.append(
                 {
@@ -315,12 +512,37 @@ class SalesInvoiceService:
                 }
             )
 
-        total_amount = (subtotal - inv_discount).quantize(TWO_PLACES, rounding=ROUND_HALF_UP)
+        net_sales = (subtotal - inv_discount).quantize(TWO_PLACES, rounding=ROUND_HALF_UP)
+        total_amount = (net_sales + extra_charges_total).quantize(TWO_PLACES, rounding=ROUND_HALF_UP)
         if total_amount <= ZERO:
             raise ValidationServiceError(code="INVALID_TOTAL", message="Invoice total must be greater than zero.")
 
+        # Discount approval enforcement (> 10% total discount requires OWNER/MANAGER)
+        total_all_disc = total_line_disc + inv_discount
+        disc_pct = (total_all_disc * Decimal("100") / gross_before_line_disc) if gross_before_line_disc > ZERO else ZERO
+        is_approver = membership.role in (CompanyMembership.Role.OWNER, CompanyMembership.Role.MANAGER)
+        discount_approval_status = "NOT_REQUIRED"
+        discount_approved_by = None
+        if disc_pct > Decimal("10.00"):
+            if is_approver or approve_discount:
+                if not is_approver:
+                    raise PermissionDeniedError(
+                        code="DISCOUNT_APPROVAL_REQUIRED",
+                        message="تجاوز الخصم النسبة المسموحة (10%) ويتطلب موافقة مالك أو مدير قبل الترحيل.",
+                    )
+                discount_approval_status = "APPROVED"
+                discount_approved_by = actor
+            else:
+                discount_approval_status = "PENDING"
+                if auto_post:
+                    raise PermissionDeniedError(
+                        code="DISCOUNT_APPROVAL_REQUIRED",
+                        message="تجاوز الخصم النسبة المسموحة (10%) ويتطلب موافقة مخوّل قبل الترحيل. يمكنك حفظها كمسودة للمراجعة.",
+                    )
+
         if is_pos:
             paid = total_amount
+            payment_mode = "CASH"
             auto_post = True
 
         if paid > total_amount:
@@ -329,28 +551,37 @@ class SalesInvoiceService:
         remaining = (total_amount - paid).quantize(TWO_PLACES, rounding=ROUND_HALF_UP)
         clean_customer = (customer_name or "").strip() or "عميل نقدي"
 
-        # Phase 06: Server-side enforcement of Customer Credit Limit & Active status on credit sales
-        if remaining > ZERO:
-            from apps.contacts.models import Contact
-            from apps.contacts.services import ContactLedgerService
+        # Compute sales rep commission
+        if (sales_rep_name or "").strip() and comm_val > ZERO:
+            if commission_type == "AMOUNT":
+                commission_amount = comm_val
+            else:
+                commission_amount = (net_sales * comm_val / Decimal("100")).quantize(TWO_PLACES, rounding=ROUND_HALF_UP)
+        else:
+            commission_amount = ZERO
 
-            cust_contact = (
-                Contact.objects.for_company(company)
-                .filter(contact_type=Contact.ContactType.CUSTOMER, name__iexact=clean_customer)
-                .first()
-            )
-            if cust_contact is not None:
-                if not cust_contact.is_active:
-                    raise ValidationServiceError(
-                        code="CUSTOMER_INACTIVE",
-                        message=f"Cannot sell on credit to inactive customer '{cust_contact.name}'.",
-                    )
-                if cust_contact.credit_limit_iqd is not None:
-                    cur_bal_iqd, _ = ContactLedgerService.get_contact_balance(
-                        company=company, membership=membership, contact=cust_contact
-                    )
-                    new_credit_iqd = (remaining * rate).quantize(TWO_PLACES, rounding=ROUND_HALF_UP)
-                    if cur_bal_iqd + new_credit_iqd > cust_contact.credit_limit_iqd:
+        # Phase 06: Server-side enforcement of Customer Credit Limit & Active status on credit sales
+        from apps.contacts.models import Contact
+        from apps.contacts.services import ContactLedgerService
+
+        cust_contact = (
+            Contact.objects.for_company(company)
+            .filter(contact_type=Contact.ContactType.CUSTOMER, name__iexact=clean_customer)
+            .first()
+        )
+        if remaining > ZERO and cust_contact is not None:
+            if not cust_contact.is_active:
+                raise ValidationServiceError(
+                    code="CUSTOMER_INACTIVE",
+                    message=f"Cannot sell on credit to inactive customer '{cust_contact.name}'.",
+                )
+            if cust_contact.credit_limit_iqd is not None:
+                cur_bal_iqd, _ = ContactLedgerService.get_contact_balance(
+                    company=company, membership=membership, contact=cust_contact
+                )
+                new_credit_iqd = (remaining * rate).quantize(TWO_PLACES, rounding=ROUND_HALF_UP)
+                if cur_bal_iqd + new_credit_iqd > cust_contact.credit_limit_iqd:
+                    if not (override_credit_limit and is_approver):
                         raise ValidationServiceError(
                             code="CREDIT_LIMIT_EXCEEDED",
                             message=(
@@ -358,6 +589,33 @@ class SalesInvoiceService:
                                 f"({cust_contact.credit_limit_iqd} IQD). Current balance: {cur_bal_iqd} IQD."
                             ),
                         )
+
+        # Optional: persist updated delivery address/phone back to customer profile if user opted in
+        if save_delivery_to_customer and delivery_mode == "DELIVERY" and cust_contact is not None:
+            upd_fields = []
+            if delivery_address.strip():
+                cust_contact.address = delivery_address.strip()[:300]
+                upd_fields.append("address")
+            if delivery_phone.strip() and not cust_contact.phone:
+                cust_contact.phone = delivery_phone.strip()[:60]
+                upd_fields.append("phone")
+            if upd_fields:
+                upd_fields.append("updated_at")
+                cust_contact.save(update_fields=upd_fields)
+
+        # Sanitize attachments list (max 5 small attachments)
+        clean_attachments = []
+        for att in (attachments or [])[:5]:
+            if isinstance(att, dict) and att.get("name"):
+                clean_attachments.append(
+                    {
+                        "name": str(att.get("name"))[:120],
+                        "type": str(att.get("type", ""))[:80],
+                        "size": int(att.get("size", 0) or 0),
+                        "data_url": str(att.get("data_url", ""))[:350000],
+                    }
+                )
+
         prefix = f"{'POS' if is_pos else 'INV'}-{invoice_date.year}-"
         inv_number = _next_seq(model_cls=SalesInvoice, company=company, field_name="invoice_number", prefix=prefix)
 
@@ -367,19 +625,35 @@ class SalesInvoiceService:
             warehouse=wh,
             invoice_number=inv_number,
             invoice_date=invoice_date,
+            due_date=due_date if remaining > ZERO else None,
             customer_name=clean_customer,
             currency=currency,
             exchange_rate=rate,
             price_tier=price_tier,
+            payment_mode=payment_mode,
+            cash_account=cash_acc_obj,
             is_pos=is_pos,
             subtotal=subtotal,
             discount_amount=inv_discount,
+            extra_charges_total=extra_charges_total,
+            extra_charges_json=prepared_charges,
             total_amount=total_amount,
             paid_amount=paid,
             remaining_amount=remaining,
+            sales_rep_name=(sales_rep_name or "").strip()[:150],
+            commission_type=commission_type,
+            commission_value=comm_val,
+            commission_amount=commission_amount,
+            delivery_mode=delivery_mode,
+            delivery_address=(delivery_address or "").strip()[:300] if delivery_mode == "DELIVERY" else "",
+            delivery_phone=(delivery_phone or "").strip()[:60] if delivery_mode == "DELIVERY" else "",
+            discount_approval_status=discount_approval_status,
+            discount_approved_by=discount_approved_by,
             status=SalesInvoice.Status.DRAFT,
             notes=(notes or "").strip(),
-            reference_key=(reference_key or "").strip(),
+            internal_notes=(internal_notes or "").strip()[:500],
+            attachments_json=clean_attachments,
+            reference_key=clean_ref,
             quotation=quotation,
             created_by=actor,
         )
@@ -481,9 +755,14 @@ class SalesInvoiceService:
 
         rev_lines = []
         if invoice.paid_amount > ZERO:
+            cash_gl_id = (
+                str(invoice.cash_account.gl_account_id)
+                if getattr(invoice, "cash_account_id", None) and invoice.cash_account
+                else str(acc_map["CASH"].id)
+            )
             rev_lines.append(
                 {
-                    "account_id": str(acc_map["CASH"].id),
+                    "account_id": cash_gl_id,
                     "movement_type": JournalLine.MovementType.RECEIPT,
                     "debit": str(invoice.paid_amount),
                     "credit": "0.00",
@@ -502,17 +781,37 @@ class SalesInvoiceService:
                     "description": f"المتبقي على العميل — {invoice.invoice_number}",
                 }
             )
-        rev_lines.append(
-            {
-                "account_id": str(acc_map["SALES"].id),
-                "party_type": JournalLine.PartyType.CUSTOMER,
-                "party_name": invoice.customer_name,
-                "movement_type": JournalLine.MovementType.SALE,
-                "debit": "0.00",
-                "credit": str(invoice.total_amount),
-                "description": f"قيمة المبيعات — {invoice.invoice_number}",
-            }
-        )
+        extra_charges_list = invoice.extra_charges_json or []
+        extra_total = invoice.extra_charges_total or ZERO
+        product_sales_credit = (invoice.total_amount - extra_total).quantize(TWO_PLACES, rounding=ROUND_HALF_UP)
+        if product_sales_credit > ZERO:
+            rev_lines.append(
+                {
+                    "account_id": str(acc_map["SALES"].id),
+                    "party_type": JournalLine.PartyType.CUSTOMER,
+                    "party_name": invoice.customer_name,
+                    "movement_type": JournalLine.MovementType.SALE,
+                    "debit": "0.00",
+                    "credit": str(product_sales_credit),
+                    "description": f"قيمة المبيعات — {invoice.invoice_number}",
+                }
+            )
+        for ch in extra_charges_list:
+            ch_amt = to_decimal(ch.get("amount", "0")).quantize(TWO_PLACES, rounding=ROUND_HALF_UP)
+            if ch_amt <= ZERO:
+                continue
+            ch_acc_id = str(ch.get("account_id") or acc_map["SALES"].id)
+            rev_lines.append(
+                {
+                    "account_id": ch_acc_id,
+                    "party_type": JournalLine.PartyType.CUSTOMER,
+                    "party_name": invoice.customer_name,
+                    "movement_type": JournalLine.MovementType.SALE,
+                    "debit": "0.00",
+                    "credit": str(ch_amt),
+                    "description": f"مصاريف إضافية ({ch.get('description', '')}) — {invoice.invoice_number}"[:300],
+                }
+            )
 
         # If invoice is in IQD, combine Revenue + COGS cleanly in one balanced entry (matches LEDAR reference!)
         # If invoice is in USD, post Revenue JE in USD (with IQD eq) and COGS JE in IQD!
@@ -603,6 +902,11 @@ class SalesInvoiceService:
                 "updated_at",
             ]
         )
+
+        # Mark linked quotation as CONVERTED only upon posting so it can never be converted twice
+        if invoice.quotation_id and invoice.quotation and invoice.quotation.status == Quotation.Status.OPEN:
+            invoice.quotation.status = Quotation.Status.CONVERTED
+            invoice.quotation.save(update_fields=["status", "updated_at"])
 
         AuditService.log(
             action=AuditLog.Action.SALE_POSTED,

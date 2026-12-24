@@ -122,6 +122,8 @@ export interface PrintableInvoiceData {
   currency: string;
   subtotal: string;
   discount: string;
+  extra_charges?: string;
+  extra_charges_label?: string;
   total: string;
   paid: string;
   remaining: string;
@@ -142,6 +144,8 @@ export interface PrintableInvoiceLabels {
   currency: string;
   subtotal: string;
   discount: string;
+  extra_charges?: string;
+  extra_charges_label?: string;
   total: string;
   paid: string;
   remaining: string;
@@ -689,6 +693,7 @@ export function renderSalesInvoiceDocument(
       <div class="t-totals">
         <div class="t-kv"><span>${escapeHtmlText(labels.subtotal)}</span><span dir="ltr">${escapeHtmlText(invoice.subtotal)} ${escapeHtmlText(invoice.currency)}</span></div>
         <div class="t-kv"><span>${escapeHtmlText(labels.discount)}</span><span dir="ltr">${escapeHtmlText(invoice.discount)} ${escapeHtmlText(invoice.currency)}</span></div>
+        ${Number(invoice.extra_charges || 0) > 0 ? `<div class="t-kv"><span>${escapeHtmlText(invoice.extra_charges_label || 'مصاريف إضافية')}</span><span dir="ltr">${escapeHtmlText(invoice.extra_charges || '0')} ${escapeHtmlText(invoice.currency)}</span></div>` : ''}
         <div class="t-grand"><span>${escapeHtmlText(labels.total)}</span><span dir="ltr">${escapeHtmlText(invoice.total)} ${escapeHtmlText(invoice.currency)}</span></div>
         <div class="t-kv" style="font-weight:700"><span>${escapeHtmlText(labels.paid)}</span><span dir="ltr">${escapeHtmlText(invoice.paid)} ${escapeHtmlText(invoice.currency)}</span></div>
         <div class="t-kv" style="font-weight:700"><span>${escapeHtmlText(labels.remaining)}</span><span dir="ltr">${escapeHtmlText(invoice.remaining)} ${escapeHtmlText(invoice.currency)}</span></div>
@@ -919,6 +924,7 @@ export function renderSalesInvoiceDocument(
     <div class="summary-grid">
       <div><span class="sum-lbl">${escapeHtmlText(labels.subtotal)}</span><span class="sum-val" dir="ltr">${escapeHtmlText(invoice.subtotal)} ${escapeHtmlText(invoice.currency)}</span></div>
       <div><span class="sum-lbl">${escapeHtmlText(labels.discount)}</span><span class="sum-val" dir="ltr">${escapeHtmlText(invoice.discount)} ${escapeHtmlText(invoice.currency)}</span></div>
+      ${Number(invoice.extra_charges || 0) > 0 ? `<div><span class="sum-lbl">${escapeHtmlText(invoice.extra_charges_label || 'مصاريف إضافية')}</span><span class="sum-val" dir="ltr">${escapeHtmlText(invoice.extra_charges || '0')} ${escapeHtmlText(invoice.currency)}</span></div>` : ''}
       <div><span class="sum-lbl">${escapeHtmlText(labels.total)}</span><span class="sum-val" style="color:${cfg.primary_color}" dir="ltr">${escapeHtmlText(invoice.total)} ${escapeHtmlText(invoice.currency)}</span></div>
       <div><span class="sum-lbl">${escapeHtmlText(labels.paid)}</span><span class="sum-val" style="color:#059669" dir="ltr">${escapeHtmlText(invoice.paid)} ${escapeHtmlText(invoice.currency)}</span></div>
       <div><span class="sum-lbl">${escapeHtmlText(labels.remaining)}</span><span class="sum-val" style="color:#dc2626" dir="ltr">${escapeHtmlText(invoice.remaining)} ${escapeHtmlText(invoice.currency)}</span></div>

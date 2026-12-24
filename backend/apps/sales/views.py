@@ -45,7 +45,21 @@ class SalesCatalogView(APIView):
             company=request.tenant_company,
             membership=request.tenant_membership,
             active_branch=request.tenant_branch,
+            branch_id=request.query_params.get("branch_id") or None,
+            warehouse_id=request.query_params.get("warehouse_id") or None,
             search=request.query_params.get("search") or None,
+        )
+        return Response(data)
+
+
+class CustomerLastPricesView(APIView):
+    permission_classes = [require_tenant_permission("sales.view")]
+
+    def get(self, request):
+        data = SalesCatalogService.get_customer_last_prices(
+            company=request.tenant_company,
+            membership=request.tenant_membership,
+            customer_name=request.query_params.get("customer_name") or "",
         )
         return Response(data)
 
@@ -75,17 +89,34 @@ class SalesInvoiceListCreateView(APIView):
             company=request.tenant_company,
             membership=request.tenant_membership,
             invoice_date=d["invoice_date"],
+            due_date=d.get("due_date"),
             branch_id=d.get("branch_id"),
             warehouse_id=d.get("warehouse_id"),
             customer_name=d.get("customer_name", ""),
             currency=d["currency"],
             exchange_rate=d.get("exchange_rate"),
             price_tier=d["price_tier"],
+            payment_mode=d.get("payment_mode", "CASH"),
+            cash_account_id=d.get("cash_account_id"),
             discount_amount=d.get("discount_amount", "0"),
+            extra_charges=d.get("extra_charges") or [],
             paid_amount=d.get("paid_amount", "0"),
             is_pos=d.get("is_pos", False),
             auto_post=d.get("auto_post", False),
+            quotation_id=d.get("quotation_id"),
             notes=d.get("notes", ""),
+            internal_notes=d.get("internal_notes", ""),
+            sales_rep_name=d.get("sales_rep_name", ""),
+            commission_type=d.get("commission_type", "PERCENT"),
+            commission_value=d.get("commission_value", "0"),
+            delivery_mode=d.get("delivery_mode", "PICKUP"),
+            delivery_address=d.get("delivery_address", ""),
+            delivery_phone=d.get("delivery_phone", ""),
+            save_delivery_to_customer=d.get("save_delivery_to_customer", False),
+            override_credit_limit=d.get("override_credit_limit", False),
+            approve_discount=d.get("approve_discount", False),
+            attachments=d.get("attachments") or [],
+            reference_key=d.get("reference_key", ""),
             lines=d["lines"],
             actor=request.user,
             active_branch=request.tenant_branch,

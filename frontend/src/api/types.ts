@@ -343,14 +343,37 @@ export interface SellableProductItem {
 }
 
 export interface SalesCatalogResponse {
+  next_invoice_number?: string;
   branch: { id: string; name: string };
   warehouse: { id: string; name: string; code: string };
+  warehouses?: Array<{ id: string; code: string; name: string; branch_id: string }>;
   latest_usd_rate: string;
+  latest_usd_rate_date?: string;
+  cash_accounts?: Array<{
+    id: string;
+    code: string;
+    name: string;
+    kind: 'CASHBOX' | 'BANK';
+    currency: 'IQD' | 'USD';
+    branch_id: string;
+    is_default: boolean;
+  }>;
+  charge_accounts?: Array<{
+    id: string;
+    code: string;
+    name: string;
+    account_type: string;
+  }>;
+  sales_reps?: Array<{ id: string; name: string; role: string }>;
+  max_discount_percent?: number;
+  can_approve_discount?: boolean;
+  can_override_credit_limit?: boolean;
   customers?: Array<{
     id: string;
     code: string;
     name: string;
     phone: string;
+    address?: string;
     is_active: boolean;
     credit_limit_iqd: string | null;
     balance_iqd: string;
@@ -374,6 +397,7 @@ export interface SalesInvoiceItem {
   id: string;
   invoice_number: string;
   invoice_date: string;
+  due_date?: string | null;
   branch_id: string;
   branch_name: string;
   warehouse_id: string;
@@ -382,14 +406,30 @@ export interface SalesInvoiceItem {
   currency: 'IQD' | 'USD';
   exchange_rate: string;
   price_tier: 'RETAIL' | 'WHOLESALE';
+  payment_mode?: 'CASH' | 'CREDIT' | 'PARTIAL';
+  cash_account_id?: string | null;
+  cash_account_name?: string | null;
   is_pos: boolean;
   subtotal?: string;
   discount_amount?: string;
+  extra_charges_total?: string;
+  extra_charges_json?: Array<{ description: string; amount: string; account_id?: string | null; account_name?: string | null }>;
   total_amount?: string;
   paid_amount?: string;
   remaining_amount?: string;
+  sales_rep_name?: string;
+  commission_type?: 'PERCENT' | 'AMOUNT';
+  commission_value?: string;
+  commission_amount?: string;
+  delivery_mode?: 'PICKUP' | 'DELIVERY';
+  delivery_address?: string;
+  delivery_phone?: string;
+  discount_approval_status?: 'NOT_REQUIRED' | 'PENDING' | 'APPROVED';
   status: 'DRAFT' | 'POSTED' | 'PARTIALLY_RETURNED' | 'RETURNED' | 'CANCELLED';
   notes: string;
+  internal_notes?: string;
+  attachments_json?: Array<{ name: string; size?: number; type?: string; data_url?: string }>;
+  quotation_id?: string | null;
   quotation_number: string | null;
   journal_entry_id: string | null;
   journal_entry_number: string | null;

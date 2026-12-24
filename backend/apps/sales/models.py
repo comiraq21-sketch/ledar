@@ -75,12 +75,44 @@ class SalesInvoice(TenantModel):
 
     subtotal = models.DecimalField(max_digits=18, decimal_places=2, default=Decimal("0.00"))
     discount_amount = models.DecimalField(max_digits=18, decimal_places=2, default=Decimal("0.00"))
+    extra_charges_total = models.DecimalField(max_digits=18, decimal_places=2, default=Decimal("0.00"))
+    extra_charges_json = models.JSONField(default=list, blank=True)
     total_amount = models.DecimalField(max_digits=18, decimal_places=2, default=Decimal("0.00"))
     paid_amount = models.DecimalField(max_digits=18, decimal_places=2, default=Decimal("0.00"))
     remaining_amount = models.DecimalField(max_digits=18, decimal_places=2, default=Decimal("0.00"))
 
+    due_date = models.DateField(null=True, blank=True)
+    payment_mode = models.CharField(max_length=16, default="CASH")
+    cash_account = models.ForeignKey(
+        "treasury.CashBankAccount",
+        on_delete=models.PROTECT,
+        null=True,
+        blank=True,
+        related_name="sales_invoices",
+    )
+
+    sales_rep_name = models.CharField(max_length=150, blank=True, default="")
+    commission_type = models.CharField(max_length=16, blank=True, default="PERCENT")
+    commission_value = models.DecimalField(max_digits=18, decimal_places=2, default=Decimal("0.00"))
+    commission_amount = models.DecimalField(max_digits=18, decimal_places=2, default=Decimal("0.00"))
+
+    delivery_mode = models.CharField(max_length=16, blank=True, default="PICKUP")
+    delivery_address = models.CharField(max_length=300, blank=True, default="")
+    delivery_phone = models.CharField(max_length=60, blank=True, default="")
+
+    discount_approval_status = models.CharField(max_length=24, blank=True, default="NOT_REQUIRED")
+    discount_approved_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="approved_discount_sales_invoices",
+    )
+
     status = models.CharField(max_length=24, choices=Status.choices, default=Status.DRAFT, db_index=True)
     notes = models.CharField(max_length=500, blank=True, default="")
+    internal_notes = models.CharField(max_length=500, blank=True, default="")
+    attachments_json = models.JSONField(default=list, blank=True)
     reference_key = models.CharField(max_length=100, blank=True, default="")
 
     quotation = models.OneToOneField(

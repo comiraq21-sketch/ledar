@@ -248,3 +248,81 @@ class LedarSalesPhase04TestSuite(TestCase):
         self._login("owner@salb.test")
         self.assertEqual(len(self.client.get("/api/v1/sales/invoices/").data), 0)
         self.assertEqual(self.client.get(f"/api/v1/sales/invoices/{inv['id']}/").status_code, 404)
+
+    def test_detailed_invoice_extra_charges_quotation_conversion_idempotency_and_last_prices(self):
+        self._login("owner@sal.test")
+        today = date.today().isoformat()
+
+        # 1. Create an OPEN quotation (must deduct zero stock)
+        r_q = self.client.post(
+            "/api/v1/sales/quotations/",
+            {
+                "quotation_date": today,
+                "branch_id": str(self.branch_bgw.id),
+                "customer_name": "TEST - عميل تفصيلي",
+                "currency": "IQD",
+                "price_tier": "RETAIL",
+                "discount_amount": "0",
+                "lines": [{"product_id": str(self.tv.id), "quantity": "2", "unit_price": "180000"}],
+            },
+            format="json",
+        )
+        self.assertEqual(r_q.status_code, 201)
+        q_id = r_q.data["id"]
+
+        # 2. Fetch catalog -> verify next_invoice_number, charge_accounts, cash_accounts
+        cat = self.client.get("/api/v1/sales/catalog/").data
+        self.assertTrue(cat["next_invoice_number"].startswith("INV-"))
+        self.assertTrue(len(cat["charge_accounts"]) > 0)
+        charge_acc_id = cat["charge_accounts"][0]["id"]
+
+        # 3. Post detailed invoice linked to quotation + extra charge (15,000) + partial payment + due_date + idempotency key
+        payload = {
+            "invoice_date": today,
+            "due_date": today,
+            "branch_id": str(self.branch_bgw.id),
+            "warehouse_id": str(self.wh_bgw.id),
+            "customer_name": "TEST - عميل تفصيلي",
+            "currency": "IQD",
+            "price_tier": "RETAIL",
+            "payment_mode": "PARTIAL",
+            "paid_amount": "100000.00",
+            "discount_amount": "0",
+            "extra_charges": [{"description": "تغليف ونقل", "amount": "15000.00", "account_id": charge_acc_id}],
+            "quotation_id": q_id,
+            "sales_rep_name": "مندوب فحص",
+            "commission_type": "PERCENT",
+            "commission_value": "5",
+            "delivery_mode": "DELIVERY",
+            "delivery_address": "بغداد - الكرادة",
+            "delivery_phone": "07701234567",
+            "notes": "ملاحظة مطبوعة",
+            "internal_notes": "ملاحظة داخلية",
+            "reference_key": "IDEMP-TEST-001",
+            "auto_post": True,
+            "lines": [{"product_id": str(self.tv.id), "quantity": "2", "unit_price": "180000"}],
+        }
+        r1 = self.client.post("/api/v1/sales/invoices/", payload, format="json")
+        self.assertEqual(r1.status_code, 201)
+        # 2*180,000 + 15,000 extra charge = 375,000; paid 100,000 -> remaining 275,000
+        self.assertEqual(Decimal(r1.data["total_amount"]), Decimal("375000.00"))
+        self.assertEqual(Decimal(r1.data["extra_charges_total"]), Decimal("15000.00"))
+        self.assertEqual(Decimal(r1.data["remaining_amount"]), Decimal("275000.00"))
+        self.assertEqual(Decimal(r1.data["commission_amount"]), Decimal("18000.00"))
+        self.assertEqual(r1.data["status"], "POSTED")
+
+        # 4. Duplicate submit with same reference_key returns same invoice (no double post!)
+        r_dup = self.client.post("/api/v1/sales/invoices/", payload, format="json")
+        self.assertEqual(r_dup.status_code, 201)
+        self.assertEqual(r_dup.data["id"], r1.data["id"])
+
+        # 5. Quotation is now CONVERTED and cannot be converted a second time!
+        payload2 = {**payload, "reference_key": "IDEMP-TEST-002"}
+        r_again = self.client.post("/api/v1/sales/invoices/", payload2, format="json")
+        self.assertEqual(r_again.status_code, 400)
+        self.assertEqual(r_again.data["code"], "QUOTATION_ALREADY_CONVERTED")
+
+        # 6. Customer last prices endpoint returns 180,000.00 for TV
+        lp = self.client.get("/api/v1/sales/customer-last-prices/?customer_name=TEST%20-%20%D8%B9%D9%85%D9%8A%D9%84%20%D8%AA%D9%81%D8%B5%D9%8A%D9%84%D9%8A").data
+        self.assertEqual(Decimal(lp[str(self.tv.id)]["unit_price"]), Decimal("180000.00"))
+

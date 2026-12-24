@@ -31,23 +31,50 @@ class SalesLineInputSerializer(serializers.Serializer):
         return super().to_internal_value(data)
 
 
+class ExtraChargeInputSerializer(serializers.Serializer):
+    description = serializers.CharField(max_length=250)
+    amount = serializers.CharField(max_length=32)
+    account_id = serializers.UUIDField(required=False, allow_null=True)
+
+    def to_internal_value(self, data):
+        _reject_floats(data, ("amount",))
+        return super().to_internal_value(data)
+
+
 class SalesInvoiceCreateSerializer(serializers.Serializer):
     invoice_date = serializers.DateField()
+    due_date = serializers.DateField(required=False, allow_null=True)
     branch_id = serializers.UUIDField(required=False, allow_null=True)
     warehouse_id = serializers.UUIDField(required=False, allow_null=True)
     customer_name = serializers.CharField(max_length=200, required=False, allow_blank=True, default="")
     currency = serializers.ChoiceField(choices=Currency.choices, default=Currency.IQD)
     exchange_rate = serializers.CharField(max_length=32, required=False, allow_blank=True, allow_null=True)
     price_tier = serializers.ChoiceField(choices=PriceTier.choices, default=PriceTier.RETAIL)
+    payment_mode = serializers.ChoiceField(choices=[("CASH", "CASH"), ("CREDIT", "CREDIT"), ("PARTIAL", "PARTIAL")], required=False, default="CASH")
+    cash_account_id = serializers.UUIDField(required=False, allow_null=True)
     discount_amount = serializers.CharField(max_length=32, required=False, default="0")
+    extra_charges = ExtraChargeInputSerializer(many=True, required=False, default=list)
     paid_amount = serializers.CharField(max_length=32, required=False, default="0")
     is_pos = serializers.BooleanField(required=False, default=False)
     auto_post = serializers.BooleanField(required=False, default=False)
+    quotation_id = serializers.UUIDField(required=False, allow_null=True)
     notes = serializers.CharField(max_length=500, required=False, allow_blank=True, default="")
+    internal_notes = serializers.CharField(max_length=500, required=False, allow_blank=True, default="")
+    sales_rep_name = serializers.CharField(max_length=150, required=False, allow_blank=True, default="")
+    commission_type = serializers.ChoiceField(choices=[("PERCENT", "PERCENT"), ("AMOUNT", "AMOUNT")], required=False, default="PERCENT")
+    commission_value = serializers.CharField(max_length=32, required=False, default="0")
+    delivery_mode = serializers.ChoiceField(choices=[("PICKUP", "PICKUP"), ("DELIVERY", "DELIVERY")], required=False, default="PICKUP")
+    delivery_address = serializers.CharField(max_length=300, required=False, allow_blank=True, default="")
+    delivery_phone = serializers.CharField(max_length=60, required=False, allow_blank=True, default="")
+    save_delivery_to_customer = serializers.BooleanField(required=False, default=False)
+    override_credit_limit = serializers.BooleanField(required=False, default=False)
+    approve_discount = serializers.BooleanField(required=False, default=False)
+    attachments = serializers.ListField(child=serializers.DictField(), required=False, default=list)
+    reference_key = serializers.CharField(max_length=100, required=False, allow_blank=True, default="")
     lines = SalesLineInputSerializer(many=True)
 
     def to_internal_value(self, data):
-        _reject_floats(data, ("exchange_rate", "discount_amount", "paid_amount"))
+        _reject_floats(data, ("exchange_rate", "discount_amount", "paid_amount", "commission_value"))
         return super().to_internal_value(data)
 
 
@@ -131,9 +158,11 @@ class SalesInvoiceLineOutputSerializer(serializers.ModelSerializer):
 class SalesInvoiceOutputSerializer(serializers.ModelSerializer):
     branch_name = serializers.CharField(source="branch.name", read_only=True)
     warehouse_name = serializers.CharField(source="warehouse.name", read_only=True)
+    cash_account_name = serializers.CharField(source="cash_account.name", read_only=True, allow_null=True)
     journal_entry_id = serializers.UUIDField(source="journal_entry.id", read_only=True, allow_null=True)
     journal_entry_number = serializers.CharField(source="journal_entry.entry_number", read_only=True, allow_null=True)
     inventory_document_number = serializers.CharField(source="inventory_document.document_number", read_only=True, allow_null=True)
+    quotation_id = serializers.UUIDField(source="quotation.id", read_only=True, allow_null=True)
     quotation_number = serializers.CharField(source="quotation.quotation_number", read_only=True, allow_null=True)
     created_by_name = serializers.CharField(source="created_by.full_name", read_only=True)
     lines = SalesInvoiceLineOutputSerializer(many=True, read_only=True)
@@ -171,6 +200,7 @@ class SalesInvoiceOutputSerializer(serializers.ModelSerializer):
             "id",
             "invoice_number",
             "invoice_date",
+            "due_date",
             "branch_id",
             "branch_name",
             "warehouse_id",
@@ -179,14 +209,30 @@ class SalesInvoiceOutputSerializer(serializers.ModelSerializer):
             "currency",
             "exchange_rate",
             "price_tier",
+            "payment_mode",
+            "cash_account_id",
+            "cash_account_name",
             "is_pos",
             "subtotal",
             "discount_amount",
+            "extra_charges_total",
+            "extra_charges_json",
             "total_amount",
             "paid_amount",
             "remaining_amount",
+            "sales_rep_name",
+            "commission_type",
+            "commission_value",
+            "commission_amount",
+            "delivery_mode",
+            "delivery_address",
+            "delivery_phone",
+            "discount_approval_status",
             "status",
             "notes",
+            "internal_notes",
+            "attachments_json",
+            "quotation_id",
             "quotation_number",
             "journal_entry_id",
             "journal_entry_number",

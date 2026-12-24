@@ -530,6 +530,7 @@ export const AppShell: React.FC = () => {
             setTabDirty(id, false);
             openTab({ id: `invoice:${inv.id}`, parentModule: 'sales', customLabel: inv.invoice_number });
           }}
+          onCancel={() => requestCloseTab(id)}
           onDirtyChange={(d) => setTabDirty(id, d)}
         />
       );
