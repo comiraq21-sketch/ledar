@@ -201,11 +201,16 @@ class WarehouseService:
         return qs.order_by("branch__created_at", "name")
 
     @staticmethod
-    def list_warehouses_with_stats(*, company: Company, membership: CompanyMembership) -> list[dict]:
+    def list_warehouses_with_stats(
+        *, company: Company, membership: CompanyMembership, branch_ids: set | None = None
+    ) -> list[dict]:
         if not membership_has_permission(membership, "inventory.view"):
             raise PermissionDeniedError(message="Not allowed to view warehouses.")
         InventorySetupService.ensure_defaults(company=company)
-        warehouses = list(WarehouseService.allowed_warehouses_qs(company=company, membership=membership))
+        qs = WarehouseService.allowed_warehouses_qs(company=company, membership=membership)
+        if branch_ids is not None:
+            qs = qs.filter(branch_id__in=branch_ids)
+        warehouses = list(qs)
         wh_ids = [w.id for w in warehouses]
 
         # Compute net quantity & weighted-avg value per warehouse from StockMovement
@@ -384,10 +389,15 @@ class InventoryAnalyticsService:
         return "IN_STOCK"
 
     @staticmethod
-    def get_low_stock_alerts(*, company: Company, membership: CompanyMembership) -> list[dict]:
+    def get_low_stock_alerts(
+        *, company: Company, membership: CompanyMembership, branch_ids: set | None = None
+    ) -> list[dict]:
         if not membership_has_permission(membership, "inventory.view"):
             raise PermissionDeniedError(message="Not allowed to view stock alerts.")
-        warehouses = list(WarehouseService.allowed_warehouses_qs(company=company, membership=membership))
+        wh_qs = WarehouseService.allowed_warehouses_qs(company=company, membership=membership)
+        if branch_ids is not None:
+            wh_qs = wh_qs.filter(branch_id__in=branch_ids)
+        warehouses = list(wh_qs)
         wh_map = {w.id: w for w in warehouses}
         products = list(
             Product.objects.for_company(company)
@@ -462,12 +472,16 @@ class ProductService:
         category_id=None,
         warehouse_id=None,
         is_active: bool | None = None,
+        branch_ids: set | None = None,
     ) -> dict:
         if not membership_has_permission(membership, "inventory.view"):
             raise PermissionDeniedError(message="Not allowed to view products.")
 
         InventorySetupService.ensure_defaults(company=company)
-        warehouses = list(WarehouseService.allowed_warehouses_qs(company=company, membership=membership))
+        wh_qs = WarehouseService.allowed_warehouses_qs(company=company, membership=membership)
+        if branch_ids is not None:
+            wh_qs = wh_qs.filter(branch_id__in=branch_ids)
+        warehouses = list(wh_qs)
         if warehouse_id:
             warehouses = [w for w in warehouses if str(w.id) == str(warehouse_id)]
         wh_ids = [w.id for w in warehouses]
@@ -1342,6 +1356,7 @@ class InventoryMovementService:
         movement_type: str | None = None,
         date_from: date | None = None,
         date_to: date | None = None,
+        branch_ids: set | None = None,
     ):
         if not membership_has_permission(membership, "inventory.view"):
             raise PermissionDeniedError(message="Not allowed to view stock movements.")
@@ -1349,6 +1364,8 @@ class InventoryMovementService:
             StockMovement.objects.for_company(company)
             .select_related("document", "document__journal_entry", "warehouse", "branch", "product", "created_by")
         )
+        if branch_ids is not None:
+            qs = qs.filter(branch_id__in=branch_ids)
         if membership.branch_scope == CompanyMembership.BranchScope.SINGLE_BRANCH:
             qs = qs.filter(branch_id=membership.assigned_branch_id)
         if product_id:

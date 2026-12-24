@@ -408,7 +408,8 @@
         "OPENING": "افتتاحي",
         "ADJUSTMENT": "تسوية",
         "REVERSAL": "عكسي"
-      }
+      },
+      "immutableLocked": "قيد مرحّل — محمي من التعديل"
     },
     "daily": {
       "title": "دفتر اليومية",
@@ -865,7 +866,12 @@
         "PURCHASE_CASH_PAYMENT": "دفعة نقدية مع الشراء",
         "PURCHASE_RETURN": "مرتجع مشتريات (ذمة)",
         "PURCHASE_RETURN_CASH": "مرتجع مشتريات (نقدي)",
-        "SUPPLIER_PAYMENT": "سند دفع مورد"
+        "SUPPLIER_PAYMENT": "سند دفع مورد",
+        "MANUAL_JOURNAL": "قيد محاسبي يدوي",
+        "SALES_ALLOWANCE": "سند سماح مبيعات",
+        "SALES_CHARGE": "سند خصم/إضافة مبيعات",
+        "PURCHASE_ALLOWANCE": "سند سماح مشتريات",
+        "PURCHASE_CHARGE": "سند خصم/إضافة مشتريات"
       }
     },
     "debts": {

@@ -401,25 +401,15 @@ _VIEWER_PERMISSIONS = {
     "exchange_rate.view",
     "branch.view",
     "accounting.view",
-    "accounting.print",
     "inventory.view",
-    "inventory.print",
     "sales.view",
-    "sales.print",
     "sales.view_prices",
     "sales.discount_voucher_view",
-    "sales.discount_voucher_print",
     "purchases.view",
-    "purchases.print",
     "purchases.discount_voucher_view",
-    "purchases.discount_voucher_print",
     "contacts.view",
-    "contacts.print",
     "treasury.view",
-    "treasury.print",
     "reports.view",
-    "reports.print",
-    "ai.view",
     "module.dashboard",
     "module.sales",
     "module.purchases",
@@ -428,7 +418,6 @@ _VIEWER_PERMISSIONS = {
     "module.accounts",
     "module.cash_banks",
     "module.reports",
-    "module.ai",
 }
 
 
@@ -527,6 +516,53 @@ def get_allowed_branch_ids(company, membership) -> set | None:
     if membership.branch_scope == "SINGLE_BRANCH":
         return {membership.assigned_branch_id} if membership.assigned_branch_id else set()
     return None
+
+
+def resolve_effective_branch_ids(
+    *,
+    company,
+    membership,
+    explicit_branch_id=None,
+    active_branch=None,
+    branch_view_mode: str = "ALL",
+) -> set | None:
+    """Resolve the exact branch UUID set to filter queries by (None = all company branches).
+
+    Enforces:
+    - Company isolation (a branch from another company is NEVER matched)
+    - User branch scope (SINGLE_BRANCH / allowed_branches M2M can NEVER widen)
+    - Explicit 'ALL' mode vs specific active branch selected by user
+    """
+    from apps.tenants.models import Branch
+
+    allowed = get_allowed_branch_ids(company, membership)
+
+    raw = str(explicit_branch_id).strip() if explicit_branch_id is not None else ""
+    if raw:
+        if raw.upper() == "ALL":
+            return set(allowed) if allowed is not None else None
+        qs = Branch.objects.for_company(company).filter(id=raw)
+        if allowed is not None:
+            qs = qs.filter(id__in=allowed)
+        b = qs.only("id").first()
+        return {b.id} if b is not None else set()
+
+    if branch_view_mode == "SINGLE" and active_branch is not None:
+        if active_branch.company_id == company.id and (allowed is None or active_branch.id in allowed):
+            return {active_branch.id}
+    return set(allowed) if allowed is not None else None
+
+
+def resolve_request_branch_ids(request, explicit_branch_id=None) -> set | None:
+    """Convenience wrapper for DRF APIViews."""
+    raw = explicit_branch_id if explicit_branch_id is not None else request.query_params.get("branch_id")
+    return resolve_effective_branch_ids(
+        company=request.tenant_company,
+        membership=request.tenant_membership,
+        explicit_branch_id=raw,
+        active_branch=getattr(request, "tenant_branch", None),
+        branch_view_mode=getattr(request, "tenant_branch_view_mode", "SINGLE"),
+    )
 
 
 def get_allowed_warehouse_ids(company, membership) -> set | None:

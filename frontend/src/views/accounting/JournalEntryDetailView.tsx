@@ -6,6 +6,7 @@ import {
   Coins,
   FileText,
   Info,
+  Lock,
   MapPin,
   Printer,
   RotateCcw,
@@ -183,6 +184,17 @@ export const JournalEntryDetailView: React.FC<JournalEntryDetailViewProps> = ({
                 <span>{t('accounting.entry.postEntry')}</span>
               </button>
             </>
+          )}
+
+          {entry.status !== 'DRAFT' && (
+            <span
+              className="pill-badge pill-slate"
+              style={{ display: 'inline-flex', alignItems: 'center', gap: 5 }}
+              data-testid="entry-immutable-lock"
+            >
+              <Lock size={13} />
+              <span>{t('accounting.entry.immutableLocked')}</span>
+            </span>
           )}
 
           {canManage && entry.status === 'POSTED' && (

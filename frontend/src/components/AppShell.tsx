@@ -379,7 +379,10 @@ export const AppShell: React.FC = () => {
 
   const availableBranches = session?.available_branches ?? [];
   const availableCompanies = session?.available_companies ?? [];
-  const canSwitchBranch = availableBranches.length > 1 && session?.branch_scope === 'ALL_BRANCHES';
+  const canSwitchBranch = availableBranches.length > 1 && session?.branch_scope !== 'SINGLE_BRANCH';
+  const canViewAllBranches = Boolean(session?.can_view_all_branches ?? canSwitchBranch);
+  const branchViewMode = session?.branch_view_mode ?? 'SINGLE';
+  const branchContextKey = `${session?.active_company?.id ?? ''}:${branchViewMode}:${session?.active_branch?.id ?? ''}`;
   const canSwitchCompany = availableCompanies.length > 1;
   const userName = session?.user?.full_name ?? '';
   const initials = getInitials(userName);
@@ -895,7 +898,7 @@ export const AppShell: React.FC = () => {
                 whiteSpace: 'nowrap',
               }}
             >
-              {session?.active_branch?.name}
+              {branchViewMode === 'ALL' ? t('reports.allBranches') : session?.active_branch?.name}
             </div>
           </div>
         </div>
@@ -1037,10 +1040,13 @@ export const AppShell: React.FC = () => {
                 <select
                   className="branch-select"
                   aria-label={t('topbar.switchBranch')}
-                  value={session?.active_branch?.id ?? ''}
+                  value={branchViewMode === 'ALL' ? 'ALL' : (session?.active_branch?.id ?? '')}
                   onChange={(e) => void switchBranch(e.target.value)}
                   data-testid="branch-switcher"
                 >
+                  {canViewAllBranches && (
+                    <option value="ALL">{t('reports.allBranches')}</option>
+                  )}
                   {availableBranches.map((b) => (
                     <option key={b.id} value={b.id}>
                       {b.name}
@@ -1139,16 +1145,18 @@ export const AppShell: React.FC = () => {
         )}
 
         <main className="content-area">
-          {isMobile
-            ? renderTabContent(activeTabObj)
-            : openTabs.map((tab) => (
-                <div
-                  key={tab.id}
-                  style={{ display: tab.id === activeTabId ? 'block' : 'none' }}
-                >
-                  {renderTabContent(tab)}
-                </div>
-              ))}
+          {isMobile ? (
+            <div key={branchContextKey}>{renderTabContent(activeTabObj)}</div>
+          ) : (
+            openTabs.map((tab) => (
+              <div
+                key={`${tab.id}:${branchContextKey}`}
+                style={{ display: tab.id === activeTabId ? 'block' : 'none' }}
+              >
+                {renderTabContent(tab)}
+              </div>
+            ))
+          )}
         </main>
 
         {/* Dedicated Mobile Bottom Navigation Bar */}

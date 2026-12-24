@@ -196,6 +196,7 @@ class SalesInvoiceService:
         company: Company,
         membership: CompanyMembership,
         branch_id=None,
+        branch_ids: set | None = None,
         status: str | None = None,
         date_from: date | None = None,
         date_to: date | None = None,
@@ -207,7 +208,9 @@ class SalesInvoiceService:
         ):
             raise PermissionDeniedError(message="Not allowed to view sales invoices.")
         qs = SalesInvoiceService._base_qs(company=company, membership=membership)
-        if branch_id and membership.branch_scope == CompanyMembership.BranchScope.ALL_BRANCHES:
+        if branch_ids is not None:
+            qs = qs.filter(branch_id__in=branch_ids)
+        elif branch_id and membership.branch_scope == CompanyMembership.BranchScope.ALL_BRANCHES:
             qs = qs.filter(branch_id=branch_id)
         if status:
             qs = qs.filter(status=status)
@@ -715,13 +718,15 @@ class SalesInvoiceService:
 
 class SalesReturnService:
     @staticmethod
-    def list_returns(*, company: Company, membership: CompanyMembership):
+    def list_returns(*, company: Company, membership: CompanyMembership, branch_ids: set | None = None):
         if not membership_has_permission(membership, "sales.view"):
             raise PermissionDeniedError(message="Not allowed to view sales returns.")
         qs = SalesReturn.objects.for_company(company).select_related(
             "invoice", "branch", "warehouse", "journal_entry", "created_by"
         ).prefetch_related("lines__product")
-        if membership.branch_scope == CompanyMembership.BranchScope.SINGLE_BRANCH:
+        if branch_ids is not None:
+            qs = qs.filter(branch_id__in=branch_ids)
+        elif membership.branch_scope == CompanyMembership.BranchScope.SINGLE_BRANCH:
             qs = qs.filter(branch_id=membership.assigned_branch_id)
         return qs.order_by("-return_date", "-created_at")
 
@@ -990,11 +995,13 @@ class SalesReturnService:
 
 class QuotationService:
     @staticmethod
-    def list_quotations(*, company: Company, membership: CompanyMembership):
+    def list_quotations(*, company: Company, membership: CompanyMembership, branch_ids: set | None = None):
         if not membership_has_permission(membership, "sales.view"):
             raise PermissionDeniedError(message="Not allowed to view quotations.")
         qs = Quotation.objects.for_company(company).select_related("branch", "created_by", "converted_invoice").prefetch_related("lines__product")
-        if membership.branch_scope == CompanyMembership.BranchScope.SINGLE_BRANCH:
+        if branch_ids is not None:
+            qs = qs.filter(branch_id__in=branch_ids)
+        elif membership.branch_scope == CompanyMembership.BranchScope.SINGLE_BRANCH:
             qs = qs.filter(branch_id=membership.assigned_branch_id)
         return qs.order_by("-quotation_date", "-created_at")
 
@@ -1136,11 +1143,13 @@ class QuotationService:
 
 class CustomerReceiptService:
     @staticmethod
-    def list_receipts(*, company: Company, membership: CompanyMembership):
+    def list_receipts(*, company: Company, membership: CompanyMembership, branch_ids: set | None = None):
         if not membership_has_permission(membership, "sales.view"):
             raise PermissionDeniedError(message="Not allowed to view customer receipts.")
         qs = CustomerReceipt.objects.for_company(company).select_related("branch", "invoice", "journal_entry", "created_by")
-        if membership.branch_scope == CompanyMembership.BranchScope.SINGLE_BRANCH:
+        if branch_ids is not None:
+            qs = qs.filter(branch_id__in=branch_ids)
+        elif membership.branch_scope == CompanyMembership.BranchScope.SINGLE_BRANCH:
             qs = qs.filter(branch_id=membership.assigned_branch_id)
         return qs.order_by("-receipt_date", "-created_at")
 

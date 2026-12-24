@@ -45,8 +45,10 @@ interface DashboardSummary {
     purchases_usd: string;
     purchases_count: number;
     ap_iqd: string;
+    ap_usd?: string;
     ap_label: string | null;
     ar_iqd: string;
+    ar_usd?: string;
     ar_label: string | null;
   };
   sales_chart: {
@@ -143,13 +145,10 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
     return () => window.clearInterval(timer);
   }, []);
 
-  // Load real company & branch dashboard summary — stable across reloads, no temporary zero flashes
+  // Load real company & branch dashboard summary — respects active branch / explicit All Branches mode
   useEffect(() => {
     let active = true;
-    const isSingleBranch = session?.branch_scope === 'SINGLE_BRANCH';
-    const branchId = isSingleBranch ? session?.active_branch?.id : null;
-    const qs = branchId ? `?branch_id=${encodeURIComponent(branchId)}` : '';
-    apiRequest<DashboardSummary>(`/api/v1/reports/dashboard/${qs}`)
+    apiRequest<DashboardSummary>('/api/v1/reports/dashboard/')
       .then((res) => {
         if (active) setSummary(res);
       })
@@ -159,11 +158,14 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
     return () => {
       active = false;
     };
-  }, [session?.active_company?.id, session?.branch_scope, session?.active_branch?.id]);
+  }, [session?.active_company?.id, session?.branch_scope, session?.branch_view_mode, session?.active_branch?.id]);
 
   const userName = session?.user?.full_name ?? '';
   const companyName = session?.active_company?.name ?? '';
-  const branchName = session?.active_branch?.name ?? '';
+  const branchName =
+    session?.branch_view_mode === 'ALL'
+      ? t('reports.allBranches')
+      : (session?.active_branch?.name ?? '');
   const roleKey = session?.role ? `roles.${session.role}` : '';
   const scopeKey = session?.branch_scope ? `scopes.${session.branch_scope}` : '';
   const baseCurrency = session?.active_company?.base_currency ?? 'IQD';

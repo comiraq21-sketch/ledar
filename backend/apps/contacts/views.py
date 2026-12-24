@@ -8,7 +8,7 @@ from apps.contacts.import_service import ContactImportService
 from apps.contacts.models import Contact
 from apps.contacts.services import ContactLedgerService, ContactService
 from apps.core.exceptions import NotFoundServiceError, ValidationServiceError
-from apps.core.permissions import require_tenant_permission
+from apps.core.permissions import require_tenant_permission, resolve_request_branch_ids
 from apps.tenants.models import Currency
 
 
@@ -36,6 +36,7 @@ class ContactListCreateView(APIView):
             contact_type=request.query_params.get("contact_type"),
             search=request.query_params.get("search"),
             is_active=is_active,
+            branch_ids=resolve_request_branch_ids(request),
         )
         return Response(data)
 
@@ -69,7 +70,10 @@ class ContactDetailView(APIView):
         if c is None:
             raise NotFoundServiceError(code="CONTACT_NOT_FOUND", message="Contact not found.")
         bal_iqd, bal_usd = ContactLedgerService.get_contact_balance(
-            company=request.tenant_company, membership=request.tenant_membership, contact=c
+            company=request.tenant_company,
+            membership=request.tenant_membership,
+            contact=c,
+            branch_ids=resolve_request_branch_ids(request),
         )
         return Response(ContactService._serialize(c, bal_iqd, bal_usd))
 
@@ -99,6 +103,7 @@ class ContactStatementView(APIView):
             contact=c,
             date_from=_parse_date(request.query_params.get("date_from")),
             date_to=_parse_date(request.query_params.get("date_to")),
+            branch_ids=resolve_request_branch_ids(request),
         )
         return Response(data)
 
@@ -131,6 +136,7 @@ class DebtsOverviewView(APIView):
         data = ContactService.get_debts_overview(
             company=request.tenant_company,
             membership=request.tenant_membership,
+            branch_ids=resolve_request_branch_ids(request),
         )
         return Response(data)
 

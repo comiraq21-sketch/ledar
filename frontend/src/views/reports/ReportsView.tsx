@@ -76,7 +76,9 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
 
   const [dateFrom, setDateFrom] = useState('');
   const [dateTo, setDateTo] = useState('');
-  const [branchId, setBranchId] = useState('');
+  const [branchId, setBranchId] = useState(() =>
+    session?.branch_view_mode === 'ALL' ? 'ALL' : (session?.active_branch?.id ?? '')
+  );
   const [currency, setCurrency] = useState<'ALL' | 'IQD' | 'USD'>('ALL');
   const [partyFilter, setPartyFilter] = useState('');
   const [lowStockOnly, setLowStockOnly] = useState(false);
@@ -241,9 +243,9 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
               <DateField value={dateTo} onChange={setDateTo} placeholder={t('ai.dateTo')} testId="report-date-to" />
             </>
           )}
-          {!isSingleBranch && kind !== 'debts' && (
+          {!isSingleBranch && (
             <select className="select" style={{ width: 'auto', minWidth: 130 }} value={branchId} onChange={(e) => setBranchId(e.target.value)} data-testid="report-branch-filter">
-              <option value="">{t('reports.allBranches')}</option>
+              <option value="ALL">{t('reports.allBranches')}</option>
               {branches.map((b) => (
                 <option key={b.id} value={b.id}>{b.name}</option>
               ))}

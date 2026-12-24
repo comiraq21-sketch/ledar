@@ -11,6 +11,7 @@ class TenantContextMiddleware:
         request.tenant_company = None
         request.tenant_branch = None
         request.tenant_membership = None
+        request.tenant_branch_view_mode = "SINGLE"
 
         user = getattr(request, "user", None)
         if user and user.is_authenticated:
@@ -74,9 +75,16 @@ class TenantContextMiddleware:
                             if branch:
                                 request.session["active_branch_id"] = str(branch.id)
                     request.tenant_branch = branch
+                    raw_view_mode = request.session.get("branch_view_mode", "SINGLE")
+                    can_all = (
+                        allowed_branch_ids is None
+                        or len(allowed_branch_ids) > 1
+                    ) and membership.branch_scope != CompanyMembership.BranchScope.SINGLE_BRANCH
+                    request.tenant_branch_view_mode = "ALL" if (can_all and raw_view_mode == "ALL") else "SINGLE"
                 else:
                     # Revoked or invalid company in session: clear immediately
                     request.session.pop("active_company_id", None)
                     request.session.pop("active_branch_id", None)
+                    request.session.pop("branch_view_mode", None)
 
         return self.get_response(request)

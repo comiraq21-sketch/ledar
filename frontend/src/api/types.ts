@@ -44,6 +44,8 @@ export interface SessionPayload {
   active_company?: CompanySummary | null;
   active_branch?: BranchSummary | null;
   available_branches?: BranchSummary[];
+  branch_view_mode?: 'SINGLE' | 'ALL';
+  can_view_all_branches?: boolean;
   role?: RoleCode | null;
   branch_scope?: BranchScopeCode | null;
   permissions?: string[];

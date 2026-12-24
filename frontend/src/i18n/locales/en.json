@@ -408,7 +408,8 @@
         "OPENING": "Opening",
         "ADJUSTMENT": "Adjustment",
         "REVERSAL": "Reversal"
-      }
+      },
+      "immutableLocked": "Posted — Locked from Editing"
     },
     "daily": {
       "title": "Daily Journal",
@@ -865,7 +866,12 @@
         "PURCHASE_CASH_PAYMENT": "Purchase Cash Payment",
         "PURCHASE_RETURN": "Purchase Return (AP)",
         "PURCHASE_RETURN_CASH": "Purchase Return (Cash)",
-        "SUPPLIER_PAYMENT": "Supplier Payment"
+        "SUPPLIER_PAYMENT": "Supplier Payment",
+        "MANUAL_JOURNAL": "Manual Journal Entry",
+        "SALES_ALLOWANCE": "Sales Allowance Voucher",
+        "SALES_CHARGE": "Sales Charge Voucher",
+        "PURCHASE_ALLOWANCE": "Purchase Allowance Voucher",
+        "PURCHASE_CHARGE": "Purchase Charge Voucher"
       }
     },
     "debts": {

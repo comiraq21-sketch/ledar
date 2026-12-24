@@ -43,18 +43,35 @@ def _next_contact_code(*, company: Company, contact_type: str) -> str:
     return f"{prefix}{seq:04d}"
 
 
-def _branch_filter_kwargs(membership: CompanyMembership) -> dict:
+OPERATIONAL_CONTACT_SOURCE_MODULES = {
+    "CONTACT_OPENING",
+    "SALES_INVOICE",
+    "SALES_RETURN",
+    "CUSTOMER_RECEIPT",
+    "TREASURY_RECEIPT",
+    "PURCHASE_INVOICE",
+    "PURCHASE_RETURN",
+    "SUPPLIER_PAYMENT",
+    "TREASURY_PAYMENT",
+    "ADJUSTMENT_VOUCHER",
+    "REVERSAL",
+}
+
+
+def _branch_filter_kwargs(membership: CompanyMembership, branch_ids: set | None = None) -> dict:
+    if branch_ids is not None:
+        return {"branch_id__in": branch_ids}
     if membership.branch_scope == CompanyMembership.BranchScope.SINGLE_BRANCH:
         return {"branch_id": membership.assigned_branch_id}
     return {}
 
 
 class ContactLedgerService:
-    """Computes live customer/supplier balances & chronological statements solely from posted documents."""
+    """Computes live customer/supplier balances & chronological statements matching GL control accounts 100%."""
 
     @staticmethod
     def _opening_entries_for_contact(
-        *, company: Company, membership: CompanyMembership, contact: Contact
+        *, company: Company, membership: CompanyMembership, contact: Contact, branch_ids: set | None = None
     ) -> list[dict]:
         party_type = (
             JournalLine.PartyType.CUSTOMER
@@ -67,13 +84,15 @@ class ContactLedgerService:
             party_type=party_type,
             party_name__iexact=contact.name,
         ).select_related("entry", "entry__branch")
-        if membership.branch_scope == CompanyMembership.BranchScope.SINGLE_BRANCH:
+        if branch_ids is not None:
+            qs = qs.filter(entry__branch_id__in=branch_ids)
+        elif membership.branch_scope == CompanyMembership.BranchScope.SINGLE_BRANCH:
             qs = qs.filter(entry__branch_id=membership.assigned_branch_id)
         rows = []
         for ln in qs.order_by("entry__entry_date", "created_at"):
             is_cust = contact.contact_type == Contact.ContactType.CUSTOMER
-            debit_iqd = ln.debit_iqd if is_cust else ln.debit_iqd
-            credit_iqd = ln.credit_iqd if is_cust else ln.credit_iqd
+            debit_iqd = ln.debit_iqd
+            credit_iqd = ln.credit_iqd
             # Customer balance = debit - credit; Supplier payable balance = credit - debit
             delta_iqd = (debit_iqd - credit_iqd) if is_cust else (credit_iqd - debit_iqd)
             delta_usd = (
@@ -99,6 +118,56 @@ class ContactLedgerService:
         return rows
 
     @staticmethod
+    def _direct_gl_entries_for_contact(
+        *, company: Company, membership: CompanyMembership, contact: Contact, branch_ids: set | None = None
+    ) -> list[dict]:
+        """Include posted manual/direct GL lines touching AR (1103) or AP (2101) for this contact
+        so the subledger statement and contacts list ALWAYS match the Trial Balance 100%."""
+        is_cust = contact.contact_type == Contact.ContactType.CUSTOMER
+        sys_code = "AR" if is_cust else "AP"
+        qs = (
+            JournalLine.objects.for_company(company)
+            .filter(
+                entry__status=JournalEntry.Status.POSTED,
+                account__system_code=sys_code,
+                party_name__iexact=contact.name,
+            )
+            .exclude(entry__source_module__in=OPERATIONAL_CONTACT_SOURCE_MODULES)
+            .select_related("entry", "entry__branch")
+        )
+        if branch_ids is not None:
+            qs = qs.filter(entry__branch_id__in=branch_ids)
+        elif membership.branch_scope == CompanyMembership.BranchScope.SINGLE_BRANCH:
+            qs = qs.filter(entry__branch_id=membership.assigned_branch_id)
+
+        rows = []
+        for ln in qs.order_by("entry__entry_date", "created_at"):
+            debit_iqd = ln.debit_iqd
+            credit_iqd = ln.credit_iqd
+            delta_iqd = (debit_iqd - credit_iqd) if is_cust else (credit_iqd - debit_iqd)
+            delta_usd = (
+                (ln.debit - ln.credit) if is_cust else (ln.credit - ln.debit)
+            ) if ln.entry.currency == Currency.USD else ZERO
+            rows.append(
+                {
+                    "date": ln.entry.entry_date,
+                    "created_at": ln.created_at,
+                    "doc_type": "MANUAL_JOURNAL",
+                    "doc_id": str(ln.entry_id),
+                    "doc_number": ln.entry.entry_number,
+                    "description": ln.description or ln.entry.description or f"قيد محاسبي {ln.entry.entry_number}",
+                    "currency": ln.entry.currency,
+                    "debit_iqd": debit_iqd,
+                    "credit_iqd": credit_iqd,
+                    "delta_iqd": delta_iqd,
+                    "delta_usd": delta_usd,
+                    "settlement_note": "",
+                    "link_type": "entry",
+                }
+            )
+        return rows
+
+    @staticmethod
     def build_statement(
         *,
         company: Company,
@@ -106,11 +175,17 @@ class ContactLedgerService:
         contact: Contact,
         date_from: date | None = None,
         date_to: date | None = None,
+        branch_ids: set | None = None,
     ) -> dict:
-        bf = _branch_filter_kwargs(membership)
+        bf = _branch_filter_kwargs(membership, branch_ids=branch_ids)
         events: list[dict] = list(
             ContactLedgerService._opening_entries_for_contact(
-                company=company, membership=membership, contact=contact
+                company=company, membership=membership, contact=contact, branch_ids=branch_ids
+            )
+        )
+        events.extend(
+            ContactLedgerService._direct_gl_entries_for_contact(
+                company=company, membership=membership, contact=contact, branch_ids=branch_ids
             )
         )
 
@@ -571,8 +646,16 @@ class ContactLedgerService:
         }
 
     @staticmethod
-    def get_contact_balance(*, company: Company, membership: CompanyMembership, contact: Contact) -> tuple[Decimal, Decimal]:
-        st = ContactLedgerService.build_statement(company=company, membership=membership, contact=contact)
+    def get_contact_balance(
+        *,
+        company: Company,
+        membership: CompanyMembership,
+        contact: Contact,
+        branch_ids: set | None = None,
+    ) -> tuple[Decimal, Decimal]:
+        st = ContactLedgerService.build_statement(
+            company=company, membership=membership, contact=contact, branch_ids=branch_ids
+        )
         return Decimal(st["closing_balance_iqd"]), Decimal(st["closing_balance_usd"])
 
 
@@ -609,6 +692,7 @@ class ContactService:
         contact_type: str | None = None,
         search: str | None = None,
         is_active: bool | None = None,
+        branch_ids: set | None = None,
     ) -> dict:
         if not membership_has_permission(membership, "contacts.view"):
             raise PermissionDeniedError(message="Not allowed to view contacts.")
@@ -626,7 +710,7 @@ class ContactService:
         total_usd = ZERO
         for c in qs.order_by("name"):
             bal_iqd, bal_usd = ContactLedgerService.get_contact_balance(
-                company=company, membership=membership, contact=c
+                company=company, membership=membership, contact=c, branch_ids=branch_ids
             )
             total_iqd += bal_iqd
             total_usd += bal_usd
@@ -896,11 +980,16 @@ class ContactService:
         return ContactService._serialize(c, bal_iqd, bal_usd)
 
     @staticmethod
-    def get_debts_overview(*, company: Company, membership: CompanyMembership) -> dict:
+    def get_debts_overview(
+        *,
+        company: Company,
+        membership: CompanyMembership,
+        branch_ids: set | None = None,
+    ) -> dict:
         if not membership_has_permission(membership, "contacts.view"):
             raise PermissionDeniedError(message="Not allowed to view debts and receivables.")
 
-        bf = _branch_filter_kwargs(membership)
+        bf = _branch_filter_kwargs(membership, branch_ids=branch_ids)
         today = date.today()
         contacts = list(Contact.objects.for_company(company).select_related("opening_journal_entry"))
 
@@ -912,7 +1001,7 @@ class ContactService:
 
         for c in contacts:
             bal_iqd, bal_usd = ContactLedgerService.get_contact_balance(
-                company=company, membership=membership, contact=c
+                company=company, membership=membership, contact=c, branch_ids=branch_ids
             )
             if bal_iqd <= ZERO and bal_usd <= ZERO:
                 continue

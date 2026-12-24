@@ -4,7 +4,7 @@ from rest_framework.response import Response
 from rest_framework.views import APIView
 from apps.contacts.voucher_service import AdjustmentVoucherService
 from apps.core.exceptions import ValidationServiceError
-from apps.core.permissions import require_tenant_permission
+from apps.core.permissions import require_tenant_permission, resolve_request_branch_ids
 
 
 def _parse_date(raw: str | None, fallback: date | None = None) -> date | None:
@@ -34,6 +34,7 @@ def make_discount_voucher_views(domain: str):
                 voucher_kind=request.query_params.get("voucher_kind"),
                 status_filter=request.query_params.get("status"),
                 search=request.query_params.get("search"),
+                branch_ids=resolve_request_branch_ids(request),
             )
             return Response(data)
 

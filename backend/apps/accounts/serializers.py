@@ -14,7 +14,7 @@ class SelectCompanySerializer(serializers.Serializer):
 
 
 class SwitchBranchSerializer(serializers.Serializer):
-    branch_id = serializers.UUIDField()
+    branch_id = serializers.CharField(max_length=64)
 
 
 class LanguageUpdateSerializer(serializers.Serializer):
@@ -43,8 +43,8 @@ class CompanyMembershipSerializer(serializers.ModelSerializer):
         return obj.custom_permissions is not None
 
     def get_permissions_count(self, obj):
-        from apps.core.permissions import get_effective_permissions
-        return len(get_effective_permissions(obj))
+        from apps.core.permissions import DISPLAYABLE_PERMISSION_KEYS, get_effective_permissions
+        return len(get_effective_permissions(obj) & DISPLAYABLE_PERMISSION_KEYS)
 
     class Meta:
         model = CompanyMembership

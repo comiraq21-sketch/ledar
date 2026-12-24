@@ -32,7 +32,9 @@ export const DailyJournalView: React.FC<DailyJournalViewProps> = ({
   const canManage = hasPermission('accounting.manage');
 
   const [selectedDate, setSelectedDate] = useState(() => new Date().toISOString().slice(0, 10));
-  const [branchFilter, setBranchFilter] = useState('');
+  const [branchFilter, setBranchFilter] = useState(() =>
+    session?.branch_view_mode === 'ALL' ? 'ALL' : (session?.active_branch?.id ?? '')
+  );
   const [entryTypeFilter, setEntryTypeFilter] = useState<'' | JournalEntryTypeCode>('');
   const [search, setSearch] = useState('');
 
@@ -82,7 +84,7 @@ export const DailyJournalView: React.FC<DailyJournalViewProps> = ({
                   onChange={(e) => setBranchFilter(e.target.value)}
                   style={{ color: '#0b2142', fontWeight: 700 }}
                 >
-                  <option value="">{t('common.allBranches')}</option>
+                  <option value="ALL">{t('common.allBranches')}</option>
                   {availableBranches.map((b) => (
                     <option key={b.id} value={b.id}>
                       {b.name}

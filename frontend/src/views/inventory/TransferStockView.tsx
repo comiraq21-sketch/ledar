@@ -32,8 +32,8 @@ export const TransferStockView: React.FC = () => {
   const loadData = useCallback(async () => {
     try {
       const [whs, prodRes] = await Promise.all([
-        apiRequest<WarehouseStatsItem[]>('/api/v1/inventory/warehouses/'),
-        apiRequest<ProductsListResponse>('/api/v1/inventory/products/'),
+        apiRequest<WarehouseStatsItem[]>('/api/v1/inventory/warehouses/?branch_id=ALL'),
+        apiRequest<ProductsListResponse>('/api/v1/inventory/products/?branch_id=ALL'),
       ]);
       setWarehouses(whs);
       setProducts(prodRes.products);

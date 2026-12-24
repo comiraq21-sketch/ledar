@@ -242,11 +242,20 @@ class CashBankService:
         return Decimal(st["balance"])
 
     @staticmethod
-    def list_accounts(*, company: Company, membership: CompanyMembership, kind: str | None = None) -> dict:
+    def list_accounts(
+        *,
+        company: Company,
+        membership: CompanyMembership,
+        kind: str | None = None,
+        branch_ids: set | None = None,
+    ) -> dict:
         if not membership_has_permission(membership, "treasury.view"):
             raise PermissionDeniedError(message="Not allowed to view cash and bank accounts.")
         TreasurySetupService.ensure_defaults(company=company)
-        accounts = list(CashBankService.allowed_accounts_qs(company=company, membership=membership, kind=kind))
+        qs = CashBankService.allowed_accounts_qs(company=company, membership=membership, kind=kind)
+        if branch_ids is not None:
+            qs = qs.filter(branch_id__in=branch_ids)
+        accounts = list(qs)
         total_iqd = ZERO
         total_usd = ZERO
         items = []
@@ -411,6 +420,7 @@ class TreasuryVoucherService:
         date_from: str | None = None,
         date_to: str | None = None,
         search: str | None = None,
+        branch_ids: set | None = None,
     ) -> dict:
         if not membership_has_permission(membership, "treasury.view"):
             raise PermissionDeniedError(message="Not allowed to view treasury vouchers.")
@@ -426,7 +436,9 @@ class TreasuryVoucherService:
             "reversal_journal_entry",
             "created_by",
         )
-        if membership.branch_scope == CompanyMembership.BranchScope.SINGLE_BRANCH:
+        if branch_ids is not None:
+            qs = qs.filter(branch_id__in=branch_ids)
+        elif membership.branch_scope == CompanyMembership.BranchScope.SINGLE_BRANCH:
             qs = qs.filter(branch_id=membership.assigned_branch_id)
         if voucher_type:
             qs = qs.filter(voucher_type=voucher_type)

@@ -245,6 +245,7 @@ class PurchaseInvoiceService:
         company: Company,
         membership: CompanyMembership,
         branch_id=None,
+        branch_ids: set | None = None,
         status: str | None = None,
         search: str | None = None,
         date_from: str | None = None,
@@ -254,7 +255,9 @@ class PurchaseInvoiceService:
             raise PermissionDeniedError(message="Not allowed to view purchase invoices.")
 
         qs = PurchaseInvoiceService._base_qs(company=company, membership=membership)
-        if branch_id and membership.branch_scope == CompanyMembership.BranchScope.ALL_BRANCHES:
+        if branch_ids is not None:
+            qs = qs.filter(branch_id__in=branch_ids)
+        elif branch_id and membership.branch_scope == CompanyMembership.BranchScope.ALL_BRANCHES:
             qs = qs.filter(branch_id=branch_id)
         if status:
             qs = qs.filter(status=status)
@@ -849,11 +852,13 @@ class PurchaseInvoiceService:
 
 class PurchaseReturnService:
     @staticmethod
-    def list_returns(*, company: Company, membership: CompanyMembership) -> list[dict]:
+    def list_returns(*, company: Company, membership: CompanyMembership, branch_ids: set | None = None) -> list[dict]:
         if not membership_has_permission(membership, "purchases.view"):
             raise PermissionDeniedError(message="Not allowed to view purchase returns.")
         qs = PurchaseReturn.objects.for_company(company).select_related("branch", "warehouse", "invoice", "journal_entry", "created_by")
-        if membership.branch_scope == CompanyMembership.BranchScope.SINGLE_BRANCH:
+        if branch_ids is not None:
+            qs = qs.filter(branch_id__in=branch_ids)
+        elif membership.branch_scope == CompanyMembership.BranchScope.SINGLE_BRANCH:
             qs = qs.filter(branch_id=membership.assigned_branch_id)
         return [
             {
@@ -1132,11 +1137,13 @@ class PurchaseReturnService:
 
 class SupplierPaymentService:
     @staticmethod
-    def list_payments(*, company: Company, membership: CompanyMembership) -> list[dict]:
+    def list_payments(*, company: Company, membership: CompanyMembership, branch_ids: set | None = None) -> list[dict]:
         if not membership_has_permission(membership, "purchases.view"):
             raise PermissionDeniedError(message="Not allowed to view supplier payments.")
         qs = SupplierPayment.objects.for_company(company).select_related("branch", "invoice", "journal_entry", "created_by")
-        if membership.branch_scope == CompanyMembership.BranchScope.SINGLE_BRANCH:
+        if branch_ids is not None:
+            qs = qs.filter(branch_id__in=branch_ids)
+        elif membership.branch_scope == CompanyMembership.BranchScope.SINGLE_BRANCH:
             qs = qs.filter(branch_id=membership.assigned_branch_id)
         return [
             {

@@ -657,6 +657,7 @@ class AdjustmentVoucherService:
         voucher_kind: str | None = None,
         status_filter: str | None = None,
         search: str | None = None,
+        branch_ids: set | None = None,
     ) -> list[dict]:
         perm = "sales.discount_voucher_view" if domain == "SALES" else "purchases.discount_voucher_view"
         if not membership_has_permission(membership, perm):
@@ -681,9 +682,12 @@ class AdjustmentVoucherService:
                 "cancelled_by",
             )
         )
-        allowed_branches = get_allowed_branch_ids(company, membership)
-        if allowed_branches is not None:
-            qs = qs.filter(branch_id__in=allowed_branches)
+        if branch_ids is not None:
+            qs = qs.filter(branch_id__in=branch_ids)
+        else:
+            allowed_branches = get_allowed_branch_ids(company, membership)
+            if allowed_branches is not None:
+                qs = qs.filter(branch_id__in=allowed_branches)
         if voucher_kind in kinds:
             qs = qs.filter(voucher_kind=voucher_kind)
         if status_filter in AdjustmentVoucher.Status.values:

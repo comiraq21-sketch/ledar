@@ -3,7 +3,11 @@ from rest_framework import status
 from rest_framework.response import Response
 from rest_framework.views import APIView
 from apps.core.exceptions import NotFoundServiceError, ValidationServiceError
-from apps.core.permissions import require_any_tenant_permission, require_tenant_permission
+from apps.core.permissions import (
+    require_any_tenant_permission,
+    require_tenant_permission,
+    resolve_request_branch_ids,
+)
 from apps.treasury.models import CashBankAccount, ExpenseCategory, TreasuryVoucher
 from apps.treasury.services import CashBankService, TreasurySetupService, TreasuryVoucherService
 
@@ -28,6 +32,7 @@ class CashBankAccountListCreateView(APIView):
             company=request.tenant_company,
             membership=request.tenant_membership,
             kind=request.query_params.get("kind"),
+            branch_ids=resolve_request_branch_ids(request),
         )
         return Response(data)
 
@@ -105,6 +110,7 @@ class TreasuryVoucherListCreateView(APIView):
             date_from=request.query_params.get("date_from"),
             date_to=request.query_params.get("date_to"),
             search=request.query_params.get("search"),
+            branch_ids=resolve_request_branch_ids(request),
         )
         return Response(data)
 

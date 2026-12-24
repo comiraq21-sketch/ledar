@@ -11,8 +11,12 @@ from apps.accounting.serializers import (
     JournalEntryUpdateSerializer,
 )
 from apps.accounting.services import ChartOfAccountsService, JournalEntryService
-from apps.core.exceptions import ValidationServiceError
-from apps.core.permissions import require_tenant_permission
+from apps.core.exceptions import PermissionDeniedError, ValidationServiceError
+from apps.core.permissions import (
+    membership_has_permission,
+    require_tenant_permission,
+    resolve_request_branch_ids,
+)
 
 
 def _parse_optional_date(raw: str | None) -> date | None:
@@ -28,11 +32,10 @@ class AccountListCreateView(APIView):
     permission_classes = [require_tenant_permission("accounting.view")]
 
     def get(self, request):
-        branch_id = request.query_params.get("branch_id") or None
         data = ChartOfAccountsService.list_accounts_with_balances(
             company=request.tenant_company,
             membership=request.tenant_membership,
-            branch_id=branch_id,
+            branch_ids=resolve_request_branch_ids(request),
         )
         return Response(data)
 
@@ -119,7 +122,7 @@ class JournalEntryListCreateView(APIView):
         entries = JournalEntryService.list_entries(
             company=request.tenant_company,
             membership=request.tenant_membership,
-            branch_id=request.query_params.get("branch_id") or None,
+            branch_ids=resolve_request_branch_ids(request),
             entry_date=_parse_optional_date(request.query_params.get("date")),
             date_from=_parse_optional_date(request.query_params.get("date_from")),
             date_to=_parse_optional_date(request.query_params.get("date_to")),
@@ -164,7 +167,20 @@ class JournalEntryDetailView(APIView):
         )
         return Response(JournalEntryOutputSerializer(entry).data)
 
-    def patch(self, request, entry_id):
+    def _handle_update(self, request, entry_id):
+        if not membership_has_permission(request.tenant_membership, "accounting.manage"):
+            raise PermissionDeniedError(message="Not allowed to modify journal entries.")
+        existing = JournalEntryService.get_entry(
+            company=request.tenant_company,
+            membership=request.tenant_membership,
+            entry_id=entry_id,
+        )
+        if existing.status != existing.Status.DRAFT:
+            raise ValidationServiceError(
+                code="POSTED_ENTRY_IMMUTABLE",
+                message="لا يمكن تعديل قيد مرحّل أو معكوس. استخدم القيد العكسي ثم قيداً جديداً موثقاً للتصحيح.",
+                status_code=400,
+            )
         serializer = JournalEntryUpdateSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
         d = serializer.validated_data
@@ -182,6 +198,12 @@ class JournalEntryDetailView(APIView):
             request=request,
         )
         return Response(JournalEntryOutputSerializer(entry).data)
+
+    def patch(self, request, entry_id):
+        return self._handle_update(request, entry_id)
+
+    def put(self, request, entry_id):
+        return self._handle_update(request, entry_id)
 
     def delete(self, request, entry_id):
         JournalEntryService.delete_draft_entry(
@@ -235,7 +257,7 @@ class DailyJournalView(APIView):
             company=request.tenant_company,
             membership=request.tenant_membership,
             target_date=_parse_optional_date(request.query_params.get("date")),
-            branch_id=request.query_params.get("branch_id") or None,
+            branch_ids=resolve_request_branch_ids(request),
             entry_type=request.query_params.get("entry_type") or None,
             search=request.query_params.get("search") or None,
         )

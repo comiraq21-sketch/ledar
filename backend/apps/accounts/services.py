@@ -143,6 +143,7 @@ class AuthService:
 
         request.session.pop("active_company_id", None)
         request.session.pop("active_branch_id", None)
+        request.session["branch_view_mode"] = "SINGLE"
 
         if len(memberships) == 1:
             m = memberships[0]
@@ -153,6 +154,7 @@ class AuthService:
             request.tenant_company = m.company
             request.tenant_branch = branch
             request.tenant_membership = m
+            request.tenant_branch_view_mode = "SINGLE"
 
             AuditService.log(
                 action=AuditLog.Action.LOGIN_SUCCESS,
@@ -196,6 +198,7 @@ class AuthService:
 
         branch = AuthService._resolve_initial_branch(membership)
         request.session["active_company_id"] = str(membership.company_id)
+        request.session["branch_view_mode"] = "SINGLE"
         if branch:
             request.session["active_branch_id"] = str(branch.id)
         else:
@@ -204,6 +207,7 @@ class AuthService:
         request.tenant_company = membership.company
         request.tenant_branch = branch
         request.tenant_membership = membership
+        request.tenant_branch_view_mode = "SINGLE"
 
         AuditService.log(
             action=AuditLog.Action.COMPANY_SWITCHED,
@@ -218,8 +222,44 @@ class AuthService:
 
     @staticmethod
     def switch_branch(*, request, user: User, company: Company, membership: CompanyMembership, branch_id) -> dict:
+        import uuid
+
         allowed_ids = get_allowed_branch_ids(company, membership)
-        branch = Branch.objects.for_company(company).filter(id=branch_id, is_active=True).first()
+        raw_bid = str(branch_id or "").strip()
+
+        if raw_bid.upper() == "ALL":
+            if membership.branch_scope == CompanyMembership.BranchScope.SINGLE_BRANCH or (
+                allowed_ids is not None and len(allowed_ids) <= 1
+            ):
+                raise PermissionDeniedError(
+                    code="BRANCH_SCOPE_RESTRICTED",
+                    message="صلاحيتك محددة بفرع واحد ولا يمكنك تفعيل عرض كل الفروع.",
+                )
+            previous_branch_id = (
+                "ALL"
+                if getattr(request, "tenant_branch_view_mode", "SINGLE") == "ALL"
+                else (str(request.tenant_branch.id) if request.tenant_branch else None)
+            )
+            request.session["branch_view_mode"] = "ALL"
+            request.tenant_branch_view_mode = "ALL"
+            AuditService.log(
+                action=AuditLog.Action.BRANCH_SWITCHED,
+                actor=user,
+                company=company,
+                branch=request.tenant_branch,
+                target_type="Branch",
+                target_id=request.tenant_branch.id if request.tenant_branch else None,
+                metadata={"from_branch_id": previous_branch_id, "to_branch_id": "ALL"},
+                request=request,
+            )
+            return AuthService.build_session_payload(request)
+
+        try:
+            parsed_uuid = uuid.UUID(raw_bid)
+        except ValueError as exc:
+            raise ValidationServiceError(code="INVALID_BRANCH_ID", message="معرّف الفرع غير صالح.") from exc
+
+        branch = Branch.objects.for_company(company).filter(id=parsed_uuid, is_active=True).first()
         if branch is None:
             raise PermissionDeniedError(
                 code="BRANCH_ACCESS_DENIED",
@@ -231,9 +271,15 @@ class AuthService:
                 message="Your account is not allowed to access the selected branch.",
             )
 
-        previous_branch_id = str(request.tenant_branch.id) if request.tenant_branch else None
+        previous_branch_id = (
+            "ALL"
+            if getattr(request, "tenant_branch_view_mode", "SINGLE") == "ALL"
+            else (str(request.tenant_branch.id) if request.tenant_branch else None)
+        )
         request.session["active_branch_id"] = str(branch.id)
+        request.session["branch_view_mode"] = "SINGLE"
         request.tenant_branch = branch
+        request.tenant_branch_view_mode = "SINGLE"
 
         AuditService.log(
             action=AuditLog.Action.BRANCH_SWITCHED,
@@ -352,6 +398,12 @@ class AuthService:
                 else None
             ),
             "available_branches": available_branches,
+            "branch_view_mode": getattr(request, "tenant_branch_view_mode", "SINGLE"),
+            "can_view_all_branches": bool(
+                active_membership
+                and active_membership.branch_scope != CompanyMembership.BranchScope.SINGLE_BRANCH
+                and len(available_branches) > 1
+            ),
             "role": active_membership.role if active_membership else None,
             "branch_scope": active_membership.branch_scope if active_membership else None,
             "permissions": permissions,

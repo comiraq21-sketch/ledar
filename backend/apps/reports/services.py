@@ -4,7 +4,11 @@ from django.db.models import Q
 from apps.accounting.models import Account, JournalEntry, JournalLine
 from apps.contacts.services import ContactService
 from apps.core.exceptions import NotFoundServiceError, PermissionDeniedError
-from apps.core.permissions import get_allowed_branch_ids, membership_has_permission
+from apps.core.permissions import (
+    get_allowed_branch_ids,
+    membership_has_permission,
+    resolve_effective_branch_ids,
+)
 from apps.inventory.models import Warehouse
 from apps.inventory.services import InventoryAnalyticsService, ProductService
 from apps.purchases.models import PurchaseInvoice, PurchaseReturn
@@ -15,29 +19,34 @@ from apps.treasury.services import CashBankService, TreasurySetupService
 
 TWO_PLACES = Decimal("0.01")
 ZERO = Decimal("0.00")
+POSTED_STATUSES = [JournalEntry.Status.POSTED, JournalEntry.Status.REVERSED]
 
 
 def _q2(val: Decimal) -> str:
     return str(val.quantize(TWO_PLACES, rounding=ROUND_HALF_UP))
 
 
-def _resolve_branch_filter(
-    *, company: Company, membership: CompanyMembership, branch_id=None
-):
-    """Enforce branch scope isolation (including multi-branch allowed_branches) and optional branch filter."""
-    allowed_ids = get_allowed_branch_ids(company, membership)
-    if allowed_ids is not None:
-        if branch_id:
-            match = Branch.objects.for_company(company).filter(id=branch_id, id__in=allowed_ids).first()
-            if match:
-                return match.id
-        if len(allowed_ids) == 1:
-            return next(iter(allowed_ids))
-        return None
-    if branch_id:
-        exists = Branch.objects.for_company(company).filter(id=branch_id).exists()
-        if exists:
-            return branch_id
+def _resolve_branch_ids(
+    *,
+    company: Company,
+    membership: CompanyMembership,
+    branch_id=None,
+    active_branch=None,
+    branch_view_mode: str = "ALL",
+) -> set | None:
+    """Resolve effective set of branch UUIDs (None = all company branches)."""
+    return resolve_effective_branch_ids(
+        company=company,
+        membership=membership,
+        explicit_branch_id=branch_id,
+        active_branch=active_branch,
+        branch_view_mode=branch_view_mode,
+    )
+
+
+def _branch_id_display(eff_branch_ids: set | None) -> str | None:
+    if eff_branch_ids is not None and len(eff_branch_ids) == 1:
+        return str(next(iter(eff_branch_ids)))
     return None
 
 
@@ -59,9 +68,17 @@ class ReportsService:
         date_to: date | None = None,
         branch_id=None,
         currency: str | None = None,
+        active_branch=None,
+        branch_view_mode: str = "ALL",
     ) -> dict:
         _assert_reports_permission(membership)
-        eff_branch_id = _resolve_branch_filter(company=company, membership=membership, branch_id=branch_id)
+        eff_branch_ids = _resolve_branch_ids(
+            company=company,
+            membership=membership,
+            branch_id=branch_id,
+            active_branch=active_branch,
+            branch_view_mode=branch_view_mode,
+        )
         curr_filter = currency if currency in (Currency.IQD, Currency.USD) else "ALL"
 
         accounts = list(
@@ -72,12 +89,12 @@ class ReportsService:
         lines_qs = (
             JournalLine.objects.filter(
                 entry__company=company,
-                entry__status=JournalEntry.Status.POSTED,
+                entry__status__in=POSTED_STATUSES,
             )
             .select_related("account", "entry")
         )
-        if eff_branch_id:
-            lines_qs = lines_qs.filter(entry__branch_id=eff_branch_id)
+        if eff_branch_ids is not None:
+            lines_qs = lines_qs.filter(entry__branch_id__in=eff_branch_ids)
         if date_from:
             lines_qs = lines_qs.filter(entry__entry_date__gte=date_from)
         if date_to:
@@ -139,7 +156,7 @@ class ReportsService:
             "currency_filter": curr_filter,
             "date_from": date_from.isoformat() if date_from else None,
             "date_to": date_to.isoformat() if date_to else None,
-            "branch_id": str(eff_branch_id) if eff_branch_id else None,
+            "branch_id": _branch_id_display(eff_branch_ids),
             "accounting_model": "PERPETUAL_INVENTORY",
             "accounting_model_note": (
                 "يعتمد النظام نموذج الجرد المستمر (Perpetual Inventory): "
@@ -167,9 +184,17 @@ class ReportsService:
         date_to: date | None = None,
         branch_id=None,
         currency: str | None = None,
+        active_branch=None,
+        branch_view_mode: str = "ALL",
     ) -> dict:
         _assert_reports_permission(membership)
-        eff_branch_id = _resolve_branch_filter(company=company, membership=membership, branch_id=branch_id)
+        eff_branch_ids = _resolve_branch_ids(
+            company=company,
+            membership=membership,
+            branch_id=branch_id,
+            active_branch=active_branch,
+            branch_view_mode=branch_view_mode,
+        )
         curr_filter = currency if currency in (Currency.IQD, Currency.USD) else "ALL"
 
         acc = Account.objects.for_company(company).filter(id=account_id).first()
@@ -179,14 +204,14 @@ class ReportsService:
         lines_qs = (
             JournalLine.objects.filter(
                 entry__company=company,
-                entry__status=JournalEntry.Status.POSTED,
+                entry__status__in=POSTED_STATUSES,
                 account=acc,
             )
             .select_related("entry", "entry__branch")
             .order_by("entry__entry_date", "entry__created_at", "line_order")
         )
-        if eff_branch_id:
-            lines_qs = lines_qs.filter(entry__branch_id=eff_branch_id)
+        if eff_branch_ids is not None:
+            lines_qs = lines_qs.filter(entry__branch_id__in=eff_branch_ids)
         if date_from:
             lines_qs = lines_qs.filter(entry__entry_date__gte=date_from)
         if date_to:
@@ -250,22 +275,30 @@ class ReportsService:
         date_to: date | None = None,
         branch_id=None,
         currency: str | None = None,
+        active_branch=None,
+        branch_view_mode: str = "ALL",
     ) -> dict:
         _assert_reports_permission(membership)
-        eff_branch_id = _resolve_branch_filter(company=company, membership=membership, branch_id=branch_id)
+        eff_branch_ids = _resolve_branch_ids(
+            company=company,
+            membership=membership,
+            branch_id=branch_id,
+            active_branch=active_branch,
+            branch_view_mode=branch_view_mode,
+        )
         curr_filter = currency if currency in (Currency.IQD, Currency.USD) else "ALL"
         display_currency = Currency.USD if curr_filter == Currency.USD else Currency.IQD
 
         lines_qs = (
             JournalLine.objects.filter(
                 entry__company=company,
-                entry__status=JournalEntry.Status.POSTED,
+                entry__status__in=POSTED_STATUSES,
                 account__account_type__in=[Account.AccountType.REVENUE, Account.AccountType.EXPENSE],
             )
             .select_related("account", "entry")
         )
-        if eff_branch_id:
-            lines_qs = lines_qs.filter(entry__branch_id=eff_branch_id)
+        if eff_branch_ids is not None:
+            lines_qs = lines_qs.filter(entry__branch_id__in=eff_branch_ids)
         if date_from:
             lines_qs = lines_qs.filter(entry__entry_date__gte=date_from)
         if date_to:
@@ -290,10 +323,13 @@ class ReportsService:
             if ln.account.account_type == Account.AccountType.REVENUE:
                 if sys_code == "SALES":
                     sales_acc_id = str(ln.account_id)
-                    if cr > ZERO:
-                        gross_sales += cr
-                    if dr > ZERO and ln.entry.entry_type != JournalEntry.EntryType.REVERSAL:
-                        sales_returns += dr
+                    if ln.entry.entry_type == JournalEntry.EntryType.REVERSAL:
+                        gross_sales += cr - dr
+                    else:
+                        if cr > ZERO:
+                            gross_sales += cr
+                        if dr > ZERO:
+                            sales_returns += dr
                 elif sys_code == "SALES_ALLOWANCES":
                     sales_returns += dr - cr
                 else:
@@ -316,8 +352,8 @@ class ReportsService:
             voucher_type=TreasuryVoucher.VoucherType.EXPENSE,
             status=TreasuryVoucher.Status.POSTED,
         ).select_related("expense_category")
-        if eff_branch_id:
-            v_qs = v_qs.filter(branch_id=eff_branch_id)
+        if eff_branch_ids is not None:
+            v_qs = v_qs.filter(branch_id__in=eff_branch_ids)
         if date_from:
             v_qs = v_qs.filter(voucher_date__gte=date_from)
         if date_to:
@@ -365,7 +401,7 @@ class ReportsService:
             "currency_filter": curr_filter,
             "date_from": date_from.isoformat() if date_from else None,
             "date_to": date_to.isoformat() if date_to else None,
-            "branch_id": str(eff_branch_id) if eff_branch_id else None,
+            "branch_id": _branch_id_display(eff_branch_ids),
             "gross_sales": _q2(gross_sales),
             "sales_returns": _q2(sales_returns),
             "net_sales": _q2(net_sales),
@@ -394,9 +430,17 @@ class ReportsService:
         currency: str | None = None,
         customer_name: str | None = None,
         product_id=None,
+        active_branch=None,
+        branch_view_mode: str = "ALL",
     ) -> dict:
         _assert_reports_permission(membership)
-        eff_branch_id = _resolve_branch_filter(company=company, membership=membership, branch_id=branch_id)
+        eff_branch_ids = _resolve_branch_ids(
+            company=company,
+            membership=membership,
+            branch_id=branch_id,
+            active_branch=active_branch,
+            branch_view_mode=branch_view_mode,
+        )
         curr_filter = currency if currency in (Currency.IQD, Currency.USD) else "ALL"
 
         inv_qs = (
@@ -407,9 +451,9 @@ class ReportsService:
         )
         ret_qs = SalesReturn.objects.for_company(company).select_related("invoice", "branch")
 
-        if eff_branch_id:
-            inv_qs = inv_qs.filter(branch_id=eff_branch_id)
-            ret_qs = ret_qs.filter(branch_id=eff_branch_id)
+        if eff_branch_ids is not None:
+            inv_qs = inv_qs.filter(branch_id__in=eff_branch_ids)
+            ret_qs = ret_qs.filter(branch_id__in=eff_branch_ids)
         if date_from:
             inv_qs = inv_qs.filter(invoice_date__gte=date_from)
             ret_qs = ret_qs.filter(return_date__gte=date_from)
@@ -468,8 +512,8 @@ class ReportsService:
             ],
             status=AdjustmentVoucher.Status.POSTED,
         )
-        if eff_branch_id:
-            v_qs = v_qs.filter(branch_id=eff_branch_id)
+        if eff_branch_ids is not None:
+            v_qs = v_qs.filter(branch_id__in=eff_branch_ids)
         if date_from:
             v_qs = v_qs.filter(voucher_date__gte=date_from)
         if date_to:
@@ -493,7 +537,7 @@ class ReportsService:
         return {
             "date_from": date_from.isoformat() if date_from else None,
             "date_to": date_to.isoformat() if date_to else None,
-            "branch_id": str(eff_branch_id) if eff_branch_id else None,
+            "branch_id": _branch_id_display(eff_branch_ids),
             "currency_filter": curr_filter,
             "returns_definition": "مجموع مرتجعات المبيعات الموثقة خلال نفس الفترة والفرع والعملة.",
             "totals_by_currency": {
@@ -527,9 +571,17 @@ class ReportsService:
         currency: str | None = None,
         supplier_name: str | None = None,
         product_id=None,
+        active_branch=None,
+        branch_view_mode: str = "ALL",
     ) -> dict:
         _assert_reports_permission(membership)
-        eff_branch_id = _resolve_branch_filter(company=company, membership=membership, branch_id=branch_id)
+        eff_branch_ids = _resolve_branch_ids(
+            company=company,
+            membership=membership,
+            branch_id=branch_id,
+            active_branch=active_branch,
+            branch_view_mode=branch_view_mode,
+        )
         curr_filter = currency if currency in (Currency.IQD, Currency.USD) else "ALL"
 
         inv_qs = (
@@ -540,9 +592,9 @@ class ReportsService:
         )
         ret_qs = PurchaseReturn.objects.for_company(company).select_related("invoice", "branch")
 
-        if eff_branch_id:
-            inv_qs = inv_qs.filter(branch_id=eff_branch_id)
-            ret_qs = ret_qs.filter(branch_id=eff_branch_id)
+        if eff_branch_ids is not None:
+            inv_qs = inv_qs.filter(branch_id__in=eff_branch_ids)
+            ret_qs = ret_qs.filter(branch_id__in=eff_branch_ids)
         if date_from:
             inv_qs = inv_qs.filter(invoice_date__gte=date_from)
             ret_qs = ret_qs.filter(return_date__gte=date_from)
@@ -601,8 +653,8 @@ class ReportsService:
             ],
             status=AdjustmentVoucher.Status.POSTED,
         )
-        if eff_branch_id:
-            pv_qs = pv_qs.filter(branch_id=eff_branch_id)
+        if eff_branch_ids is not None:
+            pv_qs = pv_qs.filter(branch_id__in=eff_branch_ids)
         if date_from:
             pv_qs = pv_qs.filter(voucher_date__gte=date_from)
         if date_to:
@@ -626,7 +678,7 @@ class ReportsService:
         return {
             "date_from": date_from.isoformat() if date_from else None,
             "date_to": date_to.isoformat() if date_to else None,
-            "branch_id": str(eff_branch_id) if eff_branch_id else None,
+            "branch_id": _branch_id_display(eff_branch_ids),
             "currency_filter": curr_filter,
             "totals_by_currency": {
                 c: {
@@ -658,9 +710,17 @@ class ReportsService:
         category_id=None,
         low_stock_only: bool = False,
         search: str | None = None,
+        active_branch=None,
+        branch_view_mode: str = "ALL",
     ) -> dict:
         _assert_reports_permission(membership)
-        eff_branch_id = _resolve_branch_filter(company=company, membership=membership, branch_id=branch_id)
+        eff_branch_ids = _resolve_branch_ids(
+            company=company,
+            membership=membership,
+            branch_id=branch_id,
+            active_branch=active_branch,
+            branch_view_mode=branch_view_mode,
+        )
         data = ProductService.list_products_with_stock(
             company=company,
             membership=membership,
@@ -669,11 +729,11 @@ class ReportsService:
             search=search,
         )
         warehouses = data["warehouses"]
-        if eff_branch_id:
+        if eff_branch_ids is not None:
             branch_wh_ids = set(
                 str(wid)
                 for wid in Warehouse.objects.for_company(company)
-                .filter(branch_id=eff_branch_id)
+                .filter(branch_id__in=eff_branch_ids)
                 .values_list("id", flat=True)
             )
             warehouses = [w for w in warehouses if w["id"] in branch_wh_ids]
@@ -689,7 +749,7 @@ class ReportsService:
             avg_cost = Decimal(str(p["average_cost_iqd"]))
             val = (
                 Decimal(str(p["total_value_iqd"]))
-                if not eff_branch_id
+                if eff_branch_ids is None
                 else (qty_sum * avg_cost).quantize(TWO_PLACES, rounding=ROUND_HALF_UP)
             )
             reorder = Decimal(str(p.get("reorder_level", "0")))
@@ -735,15 +795,23 @@ class ReportsService:
         date_to: date | None = None,
         branch_id=None,
         currency: str | None = None,
+        active_branch=None,
+        branch_view_mode: str = "ALL",
     ) -> dict:
         _assert_reports_permission(membership)
-        eff_branch_id = _resolve_branch_filter(company=company, membership=membership, branch_id=branch_id)
+        eff_branch_ids = _resolve_branch_ids(
+            company=company,
+            membership=membership,
+            branch_id=branch_id,
+            active_branch=active_branch,
+            branch_view_mode=branch_view_mode,
+        )
         curr_filter = currency if currency in (Currency.IQD, Currency.USD) else "ALL"
 
         TreasurySetupService.ensure_defaults(company=company)
         qs = CashBankService.allowed_accounts_qs(company=company, membership=membership)
-        if eff_branch_id:
-            qs = qs.filter(branch_id=eff_branch_id)
+        if eff_branch_ids is not None:
+            qs = qs.filter(branch_id__in=eff_branch_ids)
         if curr_filter in (Currency.IQD, Currency.USD):
             qs = qs.filter(currency=curr_filter)
 
@@ -788,7 +856,7 @@ class ReportsService:
         return {
             "date_from": date_from.isoformat() if date_from else None,
             "date_to": date_to.isoformat() if date_to else None,
-            "branch_id": str(eff_branch_id) if eff_branch_id else None,
+            "branch_id": _branch_id_display(eff_branch_ids),
             "currency_filter": curr_filter,
             "totals_by_currency": {
                 c: {
@@ -809,12 +877,25 @@ class ReportsService:
         *,
         company: Company,
         membership: CompanyMembership,
+        branch_id=None,
         currency: str | None = None,
+        active_branch=None,
+        branch_view_mode: str = "ALL",
     ) -> dict:
         _assert_reports_permission(membership)
-        data = ContactService.get_debts_overview(company=company, membership=membership)
+        eff_branch_ids = _resolve_branch_ids(
+            company=company,
+            membership=membership,
+            branch_id=branch_id,
+            active_branch=active_branch,
+            branch_view_mode=branch_view_mode,
+        )
+        data = ContactService.get_debts_overview(
+            company=company, membership=membership, branch_ids=eff_branch_ids
+        )
         curr_filter = currency if currency in (Currency.IQD, Currency.USD) else "ALL"
         return {
+            "branch_id": _branch_id_display(eff_branch_ids),
             "currency_filter": curr_filter,
             **data,
         }
@@ -832,9 +913,17 @@ class ReportsService:
         branch_id=None,
         currency: str | None = None,
         expense_category_id=None,
+        active_branch=None,
+        branch_view_mode: str = "ALL",
     ) -> dict:
         _assert_reports_permission(membership)
-        eff_branch_id = _resolve_branch_filter(company=company, membership=membership, branch_id=branch_id)
+        eff_branch_ids = _resolve_branch_ids(
+            company=company,
+            membership=membership,
+            branch_id=branch_id,
+            active_branch=active_branch,
+            branch_view_mode=branch_view_mode,
+        )
         curr_filter = currency if currency in (Currency.IQD, Currency.USD) else "ALL"
 
         TreasurySetupService.ensure_defaults(company=company)
@@ -851,8 +940,8 @@ class ReportsService:
             .select_related("branch", "cash_account", "expense_category", "journal_entry")
             .order_by("-voucher_date", "-created_at")
         )
-        if eff_branch_id:
-            qs = qs.filter(branch_id=eff_branch_id)
+        if eff_branch_ids is not None:
+            qs = qs.filter(branch_id__in=eff_branch_ids)
         if date_from:
             qs = qs.filter(voucher_date__gte=date_from)
         if date_to:
@@ -900,7 +989,7 @@ class ReportsService:
         return {
             "date_from": date_from.isoformat() if date_from else None,
             "date_to": date_to.isoformat() if date_to else None,
-            "branch_id": str(eff_branch_id) if eff_branch_id else None,
+            "branch_id": _branch_id_display(eff_branch_ids),
             "currency_filter": curr_filter,
             "categories": [{"id": str(c.id), "code": c.code, "name": c.name} for c in all_cats],
             "by_category": [
@@ -930,12 +1019,18 @@ class ReportsService:
         company: Company,
         membership: CompanyMembership,
         branch_id=None,
+        active_branch=None,
+        branch_view_mode: str = "ALL",
     ) -> dict:
-        eff_branch_id = _resolve_branch_filter(
-            company=company, membership=membership, branch_id=branch_id
+        eff_branch_ids = _resolve_branch_ids(
+            company=company,
+            membership=membership,
+            branch_id=branch_id,
+            active_branch=active_branch,
+            branch_view_mode=branch_view_mode,
         )
 
-        # 1) System account balances (Sales, AR, AP) + Sales Chart series from exact same posted journal lines
+        # 1) System account balances (Sales, AR, AP) + Sales Chart series from exact same posted+reversed journal lines
         sys_accounts = {
             a.system_code: a
             for a in Account.objects.for_company(company).filter(
@@ -943,24 +1038,29 @@ class ReportsService:
             )
         }
         acc_balances = {"SALES": ZERO, "AR": ZERO, "AP": ZERO}
+        acc_balances_usd = {"AR": ZERO, "AP": ZERO}
         sales_by_date: dict[str, dict] = {}
         if sys_accounts:
             lines_qs = JournalLine.objects.filter(
                 entry__company=company,
-                entry__status=JournalEntry.Status.POSTED,
+                entry__status__in=POSTED_STATUSES,
                 account_id__in=[a.id for a in sys_accounts.values()],
             ).select_related("account", "entry")
-            if eff_branch_id:
-                lines_qs = lines_qs.filter(entry__branch_id=eff_branch_id)
+            if eff_branch_ids is not None:
+                lines_qs = lines_qs.filter(entry__branch_id__in=eff_branch_ids)
             for ln in lines_qs:
                 code = ln.account.system_code
                 if code not in acc_balances:
                     continue
                 if ln.account.normal_balance == Account.NormalBalance.CREDIT:
                     delta = ln.credit_iqd - ln.debit_iqd
+                    delta_native = ln.credit - ln.debit
                 else:
                     delta = ln.debit_iqd - ln.credit_iqd
+                    delta_native = ln.debit - ln.credit
                 acc_balances[code] += delta
+                if code in acc_balances_usd and ln.entry.currency == Currency.USD:
+                    acc_balances_usd[code] += delta_native
                 if code == "SALES":
                     d_key = ln.entry.entry_date.isoformat()
                     if d_key not in sales_by_date:
@@ -977,8 +1077,8 @@ class ReportsService:
         pur_qs = PurchaseInvoice.objects.for_company(company).exclude(
             status__in=[PurchaseInvoice.Status.DRAFT, PurchaseInvoice.Status.CANCELLED]
         )
-        if eff_branch_id:
-            pur_qs = pur_qs.filter(branch_id=eff_branch_id)
+        if eff_branch_ids is not None:
+            pur_qs = pur_qs.filter(branch_id__in=eff_branch_ids)
         purchases_iqd = ZERO
         purchases_usd = ZERO
         purchases_count = 0
@@ -996,8 +1096,8 @@ class ReportsService:
             .select_related("branch")
             .order_by("-invoice_date", "-created_at")
         )
-        if eff_branch_id:
-            sales_inv_qs = sales_inv_qs.filter(branch_id=eff_branch_id)
+        if eff_branch_ids is not None:
+            sales_inv_qs = sales_inv_qs.filter(branch_id__in=eff_branch_ids)
 
         sales_total_usd = ZERO
         sales_count = 0
@@ -1048,8 +1148,8 @@ class ReportsService:
             )
             .select_related("expense_category")
         )
-        if eff_branch_id:
-            exp_qs = exp_qs.filter(branch_id=eff_branch_id)
+        if eff_branch_ids is not None:
+            exp_qs = exp_qs.filter(branch_id__in=eff_branch_ids)
 
         exp_by_cat: dict[str, dict] = {}
         exp_total_iqd = ZERO
@@ -1099,11 +1199,11 @@ class ReportsService:
                 membership=membership,
             )
             warehouses = inv_data["warehouses"]
-            if eff_branch_id:
+            if eff_branch_ids is not None:
                 branch_wh_ids = set(
                     str(wid)
                     for wid in Warehouse.objects.for_company(company)
-                    .filter(branch_id=eff_branch_id)
+                    .filter(branch_id__in=eff_branch_ids)
                     .values_list("id", flat=True)
                 )
                 warehouses = [w for w in warehouses if w["id"] in branch_wh_ids]
@@ -1141,8 +1241,8 @@ class ReportsService:
             .prefetch_related("lines")
             .order_by("-entry_date", "-created_at")
         )
-        if eff_branch_id:
-            entries_qs = entries_qs.filter(branch_id=eff_branch_id)
+        if eff_branch_ids is not None:
+            entries_qs = entries_qs.filter(branch_id__in=eff_branch_ids)
         recent_entries = [
             {
                 "id": str(e.id),
@@ -1157,25 +1257,31 @@ class ReportsService:
             for e in entries_qs[:5]
         ]
 
-        # Align Dashboard AR/AP KPIs 100% with Customers & Suppliers lists
+        # Align Dashboard AR/AP KPIs 100% with Trial Balance & Customers/Suppliers lists
         ar_kpi_iqd = acc_balances["AR"]
         ap_kpi_iqd = acc_balances["AP"]
+        ar_kpi_usd = acc_balances_usd["AR"]
+        ap_kpi_usd = acc_balances_usd["AP"]
         if membership_has_permission(membership, "contacts.view"):
             cust_list = ContactService.list_contacts(
                 company=company,
                 membership=membership,
                 contact_type="CUSTOMER",
+                branch_ids=eff_branch_ids,
             )
             supp_list = ContactService.list_contacts(
                 company=company,
                 membership=membership,
                 contact_type="SUPPLIER",
+                branch_ids=eff_branch_ids,
             )
             ar_kpi_iqd = Decimal(cust_list["summary"]["total_balance_iqd"])
             ap_kpi_iqd = Decimal(supp_list["summary"]["total_balance_iqd"])
+            ar_kpi_usd = Decimal(cust_list["summary"]["total_balance_usd"])
+            ap_kpi_usd = Decimal(supp_list["summary"]["total_balance_usd"])
 
         return {
-            "branch_id": str(eff_branch_id) if eff_branch_id else None,
+            "branch_id": _branch_id_display(eff_branch_ids),
             "kpis": {
                 "sales_iqd": _q2(acc_balances["SALES"]),
                 "sales_label": sys_accounts["SALES"].name if "SALES" in sys_accounts else None,
@@ -1183,8 +1289,10 @@ class ReportsService:
                 "purchases_usd": _q2(purchases_usd),
                 "purchases_count": purchases_count,
                 "ap_iqd": _q2(ap_kpi_iqd),
+                "ap_usd": _q2(ap_kpi_usd),
                 "ap_label": sys_accounts["AP"].name if "AP" in sys_accounts else None,
                 "ar_iqd": _q2(ar_kpi_iqd),
+                "ar_usd": _q2(ar_kpi_usd),
                 "ar_label": sys_accounts["AR"].name if "AR" in sys_accounts else None,
             },
             "sales_chart": {

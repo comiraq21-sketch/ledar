@@ -15,6 +15,13 @@ def _parse_date(raw: str | None) -> date | None:
         raise ValidationServiceError(code="INVALID_DATE", message="Date must be YYYY-MM-DD.") from exc
 
 
+def _branch_ctx(request):
+    return {
+        "active_branch": getattr(request, "tenant_branch", None),
+        "branch_view_mode": getattr(request, "tenant_branch_view_mode", "SINGLE"),
+    }
+
+
 class TrialBalanceReportView(APIView):
     permission_classes = [require_tenant_permission("reports.view")]
 
@@ -27,6 +34,7 @@ class TrialBalanceReportView(APIView):
                 date_to=_parse_date(request.query_params.get("date_to")),
                 branch_id=request.query_params.get("branch_id"),
                 currency=request.query_params.get("currency"),
+                **_branch_ctx(request),
             )
         )
 
@@ -44,6 +52,7 @@ class AccountMovementsReportView(APIView):
                 date_to=_parse_date(request.query_params.get("date_to")),
                 branch_id=request.query_params.get("branch_id"),
                 currency=request.query_params.get("currency"),
+                **_branch_ctx(request),
             )
         )
 
@@ -60,6 +69,7 @@ class ProfitLossReportView(APIView):
                 date_to=_parse_date(request.query_params.get("date_to")),
                 branch_id=request.query_params.get("branch_id"),
                 currency=request.query_params.get("currency"),
+                **_branch_ctx(request),
             )
         )
 
@@ -78,6 +88,7 @@ class SalesReportView(APIView):
                 currency=request.query_params.get("currency"),
                 customer_name=request.query_params.get("customer_name"),
                 product_id=request.query_params.get("product_id"),
+                **_branch_ctx(request),
             )
         )
 
@@ -96,6 +107,7 @@ class PurchasesReportView(APIView):
                 currency=request.query_params.get("currency"),
                 supplier_name=request.query_params.get("supplier_name"),
                 product_id=request.query_params.get("product_id"),
+                **_branch_ctx(request),
             )
         )
 
@@ -113,6 +125,7 @@ class InventoryReportView(APIView):
                 category_id=request.query_params.get("category_id"),
                 low_stock_only=request.query_params.get("low_stock_only") in ("1", "true", "True"),
                 search=request.query_params.get("search"),
+                **_branch_ctx(request),
             )
         )
 
@@ -129,6 +142,7 @@ class CashBanksReportView(APIView):
                 date_to=_parse_date(request.query_params.get("date_to")),
                 branch_id=request.query_params.get("branch_id"),
                 currency=request.query_params.get("currency"),
+                **_branch_ctx(request),
             )
         )
 
@@ -141,7 +155,9 @@ class DebtsReportView(APIView):
             ReportsService.debts_report(
                 company=request.tenant_company,
                 membership=request.tenant_membership,
+                branch_id=request.query_params.get("branch_id"),
                 currency=request.query_params.get("currency"),
+                **_branch_ctx(request),
             )
         )
 
@@ -159,6 +175,7 @@ class ExpensesReportView(APIView):
                 branch_id=request.query_params.get("branch_id"),
                 currency=request.query_params.get("currency"),
                 expense_category_id=request.query_params.get("expense_category_id"),
+                **_branch_ctx(request),
             )
         )
 
@@ -172,5 +189,6 @@ class DashboardSummaryView(APIView):
                 company=request.tenant_company,
                 membership=request.tenant_membership,
                 branch_id=request.query_params.get("branch_id"),
+                **_branch_ctx(request),
             )
         )

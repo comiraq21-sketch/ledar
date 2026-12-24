@@ -131,6 +131,65 @@ class JournalEntry(TenantModel):
     def __str__(self):
         return f"{self.entry_number} ({self.status})"
 
+    def save(self, *args, **kwargs):
+        if not self._state.adding and self.pk:
+            from apps.core.exceptions import ValidationServiceError
+
+            existing = (
+                JournalEntry.objects.filter(pk=self.pk)
+                .values(
+                    "status",
+                    "branch_id",
+                    "entry_number",
+                    "entry_date",
+                    "currency",
+                    "exchange_rate",
+                    "entry_type",
+                    "description",
+                    "source_module",
+                    "source_reference",
+                    "reversed_entry_id",
+                )
+                .first()
+            )
+            if existing and existing["status"] in (self.Status.POSTED, self.Status.REVERSED):
+                immutable_fields = (
+                    "branch_id",
+                    "entry_number",
+                    "entry_date",
+                    "currency",
+                    "exchange_rate",
+                    "entry_type",
+                    "description",
+                    "source_module",
+                    "source_reference",
+                    "reversed_entry_id",
+                )
+                mutated = any(getattr(self, f) != existing[f] for f in immutable_fields)
+                allowed_reversal_transition = (
+                    existing["status"] == self.Status.POSTED
+                    and self.status == self.Status.REVERSED
+                    and not mutated
+                )
+                if not allowed_reversal_transition:
+                    raise ValidationServiceError(
+                        code="POSTED_ENTRY_IMMUTABLE",
+                        message="لا يمكن تعديل قيد مرحّل أو معكوس. استخدم القيد العكسي ثم قيداً جديداً موثقاً للتصحيح.",
+                        status_code=400,
+                    )
+        super().save(*args, **kwargs)
+
+    def delete(self, *args, **kwargs):
+        if self.status != self.Status.DRAFT:
+            from apps.core.exceptions import ValidationServiceError
+
+            raise ValidationServiceError(
+                code="POSTED_ENTRY_IMMUTABLE",
+                message="لا يمكن حذف قيد مرحّل أو معكوس. استخدم القيد العكسي بدلاً من الحذف.",
+                status_code=400,
+            )
+        return super().delete(*args, **kwargs)
+
 
 class JournalLine(TenantModel):
     class PartyType(models.TextChoices):
@@ -187,3 +246,26 @@ class JournalLine(TenantModel):
 
     def __str__(self):
         return f"{self.entry.entry_number} #{self.line_order} {self.account.code}"
+
+    def _assert_entry_mutable(self):
+        from apps.core.exceptions import ValidationServiceError
+
+        entry_status = (
+            JournalEntry.objects.filter(pk=self.entry_id)
+            .values_list("status", flat=True)
+            .first()
+        )
+        if entry_status in (JournalEntry.Status.POSTED, JournalEntry.Status.REVERSED):
+            raise ValidationServiceError(
+                code="POSTED_ENTRY_IMMUTABLE",
+                message="لا يمكن تعديل أو إضافة أو حذف سطور قيد مرحّل أو معكوس.",
+                status_code=400,
+            )
+
+    def save(self, *args, **kwargs):
+        self._assert_entry_mutable()
+        super().save(*args, **kwargs)
+
+    def delete(self, *args, **kwargs):
+        self._assert_entry_mutable()
+        return super().delete(*args, **kwargs)

@@ -152,7 +152,7 @@ class LedarSalesPhase04TestSuite(TestCase):
         self.assertEqual(r_rcv.status_code, 201)
 
         # AC #1: Verify Baghdad stock: Fridge=16, TV=26; Basra unchanged (Fridge=10, TV=0)
-        prods = {p["code"]: p for p in self.client.get("/api/v1/inventory/products/").data["products"]}
+        prods = {p["code"]: p for p in self.client.get("/api/v1/inventory/products/?branch_id=ALL").data["products"]}
         fr_wh = {w["warehouse_id"]: Decimal(w["quantity"]) for w in prods["FR-14"]["warehouse_stocks"]}
         tv_wh = {w["warehouse_id"]: Decimal(w["quantity"]) for w in prods["TV-43"]["warehouse_stocks"]}
         self.assertEqual(fr_wh[str(self.wh_bgw.id)], Decimal("16.000"))

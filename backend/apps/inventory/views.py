@@ -5,7 +5,11 @@ from rest_framework.parsers import FormParser, MultiPartParser
 from rest_framework.response import Response
 from rest_framework.views import APIView
 from apps.core.exceptions import NotFoundServiceError, ValidationServiceError
-from apps.core.permissions import require_any_tenant_permission, require_tenant_permission
+from apps.core.permissions import (
+    require_any_tenant_permission,
+    require_tenant_permission,
+    resolve_request_branch_ids,
+)
 from apps.inventory.models import Product, UnitOfMeasure
 from apps.inventory.serializers import (
     CategoryCreateSerializer,
@@ -134,7 +138,9 @@ class WarehouseListCreateView(APIView):
 
     def get(self, request):
         data = WarehouseService.list_warehouses_with_stats(
-            company=request.tenant_company, membership=request.tenant_membership
+            company=request.tenant_company,
+            membership=request.tenant_membership,
+            branch_ids=resolve_request_branch_ids(request),
         )
         return Response(data)
 
@@ -170,6 +176,7 @@ class ProductListCreateView(APIView):
             category_id=request.query_params.get("category_id") or None,
             warehouse_id=request.query_params.get("warehouse_id") or None,
             is_active=is_active,
+            branch_ids=resolve_request_branch_ids(request),
         )
         return Response(data)
 
@@ -348,6 +355,7 @@ class StockMovementListView(APIView):
             movement_type=request.query_params.get("movement_type") or None,
             date_from=_parse_date(request.query_params.get("date_from")),
             date_to=_parse_date(request.query_params.get("date_to")),
+            branch_ids=resolve_request_branch_ids(request),
         )
         return Response(StockMovementOutputSerializer(moves, many=True).data)
 
@@ -357,6 +365,8 @@ class LowStockAlertsView(APIView):
 
     def get(self, request):
         alerts = InventoryAnalyticsService.get_low_stock_alerts(
-            company=request.tenant_company, membership=request.tenant_membership
+            company=request.tenant_company,
+            membership=request.tenant_membership,
+            branch_ids=resolve_request_branch_ids(request),
         )
         return Response(alerts)

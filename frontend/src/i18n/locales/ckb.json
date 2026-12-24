@@ -408,7 +408,8 @@
         "OPENING": "کردنەوە",
         "ADJUSTMENT": "ڕێکخستن",
         "REVERSAL": "پێچەوانە"
-      }
+      },
+      "immutableLocked": "تۆمارکراوە — پارێزراوە لە دەستکاری"
     },
     "daily": {
       "title": "دەفتەری ڕۆژانە",
@@ -865,7 +866,12 @@
         "PURCHASE_CASH_PAYMENT": "پارەی نەقدی لەگەڵ کڕین",
         "PURCHASE_RETURN": "گەڕاوەی کڕین (قەرز)",
         "PURCHASE_RETURN_CASH": "گەڕاوەی کڕین (نەقد)",
-        "SUPPLIER_PAYMENT": "سەنەدی پارەدانی دابینکەر"
+        "SUPPLIER_PAYMENT": "سەنەدی پارەدانی دابینکەر",
+        "MANUAL_JOURNAL": "تۆماری ژمێریاری دەستی",
+        "SALES_ALLOWANCE": "سەنەدی لێخۆشبوونی فرۆشتن",
+        "SALES_CHARGE": "سەنەدی زیادکردنی فرۆشتن",
+        "PURCHASE_ALLOWANCE": "سەنەدی لێخۆشبوونی کڕین",
+        "PURCHASE_CHARGE": "سەنەدی زیادکردنی کڕین"
       }
     },
     "debts": {

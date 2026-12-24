@@ -73,11 +73,15 @@ class ChartOfAccountsService:
         return created_accounts
 
     @staticmethod
-    def compute_account_balances_iqd(*, company: Company, membership: CompanyMembership, branch_id=None) -> dict:
+    def compute_account_balances_iqd(
+        *, company: Company, membership: CompanyMembership, branch_id=None, branch_ids: set | None = None
+    ) -> dict:
         line_qs = JournalLine.objects.for_company(company).filter(
             entry__status__in=POSTED_STATUSES
         )
-        if membership.branch_scope == CompanyMembership.BranchScope.SINGLE_BRANCH:
+        if branch_ids is not None:
+            line_qs = line_qs.filter(entry__branch_id__in=branch_ids)
+        elif membership.branch_scope == CompanyMembership.BranchScope.SINGLE_BRANCH:
             line_qs = line_qs.filter(entry__branch_id=membership.assigned_branch_id)
         elif branch_id:
             line_qs = line_qs.filter(entry__branch_id=branch_id)
@@ -97,7 +101,9 @@ class ChartOfAccountsService:
         return direct_map
 
     @staticmethod
-    def list_accounts_with_balances(*, company: Company, membership: CompanyMembership, branch_id=None) -> list[dict]:
+    def list_accounts_with_balances(
+        *, company: Company, membership: CompanyMembership, branch_id=None, branch_ids: set | None = None
+    ) -> list[dict]:
         if not membership_has_permission(membership, "accounting.view"):
             raise PermissionDeniedError(message="Not allowed to view chart of accounts.")
 
@@ -106,6 +112,7 @@ class ChartOfAccountsService:
             company=company,
             membership=membership,
             branch_id=branch_id,
+            branch_ids=branch_ids,
         )
 
         children_by_parent: dict = {}
@@ -446,6 +453,24 @@ class JournalEntryService:
             if party_type not in JournalLine.PartyType.values:
                 raise ValidationServiceError(code="INVALID_PARTY_TYPE", message="Invalid party type.")
 
+            party_name = (raw.get("party_name") or "").strip()
+            if acc.system_code == "AR":
+                if not party_name:
+                    raise ValidationServiceError(
+                        code="PARTY_REQUIRED_FOR_CONTROL_ACCOUNT",
+                        message="الترحيل على حساب ذمم العملاء (1103) يتطلب تحديد اسم العميل لضمان مطابقة ميزان المراجعة مع كشف الحساب.",
+                    )
+                if party_type == JournalLine.PartyType.NONE:
+                    party_type = JournalLine.PartyType.CUSTOMER
+            elif acc.system_code == "AP":
+                if not party_name:
+                    raise ValidationServiceError(
+                        code="PARTY_REQUIRED_FOR_CONTROL_ACCOUNT",
+                        message="الترحيل على حساب ذمم الموردين (2101) يتطلب تحديد اسم المورد لضمان مطابقة ميزان المراجعة مع كشف الحساب.",
+                    )
+                if party_type == JournalLine.PartyType.NONE:
+                    party_type = JournalLine.PartyType.SUPPLIER
+
             movement_type = raw.get("movement_type") or JournalLine.MovementType.GENERAL
             if movement_type not in JournalLine.MovementType.values:
                 raise ValidationServiceError(code="INVALID_MOVEMENT_TYPE", message="Invalid movement type.")
@@ -455,7 +480,7 @@ class JournalEntryService:
                     "line_order": idx,
                     "account": acc,
                     "party_type": party_type,
-                    "party_name": (raw.get("party_name") or "").strip(),
+                    "party_name": party_name,
                     "movement_type": movement_type,
                     "debit": debit,
                     "credit": credit,
@@ -496,6 +521,7 @@ class JournalEntryService:
         company: Company,
         membership: CompanyMembership,
         branch_id=None,
+        branch_ids: set | None = None,
         entry_date: date | None = None,
         date_from: date | None = None,
         date_to: date | None = None,
@@ -511,7 +537,9 @@ class JournalEntryService:
             .select_related("branch", "created_by", "posted_by", "reversed_entry")
             .prefetch_related("lines__account")
         )
-        if membership.branch_scope == CompanyMembership.BranchScope.SINGLE_BRANCH:
+        if branch_ids is not None:
+            qs = qs.filter(branch_id__in=branch_ids)
+        elif membership.branch_scope == CompanyMembership.BranchScope.SINGLE_BRANCH:
             qs = qs.filter(branch_id=membership.assigned_branch_id)
         elif branch_id:
             qs = qs.filter(branch_id=branch_id)
@@ -602,12 +630,12 @@ class JournalEntryService:
             exchange_rate=resolved_rate,
             entry_type=entry_type,
             description=(description or "").strip(),
-            status=JournalEntry.Status.POSTED if auto_post else JournalEntry.Status.DRAFT,
+            status=JournalEntry.Status.DRAFT,
             source_module=(source_module or "").strip(),
             source_reference=(source_reference or "").strip(),
             created_by=actor,
-            posted_by=actor if auto_post else None,
-            posted_at=now if auto_post else None,
+            posted_by=None,
+            posted_at=None,
         )
 
         JournalLine.objects.bulk_create(
@@ -620,6 +648,12 @@ class JournalEntryService:
                 for line_dict in prepared_lines
             ]
         )
+
+        if auto_post:
+            entry.status = JournalEntry.Status.POSTED
+            entry.posted_by = actor
+            entry.posted_at = now
+            entry.save(update_fields=["status", "posted_by", "posted_at", "updated_at"])
 
         AuditService.log(
             action=AuditLog.Action.JOURNAL_POSTED if auto_post else AuditLog.Action.JOURNAL_CREATED,
@@ -664,7 +698,7 @@ class JournalEntryService:
         if entry.status != JournalEntry.Status.DRAFT:
             raise ValidationServiceError(
                 code="POSTED_ENTRY_IMMUTABLE",
-                message="Posted or reversed journal entries cannot be modified. Create a reversal entry instead.",
+                message="لا يمكن تعديل قيد مرحّل أو معكوس. استخدم القيد العكسي ثم قيداً جديداً موثقاً للتصحيح.",
                 status_code=400,
             )
 
@@ -720,7 +754,7 @@ class JournalEntryService:
         if entry.status != JournalEntry.Status.DRAFT:
             raise ValidationServiceError(
                 code="POSTED_ENTRY_IMMUTABLE",
-                message="Posted or reversed journal entries cannot be deleted.",
+                message="لا يمكن حذف قيد مرحّل أو معكوس. استخدم القيد العكسي بدلاً من الحذف.",
                 status_code=400,
             )
 
@@ -828,13 +862,13 @@ class JournalEntryService:
             exchange_rate=original.exchange_rate,
             entry_type=JournalEntry.EntryType.REVERSAL,
             description=(description or f"قيد عكسي للقيد {original.entry_number}").strip(),
-            status=JournalEntry.Status.POSTED,
+            status=JournalEntry.Status.DRAFT,
             source_module="REVERSAL",
             source_reference=original.entry_number,
             reversed_entry=original,
             created_by=actor,
-            posted_by=actor,
-            posted_at=now,
+            posted_by=None,
+            posted_at=None,
         )
 
         orig_lines = list(original.lines.all())
@@ -857,6 +891,11 @@ class JournalEntryService:
                 for l in orig_lines
             ]
         )
+
+        reversal.status = JournalEntry.Status.POSTED
+        reversal.posted_by = actor
+        reversal.posted_at = now
+        reversal.save(update_fields=["status", "posted_by", "posted_at", "updated_at"])
 
         original.status = JournalEntry.Status.REVERSED
         original.save(update_fields=["status", "updated_at"])
@@ -912,16 +951,20 @@ class JournalEntryService:
             exchange_rate=resolved_rate,
             entry_type=entry_type,
             description=(description or "").strip(),
-            status=JournalEntry.Status.POSTED,
+            status=JournalEntry.Status.DRAFT,
             source_module=source_module,
             source_reference=source_reference,
             created_by=actor,
-            posted_by=actor,
-            posted_at=now,
+            posted_by=None,
+            posted_at=None,
         )
         JournalLine.objects.bulk_create(
             [JournalLine(company=company, entry=entry, **line_dict) for line_dict in prepared_lines]
         )
+        entry.status = JournalEntry.Status.POSTED
+        entry.posted_by = actor
+        entry.posted_at = now
+        entry.save(update_fields=["status", "posted_by", "posted_at", "updated_at"])
         AuditService.log(
             action=AuditLog.Action.JOURNAL_POSTED,
             actor=actor,
@@ -945,6 +988,7 @@ class JournalEntryService:
         membership: CompanyMembership,
         target_date: date | None = None,
         branch_id=None,
+        branch_ids: set | None = None,
         entry_type: str | None = None,
         search: str | None = None,
     ) -> dict:
@@ -957,7 +1001,9 @@ class JournalEntryService:
             .select_related("entry", "entry__branch", "account")
         )
 
-        if membership.branch_scope == CompanyMembership.BranchScope.SINGLE_BRANCH:
+        if branch_ids is not None:
+            line_qs = line_qs.filter(entry__branch_id__in=branch_ids)
+        elif membership.branch_scope == CompanyMembership.BranchScope.SINGLE_BRANCH:
             line_qs = line_qs.filter(entry__branch_id=membership.assigned_branch_id)
         elif branch_id:
             line_qs = line_qs.filter(entry__branch_id=branch_id)
@@ -1037,6 +1083,7 @@ class JournalEntryService:
                 company=company,
                 membership=membership,
                 branch_id=branch_id,
+                branch_ids=branch_ids,
             )
             cd, cc = balances.get(cash_account.id, (ZERO, ZERO))
             cash_balance_iqd = (cd - cc).quantize(TWO_PLACES, rounding=ROUND_HALF_UP)

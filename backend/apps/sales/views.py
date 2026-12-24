@@ -3,7 +3,11 @@ from rest_framework import status
 from rest_framework.response import Response
 from rest_framework.views import APIView
 from apps.core.exceptions import ValidationServiceError
-from apps.core.permissions import require_any_tenant_permission, require_tenant_permission
+from apps.core.permissions import (
+    require_any_tenant_permission,
+    require_tenant_permission,
+    resolve_request_branch_ids,
+)
 from apps.sales.serializers import (
     CustomerReceiptCreateSerializer,
     CustomerReceiptOutputSerializer,
@@ -53,7 +57,7 @@ class SalesInvoiceListCreateView(APIView):
         invoices = SalesInvoiceService.list_invoices(
             company=request.tenant_company,
             membership=request.tenant_membership,
-            branch_id=request.query_params.get("branch_id") or None,
+            branch_ids=resolve_request_branch_ids(request),
             status=request.query_params.get("status") or None,
             date_from=_parse_date(request.query_params.get("date_from")),
             date_to=_parse_date(request.query_params.get("date_to")),
@@ -155,7 +159,9 @@ class SalesReturnListCreateView(APIView):
 
     def get(self, request):
         rets = SalesReturnService.list_returns(
-            company=request.tenant_company, membership=request.tenant_membership
+            company=request.tenant_company,
+            membership=request.tenant_membership,
+            branch_ids=resolve_request_branch_ids(request),
         )
         return Response(SalesReturnOutputSerializer(rets, many=True).data)
 
@@ -182,7 +188,9 @@ class QuotationListCreateView(APIView):
 
     def get(self, request):
         qs = QuotationService.list_quotations(
-            company=request.tenant_company, membership=request.tenant_membership
+            company=request.tenant_company,
+            membership=request.tenant_membership,
+            branch_ids=resolve_request_branch_ids(request),
         )
         return Response(QuotationOutputSerializer(qs, many=True).data)
 
@@ -232,7 +240,9 @@ class CustomerReceiptListCreateView(APIView):
 
     def get(self, request):
         rcvs = CustomerReceiptService.list_receipts(
-            company=request.tenant_company, membership=request.tenant_membership
+            company=request.tenant_company,
+            membership=request.tenant_membership,
+            branch_ids=resolve_request_branch_ids(request),
         )
         return Response(CustomerReceiptOutputSerializer(rcvs, many=True).data)
 

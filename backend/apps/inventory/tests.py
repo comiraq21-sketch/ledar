@@ -133,8 +133,8 @@ class LedarInventoryPhase03TestSuite(TestCase):
         self._login("owner@inv.test")
         self._run_test_scenario()
 
-        # AC #1 & #2: Exact quantities & valuation
-        res = self.client.get("/api/v1/inventory/products/")
+        # AC #1 & #2: Exact quantities & valuation (explicit ALL branches view for cross-branch assertions)
+        res = self.client.get("/api/v1/inventory/products/?branch_id=ALL")
         self.assertEqual(res.status_code, 200)
         self.assertEqual(Decimal(res.data["total_inventory_value_iqd"]), Decimal("22820000.00"))
 
@@ -155,9 +155,9 @@ class LedarInventoryPhase03TestSuite(TestCase):
         self.assertEqual(Decimal(tv["total_value_iqd"]), Decimal("3920000.00"))
 
         # AC #3: Auto JEs balanced & posted (2 openings + 1 adjustment = 3 entries, zero sales entries)
-        entries = self.client.get("/api/v1/accounting/entries/").data
+        entries = self.client.get("/api/v1/accounting/entries/?branch_id=ALL").data
         self.assertEqual(len(entries), 3)
-        accounts = {a["system_code"]: Decimal(a["balance_iqd"]) for a in self.client.get("/api/v1/accounting/accounts/").data if a["system_code"]}
+        accounts = {a["system_code"]: Decimal(a["balance_iqd"]) for a in self.client.get("/api/v1/accounting/accounts/?branch_id=ALL").data if a["system_code"]}
         # Inventory = 18,200,000 + 4,900,000 - 280,000 = 22,820,000
         self.assertEqual(accounts["INVENTORY"], Decimal("22820000.00"))
         self.assertEqual(accounts["CAPITAL"], Decimal("23100000.00"))
@@ -165,7 +165,7 @@ class LedarInventoryPhase03TestSuite(TestCase):
         self.assertEqual(accounts["SALES"], Decimal("0.00"))
 
         # AC #5: Low stock alert for TV in Basra (0 <= 10)
-        alerts = self.client.get("/api/v1/inventory/alerts/").data
+        alerts = self.client.get("/api/v1/inventory/alerts/?branch_id=ALL").data
         self.assertTrue(any(a["product_code"] == "TV-43" and a["warehouse_id"] == str(self.wh_bsr.id) for a in alerts))
 
     def test_ac4_validations_rbac_branch_and_tenant_isolation(self):

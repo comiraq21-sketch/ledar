@@ -3,7 +3,7 @@ from rest_framework import status
 from rest_framework.response import Response
 from rest_framework.views import APIView
 from apps.core.exceptions import ValidationServiceError
-from apps.core.permissions import require_tenant_permission
+from apps.core.permissions import require_tenant_permission, resolve_request_branch_ids
 from apps.purchases.models import PurchaseReturn
 from apps.purchases.services import (
     PurchaseCatalogService,
@@ -46,7 +46,7 @@ class PurchaseInvoiceListCreateView(APIView):
         data = PurchaseInvoiceService.list_invoices(
             company=request.tenant_company,
             membership=request.tenant_membership,
-            branch_id=request.query_params.get("branch_id"),
+            branch_ids=resolve_request_branch_ids(request),
             status=request.query_params.get("status"),
             search=request.query_params.get("search"),
             date_from=request.query_params.get("date_from"),
@@ -167,6 +167,7 @@ class PurchaseReturnListCreateView(APIView):
         items = PurchaseReturnService.list_returns(
             company=request.tenant_company,
             membership=request.tenant_membership,
+            branch_ids=resolve_request_branch_ids(request),
         )
         return Response({"returns": items})
 
@@ -207,6 +208,7 @@ class SupplierPaymentListCreateView(APIView):
         items = SupplierPaymentService.list_payments(
             company=request.tenant_company,
             membership=request.tenant_membership,
+            branch_ids=resolve_request_branch_ids(request),
         )
         return Response({"payments": items})
 
