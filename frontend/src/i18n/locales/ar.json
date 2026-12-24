@@ -1720,5 +1720,12 @@
       "Backup": "نسخة احتياطية",
       "Record": "سجل"
     }
+  },
+  "invoices": {
+    "cancellationDetails": "تفاصيل الإلغاء (للعرض فقط)",
+    "cancelledBy": "أُلغيت بواسطة",
+    "cancelledAt": "تاريخ ووقت الإلغاء",
+    "reversalEntry": "القيد العكسي",
+    "linkedReceiptsTitle": "سندات القبض المرتبطة بالفاتورة"
   }
 }

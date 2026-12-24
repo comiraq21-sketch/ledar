@@ -115,7 +115,7 @@ export const DiscountVouchersView: React.FC<DiscountVouchersViewProps> = ({
   const [invoices, setInvoices] = useState<InvoiceOption[]>([]);
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState('');
-  const [statusFilter, setStatusFilter] = useState('');
+  const [statusFilter, setStatusFilter] = useState('ACTIVE');
   const [advOpen, setAdvOpen] = useState(false);
   const [kindFilter, setKindFilter] = useState('');
   const [currencyFilter, setCurrencyFilter] = useState<'ALL' | 'IQD' | 'USD'>('ALL');
@@ -151,7 +151,7 @@ export const DiscountVouchersView: React.FC<DiscountVouchersViewProps> = ({
     try {
       const qs = new URLSearchParams();
       if (search.trim()) qs.set('search', search.trim());
-      if (statusFilter) qs.set('status', statusFilter);
+      if (statusFilter && statusFilter !== 'ACTIVE' && statusFilter !== 'ALL') qs.set('status', statusFilter);
       const vList = await apiRequest<VoucherItem[]>(`${apiBase}/?${qs.toString()}`);
       setVouchers(Array.isArray(vList) ? vList : []);
 
@@ -366,7 +366,7 @@ export const DiscountVouchersView: React.FC<DiscountVouchersViewProps> = ({
 
   const activeAdvCount = [
     kindFilter,
-    statusFilter,
+    statusFilter && statusFilter !== 'ACTIVE' ? statusFilter : '',
     currencyFilter !== 'ALL' ? currencyFilter : '',
     dateFrom,
     dateTo,
@@ -389,7 +389,7 @@ export const DiscountVouchersView: React.FC<DiscountVouchersViewProps> = ({
 
   const resetAdvanced = () => {
     setKindFilter('');
-    setStatusFilter('');
+    setStatusFilter('ACTIVE');
     setCurrencyFilter('ALL');
     setDateFrom('');
     setDateTo('');
@@ -524,7 +524,8 @@ export const DiscountVouchersView: React.FC<DiscountVouchersViewProps> = ({
             <div className="field">
               <label className="field-label">{t('vouchers.statusLabel')}</label>
               <select className="select" value={statusFilter} onChange={(e) => setStatusFilter(e.target.value)}>
-                <option value="">{t('vouchers.allStatuses')}</option>
+                <option value="ACTIVE">{t('sales.invoices.filterActive')}</option>
+                <option value="ALL">{t('vouchers.allStatuses')}</option>
                 <option value="DRAFT">{t('vouchers.status.DRAFT')}</option>
                 <option value="POSTED">{t('vouchers.status.POSTED')}</option>
                 <option value="CANCELLED">{t('vouchers.status.CANCELLED')}</option>

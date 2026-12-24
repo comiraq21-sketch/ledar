@@ -1720,5 +1720,12 @@
       "Backup": "Backup",
       "Record": "Record"
     }
+  },
+  "invoices": {
+    "cancellationDetails": "Cancellation Details (Read-Only)",
+    "cancelledBy": "Cancelled By",
+    "cancelledAt": "Cancelled At",
+    "reversalEntry": "Reversal Entry",
+    "linkedReceiptsTitle": "Linked Receipt Vouchers"
   }
 }

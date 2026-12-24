@@ -119,6 +119,53 @@ export const PurchaseInvoiceDetailView: React.FC<PurchaseInvoiceDetailViewProps>
 
       {error && <div className="alert alert-error" style={{ marginBottom: 14 }}>{error}</div>}
 
+      {/* Cancellation Details Banner (read-only) */}
+      {invoice.status === 'CANCELLED' && (() => {
+        const ci = (invoice as PurchaseInvoiceDetail & {
+          cancellation_info?: {
+            cancelled_by: string;
+            cancelled_at: string;
+            reason: string;
+            reversal_entry_id?: string | null;
+            reversal_entry_number?: string | null;
+          } | null;
+        }).cancellation_info;
+        return (
+          <div
+            className="ref-card ref-card-pad"
+            style={{
+              marginBottom: 16,
+              border: '1px solid #fecaca',
+              background: '#fef2f2',
+              color: '#991b1b',
+            }}
+            data-testid="purchase-invoice-cancellation-banner"
+          >
+            <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: 10 }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: 8, fontWeight: 800, fontSize: 14 }}>
+                <span className="pill-badge pill-red">{t('purchases.invoices.statuses.CANCELLED')}</span>
+                <span>{t('invoices.cancellationDetails')}</span>
+              </div>
+              {ci?.reversal_entry_id && onOpenJournalEntry && (
+                <button
+                  type="button"
+                  className="pill-doc"
+                  style={{ border: 'none', cursor: 'pointer' }}
+                  onClick={() => onOpenJournalEntry(ci.reversal_entry_id!, ci.reversal_entry_number ?? undefined)}
+                >
+                  {t('invoices.reversalEntry')}: {ci.reversal_entry_number}
+                </button>
+              )}
+            </div>
+            <div style={{ display: 'flex', flexWrap: 'wrap', gap: 18, marginTop: 10, fontSize: 13 }}>
+              <span><strong>{t('invoices.cancelledBy')}:</strong> {ci?.cancelled_by || '—'}</span>
+              <span><strong>{t('invoices.cancelledAt')}:</strong> <span dir="ltr">{ci?.cancelled_at || '—'}</span></span>
+              {ci?.reason && <span><strong>{t('vouchers.reason')}:</strong> {ci.reason}</span>}
+            </div>
+          </div>
+        );
+      })()}
+
       {/* Metadata Card */}
       <div className="ref-card" style={{ marginBottom: 18 }}>
         <div className="meta-strip">
@@ -308,9 +355,29 @@ export const PurchaseInvoiceDetailView: React.FC<PurchaseInvoiceDetailViewProps>
             </div>
           </div>
 
-          <div className="ref-card">
-            <div className="ref-card-pad" style={{ borderBottom: '1px solid var(--ledar-border)', fontWeight: 700, color: '#0b2142' }}>
-              {t('purchases.invoices.paymentsTitle')}
+          <div className="ref-card" data-testid="purchase-invoice-linked-payments">
+            <div
+              className="ref-card-pad"
+              style={{
+                borderBottom: '1px solid var(--ledar-border)',
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'space-between',
+                gap: 10,
+              }}
+            >
+              <span style={{ fontWeight: 700, color: '#0b2142' }}>{t('purchases.invoices.paymentsTitle')}</span>
+              <span className="pill-badge pill-green" dir="ltr" data-testid="purchase-invoice-linked-payments-total">
+                {formatDecimalString(
+                  String(
+                    invoice.payments
+                      .filter((p) => (p as { status?: string }).status !== 'CANCELLED')
+                      .reduce((acc, p) => acc + Number(p.amount || 0), 0)
+                  ),
+                  true
+                )}{' '}
+                {invoice.currency}
+              </span>
             </div>
             <div className="table-wrap" style={{ marginTop: 0 }}>
               <table className="navy-table">
@@ -318,24 +385,47 @@ export const PurchaseInvoiceDetailView: React.FC<PurchaseInvoiceDetailViewProps>
                   <tr>
                     <th>{t('purchases.payments.number')}</th>
                     <th>{t('purchases.invoices.date')}</th>
+                    <th>{t('treasury.cashAccount')}</th>
                     <th>{t('purchases.payments.amount')}</th>
                     <th>{t('inventory.movements.journalEntry')}</th>
                   </tr>
                 </thead>
                 <tbody>
                   {invoice.payments.length === 0 ? (
-                    <tr><td colSpan={4} style={{ textAlign: 'center', color: 'var(--ledar-muted)' }}>{t('common.noData')}</td></tr>
+                    <tr><td colSpan={5} style={{ textAlign: 'center', color: 'var(--ledar-muted)' }}>{t('common.noData')}</td></tr>
                   ) : (
-                    invoice.payments.map((p) => (
-                      <tr key={p.id}>
-                        <td><span className="pill-doc" dir="ltr">{p.payment_number}</span></td>
-                        <td dir="ltr">{p.payment_date}</td>
-                        <td dir="ltr" className="num-cell" style={{ color: '#059669', fontWeight: 700 }}>
-                          {formatDecimalString(p.amount, true)} {p.currency}
-                        </td>
-                        <td>{p.journal_entry_number ? <span className="pill-badge pill-green" dir="ltr">{p.journal_entry_number}</span> : '—'}</td>
-                      </tr>
-                    ))
+                    invoice.payments.map((p) => {
+                      const ext = p as {
+                        cash_account_name?: string;
+                        journal_entry_id?: string | null;
+                      };
+                      return (
+                        <tr key={p.id}>
+                          <td><span className="pill-doc" dir="ltr">{p.payment_number}</span></td>
+                          <td dir="ltr">{p.payment_date}</td>
+                          <td>{ext.cash_account_name || '—'}</td>
+                          <td dir="ltr" className="num-cell" style={{ color: '#059669', fontWeight: 700 }}>
+                            {formatDecimalString(p.amount, true)} {p.currency}
+                          </td>
+                          <td>
+                            {ext.journal_entry_id && onOpenJournalEntry ? (
+                              <button
+                                type="button"
+                                className="pill-doc"
+                                style={{ border: 'none', cursor: 'pointer' }}
+                                onClick={() => onOpenJournalEntry(ext.journal_entry_id!, p.journal_entry_number ?? undefined)}
+                              >
+                                {p.journal_entry_number}
+                              </button>
+                            ) : p.journal_entry_number ? (
+                              <span className="pill-badge pill-green" dir="ltr">{p.journal_entry_number}</span>
+                            ) : (
+                              '—'
+                            )}
+                          </td>
+                        </tr>
+                      );
+                    })
                   )}
                 </tbody>
               </table>

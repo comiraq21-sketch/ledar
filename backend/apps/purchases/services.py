@@ -373,17 +373,73 @@ class PurchaseInvoiceService:
             }
             for r in inv.returns.select_related("journal_entry").all()
         ]
+        from apps.treasury.models import TreasuryVoucher
         payments_list = [
             {
                 "id": str(p.id),
+                "source": "SUPPLIER_PAYMENT",
                 "payment_number": p.payment_number,
                 "payment_date": p.payment_date.isoformat(),
                 "amount": str(p.amount),
                 "currency": p.currency,
+                "cash_account_name": "الصندوق الرئيسي",
+                "status": "POSTED",
+                "notes": p.notes or "",
+                "journal_entry_id": str(p.journal_entry_id) if p.journal_entry_id else None,
                 "journal_entry_number": p.journal_entry.entry_number if p.journal_entry else None,
             }
-            for p in inv.payments.select_related("journal_entry").all()
+            for p in inv.payments.select_related("journal_entry").order_by("payment_date", "created_at")
         ]
+        for tv in (
+            TreasuryVoucher.objects.filter(
+                company_id=inv.company_id,
+                voucher_type=TreasuryVoucher.VoucherType.PAYMENT,
+                purchase_invoice=inv,
+            )
+            .select_related("cash_account", "journal_entry")
+            .order_by("voucher_date", "created_at")
+        ):
+            payments_list.append(
+                {
+                    "id": str(tv.id),
+                    "source": "TREASURY_PAYMENT",
+                    "payment_number": tv.voucher_number,
+                    "payment_date": tv.voucher_date.isoformat(),
+                    "amount": str(tv.amount),
+                    "currency": tv.currency,
+                    "cash_account_name": tv.cash_account.name if tv.cash_account else "الصندوق",
+                    "status": tv.status,
+                    "notes": tv.description or "",
+                    "journal_entry_id": str(tv.journal_entry_id) if tv.journal_entry_id else None,
+                    "journal_entry_number": tv.journal_entry.entry_number if tv.journal_entry else None,
+                }
+            )
+
+        cancellation_info = None
+        if inv.status == PurchaseInvoice.Status.CANCELLED:
+            log = (
+                AuditLog.objects.filter(
+                    company_id=inv.company_id,
+                    action=AuditLog.Action.PURCHASE_CANCELLED,
+                )
+                .filter(
+                    Q(target_id=str(inv.id))
+                    | Q(target_id=inv.invoice_number)
+                    | Q(metadata__invoice_number=inv.invoice_number)
+                )
+                .select_related("actor")
+                .order_by("-created_at")
+                .first()
+            )
+            rev = getattr(inv.journal_entry, "reversal_entry", None) if inv.journal_entry_id else None
+            meta = log.metadata if log and isinstance(log.metadata, dict) else {}
+            cancellation_info = {
+                "cancelled_by": log.actor.full_name if log and log.actor else (inv.created_by.full_name if inv.created_by else "—"),
+                "cancelled_at": log.created_at.strftime("%Y-%m-%d %H:%M") if log else inv.updated_at.strftime("%Y-%m-%d %H:%M"),
+                "reason": meta.get("reason") or inv.notes or "",
+                "reversal_entry_id": str(rev.id) if rev else None,
+                "reversal_entry_number": rev.entry_number if rev else None,
+            }
 
         from apps.contacts.models import AdjustmentVoucher
         adj_vouchers_list = [
@@ -407,6 +463,7 @@ class PurchaseInvoiceService:
 
         data = PurchaseInvoiceService._serialize_summary(inv)
         data["adjustment_vouchers"] = adj_vouchers_list
+        data["cancellation_info"] = cancellation_info
         data["lines"] = lines_data
         data["movements"] = movements
         data["returns"] = returns_list

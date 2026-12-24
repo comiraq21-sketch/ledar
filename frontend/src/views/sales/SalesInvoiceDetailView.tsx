@@ -174,6 +174,53 @@ export const SalesInvoiceDetailView: React.FC<SalesInvoiceDetailViewProps> = ({
         </div>
       </div>
 
+      {/* Cancellation Details Banner (read-only) */}
+      {invoice.status === 'CANCELLED' && (() => {
+        const ci = (invoice as SalesInvoiceItem & {
+          cancellation_info?: {
+            cancelled_by: string;
+            cancelled_at: string;
+            reason: string;
+            reversal_entry_id?: string | null;
+            reversal_entry_number?: string | null;
+          } | null;
+        }).cancellation_info;
+        return (
+          <div
+            className="ref-card ref-card-pad"
+            style={{
+              marginBottom: 16,
+              border: '1px solid #fecaca',
+              background: '#fef2f2',
+              color: '#991b1b',
+            }}
+            data-testid="sales-invoice-cancellation-banner"
+          >
+            <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: 10 }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: 8, fontWeight: 800, fontSize: 14 }}>
+                <span className="pill-badge pill-red">{t('sales.invoices.statuses.CANCELLED')}</span>
+                <span>{t('invoices.cancellationDetails')}</span>
+              </div>
+              {ci?.reversal_entry_id && onOpenJournalEntry && (
+                <button
+                  type="button"
+                  className="pill-doc"
+                  style={{ border: 'none', cursor: 'pointer' }}
+                  onClick={() => onOpenJournalEntry(ci.reversal_entry_id!, ci.reversal_entry_number ?? undefined)}
+                >
+                  {t('invoices.reversalEntry')}: {ci.reversal_entry_number}
+                </button>
+              )}
+            </div>
+            <div style={{ display: 'flex', flexWrap: 'wrap', gap: 18, marginTop: 10, fontSize: 13 }}>
+              <span><strong>{t('invoices.cancelledBy')}:</strong> {ci?.cancelled_by || '—'}</span>
+              <span><strong>{t('invoices.cancelledAt')}:</strong> <span dir="ltr">{ci?.cancelled_at || '—'}</span></span>
+              {ci?.reason && <span><strong>{t('vouchers.reason')}:</strong> {ci.reason}</span>}
+            </div>
+          </div>
+        );
+      })()}
+
       {error && <div className="alert alert-error" style={{ marginBottom: 14 }}>{error}</div>}
 
       {/* Metadata Card */}
@@ -302,6 +349,93 @@ export const SalesInvoiceDetailView: React.FC<SalesInvoiceDetailViewProps> = ({
           </div>
         </div>
       )}
+
+      {/* Linked Customer Receipts & Treasury Receipt Vouchers */}
+      {canViewPrices && (() => {
+        const linkedReceipts = ((invoice as SalesInvoiceItem & {
+          linked_receipts?: Array<{
+            id: string;
+            source: string;
+            number: string;
+            date: string;
+            amount: string;
+            currency: string;
+            cash_account_name: string;
+            status: string;
+            notes: string;
+            journal_entry_id?: string | null;
+            journal_entry_number?: string | null;
+          }>;
+        }).linked_receipts ?? []);
+        if (linkedReceipts.length === 0) return null;
+        const linkedSum = linkedReceipts
+          .filter((r) => r.status !== 'CANCELLED')
+          .reduce((acc, r) => acc + Number(r.amount || 0), 0);
+        return (
+          <div className="ref-card" style={{ marginBottom: 18 }} data-testid="sales-invoice-linked-receipts">
+            <div
+              className="ref-card-pad"
+              style={{
+                borderBottom: '1px solid var(--ledar-border)',
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'space-between',
+                gap: 12,
+              }}
+            >
+              <span style={{ fontWeight: 800, color: '#0b2142' }}>{t('invoices.linkedReceiptsTitle')}</span>
+              <span className="pill-badge pill-green" dir="ltr" data-testid="sales-invoice-linked-receipts-total">
+                {formatDecimalString(String(linkedSum), true)} {invoice.currency}
+              </span>
+            </div>
+            <div className="table-wrap" style={{ marginTop: 0 }}>
+              <table className="navy-table">
+                <thead>
+                  <tr>
+                    <th>{t('treasury.voucherNumber')}</th>
+                    <th>{t('accounting.entry.date')}</th>
+                    <th>{t('treasury.cashAccount')}</th>
+                    <th>{t('treasury.amount')}</th>
+                    <th>{t('accounting.entry.status')}</th>
+                    <th>{t('vouchers.journalEntry')}</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {linkedReceipts.map((r) => (
+                    <tr key={r.id}>
+                      <td><span className="pill-doc" dir="ltr">{r.number}</span></td>
+                      <td dir="ltr">{r.date}</td>
+                      <td>{r.cash_account_name}</td>
+                      <td dir="ltr" className="num-cell" style={{ fontWeight: 700, color: '#059669' }}>
+                        {formatDecimalString(r.amount, true)} {r.currency}
+                      </td>
+                      <td>
+                        <span className={`pill-badge ${r.status === 'CANCELLED' ? 'pill-red' : 'pill-green'}`}>
+                          {t(`sales.invoices.statuses.${r.status === 'CANCELLED' ? 'CANCELLED' : 'POSTED'}`)}
+                        </span>
+                      </td>
+                      <td>
+                        {r.journal_entry_id && onOpenJournalEntry ? (
+                          <button
+                            type="button"
+                            className="pill-doc"
+                            style={{ border: 'none', cursor: 'pointer' }}
+                            onClick={() => onOpenJournalEntry(r.journal_entry_id!, r.journal_entry_number ?? undefined)}
+                          >
+                            {r.journal_entry_number}
+                          </button>
+                        ) : (
+                          r.journal_entry_number || '—'
+                        )}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        );
+      })()}
 
       {/* Totals KPI Cards */}
       {canViewPrices && (

@@ -1,3 +1,4 @@
+from django.db import models
 from rest_framework import serializers
 from apps.core.permissions import membership_has_permission
 from apps.sales.models import (
@@ -167,6 +168,96 @@ class SalesInvoiceOutputSerializer(serializers.ModelSerializer):
     created_by_name = serializers.CharField(source="created_by.full_name", read_only=True)
     lines = SalesInvoiceLineOutputSerializer(many=True, read_only=True)
     adjustment_vouchers = serializers.SerializerMethodField()
+    linked_receipts = serializers.SerializerMethodField()
+    cancellation_info = serializers.SerializerMethodField()
+
+    def get_linked_receipts(self, obj):
+        from apps.treasury.models import TreasuryVoucher
+        items = []
+        for r in obj.receipts.select_related("journal_entry").order_by("receipt_date", "created_at"):
+            items.append(
+                {
+                    "id": str(r.id),
+                    "source": "CUSTOMER_RECEIPT",
+                    "number": r.receipt_number,
+                    "date": r.receipt_date.isoformat(),
+                    "amount": str(r.amount),
+                    "currency": r.currency,
+                    "cash_account_name": obj.cash_account.name if obj.cash_account_id else "الصندوق الرئيسي",
+                    "status": "POSTED",
+                    "notes": r.notes or "",
+                    "journal_entry_id": str(r.journal_entry_id) if r.journal_entry_id else None,
+                    "journal_entry_number": r.journal_entry.entry_number if r.journal_entry else None,
+                }
+            )
+        tv_qs = (
+            TreasuryVoucher.objects.filter(
+                company_id=obj.company_id,
+                voucher_type=TreasuryVoucher.VoucherType.RECEIPT,
+                sales_invoice=obj,
+            )
+            .select_related("cash_account", "journal_entry")
+            .order_by("voucher_date", "created_at")
+        )
+        for tv in tv_qs:
+            items.append(
+                {
+                    "id": str(tv.id),
+                    "source": "TREASURY_RECEIPT",
+                    "number": tv.voucher_number,
+                    "date": tv.voucher_date.isoformat(),
+                    "amount": str(tv.amount),
+                    "currency": tv.currency,
+                    "cash_account_name": tv.cash_account.name if tv.cash_account else "الصندوق",
+                    "status": tv.status,
+                    "notes": tv.description or "",
+                    "journal_entry_id": str(tv.journal_entry_id) if tv.journal_entry_id else None,
+                    "journal_entry_number": tv.journal_entry.entry_number if tv.journal_entry else None,
+                }
+            )
+        return items
+
+    def get_cancellation_info(self, obj):
+        if obj.status != SalesInvoice.Status.CANCELLED:
+            return None
+        from apps.audit.models import AuditLog
+        log = (
+            AuditLog.objects.filter(
+                company_id=obj.company_id,
+                action=AuditLog.Action.SALE_CANCELLED,
+            )
+            .filter(
+                models.Q(target_id=str(obj.id))
+                | models.Q(target_id=obj.invoice_number)
+                | models.Q(metadata__invoice_number=obj.invoice_number)
+            )
+            .select_related("actor")
+            .order_by("-created_at")
+            .first()
+        )
+        reversal_id = None
+        reversal_num = None
+        if obj.journal_entry_id:
+            rev = getattr(obj.journal_entry, "reversal_entry", None)
+            if rev:
+                reversal_id = str(rev.id)
+                reversal_num = rev.entry_number
+        meta = (log.metadata if log and isinstance(log.metadata, dict) else {})
+        return {
+            "cancelled_by": (
+                log.actor.full_name
+                if log and log.actor
+                else (obj.created_by.full_name if obj.created_by else "—")
+            ),
+            "cancelled_at": (
+                log.created_at.strftime("%Y-%m-%d %H:%M")
+                if log
+                else obj.updated_at.strftime("%Y-%m-%d %H:%M")
+            ),
+            "reason": meta.get("reason") or obj.notes or "",
+            "reversal_entry_id": reversal_id,
+            "reversal_entry_number": reversal_num,
+        }
 
     def get_adjustment_vouchers(self, obj):
         from apps.contacts.models import AdjustmentVoucher
@@ -241,6 +332,8 @@ class SalesInvoiceOutputSerializer(serializers.ModelSerializer):
             "created_at",
             "lines",
             "adjustment_vouchers",
+            "linked_receipts",
+            "cancellation_info",
         ]
 
     def to_representation(self, instance):

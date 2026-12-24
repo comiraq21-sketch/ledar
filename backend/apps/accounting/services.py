@@ -41,7 +41,7 @@ DEFAULT_CHART_SPEC = [
     ("5102", "تكلفة المبيعات", "5000", Account.AccountType.EXPENSE, Account.NormalBalance.DEBIT, True, "COGS"),
     ("5103", "المصروفات", "5000", Account.AccountType.EXPENSE, Account.NormalBalance.DEBIT, True, "EXPENSES"),
     ("5104", "فروقات أسعار الصرف", "5000", Account.AccountType.EXPENSE, Account.NormalBalance.DEBIT, True, "FX_DIFF"),
-    ("5105", "عجز/زيادة المخزون", "5000", Account.AccountType.EXPENSE, Account.NormalBalance.DEBIT, True, "INVENTORY_VARIANCE"),
+    ("5106", "عجز/زيادة المخزون", "5000", Account.AccountType.EXPENSE, Account.NormalBalance.DEBIT, True, "INVENTORY_VARIANCE"),
 ]
 
 

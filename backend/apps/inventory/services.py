@@ -1314,7 +1314,7 @@ class InventoryMovementService:
             company=company,
             system_code="INVENTORY_VARIANCE",
             defaults={
-                "code": "5105",
+                "code": "5106",
                 "name": "عجز/زيادة المخزون",
                 "parent": exp_root,
                 "account_type": Account.AccountType.EXPENSE,

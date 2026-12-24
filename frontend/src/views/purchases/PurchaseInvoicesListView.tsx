@@ -43,7 +43,7 @@ export const PurchaseInvoicesListView: React.FC<PurchaseInvoicesListViewProps> =
 
   const [data, setData] = useState<PurchaseInvoicesListResponse | null>(null);
   const [search, setSearch] = useState('');
-  const [statusFilter, setStatusFilter] = useState('');
+  const [statusFilter, setStatusFilter] = useState('ACTIVE');
   const [dateFrom, setDateFrom] = useState('');
   const [dateTo, setDateTo] = useState('');
   const [advOpen, setAdvOpen] = useState(false);
@@ -60,7 +60,9 @@ export const PurchaseInvoicesListView: React.FC<PurchaseInvoicesListViewProps> =
     try {
       const qs = new URLSearchParams();
       if (search.trim()) qs.set('search', search.trim());
-      if (statusFilter) qs.set('status', statusFilter);
+      if (statusFilter && statusFilter !== 'ACTIVE' && statusFilter !== 'ALL') {
+        qs.set('status', statusFilter);
+      }
       if (dateFrom) qs.set('date_from', dateFrom);
       if (dateTo) qs.set('date_to', dateTo);
       const qstr = qs.toString();
@@ -148,7 +150,7 @@ export const PurchaseInvoicesListView: React.FC<PurchaseInvoicesListViewProps> =
   const activeAdvCount = [
     dateFrom,
     dateTo,
-    statusFilter,
+    statusFilter && statusFilter !== 'ACTIVE' ? statusFilter : '',
     currencyFilter !== 'ALL' ? currencyFilter : '',
     paymentFilter !== 'ALL' ? paymentFilter : '',
     minAmount,
@@ -157,6 +159,7 @@ export const PurchaseInvoicesListView: React.FC<PurchaseInvoicesListViewProps> =
 
   const displayedInvoices = useMemo(() => {
     return (data?.invoices ?? []).filter((inv) => {
+      if (statusFilter === 'ACTIVE' && inv.status === 'CANCELLED') return false;
       if (currencyFilter !== 'ALL' && inv.currency !== currencyFilter) return false;
       const rem = Number(inv.remaining_amount ?? 0);
       if (paymentFilter === 'PAID' && rem > 0) return false;
@@ -166,7 +169,7 @@ export const PurchaseInvoicesListView: React.FC<PurchaseInvoicesListViewProps> =
       if (maxAmount !== '' && tot > Number(maxAmount)) return false;
       return true;
     });
-  }, [data, currencyFilter, paymentFilter, minAmount, maxAmount]);
+  }, [data, statusFilter, currencyFilter, paymentFilter, minAmount, maxAmount]);
 
   const applyDatePreset = (preset: 'today' | 'week' | 'month' | 'year') => {
     const today = new Date();
@@ -213,6 +216,31 @@ export const PurchaseInvoicesListView: React.FC<PurchaseInvoicesListViewProps> =
               data-testid="purchase-invoices-search"
             />
           </div>
+          <select
+            className="select"
+            style={{ width: 'auto' }}
+            value={statusFilter}
+            onChange={(e) => setStatusFilter(e.target.value)}
+            data-testid="purchase-invoices-status-filter"
+          >
+            <option value="ACTIVE">{t('sales.invoices.filterActive')}</option>
+            <option value="ALL">{t('common.all')}</option>
+            <option value="DRAFT">{t('purchases.invoices.statuses.DRAFT')}</option>
+            <option value="POSTED">{t('purchases.invoices.statuses.POSTED')}</option>
+            <option value="PARTIALLY_RETURNED">{t('purchases.invoices.statuses.PARTIALLY_RETURNED')}</option>
+            <option value="RETURNED">{t('purchases.invoices.statuses.RETURNED')}</option>
+            <option value="CANCELLED">{t('purchases.invoices.statuses.CANCELLED')}</option>
+          </select>
+          {((data?.invoices ?? []).filter((i) => i.status === 'CANCELLED').length > 0 && statusFilter !== 'CANCELLED') && (
+            <button
+              type="button"
+              className="pill-badge pill-red"
+              style={{ border: '1px solid #fecaca', cursor: 'pointer', padding: '6px 10px', fontSize: 12 }}
+              onClick={() => setStatusFilter('CANCELLED')}
+            >
+              {t('purchases.invoices.statuses.CANCELLED')} ({(data?.invoices ?? []).filter((i) => i.status === 'CANCELLED').length})
+            </button>
+          )}
           <button
             type="button"
             className={`adv-search-btn ${advOpen || activeAdvCount > 0 ? 'active' : ''}`}

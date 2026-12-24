@@ -392,7 +392,7 @@ class ReportsService:
             expense_breakdown.append(
                 {
                     "category_id": "INVENTORY_VARIANCE",
-                    "category_name": "عجز/زيادة المخزون (5105)",
+                    "category_name": "عجز/زيادة المخزون (5106)",
                     "amount": _q2(inventory_variance_gl),
                     "account_id": inv_var_acc_id or expenses_acc_id,
                 }
@@ -1020,7 +1020,7 @@ class ReportsService:
                     continue
                 is_var = ln.account.system_code == "INVENTORY_VARIANCE"
                 cid = "INVENTORY_VARIANCE" if is_var else "GL_OTHER"
-                cname = "عجز/زيادة المخزون (5105)" if is_var else "مصروفات وتسويات أخرى (قيود)"
+                cname = "عجز/زيادة المخزون (5106)" if is_var else "مصروفات وتسويات أخرى (قيود)"
                 if expense_category_id and str(expense_category_id) != cid:
                     continue
                 if cid not in by_cat:

@@ -328,6 +328,7 @@ export const QuotationsView: React.FC<{
   const canManage = hasPermission('sales.manage');
 
   const [quotations, setQuotations] = useState<QuotationItem[]>([]);
+  const [statusFilter, setStatusFilter] = useState<'ACTIVE' | 'ALL' | 'OPEN' | 'CONVERTED' | 'CANCELLED'>('ACTIVE');
   const [catalog, setCatalog] = useState<SalesCatalogResponse | null>(null);
   const [knownCustomers, setKnownCustomers] = useState<string[]>([]);
   const [customerName, setCustomerName] = useState('');
@@ -592,6 +593,19 @@ export const QuotationsView: React.FC<{
             }
             testIdPrefix="quotations"
           />
+          <select
+            className="select"
+            style={{ width: 'auto' }}
+            value={statusFilter}
+            onChange={(e) => setStatusFilter(e.target.value as 'ACTIVE' | 'ALL' | 'OPEN' | 'CONVERTED' | 'CANCELLED')}
+            data-testid="quotations-status-filter"
+          >
+            <option value="ACTIVE">{t('sales.invoices.filterActive')}</option>
+            <option value="ALL">{t('common.all')}</option>
+            <option value="OPEN">{t('sales.quotations.statuses.OPEN')}</option>
+            <option value="CONVERTED">{t('sales.quotations.statuses.CONVERTED')}</option>
+            <option value="CANCELLED">{t('sales.quotations.statuses.CANCELLED')}</option>
+          </select>
         </div>
         <div className="table-wrap" style={{ marginTop: 0 }}>
           <table className="navy-table">
@@ -606,7 +620,13 @@ export const QuotationsView: React.FC<{
               </tr>
             </thead>
             <tbody>
-              {quotations.map((q) => (
+              {quotations
+                .filter((q) => {
+                  if (statusFilter === 'ACTIVE') return q.status !== 'CANCELLED';
+                  if (statusFilter === 'ALL') return true;
+                  return q.status === statusFilter;
+                })
+                .map((q) => (
                 <tr key={q.id}>
                   <td><span className="pill-doc" dir="ltr">{q.quotation_number}</span></td>
                   <td dir="ltr">{q.quotation_date}</td>

@@ -527,7 +527,7 @@ class TreasuryVoucherService:
                         "purchase_invoice_id": None,
                         "purchase_invoice_number": None,
                         "expense_category_id": "INVENTORY_VARIANCE" if is_var else "GL_OTHER",
-                        "expense_category_name": "عجز/زيادة المخزون (5105)" if is_var else "مصروفات وتسويات أخرى (قيود)",
+                        "expense_category_name": "عجز/زيادة المخزون (5106)" if is_var else "مصروفات وتسويات أخرى (قيود)",
                         "currency": ln.entry.currency,
                         "exchange_rate": str(ln.entry.exchange_rate),
                         "amount": str(net_amt.quantize(TWO_PLACES)),
