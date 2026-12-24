@@ -1493,6 +1493,10 @@
     "draftInvoiceNumber": "ڕەشنووسی پسوڵە",
     "customerCreatedToast": "کڕیار «{{name}}» زیادکرا و بۆ پسوڵەکە هەڵبژێردرا.",
     "productCreatedToast": "بەرهەمە نوێیەکە زیادکرا و لیستەکە نوێکرایەوە.",
-    "expenseCreatedToast": "خەرجی زیادە بە پسوڵەی {{number}} تۆمارکرا."
+    "expenseCreatedToast": "خەرجی زیادە بە پسوڵەی {{number}} تۆمارکرا.",
+    "addSupplierBtn": "دابینکەری نوێ",
+    "addSupplierTitle": "زیادکردنی دابینکەری نوێ",
+    "saveSupplier": "پاشەکەوت و هەڵبژاردنی دابینکەر",
+    "supplierCreatedToast": "دابینکەر بە سەرکەوتوویی دروستکرا و هەڵبژێردرا."
   }
 }

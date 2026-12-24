@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { CheckCircle2, Minus, Plus, Save, Trash2 } from 'lucide-react';
+import { CheckCircle2, Minus, PackagePlus, Plus, Receipt, Save, ShoppingBag, Trash2, UserPlus } from 'lucide-react';
 import { ApiError, apiRequest } from '../../api/client';
 import type { PurchaseCatalogResponse, PurchaseInvoiceDetail } from '../../api/types';
 import { SearchCombobox } from '../../components/SearchCombobox';
@@ -7,6 +7,7 @@ import { ProductThumbnail } from '../../components/ProductThumbnail';
 import { useAuth } from '../../context/AuthContext';
 import { useI18n } from '../../i18n/I18nContext';
 import { formatDecimalString } from '../accounting/formatters';
+import { QuickAddCustomerModal, QuickAddExpenseModal, QuickAddProductModal } from '../sales/SalesInvoiceQuickModals';
 
 interface NewPurchaseInvoiceViewProps {
   onCreated: (invoice: PurchaseInvoiceDetail) => void;
@@ -41,7 +42,13 @@ export const NewPurchaseInvoiceView: React.FC<NewPurchaseInvoiceViewProps> = ({
   onDirtyChange,
 }) => {
   const { t } = useI18n();
-  const { session } = useAuth();
+  const { session, hasPermission } = useAuth();
+  const canAddSupplier = hasPermission('contacts.manage');
+  const canAddProduct = hasPermission('inventory.manage');
+  const canAddExpense = hasPermission('treasury.manage') || hasPermission('treasury.receipt');
+  const [quickModal, setQuickModal] = useState<'supplier' | 'product' | 'expense' | null>(null);
+  const [quickToast, setQuickToast] = useState<string | null>(null);
+  const [recordedExpenses, setRecordedExpenses] = useState<Array<{ voucher_number: string; amount: string; currency: string; description: string }>>([]);
   const onDirtyRef = useRef(onDirtyChange);
   onDirtyRef.current = onDirtyChange;
 
@@ -225,15 +232,53 @@ export const NewPurchaseInvoiceView: React.FC<NewPurchaseInvoiceViewProps> = ({
   if (loading) return <div className="ref-card ref-card-pad">{t('common.loading')}</div>;
 
   return (
-    <div data-testid="new-purchase-invoice-view">
-      <div className="ref-page-header">
-        <div>
-          <h1 className="ref-page-title">{t('purchases.invoices.newInvoice')}</h1>
-          <p className="ref-page-subtitle">
-            {catalog?.branch.name} — {catalog?.warehouse.name}
-          </p>
+    <div className="sales-pro-view" data-testid="new-purchase-invoice-view">
+      <div className="sales-pro-hero">
+        <div className="sales-pro-hero-start">
+          <span className="sales-pro-icon-box" style={{ backgroundColor: '#d97706' }}>
+            <ShoppingBag size={20} />
+          </span>
+          <div>
+            <h1 className="ref-page-title">{t('purchases.invoices.newInvoice')}</h1>
+            <p className="card-subtitle">
+              {catalog?.branch.name} — {catalog?.warehouse.name}
+            </p>
+          </div>
         </div>
         <div className="ref-toolbar">
+          {canAddSupplier && (
+            <button
+              type="button"
+              className="adv-search-btn"
+              onClick={() => setQuickModal('supplier')}
+              data-testid="quick-add-supplier-btn"
+            >
+              <UserPlus size={15} />
+              <span>{t('salesQuick.addSupplierBtn')}</span>
+            </button>
+          )}
+          {canAddProduct && (
+            <button
+              type="button"
+              className="adv-search-btn"
+              onClick={() => setQuickModal('product')}
+              data-testid="purchase-quick-add-product-btn"
+            >
+              <PackagePlus size={15} />
+              <span>{t('salesQuick.addProductBtn')}</span>
+            </button>
+          )}
+          {canAddExpense && (
+            <button
+              type="button"
+              className="adv-search-btn"
+              onClick={() => setQuickModal('expense')}
+              data-testid="purchase-quick-add-expense-btn"
+            >
+              <Receipt size={15} />
+              <span>{t('salesQuick.addExpenseBtn')}</span>
+            </button>
+          )}
           <button
             type="button"
             className="btn-ref-outline"
@@ -257,6 +302,13 @@ export const NewPurchaseInvoiceView: React.FC<NewPurchaseInvoiceViewProps> = ({
       </div>
 
       {error && <div className="alert alert-error" style={{ marginBottom: 14 }}>{error}</div>}
+      {quickToast && <div className="alert alert-success" style={{ marginBottom: 14 }}>{quickToast}</div>}
+      {recordedExpenses.length > 0 && (
+        <div className="alert alert-gold" style={{ marginBottom: 14, fontSize: 13 }}>
+          <strong>{t('salesQuick.recordedExpenses')}:</strong>{' '}
+          {recordedExpenses.map((ex) => `${ex.voucher_number} (${formatDecimalString(ex.amount, true)} ${ex.currency})`).join(' · ')}
+        </div>
+      )}
       {supplierCreditError && (
         <div className="alert alert-error" style={{ marginBottom: 14 }} data-testid="purchase-credit-guard-error">
           {supplierCreditError}
@@ -530,6 +582,44 @@ export const NewPurchaseInvoiceView: React.FC<NewPurchaseInvoiceViewProps> = ({
           </div>
         </div>
       </div>
+
+      {quickModal === 'supplier' && (
+        <QuickAddCustomerModal
+          contactType="SUPPLIER"
+          onClose={() => setQuickModal(null)}
+          onCreated={(createdName) => {
+            setQuickModal(null);
+            setSupplierName(createdName);
+            setQuickToast(t('salesQuick.supplierCreatedToast', { name: createdName }));
+            void loadCatalog();
+          }}
+        />
+      )}
+
+      {quickModal === 'product' && (
+        <QuickAddProductModal
+          warehouseId={catalog?.warehouse.id}
+          onClose={() => setQuickModal(null)}
+          onCreated={() => {
+            setQuickModal(null);
+            setQuickToast(t('salesQuick.productCreatedToast'));
+            void loadCatalog();
+          }}
+        />
+      )}
+
+      {quickModal === 'expense' && (
+        <QuickAddExpenseModal
+          defaultDate={invoiceDate}
+          customerName={supplierName.trim()}
+          onClose={() => setQuickModal(null)}
+          onCreated={(voucher) => {
+            setQuickModal(null);
+            setRecordedExpenses((prev) => [...prev, voucher]);
+            setQuickToast(t('salesQuick.expenseCreatedToast', { number: voucher.voucher_number }));
+          }}
+        />
+      )}
     </div>
   );
 };

@@ -1493,6 +1493,10 @@
     "draftInvoiceNumber": "مسودة فاتورة",
     "customerCreatedToast": "تمت إضافة العميل «{{name}}» وربطه بالنظام واختياره للفاتورة.",
     "productCreatedToast": "تمت إضافة المنتج الجديد وتحديث قائمة الأصناف بنجاح.",
-    "expenseCreatedToast": "تم تسجيل المصروف الإضافي بسند رقم {{number}} وترحيل قيده تلقائياً."
+    "expenseCreatedToast": "تم تسجيل المصروف الإضافي بسند رقم {{number}} وترحيل قيده تلقائياً.",
+    "addSupplierBtn": "مورد جديد",
+    "addSupplierTitle": "إضافة مورد جديد",
+    "saveSupplier": "حفظ واختيار المورد",
+    "supplierCreatedToast": "تم إنشاء المورد واختياره في الفاتورة بنجاح."
   }
 }

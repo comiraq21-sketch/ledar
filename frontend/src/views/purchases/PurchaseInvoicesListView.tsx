@@ -1,5 +1,5 @@
-import React, { useCallback, useEffect, useState } from 'react';
-import { Banknote, BookOpen, Copy, Eye, FileText, Plus, Printer, RotateCcw, Search, ShoppingBag, Trash2, Wallet, XCircle } from 'lucide-react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import { Banknote, BookOpen, Copy, Eye, FileText, Plus, Printer, RotateCcw, Search, ShoppingBag, SlidersHorizontal, Trash2, Wallet, XCircle } from 'lucide-react';
 import { ApiError, apiRequest } from '../../api/client';
 import type { PurchaseInvoiceDetail, PurchaseInvoiceSummary } from '../../api/types';
 import { ConfirmActionDialog, type ConfirmActionConfig } from '../../components/ConfirmActionDialog';
@@ -46,6 +46,11 @@ export const PurchaseInvoicesListView: React.FC<PurchaseInvoicesListViewProps> =
   const [statusFilter, setStatusFilter] = useState('');
   const [dateFrom, setDateFrom] = useState('');
   const [dateTo, setDateTo] = useState('');
+  const [advOpen, setAdvOpen] = useState(false);
+  const [currencyFilter, setCurrencyFilter] = useState<'ALL' | 'IQD' | 'USD'>('ALL');
+  const [paymentFilter, setPaymentFilter] = useState<'ALL' | 'PAID' | 'UNPAID'>('ALL');
+  const [minAmount, setMinAmount] = useState('');
+  const [maxAmount, setMaxAmount] = useState('');
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
@@ -140,14 +145,84 @@ export const PurchaseInvoicesListView: React.FC<PurchaseInvoicesListViewProps> =
     }
   };
 
+  const activeAdvCount = [
+    dateFrom,
+    dateTo,
+    statusFilter,
+    currencyFilter !== 'ALL' ? currencyFilter : '',
+    paymentFilter !== 'ALL' ? paymentFilter : '',
+    minAmount,
+    maxAmount,
+  ].filter(Boolean).length;
+
+  const displayedInvoices = useMemo(() => {
+    return (data?.invoices ?? []).filter((inv) => {
+      if (currencyFilter !== 'ALL' && inv.currency !== currencyFilter) return false;
+      const rem = Number(inv.remaining_amount ?? 0);
+      if (paymentFilter === 'PAID' && rem > 0) return false;
+      if (paymentFilter === 'UNPAID' && rem <= 0) return false;
+      const tot = Number(inv.total_amount ?? 0);
+      if (minAmount !== '' && tot < Number(minAmount)) return false;
+      if (maxAmount !== '' && tot > Number(maxAmount)) return false;
+      return true;
+    });
+  }, [data, currencyFilter, paymentFilter, minAmount, maxAmount]);
+
+  const applyDatePreset = (preset: 'today' | 'week' | 'month' | 'year') => {
+    const today = new Date();
+    const toStr = today.toISOString().slice(0, 10);
+    const from = new Date(today);
+    if (preset === 'week') from.setDate(today.getDate() - 7);
+    else if (preset === 'month') from.setDate(1);
+    else if (preset === 'year') { from.setMonth(0); from.setDate(1); }
+    setDateFrom(from.toISOString().slice(0, 10));
+    setDateTo(toStr);
+  };
+
+  const resetAdvanced = () => {
+    setDateFrom('');
+    setDateTo('');
+    setStatusFilter('');
+    setCurrencyFilter('ALL');
+    setPaymentFilter('ALL');
+    setMinAmount('');
+    setMaxAmount('');
+  };
+
   return (
-    <div data-testid="purchase-invoices-list-view">
-      <div className="ref-page-header">
-        <div>
-          <h1 className="ref-page-title">{t('purchases.invoices.title')}</h1>
-          <p className="ref-page-subtitle">{session?.active_company?.name}</p>
+    <div className="sales-pro-view" data-testid="purchase-invoices-list-view">
+      <div className="sales-pro-hero">
+        <div className="sales-pro-hero-start">
+          <span className="sales-pro-icon-box" style={{ backgroundColor: '#d97706' }}>
+            <ShoppingBag size={20} />
+          </span>
+          <div>
+            <h1 className="ref-page-title">{t('purchases.invoices.title')}</h1>
+            <p className="card-subtitle">{session?.active_company?.name}</p>
+          </div>
         </div>
         <div className="ref-toolbar">
+          <div className="topbar-search">
+            <Search size={15} className="topbar-search-icon" />
+            <input
+              type="text"
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+              placeholder={t('purchases.invoices.searchPlaceholder')}
+              style={{ width: 190, backgroundColor: '#ffffff' }}
+              data-testid="purchase-invoices-search"
+            />
+          </div>
+          <button
+            type="button"
+            className={`adv-search-btn ${advOpen || activeAdvCount > 0 ? 'active' : ''}`}
+            onClick={() => setAdvOpen((v) => !v)}
+            data-testid="purchase-invoices-adv-search-btn"
+          >
+            <SlidersHorizontal size={15} />
+            <span>{t('advSearch.button')}</span>
+            {activeAdvCount > 0 && <span className="adv-search-badge">{activeAdvCount}</span>}
+          </button>
           <TableToolbarActions
             onExportExcel={() => handleExport('excel')}
             onPrintPdf={() => handleExport('print')}
@@ -166,6 +241,70 @@ export const PurchaseInvoicesListView: React.FC<PurchaseInvoicesListViewProps> =
           )}
         </div>
       </div>
+
+      {advOpen && (
+        <div className="adv-search-panel" data-testid="purchase-invoices-adv-search-panel">
+          <div className="adv-search-header">
+            <span className="adv-search-title">
+              <SlidersHorizontal size={16} /> {t('advSearch.title')}
+            </span>
+            <div className="adv-presets-row">
+              <button type="button" className="adv-preset-chip" onClick={() => applyDatePreset('today')}>{t('advSearch.today')}</button>
+              <button type="button" className="adv-preset-chip" onClick={() => applyDatePreset('week')}>{t('advSearch.thisWeek')}</button>
+              <button type="button" className="adv-preset-chip" onClick={() => applyDatePreset('month')}>{t('advSearch.thisMonth')}</button>
+              <button type="button" className="adv-preset-chip" onClick={() => applyDatePreset('year')}>{t('advSearch.thisYear')}</button>
+              <button type="button" className="btn btn-secondary" style={{ fontSize: 12, padding: '4px 10px' }} onClick={resetAdvanced}>
+                <RotateCcw size={13} /> {t('advSearch.reset')}
+              </button>
+            </div>
+          </div>
+          <div className="adv-search-grid">
+            <div className="field">
+              <label className="field-label">{t('purchases.invoices.status')}</label>
+              <select className="select" value={statusFilter} onChange={(e) => setStatusFilter(e.target.value)}>
+                <option value="">{t('common.all')}</option>
+                <option value="POSTED">{t('purchases.invoices.statuses.POSTED')}</option>
+                <option value="DRAFT">{t('purchases.invoices.statuses.DRAFT')}</option>
+                <option value="PARTIALLY_RETURNED">{t('purchases.invoices.statuses.PARTIALLY_RETURNED')}</option>
+                <option value="RETURNED">{t('purchases.invoices.statuses.RETURNED')}</option>
+                <option value="CANCELLED">{t('purchases.invoices.statuses.CANCELLED')}</option>
+              </select>
+            </div>
+            <div className="field">
+              <label className="field-label">{t('purchases.common.dateFrom')}</label>
+              <input type="date" className="input" dir="ltr" value={dateFrom} onChange={(e) => setDateFrom(e.target.value)} />
+            </div>
+            <div className="field">
+              <label className="field-label">{t('purchases.common.dateTo')}</label>
+              <input type="date" className="input" dir="ltr" value={dateTo} onChange={(e) => setDateTo(e.target.value)} />
+            </div>
+            <div className="field">
+              <label className="field-label">{t('accounting.entry.currency')}</label>
+              <select className="select" value={currencyFilter} onChange={(e) => setCurrencyFilter(e.target.value as 'ALL' | 'IQD' | 'USD')}>
+                <option value="ALL">{t('common.all')}</option>
+                <option value="IQD">IQD</option>
+                <option value="USD">USD</option>
+              </select>
+            </div>
+            <div className="field">
+              <label className="field-label">{t('advSearch.paymentState')}</label>
+              <select className="select" value={paymentFilter} onChange={(e) => setPaymentFilter(e.target.value as 'ALL' | 'PAID' | 'UNPAID')}>
+                <option value="ALL">{t('common.all')}</option>
+                <option value="PAID">{t('advSearch.fullyPaid')}</option>
+                <option value="UNPAID">{t('advSearch.hasRemaining')}</option>
+              </select>
+            </div>
+            <div className="field">
+              <label className="field-label">{t('advSearch.minAmount')}</label>
+              <input type="number" className="input" dir="ltr" value={minAmount} onChange={(e) => setMinAmount(e.target.value)} placeholder="0" />
+            </div>
+            <div className="field">
+              <label className="field-label">{t('advSearch.maxAmount')}</label>
+              <input type="number" className="input" dir="ltr" value={maxAmount} onChange={(e) => setMaxAmount(e.target.value)} placeholder="∞" />
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* KPI Summary Cards */}
       <div className="kpi-grid-4" style={{ marginBottom: 18 }}>
@@ -221,45 +360,6 @@ export const PurchaseInvoicesListView: React.FC<PurchaseInvoicesListViewProps> =
         </div>
       </div>
 
-      {/* Filters Card */}
-      <div className="ref-card ref-card-pad" style={{ marginBottom: 18 }}>
-        <div className="form-grid" style={{ gridTemplateColumns: '2fr 1fr 1fr 1fr', alignItems: 'end' }}>
-          <div className="field" style={{ marginBottom: 0 }}>
-            <label>{t('purchases.common.search')}</label>
-            <div style={{ position: 'relative' }}>
-              <Search size={15} style={{ position: 'absolute', insetInlineStart: 10, top: '50%', transform: 'translateY(-50%)', color: '#64748b' }} />
-              <input
-                className="input"
-                style={{ paddingInlineStart: 32 }}
-                value={search}
-                onChange={(e) => setSearch(e.target.value)}
-                placeholder={t('purchases.invoices.searchPlaceholder')}
-                data-testid="purchase-invoices-search"
-              />
-            </div>
-          </div>
-          <div className="field" style={{ marginBottom: 0 }}>
-            <label>{t('purchases.invoices.status')}</label>
-            <select className="select" value={statusFilter} onChange={(e) => setStatusFilter(e.target.value)}>
-              <option value="">{t('common.all')}</option>
-              <option value="POSTED">{t('purchases.invoices.statuses.POSTED')}</option>
-              <option value="DRAFT">{t('purchases.invoices.statuses.DRAFT')}</option>
-              <option value="PARTIALLY_RETURNED">{t('purchases.invoices.statuses.PARTIALLY_RETURNED')}</option>
-              <option value="RETURNED">{t('purchases.invoices.statuses.RETURNED')}</option>
-              <option value="CANCELLED">{t('purchases.invoices.statuses.CANCELLED')}</option>
-            </select>
-          </div>
-          <div className="field" style={{ marginBottom: 0 }}>
-            <label>{t('purchases.common.dateFrom')}</label>
-            <input type="date" className="input" value={dateFrom} onChange={(e) => setDateFrom(e.target.value)} />
-          </div>
-          <div className="field" style={{ marginBottom: 0 }}>
-            <label>{t('purchases.common.dateTo')}</label>
-            <input type="date" className="input" value={dateTo} onChange={(e) => setDateTo(e.target.value)} />
-          </div>
-        </div>
-      </div>
-
       {error && <div className="alert alert-error" style={{ marginBottom: 14 }}>{error}</div>}
 
       {/* Table */}
@@ -282,16 +382,16 @@ export const PurchaseInvoicesListView: React.FC<PurchaseInvoicesListViewProps> =
             <tbody>
               {loading ? (
                 <tr>
-                  <td colSpan={8} style={{ textAlign: 'center', padding: 24 }}>{t('common.loading')}</td>
+                  <td colSpan={9} style={{ textAlign: 'center', padding: 24 }}>{t('common.loading')}</td>
                 </tr>
-              ) : (data?.invoices.length ?? 0) === 0 ? (
+              ) : displayedInvoices.length === 0 ? (
                 <tr>
-                  <td colSpan={8} style={{ textAlign: 'center', padding: 24, color: 'var(--ledar-muted)' }}>
+                  <td colSpan={9} style={{ textAlign: 'center', padding: 24, color: 'var(--ledar-muted)' }}>
                     {t('common.noData')}
                   </td>
                 </tr>
               ) : (
-                data!.invoices.map((inv) => (
+                displayedInvoices.map((inv) => (
                   <tr
                     key={inv.id}
                     onClick={() => onOpenInvoice(inv.id, inv.invoice_number)}

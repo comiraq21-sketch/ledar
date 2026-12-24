@@ -4,12 +4,18 @@ import { ApiError, apiRequest } from '../../api/client';
 import { useI18n } from '../../i18n/I18nContext';
 
 interface QuickCustomerModalProps {
+  contactType?: 'CUSTOMER' | 'SUPPLIER';
   onClose: () => void;
-  onCreated: (customerName: string) => void;
+  onCreated: (contactName: string) => void;
 }
 
-export const QuickAddCustomerModal: React.FC<QuickCustomerModalProps> = ({ onClose, onCreated }) => {
+export const QuickAddCustomerModal: React.FC<QuickCustomerModalProps> = ({
+  contactType = 'CUSTOMER',
+  onClose,
+  onCreated,
+}) => {
   const { t } = useI18n();
+  const isSupplier = contactType === 'SUPPLIER';
   const [name, setName] = useState('');
   const [phone, setPhone] = useState('');
   const [address, setAddress] = useState('');
@@ -26,7 +32,7 @@ export const QuickAddCustomerModal: React.FC<QuickCustomerModalProps> = ({ onClo
       const created = await apiRequest<{ name: string }>('/api/v1/contacts/', {
         method: 'POST',
         body: {
-          contact_type: 'CUSTOMER',
+          contact_type: contactType,
           name: name.trim(),
           phone: phone.trim(),
           address: address.trim(),
@@ -44,10 +50,11 @@ export const QuickAddCustomerModal: React.FC<QuickCustomerModalProps> = ({ onClo
 
   return (
     <div className="modal-backdrop">
-      <div className="modal-card" style={{ maxWidth: 520 }} data-testid="quick-add-customer-modal">
+      <div className="modal-card" style={{ maxWidth: 520 }} data-testid={isSupplier ? 'quick-add-supplier-modal' : 'quick-add-customer-modal'}>
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 14 }}>
           <h3 className="card-title" style={{ display: 'flex', alignItems: 'center', gap: 8, margin: 0 }}>
-            <UserPlus size={18} color="#0d9488" /> {t('salesQuick.addCustomerTitle')}
+            <UserPlus size={18} color={isSupplier ? '#d97706' : '#0d9488'} />{' '}
+            {isSupplier ? t('salesQuick.addSupplierTitle') : t('salesQuick.addCustomerTitle')}
           </h3>
           <button type="button" className="icon-btn" onClick={onClose} aria-label={t('common.close')}>
             <X size={16} />
@@ -80,7 +87,7 @@ export const QuickAddCustomerModal: React.FC<QuickCustomerModalProps> = ({ onClo
           <div style={{ display: 'flex', gap: 8, justifyContent: 'flex-end', marginTop: 6 }}>
             <button type="button" className="btn btn-secondary" onClick={onClose}>{t('common.cancel')}</button>
             <button type="submit" className="btn btn-primary" disabled={saving}>
-              {saving ? t('common.loading') : t('salesQuick.saveCustomer')}
+              {saving ? t('common.loading') : isSupplier ? t('salesQuick.saveSupplier') : t('salesQuick.saveCustomer')}
             </button>
           </div>
         </form>

@@ -285,7 +285,7 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
               ))}
             </select>
           )}
-          {kind === 'sales' && (
+          {(kind === 'sales' || kind === 'purchases') && (
             <button
               type="button"
               className={`adv-search-btn ${
@@ -295,7 +295,7 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
                   : ''
               }`}
               onClick={() => setSalesAdvOpen((v) => !v)}
-              data-testid="sales-report-adv-search-btn"
+              data-testid={`${kind}-report-adv-search-btn`}
             >
               <SlidersHorizontal size={15} />
               <span>{t('advSearch.button')}</span>
@@ -314,8 +314,8 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
         </div>
       </div>
 
-      {kind === 'sales' && salesAdvOpen && (
-        <div className="adv-search-panel" data-testid="sales-report-adv-search-panel">
+      {(kind === 'sales' || kind === 'purchases') && salesAdvOpen && (
+        <div className="adv-search-panel" data-testid={`${kind}-report-adv-search-panel`}>
           <div className="adv-search-header">
             <span className="adv-search-title">
               <SlidersHorizontal size={16} /> {t('advSearch.title')}
@@ -359,14 +359,16 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
             </div>
           </div>
           <div className="adv-search-grid">
-            <div className="field">
-              <label className="field-label">{t('advSearch.invoiceType')}</label>
-              <select className="select" value={salesPosFilter} onChange={(e) => setSalesPosFilter(e.target.value as 'ALL' | 'POS' | 'STANDARD')}>
-                <option value="ALL">{t('common.all')}</option>
-                <option value="STANDARD">{t('advSearch.standardInvoice')}</option>
-                <option value="POS">{t('advSearch.posInvoice')}</option>
-              </select>
-            </div>
+            {kind === 'sales' && (
+              <div className="field">
+                <label className="field-label">{t('advSearch.invoiceType')}</label>
+                <select className="select" value={salesPosFilter} onChange={(e) => setSalesPosFilter(e.target.value as 'ALL' | 'POS' | 'STANDARD')}>
+                  <option value="ALL">{t('common.all')}</option>
+                  <option value="STANDARD">{t('advSearch.standardInvoice')}</option>
+                  <option value="POS">{t('advSearch.posInvoice')}</option>
+                </select>
+              </div>
+            )}
             <div className="field">
               <label className="field-label">{t('advSearch.paymentState')}</label>
               <select className="select" value={salesPayFilter} onChange={(e) => setSalesPayFilter(e.target.value as 'ALL' | 'PAID' | 'UNPAID')}>
@@ -630,9 +632,10 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
                     // eslint-disable-next-line @typescript-eslint/no-explicit-any
                     data.invoices
                       .filter((inv: any) => {
-                        if (kind !== 'sales') return true;
-                        if (salesPosFilter === 'POS' && !inv.is_pos) return false;
-                        if (salesPosFilter === 'STANDARD' && inv.is_pos) return false;
+                        if (kind === 'sales') {
+                          if (salesPosFilter === 'POS' && !inv.is_pos) return false;
+                          if (salesPosFilter === 'STANDARD' && inv.is_pos) return false;
+                        }
                         const rem = Number(inv.remaining_amount ?? 0);
                         if (salesPayFilter === 'PAID' && rem > 0) return false;
                         if (salesPayFilter === 'UNPAID' && rem <= 0) return false;

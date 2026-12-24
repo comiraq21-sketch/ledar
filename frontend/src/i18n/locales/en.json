@@ -1493,6 +1493,10 @@
     "draftInvoiceNumber": "DRAFT INVOICE",
     "customerCreatedToast": "Customer \"{{name}}\" created and selected for this invoice.",
     "productCreatedToast": "New product created and added to catalog.",
-    "expenseCreatedToast": "Extra expense recorded with voucher {{number}}."
+    "expenseCreatedToast": "Extra expense recorded with voucher {{number}}.",
+    "addSupplierBtn": "New Supplier",
+    "addSupplierTitle": "Add New Supplier",
+    "saveSupplier": "Save & Select Supplier",
+    "supplierCreatedToast": "Supplier created and selected on invoice."
   }
 }

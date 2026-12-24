@@ -194,10 +194,15 @@ export const PurchaseReturnsView: React.FC<PurchasesSubViewProps> = ({
   };
 
   return (
-    <div data-testid="purchase-returns-view">
-      <div className="ref-page-header">
-        <div>
-          <h1 className="ref-page-title">{t('purchases.returns.title')}</h1>
+    <div className="sales-pro-view" data-testid="purchase-returns-view">
+      <div className="sales-pro-hero">
+        <div className="sales-pro-hero-start">
+          <span className="sales-pro-icon-box" style={{ backgroundColor: '#d97706' }}>
+            <RotateCcw size={20} />
+          </span>
+          <div>
+            <h1 className="ref-page-title">{t('purchases.returns.title')}</h1>
+          </div>
         </div>
         <div className="ref-toolbar">
           <TableToolbarActions
@@ -610,10 +615,15 @@ export const SupplierPaymentsView: React.FC<PurchasesSubViewProps> = ({
   };
 
   return (
-    <div data-testid="supplier-payments-view">
-      <div className="ref-page-header">
-        <div>
-          <h1 className="ref-page-title">{t('purchases.payments.title')}</h1>
+    <div className="sales-pro-view" data-testid="supplier-payments-view">
+      <div className="sales-pro-hero">
+        <div className="sales-pro-hero-start">
+          <span className="sales-pro-icon-box" style={{ backgroundColor: '#059669' }}>
+            <CheckCircle2 size={20} />
+          </span>
+          <div>
+            <h1 className="ref-page-title">{t('purchases.payments.title')}</h1>
+          </div>
         </div>
         <div className="ref-toolbar">
           <TableToolbarActions
