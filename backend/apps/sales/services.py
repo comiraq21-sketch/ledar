@@ -903,6 +903,34 @@ class SalesInvoiceService:
             ]
         )
 
+        # Auto-generate a numbered CustomerReceipt for the initial payment recorded on the invoice
+        # (linked to rev_je so there is NO duplicate GL entry, providing a complete paper trail).
+        if invoice.paid_amount > ZERO and not CustomerReceipt.objects.for_company(company).filter(invoice=invoice).exists():
+            rate = invoice.exchange_rate if invoice.currency == Currency.USD else Decimal("1")
+            paid_iqd = (invoice.paid_amount * rate).quantize(TWO_PLACES, rounding=ROUND_HALF_UP)
+            rcv_num = _next_seq(
+                model_cls=CustomerReceipt,
+                company=company,
+                field_name="receipt_number",
+                prefix=f"RCV-{invoice.invoice_date.year}-",
+            )
+            CustomerReceipt.objects.create(
+                company=company,
+                branch=invoice.branch,
+                receipt_number=rcv_num,
+                receipt_date=invoice.invoice_date,
+                invoice=invoice,
+                customer_name=invoice.customer_name,
+                currency=invoice.currency,
+                exchange_rate=invoice.exchange_rate,
+                amount=invoice.paid_amount,
+                amount_iqd=paid_iqd,
+                notes=f"سند قبض تلقائي للدفعة النقدية — {invoice.invoice_number}",
+                reference_key=f"INV-PAY-{invoice.invoice_number}",
+                journal_entry=rev_je,
+                created_by=actor,
+            )
+
         # Mark linked quotation as CONVERTED only upon posting so it can never be converted twice
         if invoice.quotation_id and invoice.quotation and invoice.quotation.status == Quotation.Status.OPEN:
             invoice.quotation.status = Quotation.Status.CONVERTED

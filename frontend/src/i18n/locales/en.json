@@ -630,7 +630,8 @@
         "RETURNED": "Returned",
         "CANCELLED": "Cancelled"
       },
-      "walkIn": "Walk-in Customer"
+      "walkIn": "Walk-in Customer",
+      "filterActive": "Active (Non-Cancelled)"
     },
     "pos": {
       "title": "POS Cashier — Fast Cash Sale",

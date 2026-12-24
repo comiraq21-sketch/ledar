@@ -1309,7 +1309,21 @@ class InventoryMovementService:
         avg_costs = InventoryAnalyticsService.compute_weighted_average_costs(company=company)
         ChartOfAccountsService.ensure_default_chart(company=company, actor=actor)
         inv_acc = Account.objects.for_company(company).get(system_code="INVENTORY")
-        exp_acc = Account.objects.for_company(company).get(system_code="EXPENSES")
+        exp_root = Account.objects.for_company(company).filter(system_code="EXPENSE_ROOT").first()
+        exp_acc, _ = Account.objects.get_or_create(
+            company=company,
+            system_code="INVENTORY_VARIANCE",
+            defaults={
+                "code": "5105",
+                "name": "عجز/زيادة المخزون",
+                "parent": exp_root,
+                "account_type": Account.AccountType.EXPENSE,
+                "normal_balance": Account.NormalBalance.DEBIT,
+                "is_postable": True,
+                "is_active": True,
+                "is_system": True,
+            },
+        )
 
         diffs = []
         total_shortage = ZERO

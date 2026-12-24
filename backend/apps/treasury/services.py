@@ -469,18 +469,18 @@ class TreasuryVoucherService:
         serialized = [TreasuryVoucherService._serialize(v) for v in items]
 
         # When listing EXPENSE vouchers without a specific treasury category filter,
-        # also include GL-only operating expenses posted directly to EXPENSES (5103)
-        # (e.g., stocktake shortage adjustments) so Expenses List matches Expenses Report, P&L, and Trial Balance 5103.
+        # also include GL-only operating expenses & inventory variance (5103 + 5105)
+        # so Expenses List matches Expenses Report, P&L, and Trial Balance (5103 + 5105).
         if voucher_type == TreasuryVoucher.VoucherType.EXPENSE and not expense_category_id:
             voucher_je_ids = {v.journal_entry_id for v in items if v.journal_entry_id}
             gl_qs = (
                 JournalLine.objects.filter(
                     entry__company=company,
                     entry__status__in=[JournalEntry.Status.POSTED, JournalEntry.Status.REVERSED],
-                    account__system_code="EXPENSES",
+                    account__system_code__in=["EXPENSES", "INVENTORY_VARIANCE"],
                 )
                 .exclude(entry_id__in=voucher_je_ids)
-                .select_related("entry", "entry__branch")
+                .select_related("entry", "entry__branch", "account")
                 .order_by("-entry__entry_date", "-entry__created_at")
             )
             if branch_ids is not None:
@@ -503,6 +503,7 @@ class TreasuryVoucherService:
                 net_amt = (ln.debit - ln.credit) if ln.entry.currency == Currency.USD else (ln.debit_iqd - ln.credit_iqd)
                 if net_amt == ZERO:
                     continue
+                is_var = ln.account.system_code == "INVENTORY_VARIANCE"
                 if ln.entry.currency == Currency.USD:
                     total_usd += net_amt
                 else:
@@ -516,7 +517,7 @@ class TreasuryVoucherService:
                         "branch_id": str(ln.entry.branch_id),
                         "branch_name": ln.entry.branch.name,
                         "cash_account_id": "",
-                        "cash_account_name": "قيد محاسبي (مخزون/تسويات)",
+                        "cash_account_name": "قيد محاسبي (عجز/زيادة مخزون)" if is_var else "قيد محاسبي (تسويات)",
                         "destination_cash_account_id": None,
                         "destination_cash_account_name": None,
                         "contact_id": None,
@@ -525,8 +526,8 @@ class TreasuryVoucherService:
                         "sales_invoice_number": None,
                         "purchase_invoice_id": None,
                         "purchase_invoice_number": None,
-                        "expense_category_id": "GL_OTHER",
-                        "expense_category_name": "مصروفات وتسويات أخرى (قيود)",
+                        "expense_category_id": "INVENTORY_VARIANCE" if is_var else "GL_OTHER",
+                        "expense_category_name": "عجز/زيادة المخزون (5105)" if is_var else "مصروفات وتسويات أخرى (قيود)",
                         "currency": ln.entry.currency,
                         "exchange_rate": str(ln.entry.exchange_rate),
                         "amount": str(net_amt.quantize(TWO_PLACES)),

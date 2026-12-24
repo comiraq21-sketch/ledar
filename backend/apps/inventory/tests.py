@@ -162,7 +162,8 @@ class LedarInventoryPhase03TestSuite(TestCase):
         self.assertEqual(accounts["INVENTORY"], Decimal("22820000.00"))
         self.assertEqual(accounts.get("INTERBRANCH_TRANSFER", Decimal("0.00")), Decimal("0.00"))
         self.assertEqual(accounts["CAPITAL"], Decimal("23100000.00"))
-        self.assertEqual(accounts["EXPENSES"], Decimal("280000.00"))
+        self.assertEqual(accounts["INVENTORY_VARIANCE"], Decimal("280000.00"))
+        self.assertEqual(accounts["EXPENSES"], Decimal("0.00"))
         self.assertEqual(accounts["SALES"], Decimal("0.00"))
 
         # AC #5: Low stock alert for TV in Basra (0 <= 10)

@@ -312,10 +312,12 @@ class ReportsService:
         other_revenue = ZERO
         cogs = ZERO
         total_opex_gl = ZERO
+        inventory_variance_gl = ZERO
 
         sales_acc_id = None
         cogs_acc_id = None
         expenses_acc_id = None
+        inv_var_acc_id = None
 
         for ln in lines_qs:
             dr = ln.debit if curr_filter == Currency.USD else ln.debit_iqd
@@ -343,6 +345,10 @@ class ReportsService:
                     cogs += dr - cr
                 elif sys_code == "PURCHASES":
                     continue
+                elif sys_code == "INVENTORY_VARIANCE":
+                    inv_var_acc_id = str(ln.account_id)
+                    inventory_variance_gl += dr - cr
+                    total_opex_gl += dr - cr
                 else:
                     if sys_code == "EXPENSES":
                         expenses_acc_id = str(ln.account_id)
@@ -382,7 +388,16 @@ class ReportsService:
             }
             for item in cat_totals.values()
         ]
-        other_gl_exp = (total_opex_gl - voucher_exp_sum).quantize(TWO_PLACES, rounding=ROUND_HALF_UP)
+        if inventory_variance_gl != ZERO:
+            expense_breakdown.append(
+                {
+                    "category_id": "INVENTORY_VARIANCE",
+                    "category_name": "عجز/زيادة المخزون (5105)",
+                    "amount": _q2(inventory_variance_gl),
+                    "account_id": inv_var_acc_id or expenses_acc_id,
+                }
+            )
+        other_gl_exp = (total_opex_gl - voucher_exp_sum - inventory_variance_gl).quantize(TWO_PLACES, rounding=ROUND_HALF_UP)
         if other_gl_exp != ZERO:
             expense_breakdown.append(
                 {
@@ -976,18 +991,18 @@ class ReportsService:
                 }
             )
 
-        # Include GL-only operating expenses posted directly to EXPENSES (5103) (e.g., stocktake shortages)
-        # so Expenses Report matches P&L and Trial Balance 5103 to the exact fil.
-        if not expense_category_id or str(expense_category_id) == "GL_OTHER":
+        # Include GL-only operating expenses & inventory variance (5103 + 5105)
+        # so Expenses Report matches P&L and Trial Balance (5103 + 5105) to the exact fil.
+        if not expense_category_id or str(expense_category_id) in ("GL_OTHER", "INVENTORY_VARIANCE"):
             voucher_je_ids = {v.journal_entry_id for v in qs if v.journal_entry_id}
             gl_exp_qs = (
                 JournalLine.objects.filter(
                     entry__company=company,
                     entry__status__in=POSTED_STATUSES,
-                    account__system_code="EXPENSES",
+                    account__system_code__in=["EXPENSES", "INVENTORY_VARIANCE"],
                 )
                 .exclude(entry_id__in=voucher_je_ids)
-                .select_related("entry", "entry__branch")
+                .select_related("entry", "entry__branch", "account")
                 .order_by("-entry__entry_date", "-entry__created_at")
             )
             if eff_branch_ids is not None:
@@ -1003,8 +1018,11 @@ class ReportsService:
                 net_amt = (ln.debit - ln.credit) if ln.entry.currency == Currency.USD else (ln.debit_iqd - ln.credit_iqd)
                 if net_amt == ZERO:
                     continue
-                cid = "GL_OTHER"
-                cname = "مصروفات وتسويات أخرى (قيود)"
+                is_var = ln.account.system_code == "INVENTORY_VARIANCE"
+                cid = "INVENTORY_VARIANCE" if is_var else "GL_OTHER"
+                cname = "عجز/زيادة المخزون (5105)" if is_var else "مصروفات وتسويات أخرى (قيود)"
+                if expense_category_id and str(expense_category_id) != cid:
+                    continue
                 if cid not in by_cat:
                     by_cat[cid] = {"category_id": cid, "category_name": cname, "count": 0, "total_iqd": ZERO, "total_usd": ZERO}
                 by_cat[cid]["count"] += 1
@@ -1020,7 +1038,7 @@ class ReportsService:
                         "voucher_number": ln.entry.source_reference or ln.entry.entry_number,
                         "voucher_date": ln.entry.entry_date.isoformat(),
                         "branch_name": ln.entry.branch.name,
-                        "cash_account_name": "قيد محاسبي (مخزون/تسويات)",
+                        "cash_account_name": "قيد محاسبي (عجز/زيادة مخزون)" if is_var else "قيد محاسبي (تسويات)",
                         "expense_category_id": cid,
                         "expense_category_name": cname,
                         "currency": ln.entry.currency,

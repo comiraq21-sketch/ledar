@@ -711,6 +711,34 @@ class PurchaseInvoiceService:
         inv.posted_at = now
         inv.save(update_fields=["status", "journal_entry", "inventory_document", "posted_by", "posted_at", "updated_at"])
 
+        # Auto-generate a numbered SupplierPayment for the initial payment recorded on the purchase invoice
+        # (linked to je so there is NO duplicate GL entry, providing a complete paper trail).
+        if inv.paid_amount > ZERO and not SupplierPayment.objects.for_company(company).filter(invoice=inv).exists():
+            rate = inv.exchange_rate if inv.currency == Currency.USD else Decimal("1")
+            paid_iqd = (inv.paid_amount * rate).quantize(TWO_PLACES, rounding=ROUND_HALF_UP)
+            pay_num = _next_seq(
+                model_cls=SupplierPayment,
+                company=company,
+                field_name="payment_number",
+                prefix=f"PAY-{inv.invoice_date.year}-",
+            )
+            SupplierPayment.objects.create(
+                company=company,
+                branch=inv.branch,
+                payment_number=pay_num,
+                payment_date=inv.invoice_date,
+                invoice=inv,
+                supplier_name=inv.supplier_name,
+                currency=inv.currency,
+                exchange_rate=inv.exchange_rate,
+                amount=inv.paid_amount,
+                amount_iqd=paid_iqd,
+                notes=f"سند صرف تلقائي للدفعة النقدية — {inv.invoice_number}",
+                reference_key=f"PINV-PAY-{inv.invoice_number}",
+                journal_entry=je,
+                created_by=actor,
+            )
+
         AuditService.log(
             action=AuditLog.Action.PURCHASE_POSTED,
             actor=actor,

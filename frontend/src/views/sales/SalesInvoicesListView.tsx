@@ -46,7 +46,7 @@ export const SalesInvoicesListView: React.FC<SalesInvoicesListViewProps> = ({
   const [invoices, setInvoices] = useState<SalesInvoiceItem[]>([]);
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState('');
-  const [statusFilter, setStatusFilter] = useState('');
+  const [statusFilter, setStatusFilter] = useState('ACTIVE');
   const [advOpen, setAdvOpen] = useState(false);
   const [dateFrom, setDateFrom] = useState('');
   const [dateTo, setDateTo] = useState('');
@@ -64,7 +64,9 @@ export const SalesInvoicesListView: React.FC<SalesInvoicesListViewProps> = ({
     try {
       const params = new URLSearchParams();
       if (search.trim()) params.set('search', search.trim());
-      if (statusFilter) params.set('status', statusFilter);
+      if (statusFilter && statusFilter !== 'ACTIVE' && statusFilter !== 'ALL') {
+        params.set('status', statusFilter);
+      }
       if (dateFrom) params.set('date_from', dateFrom);
       if (dateTo) params.set('date_to', dateTo);
       setInvoices(await apiRequest<SalesInvoiceItem[]>(`/api/v1/sales/invoices/?${params.toString()}`));
@@ -89,7 +91,7 @@ export const SalesInvoicesListView: React.FC<SalesInvoicesListViewProps> = ({
   const resetAdvanced = () => {
     setDateFrom('');
     setDateTo('');
-    setStatusFilter('');
+    setStatusFilter('ACTIVE');
     setCurrencyFilter('ALL');
     setPosFilter('ALL');
     setPaymentFilter('ALL');
@@ -100,7 +102,7 @@ export const SalesInvoicesListView: React.FC<SalesInvoicesListViewProps> = ({
   const activeAdvCount = [
     dateFrom,
     dateTo,
-    statusFilter,
+    statusFilter && statusFilter !== 'ACTIVE' ? statusFilter : '',
     currencyFilter !== 'ALL' ? currencyFilter : '',
     posFilter !== 'ALL' ? posFilter : '',
     paymentFilter !== 'ALL' ? paymentFilter : '',
@@ -108,8 +110,14 @@ export const SalesInvoicesListView: React.FC<SalesInvoicesListViewProps> = ({
     maxAmount,
   ].filter(Boolean).length;
 
+  const cancelledCount = useMemo(
+    () => invoices.filter((inv) => inv.status === 'CANCELLED').length,
+    [invoices]
+  );
+
   const displayedInvoices = useMemo(() => {
     return invoices.filter((inv) => {
+      if (statusFilter === 'ACTIVE' && inv.status === 'CANCELLED') return false;
       if (currencyFilter !== 'ALL' && inv.currency !== currencyFilter) return false;
       if (posFilter === 'POS' && !inv.is_pos) return false;
       if (posFilter === 'STANDARD' && inv.is_pos) return false;
@@ -121,7 +129,7 @@ export const SalesInvoicesListView: React.FC<SalesInvoicesListViewProps> = ({
       if (maxAmount !== '' && tot > Number(maxAmount)) return false;
       return true;
     });
-  }, [invoices, currencyFilter, posFilter, paymentFilter, minAmount, maxAmount]);
+  }, [invoices, statusFilter, currencyFilter, posFilter, paymentFilter, minAmount, maxAmount]);
 
   useEffect(() => {
     void loadInvoices();
@@ -227,14 +235,33 @@ export const SalesInvoicesListView: React.FC<SalesInvoicesListViewProps> = ({
             />
           </div>
 
-          <select className="select" style={{ width: 'auto' }} value={statusFilter} onChange={(e) => setStatusFilter(e.target.value)}>
-            <option value="">{t('common.all')}</option>
+          <select
+            className="select"
+            style={{ width: 'auto' }}
+            value={statusFilter}
+            onChange={(e) => setStatusFilter(e.target.value)}
+            data-testid="sales-invoices-status-filter"
+          >
+            <option value="ACTIVE">{t('sales.invoices.filterActive')}</option>
+            <option value="ALL">{t('common.all')}</option>
             <option value="DRAFT">{t('sales.invoices.statuses.DRAFT')}</option>
             <option value="POSTED">{t('sales.invoices.statuses.POSTED')}</option>
             <option value="PARTIALLY_RETURNED">{t('sales.invoices.statuses.PARTIALLY_RETURNED')}</option>
             <option value="RETURNED">{t('sales.invoices.statuses.RETURNED')}</option>
             <option value="CANCELLED">{t('sales.invoices.statuses.CANCELLED')}</option>
           </select>
+
+          {cancelledCount > 0 && statusFilter !== 'CANCELLED' && (
+            <button
+              type="button"
+              className="pill-badge pill-red"
+              style={{ border: '1px solid #fecaca', cursor: 'pointer', padding: '6px 10px', fontSize: 12 }}
+              onClick={() => setStatusFilter('CANCELLED')}
+              data-testid="sales-invoices-cancelled-pill"
+            >
+              {t('sales.invoices.statuses.CANCELLED')} ({cancelledCount})
+            </button>
+          )}
 
           <button
             type="button"
