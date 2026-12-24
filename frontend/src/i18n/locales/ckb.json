@@ -593,7 +593,8 @@
         "PARTIALLY_RETURNED": "بەشەکی گەڕێنراوەتەوە",
         "RETURNED": "تەواو گەڕێنراوەتەوە",
         "CANCELLED": "هەڵوەشێنراوەتەوە"
-      }
+      },
+      "walkIn": "کڕیاری کاش"
     },
     "pos": {
       "title": "کاشێر POS — فرۆشتنی خێرای کاش",
@@ -1461,5 +1462,37 @@
     "hasRemaining": "قەرزی ماوەتەوە",
     "minAmount": "کەمترین بڕ",
     "maxAmount": "زۆرترین بڕ"
+  },
+  "salesQuick": {
+    "addCustomerBtn": "زیادکردنی کڕیار",
+    "addProductBtn": "زیادکردنی بەرهەم",
+    "addExpenseBtn": "خەرجی زیادە",
+    "printBtn": "چاپکردن",
+    "addCustomerTitle": "زیادکردنی کڕیاری نوێ",
+    "saveCustomer": "پاشەکەوت و هەڵبژاردنی کڕیار",
+    "creditLimitIqd": "سنووری قەرز (د.ع)",
+    "address": "ناونیشان",
+    "addProductTitle": "زیادکردنی بەرهەمی نوێ",
+    "saveProduct": "پاشەکەوتکردنی بەرهەم",
+    "productCode": "کۆدی بەرهەم",
+    "productName": "ناوی بەرهەم",
+    "barcode": "بارکۆد",
+    "unit": "یەکەی پێوانە",
+    "unitRequired": "تکایە یەکەی پێوانە هەڵبژێرە.",
+    "category": "پۆل",
+    "retailPriceIqd": "نرخی تاک (د.ع)",
+    "wholesalePriceIqd": "نرخی کۆ (د.ع)",
+    "openingQty": "بڕی سەرەتایی (ئارەزوومەندانە)",
+    "openingCostIqd": "تێچووی یەکە (د.ع)",
+    "addExpenseTitle": "تۆمارکردنی خەرجی زیادە",
+    "cashAccount": "سندووق / بانک",
+    "expenseCategory": "جۆری خەرجی",
+    "expenseDesc": "ڕوونکردنەوە",
+    "saveExpense": "تۆمارکردنی خەرجی",
+    "recordedExpenses": "خەرجییە زیادە تۆمارکراوەکان",
+    "draftInvoiceNumber": "ڕەشنووسی پسوڵە",
+    "customerCreatedToast": "کڕیار «{{name}}» زیادکرا و بۆ پسوڵەکە هەڵبژێردرا.",
+    "productCreatedToast": "بەرهەمە نوێیەکە زیادکرا و لیستەکە نوێکرایەوە.",
+    "expenseCreatedToast": "خەرجی زیادە بە پسوڵەی {{number}} تۆمارکرا."
   }
 }

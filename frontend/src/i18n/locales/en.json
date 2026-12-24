@@ -593,7 +593,8 @@
         "PARTIALLY_RETURNED": "Partially Returned",
         "RETURNED": "Returned",
         "CANCELLED": "Cancelled"
-      }
+      },
+      "walkIn": "Walk-in Customer"
     },
     "pos": {
       "title": "POS Cashier — Fast Cash Sale",
@@ -1461,5 +1462,37 @@
     "hasRemaining": "Has Remaining Balance",
     "minAmount": "Min Amount",
     "maxAmount": "Max Amount"
+  },
+  "salesQuick": {
+    "addCustomerBtn": "Add Customer",
+    "addProductBtn": "Add Product",
+    "addExpenseBtn": "Extra Expenses",
+    "printBtn": "Print",
+    "addCustomerTitle": "Add New Customer",
+    "saveCustomer": "Save & Select Customer",
+    "creditLimitIqd": "Credit Limit (IQD)",
+    "address": "Address",
+    "addProductTitle": "Add New Product",
+    "saveProduct": "Save Product to Catalog",
+    "productCode": "Product Code",
+    "productName": "Product Name",
+    "barcode": "Barcode",
+    "unit": "Unit of Measure",
+    "unitRequired": "Please select a unit of measure.",
+    "category": "Category",
+    "retailPriceIqd": "Retail Price (IQD)",
+    "wholesalePriceIqd": "Wholesale Price (IQD)",
+    "openingQty": "Initial Stock Qty (Optional)",
+    "openingCostIqd": "Unit Cost (IQD)",
+    "addExpenseTitle": "Record Additional Expense",
+    "cashAccount": "Cashbox / Bank",
+    "expenseCategory": "Expense Category",
+    "expenseDesc": "Description",
+    "saveExpense": "Record Expense",
+    "recordedExpenses": "Recorded Extra Expenses",
+    "draftInvoiceNumber": "DRAFT INVOICE",
+    "customerCreatedToast": "Customer \"{{name}}\" created and selected for this invoice.",
+    "productCreatedToast": "New product created and added to catalog.",
+    "expenseCreatedToast": "Extra expense recorded with voucher {{number}}."
   }
 }

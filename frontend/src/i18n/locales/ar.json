@@ -593,7 +593,8 @@
         "PARTIALLY_RETURNED": "مرتجعة جزئياً",
         "RETURNED": "مرتجعة كلياً",
         "CANCELLED": "ملغاة"
-      }
+      },
+      "walkIn": "عميل نقدي"
     },
     "pos": {
       "title": "الكاشير POS — بيع نقدي سريع",
@@ -1461,5 +1462,37 @@
     "hasRemaining": "متبقي عليها رصيد",
     "minAmount": "الحد الأدنى للمبلغ",
     "maxAmount": "الحد الأعلى للمبلغ"
+  },
+  "salesQuick": {
+    "addCustomerBtn": "إضافة عميل",
+    "addProductBtn": "إضافة منتج",
+    "addExpenseBtn": "مصاريف إضافية",
+    "printBtn": "طباعة",
+    "addCustomerTitle": "إضافة عميل جديد (مربوط بالنظام)",
+    "saveCustomer": "حفظ واختيار العميل",
+    "creditLimitIqd": "الحد الائتماني (د.ع)",
+    "address": "العنوان",
+    "addProductTitle": "إضافة منتج جديد (مربوط بالمخزون)",
+    "saveProduct": "حفظ المنتج وإضافته للكتالوج",
+    "productCode": "رمز المنتج",
+    "productName": "اسم المنتج",
+    "barcode": "الباركود",
+    "unit": "وحدة القياس",
+    "unitRequired": "يرجى اختيار وحدة القياس.",
+    "category": "التصنيف",
+    "retailPriceIqd": "سعر المفرد (د.ع)",
+    "wholesalePriceIqd": "سعر الجملة (د.ع)",
+    "openingQty": "كمية افتتاحية فورية (اختياري)",
+    "openingCostIqd": "تكلفة الوحدة (د.ع)",
+    "addExpenseTitle": "تسجيل مصاريف إضافية (مربوط بالخزينة والمحاسبة)",
+    "cashAccount": "الصندوق / البنك",
+    "expenseCategory": "بند المصروف",
+    "expenseDesc": "البيان / الوصف",
+    "saveExpense": "تسجيل المصروف",
+    "recordedExpenses": "مصاريف إضافية مسجّلة",
+    "draftInvoiceNumber": "مسودة فاتورة",
+    "customerCreatedToast": "تمت إضافة العميل «{{name}}» وربطه بالنظام واختياره للفاتورة.",
+    "productCreatedToast": "تمت إضافة المنتج الجديد وتحديث قائمة الأصناف بنجاح.",
+    "expenseCreatedToast": "تم تسجيل المصروف الإضافي بسند رقم {{number}} وترحيل قيده تلقائياً."
   }
 }

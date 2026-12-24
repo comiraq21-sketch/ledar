@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { CheckCircle2, Save, Trash2 } from 'lucide-react';
+import { CheckCircle2, PackagePlus, Printer, Receipt, Save, Trash2, UserPlus } from 'lucide-react';
 import { ApiError, apiRequest } from '../../api/client';
 import type { SalesCatalogResponse, SalesInvoiceItem, SellableProductItem } from '../../api/types';
 import { SearchCombobox } from '../../components/SearchCombobox';
@@ -7,10 +7,20 @@ import { ProductThumbnail } from '../../components/ProductThumbnail';
 import { useAuth } from '../../context/AuthContext';
 import { useI18n } from '../../i18n/I18nContext';
 import {
+  getStoredCompanyProfile,
+  getStoredPrintSettings,
+  renderSalesInvoiceDocument,
+} from '../../utils/printRenderer';
+import {
   decimalToScaledBigInt,
   formatDecimalString,
   scaledBigIntToString,
 } from '../accounting/formatters';
+import {
+  QuickAddCustomerModal,
+  QuickAddExpenseModal,
+  QuickAddProductModal,
+} from './SalesInvoiceQuickModals';
 
 interface DraftLine {
   key: string;
@@ -42,6 +52,13 @@ export const NewSalesInvoiceView: React.FC<NewSalesInvoiceViewProps> = ({
   const { t } = useI18n();
   const { session, hasPermission } = useAuth();
   const canManage = hasPermission('sales.manage');
+  const canAddCustomer = hasPermission('contacts.manage');
+  const canAddProduct = hasPermission('inventory.manage');
+  const canAddExpense = hasPermission('treasury.manage') || hasPermission('treasury.receipt');
+
+  const [quickModal, setQuickModal] = useState<'customer' | 'product' | 'expense' | null>(null);
+  const [recordedExpenses, setRecordedExpenses] = useState<Array<{ voucher_number: string; amount: string; currency: string; description: string }>>([]);
+  const [quickToast, setQuickToast] = useState<string | null>(null);
 
   const [catalog, setCatalog] = useState<SalesCatalogResponse | null>(null);
   const [knownCustomers, setKnownCustomers] = useState<string[]>([]);
@@ -66,7 +83,10 @@ export const NewSalesInvoiceView: React.FC<NewSalesInvoiceViewProps> = ({
       ]);
       setCatalog(catRes);
       const uniqueCustomers = Array.from(
-        new Set(invRes.map((i) => i.customer_name).filter((n) => n && n.trim() !== ''))
+        new Set([
+          ...(catRes.customers ?? []).map((c) => c.name),
+          ...invRes.map((i) => i.customer_name),
+        ].filter((n) => n && n.trim() !== ''))
       );
       setKnownCustomers(uniqueCustomers);
     } catch {
@@ -226,6 +246,76 @@ export const NewSalesInvoiceView: React.FC<NewSalesInvoiceViewProps> = ({
     return null;
   }, [selectedCustomerObj, remainingStr, currency, exchangeRate, t]);
 
+  const handlePrintDraftA4 = () => {
+    const win = window.open('', '_blank', 'width=960,height=760');
+    if (!win) return;
+    const companyName = session?.active_company?.name ?? t('brand.name');
+    const company = getStoredCompanyProfile(companyName);
+    const invCfg = getStoredPrintSettings().invoice;
+    const html = renderSalesInvoiceDocument(
+      {
+        invoice_number: t('salesQuick.draftInvoiceNumber'),
+        invoice_date: invoiceDate,
+        status_label: t('sales.invoices.statuses.DRAFT'),
+        customer_name: customerName.trim() || t('sales.invoices.walkIn'),
+        branch_name: catalog?.branch.name || session?.active_branch?.name || '',
+        currency,
+        subtotal: subtotalStr,
+        discount: discountAmount || '0',
+        total: totalStr,
+        paid: paidStr,
+        remaining: remainingStr,
+        notes: notes.trim(),
+        lines: filledLines.map((l) => {
+          const p = getProd(l.product_id);
+          const qS = decimalToScaledBigInt(l.quantity);
+          const pS = decimalToScaledBigInt(l.unit_price);
+          const dS = decimalToScaledBigInt(l.line_discount);
+          return {
+            code: p?.code || '',
+            barcode: p?.barcode || null,
+            name: p?.name || '',
+            qty: l.quantity,
+            price: l.unit_price,
+            discount: l.line_discount,
+            total: scaledBigIntToString((qS * pS) / 100n - dS),
+          };
+        }),
+      },
+      { ...company, name: companyName },
+      invCfg,
+      {
+        invoiceTitle: t('sales.print.invoiceTitle'),
+        invoiceNumber: t('reports.col.invoiceNumber'),
+        date: t('accounting.entry.date'),
+        cashier: t('printStudio.cashierLabel'),
+        paymentMethod: t('printStudio.paymentMethodLabel'),
+        status: t('printStudio.statusLabel'),
+        customer: t('sales.invoices.customer'),
+        branch: t('printStudio.branchLabel'),
+        currency: t('accounting.entry.currency'),
+        subtotal: t('sales.invoices.subtotal'),
+        discount: t('sales.invoices.discount'),
+        total: t('sales.invoices.total'),
+        paid: t('sales.invoices.paid'),
+        remaining: t('sales.invoices.remaining'),
+        sellerSig: t('printStudio.sellerSig'),
+        receiverSig: t('printStudio.receiverSig'),
+        cols: {
+          code: t('reports.col.code'),
+          product: t('reports.col.productName'),
+          qty: t('reports.col.qtyTotal'),
+          price: t('printStudio.unitPrice'),
+          total: t('reports.col.total'),
+        },
+      },
+      { autoPrint: true }
+    );
+    win.document.open();
+    win.document.write(html);
+    win.document.close();
+  };
+
   if (!canManage) {
     return <div className="ref-card ref-card-pad alert alert-error">{t('common.accessDenied')}</div>;
   }
@@ -246,6 +336,49 @@ export const NewSalesInvoiceView: React.FC<NewSalesInvoiceViewProps> = ({
         </div>
 
         <div className="ref-toolbar">
+          {canAddCustomer && (
+            <button
+              type="button"
+              className="adv-search-btn"
+              onClick={() => setQuickModal('customer')}
+              data-testid="quick-add-customer-btn"
+            >
+              <UserPlus size={15} />
+              <span>{t('salesQuick.addCustomerBtn')}</span>
+            </button>
+          )}
+          {canAddProduct && (
+            <button
+              type="button"
+              className="adv-search-btn"
+              onClick={() => setQuickModal('product')}
+              data-testid="quick-add-product-btn"
+            >
+              <PackagePlus size={15} />
+              <span>{t('salesQuick.addProductBtn')}</span>
+            </button>
+          )}
+          {canAddExpense && (
+            <button
+              type="button"
+              className="adv-search-btn"
+              onClick={() => setQuickModal('expense')}
+              data-testid="quick-add-expense-btn"
+            >
+              <Receipt size={15} />
+              <span>{t('salesQuick.addExpenseBtn')}</span>
+            </button>
+          )}
+          <button
+            type="button"
+            className="adv-search-btn"
+            disabled={filledLines.length === 0}
+            onClick={handlePrintDraftA4}
+            data-testid="new-invoice-print-btn"
+          >
+            <Printer size={15} />
+            <span>{t('salesQuick.printBtn')}</span>
+          </button>
           <button
             type="button"
             className="btn-ref-outline"
@@ -269,6 +402,13 @@ export const NewSalesInvoiceView: React.FC<NewSalesInvoiceViewProps> = ({
       </div>
 
       {error && <div className="alert alert-error" style={{ marginBottom: 14 }}>{error}</div>}
+      {quickToast && <div className="alert alert-success" style={{ marginBottom: 14 }}>{quickToast}</div>}
+      {recordedExpenses.length > 0 && (
+        <div className="alert alert-gold" style={{ marginBottom: 14, fontSize: 13 }}>
+          <strong>{t('salesQuick.recordedExpenses')}:</strong>{' '}
+          {recordedExpenses.map((ex) => `${ex.voucher_number} (${formatDecimalString(ex.amount, true)} ${ex.currency})`).join(' · ')}
+        </div>
+      )}
       {hasOverStock && (
         <div className="alert alert-error" style={{ marginBottom: 14 }} data-testid="sale-overstock-error">
           {t('sales.invoices.exceedsStock')}
@@ -537,6 +677,43 @@ export const NewSalesInvoiceView: React.FC<NewSalesInvoiceViewProps> = ({
           </div>
         </div>
       </div>
+
+      {quickModal === 'customer' && (
+        <QuickAddCustomerModal
+          onClose={() => setQuickModal(null)}
+          onCreated={(createdName) => {
+            setQuickModal(null);
+            setCustomerName(createdName);
+            setQuickToast(t('salesQuick.customerCreatedToast', { name: createdName }));
+            void loadRefs();
+          }}
+        />
+      )}
+
+      {quickModal === 'product' && (
+        <QuickAddProductModal
+          warehouseId={catalog?.warehouse.id}
+          onClose={() => setQuickModal(null)}
+          onCreated={() => {
+            setQuickModal(null);
+            setQuickToast(t('salesQuick.productCreatedToast'));
+            void loadRefs();
+          }}
+        />
+      )}
+
+      {quickModal === 'expense' && (
+        <QuickAddExpenseModal
+          defaultDate={invoiceDate}
+          customerName={customerName.trim()}
+          onClose={() => setQuickModal(null)}
+          onCreated={(voucher) => {
+            setQuickModal(null);
+            setRecordedExpenses((prev) => [...prev, voucher]);
+            setQuickToast(t('salesQuick.expenseCreatedToast', { number: voucher.voucher_number }));
+          }}
+        />
+      )}
     </div>
   );
 };
