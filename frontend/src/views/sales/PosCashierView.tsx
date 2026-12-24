@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import { Minus, Plus, Printer, Search, ShoppingCart, Trash2 } from 'lucide-react';
+import { Minus, PackagePlus, Plus, Printer, Receipt, Search, ShoppingCart, Trash2 } from 'lucide-react';
 import { ApiError, apiRequest } from '../../api/client';
 import type { SalesCatalogResponse, SalesInvoiceItem, SellableProductItem } from '../../api/types';
 import { ProductThumbnail } from '../../components/ProductThumbnail';
@@ -11,6 +11,7 @@ import {
   scaledBigIntToString,
 } from '../accounting/formatters';
 import { PrintInvoiceModal } from './PrintInvoiceModal';
+import { QuickAddExpenseModal, QuickAddProductModal } from './SalesInvoiceQuickModals';
 
 interface CartItem {
   product: SellableProductItem;
@@ -21,6 +22,12 @@ export const PosCashierView: React.FC = () => {
   const { t } = useI18n();
   const { session, hasPermission } = useAuth();
   const canPos = hasPermission('sales.pos');
+  const canAddProduct = hasPermission('inventory.manage');
+  const canAddExpense = hasPermission('treasury.manage') || hasPermission('treasury.receipt');
+
+  const [quickModal, setQuickModal] = useState<'product' | 'expense' | null>(null);
+  const [quickToast, setQuickToast] = useState<string | null>(null);
+  const [recordedExpenses, setRecordedExpenses] = useState<Array<{ voucher_number: string; amount: string; currency: string; description: string }>>([]);
 
   const [catalog, setCatalog] = useState<SalesCatalogResponse | null>(null);
   const [search, setSearch] = useState('');
@@ -184,10 +191,41 @@ export const PosCashierView: React.FC = () => {
             </p>
           </div>
         </div>
-        <span className="pill-badge pill-gold" dir="ltr">F9</span>
+        <div className="ref-toolbar">
+          {canAddProduct && (
+            <button
+              type="button"
+              className="adv-search-btn"
+              onClick={() => setQuickModal('product')}
+              data-testid="pos-quick-add-product-btn"
+            >
+              <PackagePlus size={15} />
+              <span>{t('salesQuick.addProductBtn')}</span>
+            </button>
+          )}
+          {canAddExpense && (
+            <button
+              type="button"
+              className="adv-search-btn"
+              onClick={() => setQuickModal('expense')}
+              data-testid="pos-quick-add-expense-btn"
+            >
+              <Receipt size={15} />
+              <span>{t('salesQuick.addExpenseBtn')}</span>
+            </button>
+          )}
+          <span className="pill-badge pill-gold" dir="ltr">F9</span>
+        </div>
       </div>
 
       {error && <div className="alert alert-error" style={{ marginBottom: 14 }}>{error}</div>}
+      {quickToast && <div className="alert alert-success" style={{ marginBottom: 14 }}>{quickToast}</div>}
+      {recordedExpenses.length > 0 && (
+        <div className="alert alert-gold" style={{ marginBottom: 14, fontSize: 13 }}>
+          <strong>{t('salesQuick.recordedExpenses')}:</strong>{' '}
+          {recordedExpenses.map((ex) => `${ex.voucher_number} (${formatDecimalString(ex.amount, true)} ${ex.currency})`).join(' · ')}
+        </div>
+      )}
       {invalidCartError && (
         <div className="alert alert-error" style={{ marginBottom: 14 }} data-testid="pos-qty-error">
           {invalidCartError}
@@ -360,6 +398,31 @@ export const PosCashierView: React.FC = () => {
 
       {completedInvoice && (
         <PrintInvoiceModal invoice={completedInvoice} mode="THERMAL" onClose={() => setCompletedInvoice(null)} />
+      )}
+
+      {quickModal === 'product' && (
+        <QuickAddProductModal
+          warehouseId={catalog?.warehouse.id}
+          onClose={() => setQuickModal(null)}
+          onCreated={() => {
+            setQuickModal(null);
+            setQuickToast(t('salesQuick.productCreatedToast'));
+            void loadCatalog();
+          }}
+        />
+      )}
+
+      {quickModal === 'expense' && (
+        <QuickAddExpenseModal
+          defaultDate={new Date().toISOString().slice(0, 10)}
+          customerName=""
+          onClose={() => setQuickModal(null)}
+          onCreated={(voucher) => {
+            setQuickModal(null);
+            setRecordedExpenses((prev) => [...prev, voucher]);
+            setQuickToast(t('salesQuick.expenseCreatedToast', { number: voucher.voucher_number }));
+          }}
+        />
       )}
     </div>
   );
