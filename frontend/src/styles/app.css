@@ -4304,7 +4304,8 @@ body,
 
 .sales-pro-hero {
   position: relative;
-  overflow: hidden;
+  overflow: visible;
+  z-index: 25;
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -4324,6 +4325,7 @@ body,
   inset-block-start: 0;
   inset-inline: 0;
   height: 3px;
+  border-radius: 18px 18px 0 0;
   background: linear-gradient(90deg, #dc2626 0%, #f59e0b 45%, #14b8a6 100%);
 }
 
