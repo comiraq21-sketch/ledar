@@ -143,22 +143,23 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
     return () => window.clearInterval(timer);
   }, []);
 
-  // Load real company & branch dashboard summary
+  // Load real company & branch dashboard summary — stable across reloads, no temporary zero flashes
   useEffect(() => {
     let active = true;
-    const branchId = session?.active_branch?.id;
+    const isSingleBranch = session?.branch_scope === 'SINGLE_BRANCH';
+    const branchId = isSingleBranch ? session?.active_branch?.id : null;
     const qs = branchId ? `?branch_id=${encodeURIComponent(branchId)}` : '';
     apiRequest<DashboardSummary>(`/api/v1/reports/dashboard/${qs}`)
       .then((res) => {
         if (active) setSummary(res);
       })
       .catch(() => {
-        // ignore network hiccup
+        // Keep last stable summary on transient hiccup
       });
     return () => {
       active = false;
     };
-  }, [session?.active_company?.id, session?.active_branch?.id]);
+  }, [session?.active_company?.id, session?.branch_scope, session?.active_branch?.id]);
 
   const userName = session?.user?.full_name ?? '';
   const companyName = session?.active_company?.name ?? '';
@@ -298,10 +299,10 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
             </span>
             <div className="kpi-label">{t('dashboard.kpiSales')}</div>
             <div className="kpi-value" dir="ltr">
-              {formatDecimalString(summary?.kpis.sales_iqd, true)} {t('common.iqdShort')}
+              {summary ? `${formatDecimalString(summary.kpis.sales_iqd, true)} ${t('common.iqdShort')}` : '…'}
             </div>
             <div className="dash-kpi-sub">
-              {t('dashboard.invoicesCount', { count: summary?.sales_chart.count ?? 0 })}
+              {summary ? t('dashboard.invoicesCount', { count: summary.sales_chart.count }) : '…'}
             </div>
           </button>
 
@@ -319,10 +320,10 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
             </span>
             <div className="kpi-label">{t('dashboard.kpiPurchases')}</div>
             <div className="kpi-value" dir="ltr">
-              {formatDecimalString(summary?.kpis.purchases_iqd, true)} {t('common.iqdShort')}
+              {summary ? `${formatDecimalString(summary.kpis.purchases_iqd, true)} ${t('common.iqdShort')}` : '…'}
             </div>
             <div className="dash-kpi-sub">
-              {t('dashboard.invoicesCount', { count: summary?.kpis.purchases_count ?? 0 })}
+              {summary ? t('dashboard.invoicesCount', { count: summary.kpis.purchases_count }) : '…'}
             </div>
           </button>
 
@@ -340,7 +341,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
             </span>
             <div className="kpi-label">{t('dashboard.kpiSuppliersPayable')}</div>
             <div className="kpi-value" dir="ltr">
-              {formatDecimalString(summary?.kpis.ap_iqd, true)} {t('common.iqdShort')}
+              {summary ? `${formatDecimalString(summary.kpis.ap_iqd, true)} ${t('common.iqdShort')}` : '…'}
             </div>
             <div className="dash-kpi-sub">{t('dashboard.openScreen')}</div>
           </button>
@@ -359,7 +360,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
             </span>
             <div className="kpi-label">{t('dashboard.kpiCustomersReceivable')}</div>
             <div className="kpi-value" dir="ltr">
-              {formatDecimalString(summary?.kpis.ar_iqd, true)} {t('common.iqdShort')}
+              {summary ? `${formatDecimalString(summary.kpis.ar_iqd, true)} ${t('common.iqdShort')}` : '…'}
             </div>
             <div className="dash-kpi-sub">{t('dashboard.openScreen')}</div>
           </button>

@@ -465,7 +465,7 @@ class AdjustmentVoucherService:
         request=None,
     ) -> dict:
         voucher = (
-            AdjustmentVoucher.objects.select_for_update()
+            AdjustmentVoucher.objects.select_for_update(of=("self",))
             .for_company(company)
             .select_related("branch", "sales_invoice", "purchase_invoice")
             .filter(id=voucher_id)
@@ -576,7 +576,7 @@ class AdjustmentVoucherService:
             raise ValidationServiceError(code="CANCEL_REASON_REQUIRED", message="سبب الإلغاء إلزامي.")
 
         voucher = (
-            AdjustmentVoucher.objects.select_for_update()
+            AdjustmentVoucher.objects.select_for_update(of=("self",))
             .for_company(company)
             .select_related("branch", "sales_invoice", "purchase_invoice", "journal_entry")
             .filter(id=voucher_id)

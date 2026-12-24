@@ -379,3 +379,90 @@ class ImportVouchersRbacAndConsistencyTests(TestCase):
         tb = ReportsService.trial_balance(company=self.company, membership=self.owner_mem)
         self.assertEqual(tb["accounting_model"], "PERPETUAL_INVENTORY")
         self.assertIn("5101", tb["accounting_model_note"])
+
+    def test_supplier_import_rollback_partially_returned_vouchers_and_dashboard_parity(self):
+        # 1) Supplier import + rollback
+        sup_csv = (
+            "الاسم,الهاتف,العنوان,الرصيد الافتتاحي,اتجاه الرصيد,العملة,الفرع,ملاحظة\n"
+            "مورد استيراد 1,07733334444,بغداد,400000,له,دينار,,رصيد افتتاحي\n"
+        ).encode("utf-8-sig")
+        f = SimpleUploadedFile("suppliers.csv", sup_csv, content_type="text/csv")
+        prev = self.client.post(
+            "/api/v1/contacts/import/preview/",
+            {"contact_type": "SUPPLIER", "opening_date": "2026-12-24", "file": f},
+            format="multipart",
+        )
+        self.assertEqual(prev.status_code, 200, prev.content)
+        commit = self.client.post(
+            "/api/v1/contacts/import/commit/",
+            {
+                "contact_type": "SUPPLIER",
+                "opening_date": "2026-12-24",
+                "filename": "suppliers.csv",
+                "rows": prev.json()["rows"],
+                "allow_skip_errors": True,
+            },
+            format="json",
+        )
+        self.assertEqual(commit.status_code, 201, commit.content)
+        batch = commit.json()
+
+        # Dashboard AP must match Suppliers list total exactly
+        dash_after_imp = ReportsService.dashboard_summary(company=self.company, membership=self.owner_mem)
+        supp_list = self.client.get("/api/v1/contacts/?contact_type=SUPPLIER").json()
+        self.assertEqual(dash_after_imp["kpis"]["ap_iqd"], supp_list["summary"]["total_balance_iqd"])
+        self.assertEqual(dash_after_imp["kpis"]["ap_iqd"], "400000.00")
+
+        # Rollback supplier batch -> returns AP to 0.00
+        rb = self.client.post(
+            f"/api/v1/contacts/import/batches/{batch['id']}/rollback/",
+            {"reason": "تراجع موردين"},
+            format="json",
+        )
+        self.assertEqual(rb.status_code, 200, rb.content)
+        dash_after_rb = ReportsService.dashboard_summary(company=self.company, membership=self.owner_mem)
+        self.assertEqual(dash_after_rb["kpis"]["ap_iqd"], "0.00")
+
+        # 2) Purchase allowance on a PARTIALLY_RETURNED purchase invoice
+        wh = Warehouse.objects.create(company=self.company, branch=self.branch1, code="WH-PR", name="مخزن شراء", is_default=True)
+        unit = UnitOfMeasure.objects.create(company=self.company, code="PCS2", name="قطعة")
+        prod = Product.objects.create(company=self.company, code="P-PR", name="صنف شراء", base_unit=unit)
+        sup = Contact.objects.create(
+            company=self.company,
+            contact_type=Contact.ContactType.SUPPLIER,
+            code="SUP-0200",
+            name="مورد السماح",
+            created_by=self.owner,
+        )
+        pinv = PurchaseInvoiceService.create_invoice(
+            company=self.company,
+            membership=self.owner_mem,
+            invoice_date=date(2026, 12, 24),
+            supplier_name=sup.name,
+            lines=[{"product_id": prod.id, "quantity": Decimal("4"), "unit_cost": Decimal("50000.00")}],
+            branch_id=self.branch1.id,
+            warehouse_id=wh.id,
+            paid_amount=Decimal("0.00"),
+            auto_post=True,
+            actor=self.owner,
+        )
+        # Mark invoice PARTIALLY_RETURNED with remaining 150,000
+        pinv.status = pinv.Status.PARTIALLY_RETURNED
+        pinv.remaining_amount = Decimal("150000.00")
+        pinv.save(update_fields=["status", "remaining_amount"])
+
+        pv = self.client.post(
+            "/api/v1/purchases/discount-vouchers/",
+            {
+                "voucher_kind": "PURCHASE_ALLOWANCE",
+                "invoice_id": str(pinv.id),
+                "amount": "25000.00",
+                "reason": "سماح مشتريات على فاتورة مرتجعة جزئياً",
+                "post_now": True,
+            },
+            format="json",
+        )
+        self.assertEqual(pv.status_code, 201, pv.content)
+        self.assertEqual(pv.json()["status"], "POSTED")
+        pinv.refresh_from_db()
+        self.assertEqual(pinv.remaining_amount, Decimal("125000.00"))

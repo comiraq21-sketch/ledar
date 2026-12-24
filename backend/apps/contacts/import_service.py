@@ -830,7 +830,7 @@ class ContactImportService:
             raise PermissionDeniedError(message="ليست لديك صلاحية التراجع عن دفعات الاستيراد.")
 
         batch = (
-            ContactImportBatch.objects.select_for_update()
+            ContactImportBatch.objects.select_for_update(of=("self",))
             .for_company(company)
             .select_related("journal_entry_iqd", "journal_entry_usd")
             .filter(id=batch_id)

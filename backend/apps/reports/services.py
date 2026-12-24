@@ -1157,6 +1157,23 @@ class ReportsService:
             for e in entries_qs[:5]
         ]
 
+        # Align Dashboard AR/AP KPIs 100% with Customers & Suppliers lists
+        ar_kpi_iqd = acc_balances["AR"]
+        ap_kpi_iqd = acc_balances["AP"]
+        if membership_has_permission(membership, "contacts.view"):
+            cust_list = ContactService.list_contacts(
+                company=company,
+                membership=membership,
+                contact_type="CUSTOMER",
+            )
+            supp_list = ContactService.list_contacts(
+                company=company,
+                membership=membership,
+                contact_type="SUPPLIER",
+            )
+            ar_kpi_iqd = Decimal(cust_list["summary"]["total_balance_iqd"])
+            ap_kpi_iqd = Decimal(supp_list["summary"]["total_balance_iqd"])
+
         return {
             "branch_id": str(eff_branch_id) if eff_branch_id else None,
             "kpis": {
@@ -1165,9 +1182,9 @@ class ReportsService:
                 "purchases_iqd": _q2(purchases_iqd),
                 "purchases_usd": _q2(purchases_usd),
                 "purchases_count": purchases_count,
-                "ap_iqd": _q2(acc_balances["AP"]),
+                "ap_iqd": _q2(ap_kpi_iqd),
                 "ap_label": sys_accounts["AP"].name if "AP" in sys_accounts else None,
-                "ar_iqd": _q2(acc_balances["AR"]),
+                "ar_iqd": _q2(ar_kpi_iqd),
                 "ar_label": sys_accounts["AR"].name if "AR" in sys_accounts else None,
             },
             "sales_chart": {

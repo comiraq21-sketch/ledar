@@ -691,8 +691,15 @@ export const DiscountVouchersView: React.FC<DiscountVouchersViewProps> = ({
                     inv.party_name.toLowerCase().includes(q.toLowerCase())
                   }
                   renderOption={(inv) => (
-                    <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8 }}>
-                      <span><strong>{inv.invoice_number}</strong> — {inv.party_name}</span>
+                    <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8, alignItems: 'center' }}>
+                      <span>
+                        <strong>{inv.invoice_number}</strong> — {inv.party_name}
+                        {inv.status === 'PARTIALLY_RETURNED' && (
+                          <span className="status-pill status-draft" style={{ marginInlineStart: 6, fontSize: 11 }}>
+                            {t('sales.status.PARTIALLY_RETURNED')}
+                          </span>
+                        )}
+                      </span>
                       <span dir="ltr" style={{ fontSize: 12, color: '#64748b' }}>
                         {t('reports.remaining')}: {formatDecimalString(inv.remaining_amount, true)} {inv.currency}
                       </span>
