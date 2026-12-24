@@ -435,25 +435,6 @@ export const NewSalesInvoiceView: React.FC<NewSalesInvoiceViewProps> = ({
     );
   };
 
-  // Prominent '+ إضافة منتج' button: focuses existing empty row or adds one and focuses it
-  const handleAddProductRowClick = () => {
-    const existingEmptyIdx = lines.findIndex((l) => !l.product_id);
-    if (existingEmptyIdx >= 0) {
-      const targetId = `nsi-line-input-${lines[existingEmptyIdx].key}`;
-      window.setTimeout(() => {
-        const el = document.getElementById(targetId) as HTMLInputElement | null;
-        el?.focus();
-      }, 20);
-      return;
-    }
-    const newRow = makeEmptyLine();
-    setLines((prev) => [...prev, newRow]);
-    window.setTimeout(() => {
-      const el = document.getElementById(`nsi-line-input-${newRow.key}`) as HTMLInputElement | null;
-      el?.focus();
-    }, 30);
-  };
-
   // Barcode scan handler: adds product or increments qty if already in lines
   const handleBarcodeScan = (e: React.FormEvent) => {
     e.preventDefault();
@@ -1084,17 +1065,6 @@ export const NewSalesInvoiceView: React.FC<NewSalesInvoiceViewProps> = ({
             <Copy size={15} />
             <span>{t('salesDetail.copyInvoiceBtn')}</span>
           </button>
-          {canAddProduct && (
-            <button
-              type="button"
-              className="nsi-ghost-btn"
-              onClick={() => setQuickModal('product')}
-              data-testid="quick-add-product-btn"
-            >
-              <PackagePlus size={15} />
-              <span>{t('salesQuick.addProductBtn')}</span>
-            </button>
-          )}
         </div>
       </div>
 
@@ -1441,16 +1411,18 @@ export const NewSalesInvoiceView: React.FC<NewSalesInvoiceViewProps> = ({
                 data-testid="nsi-barcode-input"
               />
             </form>
-            <button
-              type="button"
-              className="btn-ref-teal"
-              disabled={Boolean(savedInvoice)}
-              onClick={handleAddProductRowClick}
-              data-testid="nsi-add-line-btn"
-            >
-              <Plus size={16} />
-              <span>{t('salesDetail.addProductLineBtn')}</span>
-            </button>
+            {canAddProduct && (
+              <button
+                type="button"
+                className="btn-ref-teal"
+                disabled={Boolean(savedInvoice)}
+                onClick={() => setQuickModal('product')}
+                data-testid="nsi-add-line-btn"
+              >
+                <PackagePlus size={16} />
+                <span>{t('salesDetail.addProductLineBtn')}</span>
+              </button>
+            )}
           </div>
         </div>
 

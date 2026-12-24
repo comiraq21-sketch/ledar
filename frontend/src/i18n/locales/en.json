@@ -1539,7 +1539,12 @@
     "addSupplierBtn": "New Supplier",
     "addSupplierTitle": "Add New Supplier",
     "saveSupplier": "Save & Select Supplier",
-    "supplierCreatedToast": "Supplier created and selected on invoice."
+    "supplierCreatedToast": "Supplier created and selected on invoice.",
+    "addProductSubtitle": "Enter product details, pricing, and optional opening stock to sell immediately",
+    "sectionBasic": "Basic Information & Classification",
+    "productNamePlaceholder": "e.g. Samsung 55-inch 4K Smart TV",
+    "sectionPricing": "Pricing (IQD)",
+    "sectionOpeningStock": "Quick Opening Stock in Active Warehouse (Optional)"
   },
   "salesDetail": {
     "fromQuotation": "From Quotation",

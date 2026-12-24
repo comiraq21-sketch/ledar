@@ -1539,7 +1539,12 @@
     "addSupplierBtn": "مورد جديد",
     "addSupplierTitle": "إضافة مورد جديد",
     "saveSupplier": "حفظ واختيار المورد",
-    "supplierCreatedToast": "تم إنشاء المورد واختياره في الفاتورة بنجاح."
+    "supplierCreatedToast": "تم إنشاء المورد واختياره في الفاتورة بنجاح.",
+    "addProductSubtitle": "أدخل بيانات المنتج وسعره ورصيده الافتتاحي ليصبح جاهزاً للبيع فوراً",
+    "sectionBasic": "البيانات الأساسية والتصنيف",
+    "productNamePlaceholder": "مثال: شاشة سامسونج 55 بوصة 4K",
+    "sectionPricing": "الأسعار (بالدينار العراقي)",
+    "sectionOpeningStock": "الرصيد الافتتاحي السريع في المخزن النشط (اختياري)"
   },
   "salesDetail": {
     "fromQuotation": "من عرض السعر",

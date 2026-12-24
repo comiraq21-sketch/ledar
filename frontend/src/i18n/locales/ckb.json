@@ -1539,7 +1539,12 @@
     "addSupplierBtn": "دابینکەری نوێ",
     "addSupplierTitle": "زیادکردنی دابینکەری نوێ",
     "saveSupplier": "پاشەکەوت و هەڵبژاردنی دابینکەر",
-    "supplierCreatedToast": "دابینکەر بە سەرکەوتوویی دروستکرا و هەڵبژێردرا."
+    "supplierCreatedToast": "دابینکەر بە سەرکەوتوویی دروستکرا و هەڵبژێردرا.",
+    "addProductSubtitle": "زانیاری کاڵا و نرخ و باڵانسی دەستپێک بنووسە بۆ ئەوەی دەستبەجێ ئامادەی فرۆشتن بێت",
+    "sectionBasic": "زانیاری سەرەکی و پۆلێنکردن",
+    "productNamePlaceholder": "نموونە: شاشەی سامسۆنگ 55 ئینج 4K",
+    "sectionPricing": "نرخەکان (بە دیناری عێراقی)",
+    "sectionOpeningStock": "باڵانسی دەستپێکی خێرا لە کۆگای چالاک (ئارەزوومەندانە)"
   },
   "salesDetail": {
     "fromQuotation": "لە پێشنیاری نرخەوە",

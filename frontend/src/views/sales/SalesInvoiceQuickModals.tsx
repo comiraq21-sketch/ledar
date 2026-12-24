@@ -1,5 +1,17 @@
 import React, { useEffect, useState } from 'react';
-import { PackagePlus, Receipt, Ruler, Tag, UserPlus, X } from 'lucide-react';
+import {
+  Barcode,
+  Boxes,
+  CheckCircle2,
+  DollarSign,
+  Package,
+  PackagePlus,
+  Receipt,
+  Ruler,
+  Tag,
+  UserPlus,
+  X,
+} from 'lucide-react';
 import { ApiError, apiRequest } from '../../api/client';
 import type { CategoryItem, UnitOfMeasureItem } from '../../api/types';
 import { useI18n } from '../../i18n/I18nContext';
@@ -188,89 +200,342 @@ export const QuickAddProductModal: React.FC<QuickProductModalProps> = ({ warehou
   };
 
   return (
-    <div className="modal-backdrop">
-      <div className="modal-card" style={{ maxWidth: 600 }} data-testid="quick-add-product-modal">
-        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 14 }}>
-          <h3 className="card-title" style={{ display: 'flex', alignItems: 'center', gap: 8, margin: 0 }}>
-            <PackagePlus size={18} color="#2563eb" /> {t('salesQuick.addProductTitle')}
-          </h3>
-          <button type="button" className="icon-btn" onClick={onClose} aria-label={t('common.close')}>
-            <X size={16} />
-          </button>
-        </div>
-        {error && <div className="alert alert-error" style={{ marginBottom: 12 }}>{error}</div>}
-        <form onSubmit={handleSubmit} style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
-          <div className="form-grid">
-            <div className="field">
-              <label className="field-label">{t('salesQuick.productCode')} *</label>
-              <input className="input" dir="ltr" value={code} onChange={(e) => setCode(e.target.value)} required />
+    <div
+      className="modal-backdrop"
+      role="dialog"
+      aria-modal="true"
+      onClick={(e) => {
+        if (e.target === e.currentTarget) onClose();
+      }}
+    >
+      <div
+        className="modal-card"
+        style={{
+          maxWidth: 680,
+          width: '95vw',
+          padding: 0,
+          overflow: 'hidden',
+          borderRadius: 18,
+          border: '1px solid rgba(11, 33, 66, 0.14)',
+          boxShadow: '0 24px 64px rgba(11, 33, 66, 0.28)',
+        }}
+        data-testid="quick-add-product-modal"
+      >
+        {/* Executive Navy-Gold Header */}
+        <div
+          style={{
+            background: 'linear-gradient(135deg, #0b2142 0%, #14366b 65%, #0f4c5c 100%)',
+            borderBottom: '3px solid #c99a3b',
+            padding: '18px 22px',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'space-between',
+            gap: 12,
+          }}
+        >
+          <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
+            <div
+              style={{
+                width: 42,
+                height: 42,
+                borderRadius: 12,
+                background: 'rgba(201, 154, 59, 0.18)',
+                border: '1px solid rgba(201, 154, 59, 0.45)',
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                color: '#f5d07a',
+                flexShrink: 0,
+              }}
+            >
+              <PackagePlus size={22} />
             </div>
-            <div className="field">
-              <label className="field-label">{t('salesQuick.productName')} *</label>
-              <input className="input" value={name} onChange={(e) => setName(e.target.value)} required autoFocus />
-            </div>
-            <div className="field">
-              <label className="field-label">{t('salesQuick.barcode')}</label>
-              <input className="input" dir="ltr" value={barcode} onChange={(e) => setBarcode(e.target.value)} />
-            </div>
-            <div className="field">
-              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 6, marginBottom: 4 }}>
-                <label className="field-label" style={{ margin: 0 }}>{t('salesQuick.unit')} *</label>
-                <button
-                  type="button"
-                  onClick={() => setLookupModal('unit')}
-                  style={{ display: 'inline-flex', alignItems: 'center', gap: 4, background: '#eff6ff', color: '#1d4ed8', border: '1px solid #bfdbfe', borderRadius: 7, padding: '2px 8px', fontSize: 11, fontWeight: 700, cursor: 'pointer' }}
-                >
-                  <Ruler size={11} />
-                  <span>{t('inventory.lookup.manageBtn')}</span>
-                </button>
-              </div>
-              <select className="select" value={unitId} onChange={(e) => setUnitId(e.target.value)} required>
-                {units.map((u) => (
-                  <option key={u.id} value={u.id}>{u.name}</option>
-                ))}
-              </select>
-            </div>
-            <div className="field">
-              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 6, marginBottom: 4 }}>
-                <label className="field-label" style={{ margin: 0 }}>{t('salesQuick.category')}</label>
-                <button
-                  type="button"
-                  onClick={() => setLookupModal('category')}
-                  style={{ display: 'inline-flex', alignItems: 'center', gap: 4, background: '#f0fdfa', color: '#0f766e', border: '1px solid #99f6e4', borderRadius: 7, padding: '2px 8px', fontSize: 11, fontWeight: 700, cursor: 'pointer' }}
-                >
-                  <Tag size={11} />
-                  <span>{t('inventory.lookup.manageBtn')}</span>
-                </button>
-              </div>
-              <select className="select" value={categoryId} onChange={(e) => setCategoryId(e.target.value)}>
-                <option value="">—</option>
-                {categories.map((c) => (
-                  <option key={c.id} value={c.id}>{c.name}</option>
-                ))}
-              </select>
-            </div>
-            <div className="field">
-              <label className="field-label">{t('salesQuick.retailPriceIqd')} *</label>
-              <input type="number" step="0.01" className="input" dir="ltr" value={retailPrice} onChange={(e) => setRetailPrice(e.target.value)} required />
-            </div>
-            <div className="field">
-              <label className="field-label">{t('salesQuick.wholesalePriceIqd')}</label>
-              <input type="number" step="0.01" className="input" dir="ltr" value={wholesalePrice} onChange={(e) => setWholesalePrice(e.target.value)} />
-            </div>
-            <div className="field">
-              <label className="field-label">{t('salesQuick.openingQty')}</label>
-              <input type="number" step="0.001" className="input" dir="ltr" value={openingQty} onChange={(e) => setOpeningQty(e.target.value)} />
-            </div>
-            <div className="field">
-              <label className="field-label">{t('salesQuick.openingCostIqd')}</label>
-              <input type="number" step="0.01" className="input" dir="ltr" value={openingCost} onChange={(e) => setOpeningCost(e.target.value)} />
+            <div>
+              <h3 style={{ margin: 0, fontSize: 17, fontWeight: 800, color: '#ffffff' }}>
+                {t('salesQuick.addProductTitle')}
+              </h3>
+              <p style={{ margin: '3px 0 0', fontSize: 12.5, color: 'rgba(226, 232, 240, 0.85)' }}>
+                {t('salesQuick.addProductSubtitle')}
+              </p>
             </div>
           </div>
-          <div style={{ display: 'flex', gap: 8, justifyContent: 'flex-end', marginTop: 6 }}>
-            <button type="button" className="btn btn-secondary" onClick={onClose}>{t('common.cancel')}</button>
-            <button type="submit" className="btn btn-primary" disabled={saving}>
-              {saving ? t('common.loading') : t('salesQuick.saveProduct')}
+          <button
+            type="button"
+            onClick={onClose}
+            aria-label={t('common.close')}
+            style={{
+              width: 34,
+              height: 34,
+              borderRadius: 10,
+              border: '1px solid rgba(255,255,255,0.2)',
+              background: 'rgba(255,255,255,0.1)',
+              color: '#ffffff',
+              display: 'inline-flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+              cursor: 'pointer',
+              flexShrink: 0,
+            }}
+          >
+            <X size={17} />
+          </button>
+        </div>
+
+        {/* Body */}
+        <form
+          onSubmit={handleSubmit}
+          style={{
+            padding: '20px 22px',
+            display: 'flex',
+            flexDirection: 'column',
+            gap: 16,
+            maxHeight: '78vh',
+            overflowY: 'auto',
+            background: '#f8fafc',
+          }}
+        >
+          {error && <div className="alert alert-error" style={{ margin: 0 }}>{error}</div>}
+
+          {/* Section 1: Basic Info */}
+          <div
+            style={{
+              background: '#ffffff',
+              border: '1px solid #e2e8f0',
+              borderRadius: 14,
+              padding: '14px 16px',
+            }}
+          >
+            <div
+              style={{
+                display: 'flex',
+                alignItems: 'center',
+                gap: 7,
+                fontSize: 13,
+                fontWeight: 800,
+                color: '#0b2142',
+                marginBottom: 12,
+                paddingBottom: 8,
+                borderBottom: '1px solid #f1f5f9',
+              }}
+            >
+              <Package size={15} color="#0d9488" />
+              <span>{t('salesQuick.sectionBasic')}</span>
+            </div>
+            <div className="form-grid" style={{ gap: 12 }}>
+              <div className="field" style={{ gridColumn: '1 / -1' }}>
+                <label className="field-label">{t('salesQuick.productName')} *</label>
+                <input
+                  className="input"
+                  value={name}
+                  onChange={(e) => setName(e.target.value)}
+                  placeholder={t('salesQuick.productNamePlaceholder')}
+                  required
+                  autoFocus
+                />
+              </div>
+              <div className="field">
+                <label className="field-label">{t('salesQuick.productCode')} *</label>
+                <input className="input" dir="ltr" value={code} onChange={(e) => setCode(e.target.value)} required />
+              </div>
+              <div className="field">
+                <label className="field-label" style={{ display: 'inline-flex', alignItems: 'center', gap: 5 }}>
+                  <Barcode size={13} color="#64748b" />
+                  <span>{t('salesQuick.barcode')}</span>
+                </label>
+                <input className="input" dir="ltr" value={barcode} onChange={(e) => setBarcode(e.target.value)} placeholder="628100..." />
+              </div>
+              <div className="field">
+                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 6, marginBottom: 4 }}>
+                  <label className="field-label" style={{ margin: 0 }}>{t('salesQuick.unit')} *</label>
+                  <button
+                    type="button"
+                    onClick={() => setLookupModal('unit')}
+                    style={{
+                      display: 'inline-flex',
+                      alignItems: 'center',
+                      gap: 4,
+                      background: '#eff6ff',
+                      color: '#1d4ed8',
+                      border: '1px solid #bfdbfe',
+                      borderRadius: 7,
+                      padding: '2px 8px',
+                      fontSize: 11,
+                      fontWeight: 700,
+                      cursor: 'pointer',
+                    }}
+                  >
+                    <Ruler size={11} />
+                    <span>{t('inventory.lookup.manageBtn')}</span>
+                  </button>
+                </div>
+                <select className="select" value={unitId} onChange={(e) => setUnitId(e.target.value)} required>
+                  {units.map((u) => (
+                    <option key={u.id} value={u.id}>{u.name}</option>
+                  ))}
+                </select>
+              </div>
+              <div className="field">
+                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 6, marginBottom: 4 }}>
+                  <label className="field-label" style={{ margin: 0 }}>{t('salesQuick.category')}</label>
+                  <button
+                    type="button"
+                    onClick={() => setLookupModal('category')}
+                    style={{
+                      display: 'inline-flex',
+                      alignItems: 'center',
+                      gap: 4,
+                      background: '#f0fdfa',
+                      color: '#0f766e',
+                      border: '1px solid #99f6e4',
+                      borderRadius: 7,
+                      padding: '2px 8px',
+                      fontSize: 11,
+                      fontWeight: 700,
+                      cursor: 'pointer',
+                    }}
+                  >
+                    <Tag size={11} />
+                    <span>{t('inventory.lookup.manageBtn')}</span>
+                  </button>
+                </div>
+                <select className="select" value={categoryId} onChange={(e) => setCategoryId(e.target.value)}>
+                  <option value="">—</option>
+                  {categories.map((c) => (
+                    <option key={c.id} value={c.id}>{c.name}</option>
+                  ))}
+                </select>
+              </div>
+            </div>
+          </div>
+
+          {/* Section 2: Pricing */}
+          <div
+            style={{
+              background: '#ffffff',
+              border: '1px solid #e2e8f0',
+              borderRadius: 14,
+              padding: '14px 16px',
+            }}
+          >
+            <div
+              style={{
+                display: 'flex',
+                alignItems: 'center',
+                gap: 7,
+                fontSize: 13,
+                fontWeight: 800,
+                color: '#0b2142',
+                marginBottom: 12,
+                paddingBottom: 8,
+                borderBottom: '1px solid #f1f5f9',
+              }}
+            >
+              <DollarSign size={15} color="#c99a3b" />
+              <span>{t('salesQuick.sectionPricing')}</span>
+            </div>
+            <div className="form-grid" style={{ gap: 12 }}>
+              <div className="field">
+                <label className="field-label">{t('salesQuick.retailPriceIqd')} *</label>
+                <input
+                  type="number"
+                  step="0.01"
+                  className="input"
+                  dir="ltr"
+                  value={retailPrice}
+                  onChange={(e) => setRetailPrice(e.target.value)}
+                  placeholder="0"
+                  required
+                />
+              </div>
+              <div className="field">
+                <label className="field-label">{t('salesQuick.wholesalePriceIqd')}</label>
+                <input
+                  type="number"
+                  step="0.01"
+                  className="input"
+                  dir="ltr"
+                  value={wholesalePrice}
+                  onChange={(e) => setWholesalePrice(e.target.value)}
+                  placeholder="0"
+                />
+              </div>
+            </div>
+          </div>
+
+          {/* Section 3: Quick Opening Stock */}
+          <div
+            style={{
+              background: 'linear-gradient(180deg, #f0fdfa 0%, #ffffff 100%)',
+              border: '1px solid #99f6e4',
+              borderRadius: 14,
+              padding: '14px 16px',
+            }}
+          >
+            <div
+              style={{
+                display: 'flex',
+                alignItems: 'center',
+                gap: 7,
+                fontSize: 13,
+                fontWeight: 800,
+                color: '#0f766e',
+                marginBottom: 12,
+                paddingBottom: 8,
+                borderBottom: '1px solid rgba(15, 118, 110, 0.14)',
+              }}
+            >
+              <Boxes size={15} color="#0d9488" />
+              <span>{t('salesQuick.sectionOpeningStock')}</span>
+            </div>
+            <div className="form-grid" style={{ gap: 12 }}>
+              <div className="field">
+                <label className="field-label">{t('salesQuick.openingQty')}</label>
+                <input
+                  type="number"
+                  step="0.001"
+                  className="input"
+                  dir="ltr"
+                  value={openingQty}
+                  onChange={(e) => setOpeningQty(e.target.value)}
+                  placeholder="0"
+                />
+              </div>
+              <div className="field">
+                <label className="field-label">{t('salesQuick.openingCostIqd')}</label>
+                <input
+                  type="number"
+                  step="0.01"
+                  className="input"
+                  dir="ltr"
+                  value={openingCost}
+                  onChange={(e) => setOpeningCost(e.target.value)}
+                  placeholder="0"
+                />
+              </div>
+            </div>
+          </div>
+
+          {/* Footer Actions */}
+          <div
+            style={{
+              display: 'flex',
+              gap: 10,
+              justifyContent: 'flex-end',
+              paddingTop: 10,
+              borderTop: '1px solid #e2e8f0',
+            }}
+          >
+            <button type="button" className="btn btn-secondary" onClick={onClose} style={{ minWidth: 100 }}>
+              {t('common.cancel')}
+            </button>
+            <button
+              type="submit"
+              className="btn-ref-teal"
+              disabled={saving}
+              style={{ minWidth: 165, justifyContent: 'center', padding: '10px 18px', fontSize: 13.5 }}
+            >
+              <CheckCircle2 size={16} />
+              <span>{saving ? t('common.loading') : t('salesQuick.saveProduct')}</span>
             </button>
           </div>
         </form>
