@@ -113,6 +113,7 @@ export const TopbarControls: React.FC<TopbarControlsProps> = ({
   const [accountModalOpen, setAccountModalOpen] = useState(false);
   const [pwModalOpen, setPwModalOpen] = useState(false);
   const [logoutConfirmOpen, setLogoutConfirmOpen] = useState(false);
+  const [pwaHelpOpen, setPwaHelpOpen] = useState(false);
 
   // Change password state
   const [curPw, setCurPw] = useState('');
@@ -455,25 +456,27 @@ export const TopbarControls: React.FC<TopbarControlsProps> = ({
               </span>
               <span className="profile-item-label">{t('topbarMenu.testSound')}</span>
             </button>
-            {(canInstallPwa || isPwaInstalled) && (
-              <button
-                type="button"
-                className="profile-menu-item"
-                disabled={isPwaInstalled || pwaInstalling}
-                onClick={() => {
-                  setProfileOpen(false);
+            <button
+              type="button"
+              className="profile-menu-item"
+              disabled={isPwaInstalled || pwaInstalling}
+              onClick={() => {
+                setProfileOpen(false);
+                if (canInstallPwa) {
                   void triggerPwaInstall();
-                }}
-                data-testid="profile-install-pwa-btn"
-              >
-                <span className="profile-item-icon" style={{ background: isPwaInstalled ? '#059669' : '#0b2142' }}>
-                  {isPwaInstalled ? <Check size={15} color="#ffffff" /> : <Download size={15} color="#ffffff" />}
-                </span>
-                <span className="profile-item-label">
-                  {isPwaInstalled ? t('pwa.installedBadge') : t('pwa.installApp')}
-                </span>
-              </button>
-            )}
+                } else if (!isPwaInstalled) {
+                  setPwaHelpOpen(true);
+                }
+              }}
+              data-testid="profile-install-pwa-btn"
+            >
+              <span className="profile-item-icon" style={{ background: isPwaInstalled ? '#059669' : '#0b2142' }}>
+                {isPwaInstalled ? <Check size={15} color="#ffffff" /> : <Download size={15} color="#ffffff" />}
+              </span>
+              <span className="profile-item-label">
+                {isPwaInstalled ? t('pwa.installedBadge') : t('pwa.installApp')}
+              </span>
+            </button>
 
             <div className="profile-lang-row">
               <span style={{ display: 'inline-flex', alignItems: 'center', gap: 10, fontSize: 13, color: '#0b2142', fontWeight: 700 }}>
@@ -630,6 +633,37 @@ export const TopbarControls: React.FC<TopbarControlsProps> = ({
                 onClick={() => setAccountModalOpen(false)}
               >
                 <span>{t('sales.print.close')}</span>
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* PWA Manual Install Help Modal */}
+      {pwaHelpOpen && (
+        <div
+          className="modal-backdrop"
+          role="dialog"
+          aria-modal="true"
+          onClick={() => setPwaHelpOpen(false)}
+          data-testid="pwa-install-help-modal"
+        >
+          <div className="modal-card" style={{ maxWidth: 460 }} onClick={(e) => e.stopPropagation()}>
+            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 12 }}>
+              <h3 className="card-title" style={{ margin: 0, display: 'flex', alignItems: 'center', gap: 8 }}>
+                <Download size={18} color="#0b2142" />
+                <span>{t('pwa.installApp')} (LEDAR)</span>
+              </h3>
+              <button type="button" className="topbar-mini-btn" onClick={() => setPwaHelpOpen(false)}>
+                <X size={16} />
+              </button>
+            </div>
+            <p style={{ margin: '0 0 14px', fontSize: 13.5, lineHeight: 1.7, color: '#334155' }}>
+              {t('pwa.manualInstallHint')}
+            </p>
+            <div style={{ display: 'flex', justifyContent: 'flex-end' }}>
+              <button type="button" className="btn-ref-teal" onClick={() => setPwaHelpOpen(false)}>
+                {t('sales.print.close')}
               </button>
             </div>
           </div>

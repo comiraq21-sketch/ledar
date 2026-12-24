@@ -14,7 +14,10 @@
   "pwa": {
     "installApp": "Install App",
     "installTooltip": "Install LEDAR as a standalone desktop or mobile app",
-    "installedBadge": "LEDAR App Installed"
+    "installedBadge": "App Installed",
+    "desktopCardTitle": "Install LEDAR Desktop App",
+    "desktopCardSubtitle": "Install the system as a standalone desktop app named LEDAR with its official icon for quick access.",
+    "manualInstallHint": "If the install prompt did not appear automatically, click the install icon in your browser's address bar (or open the browser menu ⋮ and choose 'Install LEDAR')."
   },
   "languages": {
     "ar": "العربية",

@@ -17,6 +17,7 @@ import type { AuditLogItem } from '../../api/types';
 import { BrandLogo } from '../../components/BrandLogo';
 import { DateField } from '../../components/DateField';
 import { TableToolbarActions } from '../../components/TableToolbarActions';
+import { usePwaInstall } from '../../components/InstallAppButton';
 import { useAuth } from '../../context/AuthContext';
 import { useI18n } from '../../i18n/I18nContext';
 import { syncCompanyPrintCache } from '../../utils/printRenderer';
@@ -54,6 +55,8 @@ export const CompanyProfilePrintView: React.FC<{ mode: 'profile' | 'print' }> = 
   const [footerNote, setFooterNote] = useState('');
   const [saving, setSaving] = useState(false);
   const [msg, setMsg] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
+  const { canInstall: canInstallPwa, isInstalled: isPwaInstalled, installing: pwaInstalling, triggerInstall: triggerPwaInstall } = usePwaInstall();
+  const [showPwaHint, setShowPwaHint] = useState(false);
 
   const load = useCallback(async () => {
     try {
@@ -269,6 +272,45 @@ export const CompanyProfilePrintView: React.FC<{ mode: 'profile' | 'print' }> = 
             </div>
           )}
         </form>
+
+        {mode === 'profile' && (
+          <div
+            className="ref-card ref-card-pad"
+            style={{ display: 'flex', flexDirection: 'column', gap: 10, alignSelf: 'start' }}
+            data-testid="settings-pwa-install-card"
+          >
+            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 12 }}>
+              <div>
+                <h2 className="card-title" style={{ margin: 0, fontSize: 15.5, display: 'flex', alignItems: 'center', gap: 8 }}>
+                  <Download size={16} color="#0b2142" />
+                  <span>{t('pwa.desktopCardTitle')}</span>
+                </h2>
+                <p className="card-subtitle" style={{ marginTop: 4 }}>{t('pwa.desktopCardSubtitle')}</p>
+              </div>
+              <button
+                type="button"
+                className={isPwaInstalled ? 'btn btn-secondary' : 'btn-ref-teal'}
+                disabled={isPwaInstalled || pwaInstalling}
+                onClick={() => {
+                  if (canInstallPwa) {
+                    void triggerPwaInstall();
+                  } else if (!isPwaInstalled) {
+                    setShowPwaHint((prev) => !prev);
+                  }
+                }}
+                data-testid="settings-install-pwa-btn"
+              >
+                {isPwaInstalled ? <CheckCircle2 size={15} /> : <Download size={15} />}
+                <span>{isPwaInstalled ? t('pwa.installedBadge') : t('pwa.installApp')}</span>
+              </button>
+            </div>
+            {showPwaHint && !isPwaInstalled && (
+              <div className="alert alert-gold" style={{ margin: 0, fontSize: 13 }} data-testid="settings-pwa-install-hint">
+                {t('pwa.manualInstallHint')}
+              </div>
+            )}
+          </div>
+        )}
 
         {mode === 'print' && (
           <div className="ref-card ref-card-pad" data-testid="print-preview-card">
