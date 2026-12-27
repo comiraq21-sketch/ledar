@@ -1,125 +1,332 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   AlertTriangle,
+  BarChart3,
+  Check,
   CheckCircle2,
+  Clock,
+  Copy,
   Crown,
+  Download,
   ExternalLink,
+  Eye,
   FileSearch,
+  History,
+  LayoutGrid,
   Lock,
+  MessageSquare,
+  Plus,
+  RefreshCw,
+  Search,
   Send,
+  Settings,
   ShieldAlert,
   ShoppingBag,
   Sparkles,
+  Trash2,
   Upload,
+  X,
   XCircle,
 } from 'lucide-react';
 import { ApiError, apiRequest, apiUpload } from '../../api/client';
+import { MoneyInput } from '../../components/MoneyInput';
 import { ProductThumbnail } from '../../components/ProductThumbnail';
 import { useAuth } from '../../context/AuthContext';
+import { emitToast } from '../../context/ToastContext';
 import { useI18n } from '../../i18n/I18nContext';
+import { exportTableToExcel } from '../../utils/tableExport';
 import { formatDecimalString } from '../accounting/formatters';
+import { AIInsightsPanel, type AIInsightsResponse } from './AIInsightsPanel';
 
-export type AIMode = 'assistant' | 'ocr' | 'alerts' | 'purchase_suggestions' | 'anomalies';
+export type AIMode =
+  | 'overview'
+  | 'assistant'
+  | 'ocr'
+  | 'alerts'
+  | 'purchase_suggestions'
+  | 'anomalies'
+  | 'insights';
 
 interface AIAssistantViewProps {
   mode: AIMode;
   onNavigateTab: (tabId: string, label?: string) => void;
 }
 
+interface ChatMessage {
+  id: string;
+  role: 'user' | 'assistant';
+  text: string;
+  time: string;
+  source?: string;
+  period_label?: string;
+  report_tab?: string;
+  report_label?: string;
+  metrics?: Array<{ label: string; value: string }>;
+  breakdown?: Array<{ label: string; value: string; target_tab: string; target_label: string }>;
+  follow_ups?: string[];
+}
+
+interface ChatConversation {
+  id: string;
+  title: string;
+  updatedAt: string;
+  messages: ChatMessage[];
+}
+
+function fmtTimeShort(iso?: string | null): string {
+  if (!iso) return '—';
+  try {
+    return new Date(iso).toLocaleString('en-GB', {
+      year: 'numeric',
+      month: '2-digit',
+      day: '2-digit',
+      hour: '2-digit',
+      minute: '2-digit',
+    });
+  } catch {
+    return iso;
+  }
+}
+
 export const AIAssistantView: React.FC<AIAssistantViewProps> = ({ mode, onNavigateTab }) => {
-  const { t } = useI18n();
+  const { t, language } = useI18n();
   const { session } = useAuth();
+  const companyId = session?.active_company?.id || 'default';
 
   const [statusLoading, setStatusLoading] = useState(true);
+  const [refreshing, setRefreshing] = useState(false);
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const [statusInfo, setStatusInfo] = useState<any>(null);
   const [aiEnabled, setAiEnabled] = useState(false);
   const [canApprove, setCanApprove] = useState(false);
 
-  // Assistant state
-  const [question, setQuestion] = useState('');
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  const [answer, setAnswer] = useState<any>(null);
+  const [overviewData, setOverviewData] = useState<any>(null);
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const [listData, setListData] = useState<any>(null);
+  const [insightsData, setInsightsData] = useState<AIInsightsResponse | null>(null);
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const [ocrHistory, setOcrHistory] = useState<any[]>([]);
+  const [error, setError] = useState<string | null>(null);
+
+  // Chat state (persisted per company in localStorage)
+  const chatStorageKey = `ledar_ai_chats_${companyId}`;
+  const [conversations, setConversations] = useState<ChatConversation[]>(() => {
+    try {
+      const raw = localStorage.getItem(chatStorageKey);
+      if (raw) return JSON.parse(raw) as ChatConversation[];
+    } catch {
+      // ignore
+    }
+    return [];
+  });
+  const [activeConvId, setActiveConvId] = useState<string | null>(() => conversations[0]?.id ?? null);
+  const [chatSearch, setChatSearch] = useState('');
+  const [question, setQuestion] = useState('');
   const [asking, setAsking] = useState(false);
 
   // OCR state
+  const [ocrSelectedFile, setOcrSelectedFile] = useState<File | null>(null);
+  const [ocrPreviewUrl, setOcrPreviewUrl] = useState<string | null>(null);
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const [ocrDraft, setOcrDraft] = useState<any>(null);
-  const [ocrPreviewUrl, setOcrPreviewUrl] = useState<string | null>(null);
   const [ocrBusy, setOcrBusy] = useState(false);
+  const [ocrDrag, setOcrDrag] = useState(false);
+  const ocrInputRef = useRef<HTMLInputElement | null>(null);
 
-  // Alerts / Suggestions / Anomalies
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  const [listData, setListData] = useState<any>(null);
-  const [hubStats, setHubStats] = useState<{ alerts: number; suggestions: number; anomalies: number } | null>(null);
-  const [msg, setMsg] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
-
-  const loadStatusAndData = useCallback(async () => {
-    setStatusLoading(true);
+  // Alerts state (acknowledge / dismiss persisted per company)
+  const alertsStateKey = `ledar_ai_alerts_state_${companyId}`;
+  const [alertStatusMap, setAlertStatusMap] = useState<Record<string, 'ACK' | 'DISMISSED'>>(() => {
     try {
-      const st = await apiRequest<{ enabled: boolean; can_approve_drafts: boolean }>('/api/v1/ai/status/');
-      setAiEnabled(st.enabled);
-      setCanApprove(st.can_approve_drafts);
-      if (st.enabled) {
-        if (mode === 'assistant') {
-          const [al, sg, an] = await Promise.all([
-            apiRequest<{ alerts: unknown[] }>('/api/v1/ai/alerts/').catch(() => ({ alerts: [] })),
-            apiRequest<{ suggestions: unknown[] }>('/api/v1/ai/purchase-suggestions/').catch(() => ({ suggestions: [] })),
-            apiRequest<{ anomalies: unknown[] }>('/api/v1/ai/anomalies/').catch(() => ({ anomalies: [] })),
-          ]);
-          setHubStats({
-            alerts: al.alerts?.length ?? 0,
-            suggestions: sg.suggestions?.length ?? 0,
-            anomalies: an.anomalies?.length ?? 0,
-          });
+      const raw = localStorage.getItem(alertsStateKey);
+      return raw ? (JSON.parse(raw) as Record<string, 'ACK' | 'DISMISSED'>) : {};
+    } catch {
+      return {};
+    }
+  });
+  const [alertSevFilter, setAlertSevFilter] = useState<'ALL' | 'CRITICAL' | 'WARNING' | 'INFO'>('ALL');
+  const [alertCatFilter, setAlertCatFilter] = useState('ALL');
+  const [showDismissedAlerts, setShowDismissedAlerts] = useState(false);
+
+  // Purchase Suggestions multi-select state
+  const [selectedProdIds, setSelectedProdIds] = useState<Set<string>>(new Set());
+
+  // Anomalies state (dismiss with reason persisted)
+  const anomStateKey = `ledar_ai_anom_dismiss_${companyId}`;
+  const [dismissedAnoms, setDismissedAnoms] = useState<Record<string, { reason: string; at: string }>>(() => {
+    try {
+      const raw = localStorage.getItem(anomStateKey);
+      return raw ? (JSON.parse(raw) as Record<string, { reason: string; at: string }>) : {};
+    } catch {
+      return {};
+    }
+  });
+  const [anomSevFilter, setAnomSevFilter] = useState<'ALL' | 'CRITICAL' | 'WARNING' | 'INFO'>('ALL');
+  const [anomTypeFilter, setAnomTypeFilter] = useState('ALL');
+  const [showDismissedAnoms, setShowDismissedAnoms] = useState(false);
+  const [dismissModalAnom, setDismissModalAnom] = useState<{ id: string; title: string } | null>(null);
+  const [dismissReason, setDismissReason] = useState('');
+
+  // Persist chats & alert/anomaly states
+  useEffect(() => {
+    try {
+      localStorage.setItem(chatStorageKey, JSON.stringify(conversations.slice(0, 25)));
+    } catch {
+      // ignore
+    }
+  }, [conversations, chatStorageKey]);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(alertsStateKey, JSON.stringify(alertStatusMap));
+    } catch {
+      // ignore
+    }
+  }, [alertStatusMap, alertsStateKey]);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(anomStateKey, JSON.stringify(dismissedAnoms));
+    } catch {
+      // ignore
+    }
+  }, [dismissedAnoms, anomStateKey]);
+
+  const loadModeData = useCallback(
+    async (isManualRefresh = false) => {
+      if (isManualRefresh) setRefreshing(true);
+      else setStatusLoading(true);
+      setError(null);
+      try {
+        const st = await apiRequest<{
+          enabled: boolean;
+          can_approve_drafts: boolean;
+          plan_code: string;
+          monthly_usage: number;
+          monthly_limit: number;
+        }>('/api/v1/ai/status/');
+        setStatusInfo(st);
+        setAiEnabled(st.enabled);
+        setCanApprove(st.can_approve_drafts);
+        if (!st.enabled) return;
+
+        if (mode === 'overview') {
+          setOverviewData(await apiRequest('/api/v1/ai/overview/'));
+        } else if (mode === 'ocr') {
+          const hist = await apiRequest<{ drafts: unknown[] }>('/api/v1/ai/ocr-history/').catch(() => ({ drafts: [] }));
+          setOcrHistory(hist.drafts ?? []);
         } else if (mode === 'alerts') {
           setListData(await apiRequest('/api/v1/ai/alerts/'));
         } else if (mode === 'purchase_suggestions') {
           setListData(await apiRequest('/api/v1/ai/purchase-suggestions/'));
+          setSelectedProdIds(new Set());
         } else if (mode === 'anomalies') {
           setListData(await apiRequest('/api/v1/ai/anomalies/'));
+        } else if (mode === 'insights') {
+          setInsightsData(await apiRequest<AIInsightsResponse>('/api/v1/ai/insights/'));
         }
+      } catch (err) {
+        setError(err instanceof ApiError ? err.message : t('common.error'));
+      } finally {
+        setStatusLoading(false);
+        setRefreshing(false);
       }
-    } catch {
-      setAiEnabled(false);
-    } finally {
-      setStatusLoading(false);
-    }
-  }, [mode]);
+    },
+    [mode, t]
+  );
 
   useEffect(() => {
-    void loadStatusAndData();
-  }, [loadStatusAndData, session?.active_company?.id]);
+    void loadModeData(false);
+  }, [loadModeData, companyId]);
+
+  const activeConv = useMemo(
+    () => conversations.find((c) => c.id === activeConvId) ?? null,
+    [conversations, activeConvId]
+  );
 
   const handleAsk = async (qText?: string) => {
     const q = (qText ?? question).trim();
-    if (!q) return;
-    setQuestion(q);
+    if (!q || asking) return;
+    setQuestion('');
     setAsking(true);
-    setMsg(null);
+    setError(null);
+
+    const nowIso = new Date().toISOString();
+    const userMsg: ChatMessage = { id: `u-${Date.now()}`, role: 'user', text: q, time: nowIso };
+    let targetConvId = activeConvId;
+    if (!targetConvId || !conversations.some((c) => c.id === targetConvId)) {
+      const fresh: ChatConversation = {
+        id: `conv-${Date.now()}`,
+        title: q.slice(0, 48),
+        updatedAt: nowIso,
+        messages: [userMsg],
+      };
+      targetConvId = fresh.id;
+      setConversations((prev) => [fresh, ...prev]);
+      setActiveConvId(fresh.id);
+    } else {
+      setConversations((prev) =>
+        prev.map((c) =>
+          c.id === targetConvId ? { ...c, updatedAt: nowIso, messages: [...c.messages, userMsg] } : c
+        )
+      );
+    }
+
     try {
-      const res = await apiRequest('/api/v1/ai/ask/', {
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      const res = await apiRequest<any>('/api/v1/ai/ask/', {
         method: 'POST',
         body: { question: q },
+        silentToast: true,
       });
-      setAnswer(res);
+      const aiMsg: ChatMessage = {
+        id: `a-${Date.now()}`,
+        role: 'assistant',
+        text: res.answer,
+        time: res.generated_at || new Date().toISOString(),
+        source: res.source,
+        period_label: res.period_label,
+        report_tab: res.report_tab,
+        report_label: res.report_label,
+        metrics: res.metrics,
+        breakdown: res.breakdown,
+        follow_ups: res.follow_ups,
+      };
+      setConversations((prev) =>
+        prev.map((c) =>
+          c.id === targetConvId
+            ? { ...c, updatedAt: aiMsg.time, messages: [...c.messages, aiMsg] }
+            : c
+        )
+      );
     } catch (err) {
-      setMsg({ type: 'error', text: err instanceof ApiError ? err.message : t('common.error') });
+      setError(err instanceof ApiError ? err.message : t('common.error'));
     } finally {
       setAsking(false);
     }
   };
 
-  const handleOcrUpload = async (file: File | null) => {
+  const handleSelectOcrFile = (file: File | null) => {
     if (!file) return;
-    setOcrBusy(true);
-    setMsg(null);
+    setOcrSelectedFile(file);
     setOcrPreviewUrl(URL.createObjectURL(file));
+    setOcrDraft(null);
+    setError(null);
+  };
+
+  const handleRunOcrExtract = async () => {
+    if (!ocrSelectedFile) return;
+    setOcrBusy(true);
+    setError(null);
     try {
       const fd = new FormData();
-      fd.append('image', file);
+      fd.append('image', ocrSelectedFile);
       const res = await apiUpload('/api/v1/ai/ocr-invoice/', fd);
       setOcrDraft(res);
+      const hist = await apiRequest<{ drafts: unknown[] }>('/api/v1/ai/ocr-history/').catch(() => ({ drafts: [] }));
+      setOcrHistory(hist.drafts ?? []);
     } catch (err) {
-      setMsg({ type: 'error', text: err instanceof ApiError ? err.message : t('common.error') });
+      setError(err instanceof ApiError ? err.message : t('common.error'));
     } finally {
       setOcrBusy(false);
     }
@@ -128,28 +335,61 @@ export const AIAssistantView: React.FC<AIAssistantViewProps> = ({ mode, onNaviga
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const handleDecision = async (decision: 'APPROVE_DRAFT' | 'REJECT', sourceKind: string, payload: any) => {
     setOcrBusy(true);
-    setMsg(null);
+    setError(null);
     try {
-      const res = await apiRequest<{ status: string; invoice_number?: string }>('/api/v1/ai/draft-decision/', {
+      const res = await apiRequest<{ status: string; invoice_id?: string; invoice_number?: string }>('/api/v1/ai/draft-decision/', {
         method: 'POST',
         body: { decision, source_kind: sourceKind, payload },
       });
-      if (decision === 'APPROVE_DRAFT') {
-        setMsg({ type: 'success', text: t('ai.draftApproved', { number: res.invoice_number ?? '' }) });
+      if (sourceKind === 'INVOICE_OCR') {
         setOcrDraft(null);
-      } else {
-        setMsg({ type: 'success', text: t('ai.draftRejected') });
-        setOcrDraft(null);
+        setOcrSelectedFile(null);
+        setOcrPreviewUrl(null);
+        const hist = await apiRequest<{ drafts: unknown[] }>('/api/v1/ai/ocr-history/').catch(() => ({ drafts: [] }));
+        setOcrHistory(hist.drafts ?? []);
+      }
+      if (decision === 'APPROVE_DRAFT' && res.invoice_id) {
+        emitToast({
+          kind: 'success',
+          title: 'تم حفظ مسودة فاتورة الشراء',
+          message: res.invoice_number || '',
+          action: {
+            label: t('ai.openItem'),
+            onClick: () => onNavigateTab(`pinvoice:${res.invoice_id}`, res.invoice_number || ''),
+          },
+        });
       }
     } catch (err) {
-      setMsg({ type: 'error', text: err instanceof ApiError ? err.message : t('common.error') });
+      setError(err instanceof ApiError ? err.message : t('common.error'));
     } finally {
       setOcrBusy(false);
     }
   };
 
+  const handleCreateBatchPurchaseDraft = async () => {
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    const allSuggs: any[] = listData?.suggestions ?? [];
+    const chosen = allSuggs.filter((s) => selectedProdIds.has(s.product_id));
+    if (chosen.length === 0) return;
+    const primarySupplier = chosen[0]?.preferred_supplier || 'مورد مقترح (للمراجعة)';
+    await handleDecision('APPROVE_DRAFT', 'PURCHASE_SUGGESTION', {
+      supplier_name: primarySupplier,
+      lines: chosen.map((s) => ({
+        product_id: s.product_id,
+        quantity: s.suggested_qty,
+        unit_cost: s.unit_cost_iqd,
+      })),
+    });
+    setSelectedProdIds(new Set());
+  };
+
   if (statusLoading) {
-    return <div className="ref-card ref-card-pad" style={{ textAlign: 'center', color: '#64748b' }}>{t('common.loading')}</div>;
+    return (
+      <div className="ref-card ref-card-pad" style={{ textAlign: 'center', padding: 48, color: '#64748b' }}>
+        <Sparkles size={26} color="#7c3aed" style={{ marginBottom: 8 }} />
+        <div>{t('common.loading')}</div>
+      </div>
+    );
   }
 
   if (!aiEnabled) {
@@ -168,36 +408,121 @@ export const AIAssistantView: React.FC<AIAssistantViewProps> = ({ mode, onNaviga
     );
   }
 
+  const planName =
+    language === 'en'
+      ? statusInfo?.plan?.name_en || statusInfo?.plan_code
+      : language === 'ckb'
+      ? statusInfo?.plan?.name_ckb || statusInfo?.plan_code
+      : statusInfo?.plan?.name_ar || statusInfo?.plan_code;
+  const lastChecked = overviewData?.last_checked_at || listData?.last_checked_at || insightsData?.last_checked_at;
+
+  const navItems: Array<{ id: AIMode; tab: string; label: string; icon: React.ReactNode }> = [
+    { id: 'overview', tab: 'ai.overview', label: t('nav.sub.ai_overview'), icon: <LayoutGrid size={14} /> },
+    { id: 'assistant', tab: 'ai.assistant', label: t('nav.sub.ai_assistant'), icon: <MessageSquare size={14} /> },
+    { id: 'ocr', tab: 'ai.ocr', label: t('nav.sub.ai_ocr'), icon: <Upload size={14} /> },
+    { id: 'alerts', tab: 'ai.alerts', label: t('nav.sub.ai_alerts'), icon: <AlertTriangle size={14} /> },
+    { id: 'purchase_suggestions', tab: 'ai.purchase_suggestions', label: t('nav.sub.ai_purchase_suggestions'), icon: <ShoppingBag size={14} /> },
+    { id: 'anomalies', tab: 'ai.anomalies', label: t('nav.sub.ai_anomalies'), icon: <ShieldAlert size={14} /> },
+    { id: 'insights', tab: 'ai.insights', label: t('nav.sub.ai_insights'), icon: <BarChart3 size={14} /> },
+  ];
+
+  const expandedQuickQuestions = [
+    t('aiPro.qDebts'),
+    t('aiPro.qInventory'),
+    t('aiPro.qSalesPnl'),
+    t('aiPro.qExpenses'),
+    t('aiPro.qTopProductsCustomers'),
+    t('aiPro.qOverdueDebts'),
+    t('aiPro.qCompareMonth'),
+    t('aiPro.qCashBanks'),
+  ];
+
   return (
-    <div data-testid={`ai-${mode}-view`}>
-      {/* Safety banner */}
+    <div className="sales-pro-view settings-pro-view" data-testid={`ai-${mode}-view`}>
+      {/* Permanent Safety & Plan/Usage Strip */}
       <div
         style={{
-          background: '#ecfdf5',
+          background: 'linear-gradient(90deg, #ecfdf5 0%, #f8fafc 100%)',
           border: '1px solid #a7f3d0',
-          color: '#065f46',
           borderRadius: 12,
-          padding: '10px 14px',
-          marginBottom: 16,
+          padding: '9px 14px',
           display: 'flex',
           alignItems: 'center',
-          gap: 8,
-          fontSize: 13,
-          fontWeight: 600,
+          justifyContent: 'space-between',
+          gap: 10,
+          flexWrap: 'wrap',
+          fontSize: 12.5,
         }}
       >
-        <Sparkles size={16} />
-        <span>{t('ai.humanInLoopNotice')}</span>
+        <div style={{ display: 'inline-flex', alignItems: 'center', gap: 8, color: '#065f46', fontWeight: 700 }}>
+          <Sparkles size={15} />
+          <span>{t('ai.humanInLoopNotice')}</span>
+        </div>
+        <div style={{ display: 'inline-flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+          {lastChecked && (
+            <span style={{ color: '#475569', display: 'inline-flex', alignItems: 'center', gap: 4 }} dir="ltr">
+              <Clock size={13} /> {fmtTimeShort(lastChecked)}
+            </span>
+          )}
+          <button
+            type="button"
+            className="btn-ref-outline"
+            style={{ padding: '4px 10px', fontSize: 12 }}
+            onClick={() => onNavigateTab('settings.subscription', t('nav.sub.settings_subscription'))}
+          >
+            <Crown size={13} color="#c99a3b" />
+            <span>{planName}</span>
+            <span dir="ltr" style={{ color: '#64748b' }}>({statusInfo?.monthly_usage ?? 0}/{statusInfo?.monthly_limit ?? 0})</span>
+          </button>
+          <button
+            type="button"
+            className="btn-ref-outline"
+            style={{ padding: '4px 10px', fontSize: 12 }}
+            onClick={() => onNavigateTab('settings.ai', t('nav.sub.settings_ai'))}
+            data-testid="ai-open-settings-btn"
+          >
+            <Settings size={13} />
+            <span>{t('aiPro.settingsShort')}</span>
+          </button>
+          <button
+            type="button"
+            className="btn-ref-teal"
+            style={{ padding: '4px 12px', fontSize: 12 }}
+            disabled={refreshing}
+            onClick={() => void loadModeData(true)}
+            data-testid="ai-scan-now-btn"
+          >
+            <RefreshCw size={13} className={refreshing ? 'spin' : ''} />
+            <span>{t('aiPro.scanNow')}</span>
+          </button>
+        </div>
       </div>
 
-      {msg && msg.type === 'error' && (
-        <div className="alert alert-error" style={{ marginBottom: 14 }}>
-          {msg.text}
+      {/* Persistent AI Suite Sub-Navigation */}
+      <div className="settings-print-tabstrip" style={{ gap: 6 }}>
+        <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+          {navItems.map((it) => (
+            <button
+              key={it.id}
+              type="button"
+              className={mode === it.id ? 'btn-ref-teal' : 'btn-ref-outline'}
+              style={{ padding: '6px 12px', fontSize: 12.5 }}
+              onClick={() => onNavigateTab(it.tab, it.label)}
+              data-testid={`ai-subnav-${it.id}`}
+            >
+              {it.icon}
+              <span>{it.label}</span>
+            </button>
+          ))}
         </div>
-      )}
+      </div>
 
-      {/* 1) REPORT ASSISTANT */}
-      {mode === 'assistant' && (
+      {error && <div className="alert alert-error">{error}</div>}
+
+      {/* ================================================================ */}
+      {/* 0) AI OVERVIEW & DAILY SMART SUMMARY                             */}
+      {/* ================================================================ */}
+      {mode === 'overview' && overviewData && (
         <>
           <div className="sales-pro-hero">
             <div className="sales-pro-hero-start">
@@ -205,400 +530,1149 @@ export const AIAssistantView: React.FC<AIAssistantViewProps> = ({ mode, onNaviga
                 <Sparkles size={20} />
               </span>
               <div>
-                <h1 className="ref-page-title">{t('ai.assistantTitle')}</h1>
-                <p className="card-subtitle" style={{ marginTop: 3 }}>{t('ai.hubSubtitle')}</p>
+                <h1 className="ref-page-title">{t('nav.sub.ai_overview')}</h1>
+                <p className="card-subtitle">{t('ai.hubSubtitle')}</p>
               </div>
             </div>
-            <span className="pill-badge pill-teal">{session?.active_company?.name}</span>
-          </div>
-
-          {/* Executive AI Capability Cards */}
-          <div className="kpi-grid-4" style={{ marginBottom: 18 }}>
             <button
               type="button"
-              className="dash-kpi-card dash-kpi-emerald dash-clickable-card"
-              onClick={() => onNavigateTab('ai.ocr', t('nav.sub.ai_ocr'))}
-              data-testid="ai-hub-ocr"
+              className="btn-ref-teal"
+              onClick={() => onNavigateTab('ai.insights', t('nav.sub.ai_insights'))}
             >
-              <span className="dash-kpi-circle kpi-icon-green"><Upload size={20} /></span>
-              <div className="kpi-label">{t('nav.sub.ai_ocr')}</div>
-              <div className="dash-kpi-sub">{t('ai.ocrHint')}</div>
-            </button>
-            <button
-              type="button"
-              className="dash-kpi-card dash-kpi-rose dash-clickable-card"
-              onClick={() => onNavigateTab('ai.alerts', t('nav.sub.ai_alerts'))}
-              data-testid="ai-hub-alerts"
-            >
-              <span className="dash-kpi-circle kpi-icon-red"><AlertTriangle size={20} /></span>
-              <div className="kpi-label">{t('nav.sub.ai_alerts')}</div>
-              <div className="kpi-value" dir="ltr">{hubStats ? hubStats.alerts : '…'}</div>
-            </button>
-            <button
-              type="button"
-              className="dash-kpi-card dash-kpi-gold dash-clickable-card"
-              onClick={() => onNavigateTab('ai.purchase_suggestions', t('nav.sub.ai_purchase_suggestions'))}
-              data-testid="ai-hub-suggestions"
-            >
-              <span className="dash-kpi-circle kpi-icon-gold"><ShoppingBag size={20} /></span>
-              <div className="kpi-label">{t('nav.sub.ai_purchase_suggestions')}</div>
-              <div className="kpi-value" dir="ltr">{hubStats ? hubStats.suggestions : '…'}</div>
-            </button>
-            <button
-              type="button"
-              className="dash-kpi-card dash-kpi-blue dash-clickable-card"
-              onClick={() => onNavigateTab('ai.anomalies', t('nav.sub.ai_anomalies'))}
-              data-testid="ai-hub-anomalies"
-            >
-              <span className="dash-kpi-circle kpi-icon-blue"><ShieldAlert size={20} /></span>
-              <div className="kpi-label">{t('nav.sub.ai_anomalies')}</div>
-              <div className="kpi-value" dir="ltr">{hubStats ? hubStats.anomalies : '…'}</div>
+              <BarChart3 size={15} />
+              <span>{t('nav.sub.ai_insights')}</span>
             </button>
           </div>
 
-          <div className="ref-card ref-card-pad" style={{ marginBottom: 18 }}>
-            <form
-              onSubmit={(e) => {
-                e.preventDefault();
-                void handleAsk();
-              }}
-              style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}
-            >
-              <input
-                className="input"
-                style={{ flex: '1 1 260px' }}
-                placeholder={t('ai.askPlaceholder')}
-                value={question}
-                onChange={(e) => setQuestion(e.target.value)}
-                data-testid="ai-question-input"
-              />
-              <button type="submit" className="btn-ref-teal" disabled={asking || !question.trim()} data-testid="ai-ask-btn">
-                <Send size={15} />
-                <span>{t('ai.askBtn')}</span>
-              </button>
-            </form>
-            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: 10, marginTop: 14 }}>
-              {[t('ai.quickQ1'), t('ai.quickQ2'), t('ai.quickQ3'), t('ai.quickQ4')].map((qq, idx) => (
-                <button
-                  key={idx}
-                  type="button"
-                  className="btn-ref-outline"
-                  style={{ fontSize: 12.5, padding: '10px 12px', justifyContent: 'flex-start', textAlign: 'start', minHeight: 44 }}
-                  onClick={() => void handleAsk(qq)}
-                  data-testid={`ai-quick-q-${idx + 1}`}
-                >
-                  <Sparkles size={14} color="#7c3aed" style={{ flexShrink: 0 }} />
-                  <span>{qq}</span>
-                </button>
-              ))}
-            </div>
-          </div>
-
-          {answer && (
-            <div className="ref-card ref-card-pad" data-testid="ai-answer-card">
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 8, marginBottom: 12 }}>
-                <span className="pill-badge pill-teal">{t('ai.sourceLabel')}: {answer.source}</span>
-                <button
-                  type="button"
-                  className="btn-ref-outline"
-                  onClick={() => onNavigateTab(answer.report_tab, answer.report_label)}
-                  data-testid="ai-open-report-btn"
-                >
-                  <ExternalLink size={14} />
-                  <span>{t('ai.openReport')}: {answer.report_label}</span>
-                </button>
+          {/* Daily Smart Summary Card */}
+          {overviewData.daily_summary && (
+            <div className="settings-pro-section-card" style={{ borderColor: '#c99a3b' }} data-testid="ai-daily-summary">
+              <div className="settings-pro-section-head">
+                <h2 className="settings-pro-section-title">
+                  <Sparkles size={16} color="#c99a3b" /> {t('aiPro.dailySummaryTitle')}
+                </h2>
+                <span className="pill-badge pill-gold" dir="ltr">{overviewData.daily_summary.date}</span>
               </div>
-              <div style={{ whiteSpace: 'pre-line', fontSize: 15, fontWeight: 700, color: '#0b2142', lineHeight: 1.75, marginBottom: 16 }} data-testid="ai-answer-text">
-                {answer.answer}
-              </div>
-              {answer.metrics?.length > 0 && (
-                <div className="kpi-grid" style={{ marginBottom: 14 }}>
-                  {/* eslint-disable-next-line @typescript-eslint/no-explicit-any */}
-                  {answer.metrics.map((m: any, idx: number) => (
-                    <div key={idx} className="kpi-card">
-                      <div className="kpi-body">
-                        <div className="kpi-label">{m.label}</div>
-                        <div className="kpi-value" dir="ltr">{m.value}</div>
-                      </div>
+              <div className="settings-pro-section-body">
+                <p style={{ margin: '0 0 12px', fontSize: 14.5, fontWeight: 700, color: '#0b2142', lineHeight: 1.7 }}>
+                  {overviewData.daily_summary.summary_text}
+                </p>
+                <div className="sales-pro-kpi-strip">
+                  <div className="sales-pro-kpi">
+                    <span className="sales-pro-kpi-icon" style={{ backgroundColor: '#dc2626' }}><AlertTriangle size={17} /></span>
+                    <div className="sales-pro-kpi-meta">
+                      <span className="sales-pro-kpi-label">{t('aiPro.kpiCriticalAlerts')}</span>
+                      <span className="sales-pro-kpi-value" dir="ltr">{overviewData.counts.critical_alerts}</span>
                     </div>
-                  ))}
+                  </div>
+                  <div className="sales-pro-kpi">
+                    <span className="sales-pro-kpi-icon" style={{ backgroundColor: '#c99a3b' }}><ShoppingBag size={17} /></span>
+                    <div className="sales-pro-kpi-meta">
+                      <span className="sales-pro-kpi-label">{t('nav.sub.ai_purchase_suggestions')}</span>
+                      <span className="sales-pro-kpi-value" dir="ltr">{overviewData.counts.purchase_suggestions}</span>
+                    </div>
+                  </div>
+                  <div className="sales-pro-kpi">
+                    <span className="sales-pro-kpi-icon" style={{ backgroundColor: '#2563eb' }}><ShieldAlert size={17} /></span>
+                    <div className="sales-pro-kpi-meta">
+                      <span className="sales-pro-kpi-label">{t('aiPro.kpiAnomalies')}</span>
+                      <span className="sales-pro-kpi-value" dir="ltr">{overviewData.counts.anomalies}</span>
+                    </div>
+                  </div>
+                  <div className="sales-pro-kpi">
+                    <span className="sales-pro-kpi-icon" style={{ backgroundColor: '#0d9488' }}><Upload size={17} /></span>
+                    <div className="sales-pro-kpi-meta">
+                      <span className="sales-pro-kpi-label">{t('aiPro.kpiPendingOcr')}</span>
+                      <span className="sales-pro-kpi-value" dir="ltr">{overviewData.counts.pending_ocr_drafts}</span>
+                    </div>
+                  </div>
                 </div>
-              )}
-              {answer.breakdown?.length > 0 && (
-                <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-                  {/* eslint-disable-next-line @typescript-eslint/no-explicit-any */}
-                  {answer.breakdown.map((b: any, idx: number) => (
+              </div>
+            </div>
+          )}
+
+          {/* 5 Large Executive AI Tool Cards */}
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(260px, 1fr))', gap: 16 }}>
+            {[
+              {
+                key: 'assistant',
+                tab: 'ai.assistant',
+                title: t('nav.sub.ai_assistant'),
+                desc: t('aiPro.toolDescAssistant'),
+                count: conversations.length,
+                countLabel: t('aiPro.conversationsCount'),
+                color: '#7c3aed',
+                icon: <MessageSquare size={22} color="#fff" />,
+                last: overviewData.last_activity?.assistant,
+              },
+              {
+                key: 'ocr',
+                tab: 'ai.ocr',
+                title: t('nav.sub.ai_ocr'),
+                desc: t('aiPro.toolDescOcr'),
+                count: overviewData.counts.pending_ocr_drafts,
+                countLabel: t('aiPro.kpiPendingOcr'),
+                color: '#0d9488',
+                icon: <Upload size={22} color="#fff" />,
+                last: overviewData.last_activity?.ocr,
+              },
+              {
+                key: 'alerts',
+                tab: 'ai.alerts',
+                title: t('nav.sub.ai_alerts'),
+                desc: t('aiPro.toolDescAlerts'),
+                count: overviewData.counts.total_alerts,
+                countLabel: t('aiPro.activeAlertsLabel'),
+                color: '#dc2626',
+                icon: <AlertTriangle size={22} color="#fff" />,
+                last: overviewData.last_activity?.alerts,
+              },
+              {
+                key: 'purchase_suggestions',
+                tab: 'ai.purchase_suggestions',
+                title: t('nav.sub.ai_purchase_suggestions'),
+                desc: t('aiPro.toolDescPurchase'),
+                count: overviewData.counts.purchase_suggestions,
+                countLabel: t('aiPro.suggestedItemsLabel'),
+                color: '#c99a3b',
+                icon: <ShoppingBag size={22} color="#fff" />,
+                last: overviewData.last_activity?.purchase_suggestions,
+              },
+              {
+                key: 'anomalies',
+                tab: 'ai.anomalies',
+                title: t('nav.sub.ai_anomalies'),
+                desc: t('aiPro.toolDescAnomalies'),
+                count: overviewData.counts.anomalies,
+                countLabel: t('aiPro.kpiAnomalies'),
+                color: '#2563eb',
+                icon: <ShieldAlert size={22} color="#fff" />,
+                last: overviewData.last_activity?.anomalies,
+              },
+            ].map((tool) => (
+              <div
+                key={tool.key}
+                className="settings-plan-card"
+                style={{ padding: 18, gap: 12 }}
+                data-testid={`ai-overview-card-${tool.key}`}
+              >
+                <div>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 10 }}>
+                    <span style={{ width: 44, height: 44, borderRadius: 12, background: tool.color, display: 'inline-flex', alignItems: 'center', justifyContent: 'center' }}>
+                      {tool.icon}
+                    </span>
+                    <span className="pill-badge pill-slate" dir="ltr" style={{ fontWeight: 800 }}>
+                      {tool.count} {tool.countLabel}
+                    </span>
+                  </div>
+                  <h3 style={{ margin: '0 0 6px', fontSize: 16, fontWeight: 800, color: '#0b2142' }}>{tool.title}</h3>
+                  <p style={{ margin: 0, fontSize: 13, color: '#475569', lineHeight: 1.6 }}>{tool.desc}</p>
+                </div>
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', paddingTop: 10, borderTop: '1px solid #eef2f6', gap: 8 }}>
+                  <span style={{ fontSize: 11, color: '#64748b' }} dir="ltr">{fmtTimeShort(tool.last)}</span>
+                  <button
+                    type="button"
+                    className="btn-ref-teal"
+                    style={{ padding: '6px 14px', fontSize: 12.5 }}
+                    onClick={() => onNavigateTab(tool.tab, tool.title)}
+                  >
+                    <span>{t('notifCenter.openBtn')}</span>
+                  </button>
+                </div>
+              </div>
+            ))}
+          </div>
+        </>
+      )}
+
+      {/* ================================================================ */}
+      {/* 1) REPORT ASSISTANT — FULL EXECUTIVE CHAT + HISTORY              */}
+      {/* ================================================================ */}
+      {mode === 'assistant' && (
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 270px), 1fr))', gap: 16, alignItems: 'start' }}>
+          {/* Saved Conversations Sidebar */}
+          <div className="settings-pro-section-card" style={{ maxWidth: '100%' }}>
+            <div className="settings-pro-section-head">
+              <h2 className="settings-pro-section-title">
+                <History size={15} color="#7c3aed" /> {t('aiPro.chatHistoryTitle')}
+              </h2>
+              <button
+                type="button"
+                className="btn-ref-teal"
+                style={{ padding: '5px 10px', fontSize: 12 }}
+                onClick={() => setActiveConvId(null)}
+                data-testid="ai-new-chat-btn"
+              >
+                <Plus size={13} /> {t('aiPro.newChat')}
+              </button>
+            </div>
+            <div className="settings-pro-section-body" style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+              <div className="topbar-search" style={{ width: '100%' }}>
+                <Search size={14} className="topbar-search-icon" />
+                <input
+                  className="input"
+                  style={{ width: '100%', paddingInlineStart: 32 }}
+                  placeholder={t('aiPro.searchChatsPlaceholder')}
+                  value={chatSearch}
+                  onChange={(e) => setChatSearch(e.target.value)}
+                />
+              </div>
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 6, maxHeight: 420, overflowY: 'auto' }}>
+                {conversations
+                  .filter((c) => !chatSearch.trim() || c.title.toLowerCase().includes(chatSearch.trim().toLowerCase()))
+                  .map((c) => (
                     <div
-                      key={idx}
+                      key={c.id}
                       style={{
                         display: 'flex',
                         justifyContent: 'space-between',
                         alignItems: 'center',
-                        padding: '8px 12px',
+                        gap: 8,
+                        padding: '9px 11px',
                         borderRadius: 10,
-                        background: '#f8fafc',
-                        border: '1px solid #e2e8f0',
                         cursor: 'pointer',
+                        border: `1px solid ${c.id === activeConvId ? '#0d9488' : '#e2e8f0'}`,
+                        background: c.id === activeConvId ? '#f0fdfa' : '#ffffff',
                       }}
-                      onClick={() => onNavigateTab(b.target_tab, b.target_label)}
+                      onClick={() => setActiveConvId(c.id)}
                     >
-                      <span style={{ fontWeight: 700, color: '#0b2142' }}>{b.label}</span>
-                      <strong dir="ltr" style={{ color: '#0d9488' }}>{b.value}</strong>
+                      <div style={{ minWidth: 0, flex: 1 }}>
+                        <div style={{ fontWeight: 700, fontSize: 13, color: '#0b2142', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                          {c.title}
+                        </div>
+                        <div style={{ fontSize: 11, color: '#64748b' }} dir="ltr">{fmtTimeShort(c.updatedAt)}</div>
+                      </div>
+                      <button
+                        type="button"
+                        className="icon-btn"
+                        aria-label={t('common.delete')}
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          setConversations((prev) => prev.filter((x) => x.id !== c.id));
+                          if (activeConvId === c.id) setActiveConvId(null);
+                        }}
+                      >
+                        <Trash2 size={14} color="#dc2626" />
+                      </button>
                     </div>
                   ))}
-                </div>
-              )}
-            </div>
-          )}
-        </>
-      )}
-
-      {/* 2) OCR INVOICE READER */}
-      {mode === 'ocr' && (
-        <>
-          <div className="ref-page-header">
-            <div>
-              <h1 className="ref-page-title">{t('ai.ocrTitle')}</h1>
-              <p className="card-subtitle" style={{ marginTop: 4 }}>{t('ai.ocrHint')}</p>
-            </div>
-          </div>
-
-          <div className="ref-card ref-card-pad" style={{ marginBottom: 18 }}>
-            <label
-              style={{
-                display: 'flex',
-                flexDirection: 'column',
-                alignItems: 'center',
-                justifyContent: 'center',
-                gap: 10,
-                padding: 28,
-                border: '2px dashed #0d9488',
-                borderRadius: 14,
-                background: '#f0fdfa',
-                cursor: 'pointer',
-              }}
-            >
-              <Upload size={28} color="#0d9488" />
-              <strong style={{ color: '#0b2142' }}>{t('ai.ocrUpload')}</strong>
-              <input
-                type="file"
-                accept="image/png,image/jpeg,image/webp"
-                hidden
-                onChange={(e) => void handleOcrUpload(e.target.files?.[0] ?? null)}
-                data-testid="ai-ocr-file-input"
-              />
-            </label>
-          </div>
-
-          {ocrDraft && (
-            <div className="ref-card ref-card-pad" data-testid="ai-ocr-draft-card">
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 10, marginBottom: 14 }}>
-                <h3 style={{ margin: 0, color: '#0b2142', fontWeight: 800 }}>{t('ai.ocrDraftTitle')}</h3>
-                <span className="pill-badge pill-gold">{ocrDraft.status}</span>
-              </div>
-              <p className="card-subtitle" style={{ marginBottom: 14 }}>{ocrDraft.review_notice}</p>
-
-              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: 12, marginBottom: 14 }}>
-                {ocrPreviewUrl && (
-                  <img src={ocrPreviewUrl} alt="Invoice preview" style={{ maxHeight: 140, borderRadius: 10, border: '1px solid #dbe4ef', objectFit: 'contain' }} />
-                )}
-                <div className="field">
-                  <label className="field-label">{t('reports.col.supplier')}</label>
-                  <input
-                    className="input"
-                    value={ocrDraft.supplier_name}
-                    onChange={(e) => setOcrDraft({ ...ocrDraft, supplier_name: e.target.value })}
-                  />
-                </div>
-                <div className="field">
-                  <label className="field-label">{t('accounting.entry.date')}</label>
-                  <input
-                    className="input"
-                    dir="ltr"
-                    value={ocrDraft.invoice_date}
-                    onChange={(e) => setOcrDraft({ ...ocrDraft, invoice_date: e.target.value })}
-                  />
-                </div>
-              </div>
-
-              <div className="table-wrap" style={{ marginTop: 0, marginBottom: 14 }}>
-                <table className="navy-table">
-                  <thead>
-                    <tr>
-                      <th>{t('reports.col.code')}</th>
-                      <th>{t('reports.col.productName')}</th>
-                      <th>{t('reports.col.qtyTotal')}</th>
-                      <th>{t('reports.col.avgCost')}</th>
-                      <th>{t('reports.col.total')}</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {/* eslint-disable-next-line @typescript-eslint/no-explicit-any */}
-                    {(ocrDraft.lines ?? []).map((ln: any, idx: number) => (
-                      <tr key={idx}>
-                        <td dir="ltr"><span className="pill-doc">{ln.product_code}</span></td>
-                        <td style={{ fontWeight: 700 }}>{ln.product_name}</td>
-                        <td dir="ltr" className="num-cell">{formatDecimalString(ln.quantity, true)}</td>
-                        <td dir="ltr" className="num-cell">{formatDecimalString(ln.unit_cost, true)}</td>
-                        <td dir="ltr" className="num-cell" style={{ fontWeight: 800 }}>{formatDecimalString(ln.line_total, true)} {ocrDraft.currency}</td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 10 }}>
-                <strong dir="ltr" style={{ fontSize: 16, color: '#0b2142' }}>
-                  {t('reports.col.total')}: {formatDecimalString(ocrDraft.total_amount, true)} {ocrDraft.currency}
-                </strong>
-                {canApprove && (
-                  <div style={{ display: 'flex', gap: 8 }}>
-                    <button
-                      type="button"
-                      className="btn btn-secondary"
-                      disabled={ocrBusy}
-                      onClick={() => void handleDecision('REJECT', 'INVOICE_OCR', { reason: 'Rejected by user' })}
-                      data-testid="ai-ocr-reject-btn"
-                    >
-                      <XCircle size={15} /> {t('ai.rejectDraft')}
-                    </button>
-                    <button
-                      type="button"
-                      className="btn-ref-teal"
-                      disabled={ocrBusy}
-                      onClick={() => void handleDecision('APPROVE_DRAFT', 'INVOICE_OCR', ocrDraft)}
-                      data-testid="ai-ocr-approve-btn"
-                    >
-                      <CheckCircle2 size={15} /> {t('ai.approveDraft')}
-                    </button>
-                  </div>
+                {conversations.length === 0 && (
+                  <div className="card-subtitle" style={{ textAlign: 'center', padding: 14 }}>{t('aiPro.noSavedChats')}</div>
                 )}
               </div>
             </div>
-          )}
-        </>
-      )}
-
-      {/* 3) SMART ALERTS */}
-      {mode === 'alerts' && (
-        <>
-          <div className="ref-page-header">
-            <h1 className="ref-page-title">{t('ai.alertsTitle')}</h1>
           </div>
-          {!listData || listData.alerts.length === 0 ? (
-            <div className="ref-card ref-card-pad" style={{ textAlign: 'center', color: '#059669', fontWeight: 700 }}>
-              <CheckCircle2 size={24} style={{ marginBottom: 6 }} />
-              <div>{t('ai.noAlerts')}</div>
+
+          {/* Main Chat Workspace (spans wider on desktop via grid) */}
+          <div className="settings-pro-section-card" style={{ gridColumn: 'span 2', minWidth: 0 }}>
+            <div className="settings-pro-section-head">
+              <h2 className="settings-pro-section-title">
+                <Sparkles size={16} color="#7c3aed" /> {t('ai.assistantTitle')}
+              </h2>
+              <span className="pill-badge pill-teal">{session?.active_company?.name}</span>
             </div>
-          ) : (
-            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(290px, 1fr))', gap: 14 }}>
-              {/* eslint-disable-next-line @typescript-eslint/no-explicit-any */}
-              {listData.alerts.map((a: any) => (
-                <div
-                  key={a.id}
-                  className="ref-card ref-card-pad"
-                  style={{ cursor: 'pointer', borderInlineStart: `4px solid ${a.severity === 'HIGH' ? '#dc2626' : '#d97706'}` }}
-                  onClick={() => onNavigateTab(a.target_tab, a.target_label)}
-                  data-testid={`ai-alert-${a.id}`}
-                >
-                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 }}>
-                    <span className={`pill-badge ${a.severity === 'HIGH' ? 'pill-red' : 'pill-gold'}`}>{a.category}</span>
-                    <AlertTriangle size={16} color={a.severity === 'HIGH' ? '#dc2626' : '#d97706'} />
+
+            <div className="settings-pro-section-body" style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
+              {/* Expanded 8 Quick Questions */}
+              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(190px, 1fr))', gap: 8 }}>
+                {expandedQuickQuestions.map((qq, idx) => (
+                  <button
+                    key={idx}
+                    type="button"
+                    className="btn-ref-outline"
+                    style={{ fontSize: 12, padding: '8px 10px', justifyContent: 'flex-start', textAlign: 'start', minHeight: 40 }}
+                    onClick={() => void handleAsk(qq)}
+                    data-testid={`ai-quick-q-${idx + 1}`}
+                  >
+                    <Sparkles size={13} color="#7c3aed" style={{ flexShrink: 0 }} />
+                    <span>{qq}</span>
+                  </button>
+                ))}
+              </div>
+
+              {/* Chat Thread Bubbles */}
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 12, minHeight: 220, maxHeight: 520, overflowY: 'auto', padding: '4px 2px' }}>
+                {!activeConv || activeConv.messages.length === 0 ? (
+                  <div style={{ textAlign: 'center', padding: '36px 16px', color: '#64748b' }}>
+                    <MessageSquare size={32} color="#94a3b8" style={{ marginBottom: 8 }} />
+                    <div style={{ fontWeight: 700, color: '#0b2142', marginBottom: 4 }}>{t('aiPro.chatWelcomeTitle')}</div>
+                    <div style={{ fontSize: 13 }}>{t('aiPro.chatWelcomeDesc')}</div>
                   </div>
-                  <div style={{ fontWeight: 800, color: '#0b2142', marginBottom: 6 }}>{a.title}</div>
-                  <div style={{ fontSize: 13, color: '#475569', lineHeight: 1.6 }}>{a.detail}</div>
-                </div>
-              ))}
-            </div>
-          )}
-        </>
-      )}
-
-      {/* 4) PURCHASE SUGGESTIONS */}
-      {mode === 'purchase_suggestions' && (
-        <>
-          <div className="ref-page-header">
-            <h1 className="ref-page-title">{t('ai.suggestionsTitle')}</h1>
-          </div>
-          {!listData || listData.suggestions.length === 0 ? (
-            <div className="ref-card ref-card-pad" style={{ textAlign: 'center', color: '#059669', fontWeight: 700 }}>
-              {t('ai.noSuggestions')}
-            </div>
-          ) : (
-            <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
-              {/* eslint-disable-next-line @typescript-eslint/no-explicit-any */}
-              {listData.suggestions.map((s: any) => (
-                <div key={s.product_id} className="ref-card ref-card-pad" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 12 }}>
-                  <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
-                    <ProductThumbnail src={s.image_url} name={s.product_name} size="sm" />
-                    <div>
-                      <div style={{ fontWeight: 800, color: '#0b2142' }}>{s.product_name}</div>
-                      <div style={{ fontSize: 12.5, color: '#475569' }} dir="ltr">
-                        {s.product_code} • {t('ai.sold30d')}: {formatDecimalString(s.sold_last_30d, true)} • {t('ai.suggestedQty')}: <strong>{formatDecimalString(s.suggested_qty, true)}</strong> • {t('ai.estCost')}: <strong>{formatDecimalString(s.estimated_total_iqd, true)} IQD</strong>
+                ) : (
+                  activeConv.messages.map((m) => (
+                    <div
+                      key={m.id}
+                      style={{
+                        alignSelf: m.role === 'user' ? 'flex-start' : 'stretch',
+                        maxWidth: m.role === 'user' ? '85%' : '100%',
+                        padding: '12px 15px',
+                        borderRadius: 14,
+                        background: m.role === 'user' ? '#0b2142' : '#f8fafc',
+                        color: m.role === 'user' ? '#ffffff' : '#0b2142',
+                        border: m.role === 'user' ? 'none' : '1px solid #dbe4ef',
+                      }}
+                      data-testid={m.role === 'assistant' ? 'ai-answer-card' : 'ai-user-bubble'}
+                    >
+                      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, marginBottom: 6, fontSize: 11, opacity: 0.78, flexWrap: 'wrap' }}>
+                        <strong>{m.role === 'user' ? session?.user?.full_name || 'أنت' : 'LEDAR AI'}</strong>
+                        <span dir="ltr">{fmtTimeShort(m.time)}</span>
                       </div>
-                      {s.reason && (
-                        <div style={{ fontSize: 12, color: '#0f766e', marginTop: 4, fontWeight: 600 }}>
-                          {s.reason}
+
+                      <div style={{ whiteSpace: 'pre-line', fontSize: 14.5, fontWeight: m.role === 'assistant' ? 700 : 600, lineHeight: 1.7 }} data-testid={m.role === 'assistant' ? 'ai-answer-text' : undefined}>
+                        {m.text}
+                      </div>
+
+                      {m.role === 'assistant' && m.metrics && m.metrics.length > 0 && (
+                        <div className="sales-pro-kpi-strip" style={{ marginTop: 12 }}>
+                          {m.metrics.map((mt, i) => (
+                            <div key={i} className="sales-pro-kpi" style={{ padding: '10px 12px' }}>
+                              <div className="sales-pro-kpi-meta">
+                                <span className="sales-pro-kpi-label">{mt.label}</span>
+                                <span className="sales-pro-kpi-value" dir="ltr" style={{ fontSize: 15 }}>{mt.value}</span>
+                              </div>
+                            </div>
+                          ))}
+                        </div>
+                      )}
+
+                      {m.role === 'assistant' && m.breakdown && m.breakdown.length > 0 && (
+                        <div className="table-wrap" style={{ marginTop: 10 }}>
+                          <table className="navy-table">
+                            <tbody>
+                              {m.breakdown.slice(0, 8).map((b, i) => (
+                                <tr key={i} style={{ cursor: 'pointer' }} onClick={() => onNavigateTab(b.target_tab, b.target_label)}>
+                                  <td style={{ fontWeight: 700 }}>{b.label}</td>
+                                  <td dir="ltr" className="num-cell" style={{ color: '#0d9488', fontWeight: 800 }}>{b.value}</td>
+                                </tr>
+                              ))}
+                            </tbody>
+                          </table>
+                        </div>
+                      )}
+
+                      {m.role === 'assistant' && (
+                        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, flexWrap: 'wrap', marginTop: 10, paddingTop: 8, borderTop: '1px solid #e2e8f0' }}>
+                          <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', fontSize: 11.5, color: '#475569' }}>
+                            {m.source && <span className="pill-badge pill-teal">{t('ai.sourceLabel')}: {m.source}</span>}
+                            {m.period_label && <span className="pill-badge pill-slate" dir="ltr">{m.period_label}</span>}
+                          </div>
+                          <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+                            {m.report_tab && (
+                              <button
+                                type="button"
+                                className="btn-ref-outline"
+                                style={{ padding: '4px 9px', fontSize: 12 }}
+                                onClick={() => onNavigateTab(m.report_tab!, m.report_label)}
+                                data-testid="ai-open-report-btn"
+                              >
+                                <ExternalLink size={12} /> {t('ai.openReport')}
+                              </button>
+                            )}
+                            <button
+                              type="button"
+                              className="btn-ref-outline"
+                              style={{ padding: '4px 9px', fontSize: 12 }}
+                              onClick={() => {
+                                void navigator.clipboard.writeText(m.text);
+                                emitToast({ kind: 'info', title: t('aiPro.copiedAnswer'), message: '' });
+                              }}
+                            >
+                              <Copy size={12} /> {t('aiPro.copyBtn')}
+                            </button>
+                            {m.breakdown && m.breakdown.length > 0 && (
+                              <button
+                                type="button"
+                                className="btn-ref-outline"
+                                style={{ padding: '4px 9px', fontSize: 12 }}
+                                onClick={() =>
+                                  exportTableToExcel(
+                                    'ledar-ai-report.csv',
+                                    [t('aiPro.colItem'), t('aiPro.colValue')],
+                                    m.breakdown!.map((b) => [b.label, b.value])
+                                  )
+                                }
+                              >
+                                <Download size={12} /> CSV
+                              </button>
+                            )}
+                          </div>
+                        </div>
+                      )}
+
+                      {m.role === 'assistant' && m.follow_ups && m.follow_ups.length > 0 && (
+                        <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginTop: 8 }}>
+                          {m.follow_ups.map((fq, fi) => (
+                            <button
+                              key={fi}
+                              type="button"
+                              className="btn-ref-outline"
+                              style={{ fontSize: 11.5, padding: '4px 9px', borderStyle: 'dashed' }}
+                              onClick={() => void handleAsk(fq)}
+                            >
+                              {fq}
+                            </button>
+                          ))}
                         </div>
                       )}
                     </div>
-                  </div>
-                  {canApprove && (
+                  ))
+                )}
+              </div>
+
+              {/* Sticky Bottom Chat Input */}
+              <form
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  void handleAsk();
+                }}
+                style={{ display: 'flex', gap: 8, paddingTop: 10, borderTop: '1px solid #e2e8f0' }}
+              >
+                <input
+                  className="input"
+                  style={{ flex: 1 }}
+                  placeholder={t('ai.askPlaceholder')}
+                  value={question}
+                  onChange={(e) => setQuestion(e.target.value)}
+                  data-testid="ai-question-input"
+                />
+                <button type="submit" className="btn-ref-teal" disabled={asking || !question.trim()} data-testid="ai-ask-btn">
+                  <Send size={15} />
+                  <span>{asking ? t('common.loading') : t('ai.askBtn')}</span>
+                </button>
+              </form>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* ================================================================ */}
+      {/* 2) OCR INVOICE IMAGE READER + CONFIDENCE + HISTORY               */}
+      {/* ================================================================ */}
+      {mode === 'ocr' && (
+        <>
+          <div className="sales-pro-hero">
+            <div className="sales-pro-hero-start">
+              <span className="sales-pro-icon-box" style={{ backgroundColor: '#0d9488' }}>
+                <Upload size={20} />
+              </span>
+              <div>
+                <h1 className="ref-page-title">{t('ai.ocrTitle')}</h1>
+                <p className="card-subtitle">{t('ai.ocrHint')}</p>
+              </div>
+            </div>
+          </div>
+
+          <div className="settings-pro-section-card">
+            <div className="settings-pro-section-body" style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
+              <div
+                onDragOver={(e) => {
+                  e.preventDefault();
+                  setOcrDrag(true);
+                }}
+                onDragLeave={() => setOcrDrag(false)}
+                onDrop={(e) => {
+                  e.preventDefault();
+                  setOcrDrag(false);
+                  handleSelectOcrFile(e.dataTransfer.files?.[0] ?? null);
+                }}
+                style={{
+                  border: `2px dashed ${ocrDrag ? '#0d9488' : '#94a3b8'}`,
+                  background: ocrDrag ? '#f0fdfa' : '#f8fafc',
+                  borderRadius: 14,
+                  padding: '24px 18px',
+                  textAlign: 'center',
+                  display: 'flex',
+                  flexDirection: 'column',
+                  alignItems: 'center',
+                  gap: 10,
+                }}
+              >
+                <Upload size={28} color="#0d9488" />
+                <strong style={{ color: '#0b2142', fontSize: 15 }}>{t('ai.ocrUpload')}</strong>
+                <span className="card-subtitle">{t('aiPro.ocrFormatHint')}</span>
+                <input
+                  ref={ocrInputRef}
+                  type="file"
+                  accept="image/png,image/jpeg,image/webp"
+                  hidden
+                  onChange={(e) => handleSelectOcrFile(e.target.files?.[0] ?? null)}
+                  data-testid="ai-ocr-file-input"
+                />
+                <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap', justifyContent: 'center' }}>
+                  <button
+                    type="button"
+                    className="btn-ref-outline"
+                    onClick={() => ocrInputRef.current?.click()}
+                    data-testid="ai-ocr-choose-btn"
+                  >
+                    <Upload size={15} />
+                    <span>{t('aiPro.chooseImageBtn')}</span>
+                  </button>
+                  {ocrSelectedFile && !ocrDraft && (
                     <button
                       type="button"
                       className="btn-ref-teal"
                       disabled={ocrBusy}
-                      onClick={() =>
-                        void handleDecision('APPROVE_DRAFT', 'PURCHASE_SUGGESTION', {
-                          supplier_name: 'مورد مقترح (للمراجعة)',
-                          lines: [{ product_id: s.product_id, quantity: s.suggested_qty, unit_cost: s.unit_cost_iqd }],
-                        })
-                      }
+                      onClick={() => void handleRunOcrExtract()}
+                      data-testid="ai-ocr-extract-btn"
                     >
-                      <ShoppingBag size={14} /> {t('ai.createPurchaseDraft')}
+                      <Sparkles size={15} />
+                      <span>{ocrBusy ? t('common.loading') : t('aiPro.extractNowBtn')}</span>
                     </button>
                   )}
                 </div>
-              ))}
+              </div>
+
+              {ocrPreviewUrl && !ocrDraft && (
+                <div style={{ display: 'flex', alignItems: 'center', gap: 14, padding: 12, borderRadius: 12, border: '1px solid #e2e8f0', background: '#ffffff', flexWrap: 'wrap' }}>
+                  <img src={ocrPreviewUrl} alt="Preview" style={{ maxHeight: 160, maxWidth: 220, borderRadius: 10, border: '1px solid #cbd5e1', objectFit: 'contain' }} />
+                  <div style={{ flex: 1 }}>
+                    <strong style={{ color: '#0b2142' }}>{ocrSelectedFile?.name}</strong>
+                    <div className="card-subtitle" style={{ marginTop: 4 }}>{t('aiPro.previewReadyHint')}</div>
+                  </div>
+                </div>
+              )}
+            </div>
+          </div>
+
+          {/* Side-by-Side Review Card with Per-Field Confidence */}
+          {ocrDraft && (
+            <div className="settings-pro-section-card" data-testid="ai-ocr-draft-card">
+              <div className="settings-pro-section-head">
+                <h2 className="settings-pro-section-title">
+                  <Eye size={16} color="#0d9488" /> {t('ai.ocrDraftTitle')}
+                </h2>
+                <span className="pill-badge pill-gold">{ocrDraft.status}</span>
+              </div>
+              <div className="settings-pro-section-body" style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 310px), 1fr))', gap: 18 }}>
+                {ocrPreviewUrl && (
+                  <div style={{ border: '1px solid #e2e8f0', borderRadius: 12, padding: 10, background: '#f8fafc', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+                    <img src={ocrPreviewUrl} alt="Invoice" style={{ maxHeight: 340, maxWidth: '100%', objectFit: 'contain', borderRadius: 8 }} />
+                  </div>
+                )}
+
+                <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+                  <p className="card-subtitle" style={{ margin: 0 }}>{ocrDraft.review_notice}</p>
+                  <div className="form-grid" style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))', gap: 10 }}>
+                    {[
+                      { key: 'supplier_name', label: t('reports.col.supplier'), dirVal: undefined },
+                      { key: 'supplier_invoice_number', label: t('purchases.invoices.supplierInvoiceNumber'), dirVal: 'ltr' as const },
+                      { key: 'invoice_date', label: t('accounting.entry.date'), dirVal: 'ltr' as const },
+                    ].map((f) => {
+                      const conf = Number(ocrDraft.field_confidence?.[f.key] ?? 0.9);
+                      const isLow = conf < 0.8;
+                      return (
+                        <div key={f.key} className="field" style={{ marginBottom: 0 }}>
+                          <label className="field-label" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                            <span>{f.label}</span>
+                            <span className={`pill-badge ${isLow ? 'pill-amber' : 'pill-green'}`} dir="ltr" style={{ fontSize: 10.5 }}>
+                              {Math.round(conf * 100)}%
+                            </span>
+                          </label>
+                          <input
+                            className="input"
+                            dir={f.dirVal}
+                            style={isLow ? { borderColor: '#f59e0b', background: '#fffbeb' } : undefined}
+                            value={ocrDraft[f.key] || ''}
+                            onChange={(e) => setOcrDraft({ ...ocrDraft, [f.key]: e.target.value })}
+                          />
+                        </div>
+                      );
+                    })}
+                  </div>
+
+                  <div className="table-wrap" style={{ marginTop: 4 }}>
+                    <table className="navy-table">
+                      <thead>
+                        <tr>
+                          <th>{t('reports.col.productName')}</th>
+                          <th>{t('reports.col.qtyTotal')}</th>
+                          <th>{t('reports.col.avgCost')}</th>
+                          <th>{t('aiPro.confidenceCol')}</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {/* eslint-disable-next-line @typescript-eslint/no-explicit-any */}
+                        {(ocrDraft.lines ?? []).map((ln: any, idx: number) => {
+                          const lc = Number(ln.confidence ?? 0.9);
+                          return (
+                            <tr key={idx} style={lc < 0.8 ? { background: '#fffbeb' } : undefined}>
+                              <td style={{ fontWeight: 700 }}>{ln.product_name}</td>
+                              <td dir="ltr" className="num-cell">{formatDecimalString(ln.quantity, true)}</td>
+                              <td dir="ltr" className="num-cell">
+                                <MoneyInput
+                                  className="input"
+                                  currency="IQD"
+                                  style={{ minWidth: 100 }}
+                                  value={String(ln.unit_cost)}
+                                  onValueChange={(raw) => {
+                                    const nextLines = [...ocrDraft.lines];
+                                    nextLines[idx] = { ...ln, unit_cost: raw };
+                                    setOcrDraft({ ...ocrDraft, lines: nextLines });
+                                  }}
+                                />
+                              </td>
+                              <td>
+                                <span className={`pill-badge ${lc < 0.8 ? 'pill-amber' : 'pill-green'}`} dir="ltr">
+                                  {Math.round(lc * 100)}%
+                                </span>
+                              </td>
+                            </tr>
+                          );
+                        })}
+                      </tbody>
+                    </table>
+                  </div>
+
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 10, paddingTop: 8, borderTop: '1px solid #e2e8f0' }}>
+                    <strong dir="ltr" style={{ fontSize: 16, color: '#0b2142' }}>
+                      {t('reports.col.total')}: {formatDecimalString(ocrDraft.total_amount, true)} {ocrDraft.currency}
+                    </strong>
+                    {canApprove && (
+                      <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+                        <button
+                          type="button"
+                          className="btn btn-secondary"
+                          disabled={ocrBusy}
+                          onClick={() => void handleDecision('REJECT', 'INVOICE_OCR', { reason: 'تجاهل المستخدم المسودة' })}
+                          data-testid="ai-ocr-reject-btn"
+                        >
+                          <XCircle size={15} /> {t('ai.rejectDraft')}
+                        </button>
+                        <button
+                          type="button"
+                          className="btn-ref-teal"
+                          disabled={ocrBusy}
+                          onClick={() => void handleDecision('APPROVE_DRAFT', 'INVOICE_OCR', ocrDraft)}
+                          data-testid="ai-ocr-approve-btn"
+                        >
+                          <CheckCircle2 size={15} /> {t('ai.approveDraft')}
+                        </button>
+                      </div>
+                    )}
+                  </div>
+                </div>
+              </div>
             </div>
           )}
+
+          {/* Previous OCR Drafts History */}
+          <div className="settings-pro-section-card">
+            <div className="settings-pro-section-head">
+              <h2 className="settings-pro-section-title">
+                <History size={16} color="#0b2142" /> {t('aiPro.ocrHistoryTitle')}
+              </h2>
+              <span className="pill-badge pill-slate" dir="ltr">{ocrHistory.length}</span>
+            </div>
+            <div className="settings-pro-section-body">
+              {ocrHistory.length === 0 ? (
+                <div className="card-subtitle" style={{ textAlign: 'center', padding: 18 }}>{t('common.noData')}</div>
+              ) : (
+                <div className="table-wrap" style={{ marginTop: 0 }}>
+                  <table className="navy-table">
+                    <thead>
+                      <tr>
+                        <th>{t('accounting.entry.date')}</th>
+                        <th>{t('reports.col.supplier')}</th>
+                        <th>{t('reports.col.total')}</th>
+                        <th>{t('accounting.entry.status')}</th>
+                        <th>{t('common.actions')}</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {ocrHistory.map((d) => (
+                        <tr key={d.id}>
+                          <td dir="ltr">{fmtTimeShort(d.created_at)}</td>
+                          <td style={{ fontWeight: 700 }}>{d.supplier_name || d.filename}</td>
+                          <td dir="ltr" className="num-cell">{d.total ? formatDecimalString(d.total, true) : '—'}</td>
+                          <td>
+                            <span className={`pill-badge ${d.status === 'SAVED' ? 'pill-green' : d.status === 'REJECTED' ? 'pill-red' : 'pill-amber'}`}>
+                              {t(`aiPro.ocrStatuses.${d.status}`)}
+                            </span>
+                          </td>
+                          <td>
+                            {d.invoice_id ? (
+                              <button
+                                type="button"
+                                className="btn-ref-outline"
+                                style={{ padding: '4px 10px', fontSize: 12 }}
+                                onClick={() => onNavigateTab(`pinvoice:${d.invoice_id}`, d.invoice_number || '')}
+                              >
+                                <ExternalLink size={12} /> {d.invoice_number || t('notifCenter.openBtn')}
+                              </button>
+                            ) : (
+                              '—'
+                            )}
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              )}
+            </div>
+          </div>
         </>
       )}
 
-      {/* 5) ANOMALIES */}
-      {mode === 'anomalies' && (
-        <>
-          <div className="ref-page-header">
-            <h1 className="ref-page-title">{t('ai.anomaliesTitle')}</h1>
-          </div>
-          {!listData || listData.anomalies.length === 0 ? (
-            <div className="ref-card ref-card-pad" style={{ textAlign: 'center', color: '#059669', fontWeight: 700 }}>
-              <FileSearch size={24} style={{ marginBottom: 6 }} />
-              <div>{t('ai.noAnomalies')}</div>
-            </div>
-          ) : (
-            <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
-              {/* eslint-disable-next-line @typescript-eslint/no-explicit-any */}
-              {listData.anomalies.map((an: any) => (
-                <div
-                  key={an.id}
-                  className="ref-card ref-card-pad"
-                  style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 10, cursor: 'pointer' }}
-                  onClick={() => onNavigateTab(an.target_tab, an.target_label)}
-                >
-                  <div>
-                    <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 4 }}>
-                      <ShieldAlert size={16} color={an.severity === 'HIGH' ? '#dc2626' : '#d97706'} />
-                      <strong style={{ color: '#0b2142' }}>{an.title}</strong>
-                    </div>
-                    <div style={{ fontSize: 13, color: '#475569' }}>{an.detail}</div>
-                  </div>
-                  <span className="btn-ref-outline" style={{ fontSize: 12, padding: '5px 10px' }}>{t('ai.openItem')}</span>
+      {/* ================================================================ */}
+      {/* 3) SMART ALERTS — SEVERITY & TYPE FILTERS + ACK/DISMISS          */}
+      {/* ================================================================ */}
+      {mode === 'alerts' && (() => {
+        // eslint-disable-next-line @typescript-eslint/no-explicit-any
+        const rawAlerts: any[] = listData?.alerts ?? [];
+        const visibleAlerts = rawAlerts.filter((a) => {
+          const st = alertStatusMap[a.id];
+          if (!showDismissedAlerts && st === 'DISMISSED') return false;
+          if (alertSevFilter !== 'ALL' && a.severity !== alertSevFilter) return false;
+          if (alertCatFilter !== 'ALL' && a.category !== alertCatFilter) return false;
+          return true;
+        });
+        return (
+          <>
+            <div className="sales-pro-hero">
+              <div className="sales-pro-hero-start">
+                <span className="sales-pro-icon-box" style={{ backgroundColor: '#dc2626' }}>
+                  <AlertTriangle size={20} />
+                </span>
+                <div>
+                  <h1 className="ref-page-title">{t('ai.alertsTitle')}</h1>
+                  <p className="card-subtitle">{t('aiPro.toolDescAlerts')}</p>
                 </div>
-              ))}
+              </div>
+              <span className="pill-badge pill-red" dir="ltr">{visibleAlerts.length}</span>
             </div>
-          )}
-        </>
+
+            <div className="settings-pro-section-card settings-pro-section-body" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
+              <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+                {(['ALL', 'CRITICAL', 'WARNING', 'INFO'] as const).map((sv) => (
+                  <button
+                    key={sv}
+                    type="button"
+                    className={alertSevFilter === sv ? 'btn-ref-teal' : 'btn-ref-outline'}
+                    style={{ padding: '6px 12px', fontSize: 12.5 }}
+                    onClick={() => setAlertSevFilter(sv)}
+                  >
+                    {t(`aiPro.sev.${sv}`)}
+                  </button>
+                ))}
+              </div>
+              <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
+                <select className="select" style={{ width: 'auto' }} value={alertCatFilter} onChange={(e) => setAlertCatFilter(e.target.value)}>
+                  <option value="ALL">{t('common.all')}</option>
+                  {Array.from(new Set(rawAlerts.map((a) => a.category))).map((cat) => (
+                    <option key={cat} value={cat}>{cat}</option>
+                  ))}
+                </select>
+                <label style={{ display: 'inline-flex', alignItems: 'center', gap: 6, fontSize: 12.5, fontWeight: 600 }}>
+                  <input type="checkbox" checked={showDismissedAlerts} onChange={(e) => setShowDismissedAlerts(e.target.checked)} />
+                  <span>{t('aiPro.showHistory')}</span>
+                </label>
+              </div>
+            </div>
+
+            {visibleAlerts.length === 0 ? (
+              <div className="settings-pro-section-card settings-pro-section-body" style={{ textAlign: 'center', padding: 44 }}>
+                <CheckCircle2 size={38} color="#059669" style={{ marginBottom: 10 }} />
+                <div style={{ fontWeight: 800, fontSize: 16, color: '#0b2142', marginBottom: 4 }}>{t('ai.noAlerts')}</div>
+                <div className="card-subtitle" dir="ltr">{t('aiPro.lastCheckedLabel')}: {fmtTimeShort(lastChecked)}</div>
+              </div>
+            ) : (
+              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 310px), 1fr))', gap: 14 }}>
+                {visibleAlerts.map((a) => {
+                  const st = alertStatusMap[a.id];
+                  const borderCol = a.severity === 'CRITICAL' ? '#dc2626' : a.severity === 'WARNING' ? '#d97706' : '#2563eb';
+                  return (
+                    <div
+                      key={a.id}
+                      className="settings-pro-section-card settings-pro-section-body"
+                      style={{ borderInlineStart: `4px solid ${borderCol}`, opacity: st === 'ACK' || st === 'DISMISSED' ? 0.72 : 1, display: 'flex', flexDirection: 'column', justifyContent: 'space-between', gap: 12 }}
+                      data-testid={`ai-alert-${a.id}`}
+                    >
+                      <div>
+                        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 }}>
+                          <span className={`pill-badge ${a.severity === 'CRITICAL' ? 'pill-red' : a.severity === 'WARNING' ? 'pill-amber' : 'pill-blue'}`}>
+                            {t(`aiPro.sev.${a.severity}`)}
+                          </span>
+                          <AlertTriangle size={16} color={borderCol} />
+                        </div>
+                        <div style={{ fontWeight: 800, color: '#0b2142', marginBottom: 6, fontSize: 14.5 }}>{a.title}</div>
+                        <div style={{ fontSize: 13, color: '#475569', lineHeight: 1.6 }}>{a.detail}</div>
+                      </div>
+                      <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', paddingTop: 8, borderTop: '1px solid #eef2f6' }}>
+                        <button
+                          type="button"
+                          className="btn-ref-teal"
+                          style={{ padding: '5px 10px', fontSize: 12 }}
+                          onClick={() => onNavigateTab(a.target_tab, a.target_label)}
+                        >
+                          <ExternalLink size={12} /> {a.action_label || t('ai.openItem')}
+                        </button>
+                        <button
+                          type="button"
+                          className="btn-ref-outline"
+                          style={{ padding: '5px 9px', fontSize: 12 }}
+                          onClick={() => setAlertStatusMap((prev) => ({ ...prev, [a.id]: 'ACK' }))}
+                        >
+                          <Check size={12} color="#059669" /> {t('aiPro.ackBtn')}
+                        </button>
+                        <button
+                          type="button"
+                          className="btn-ref-outline"
+                          style={{ padding: '5px 9px', fontSize: 12, color: '#dc2626' }}
+                          onClick={() => setAlertStatusMap((prev) => ({ ...prev, [a.id]: 'DISMISSED' }))}
+                        >
+                          <X size={12} /> {t('aiPro.dismissBtn')}
+                        </button>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+          </>
+        );
+      })()}
+
+      {/* ================================================================ */}
+      {/* 4) PURCHASE SUGGESTIONS — TABLE + MULTI-SELECT BATCH DRAFT       */}
+      {/* ================================================================ */}
+      {mode === 'purchase_suggestions' && (() => {
+        // eslint-disable-next-line @typescript-eslint/no-explicit-any
+        const suggestions: any[] = listData?.suggestions ?? [];
+        const thr = listData?.thresholds;
+        return (
+          <>
+            <div className="sales-pro-hero">
+              <div className="sales-pro-hero-start">
+                <span className="sales-pro-icon-box" style={{ backgroundColor: '#c99a3b' }}>
+                  <ShoppingBag size={20} />
+                </span>
+                <div>
+                  <h1 className="ref-page-title">{t('ai.suggestionsTitle')}</h1>
+                  {thr && (
+                    <p className="card-subtitle">
+                      {t('aiPro.coverageDays')}: {thr.purchase_coverage_days} • {t('aiPro.safetyMarginPct')}: {thr.purchase_safety_margin_pct}%
+                    </p>
+                  )}
+                </div>
+              </div>
+              {canApprove && selectedProdIds.size > 0 && (
+                <button
+                  type="button"
+                  className="btn-ref-teal"
+                  disabled={ocrBusy}
+                  onClick={() => void handleCreateBatchPurchaseDraft()}
+                  data-testid="ai-batch-purchase-draft-btn"
+                >
+                  <ShoppingBag size={15} />
+                  <span>{t('aiPro.createBatchDraft')} ({selectedProdIds.size})</span>
+                </button>
+              )}
+            </div>
+
+            {suggestions.length === 0 ? (
+              <div className="settings-pro-section-card settings-pro-section-body" style={{ textAlign: 'center', padding: 44 }}>
+                <CheckCircle2 size={38} color="#059669" style={{ marginBottom: 10 }} />
+                <div style={{ fontWeight: 800, fontSize: 16, color: '#0b2142', marginBottom: 4 }}>{t('ai.noSuggestions')}</div>
+                <div className="card-subtitle" dir="ltr">{t('aiPro.lastCheckedLabel')}: {fmtTimeShort(lastChecked)}</div>
+              </div>
+            ) : (
+              <div className="settings-pro-section-card">
+                <div className="table-wrap desktop-table-only" style={{ marginTop: 0 }}>
+                  <table className="navy-table">
+                    <thead>
+                      <tr>
+                        <th style={{ width: 38 }}>
+                          <input
+                            type="checkbox"
+                            checked={selectedProdIds.size === suggestions.length && suggestions.length > 0}
+                            onChange={(e) => {
+                              if (e.target.checked) setSelectedProdIds(new Set(suggestions.map((s) => s.product_id)));
+                              else setSelectedProdIds(new Set());
+                            }}
+                          />
+                        </th>
+                        <th>{t('reports.col.productName')}</th>
+                        <th>{t('purchasesDetail.currentStock')}</th>
+                        <th>{t('aiPro.reorderCol')}</th>
+                        <th>{t('ai.sold30d')}</th>
+                        <th>{t('ai.suggestedQty')}</th>
+                        <th>{t('aiPro.lastCostSupplierCol')}</th>
+                        <th>{t('common.actions')}</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {suggestions.map((s) => (
+                        <tr key={s.product_id}>
+                          <td>
+                            <input
+                              type="checkbox"
+                              checked={selectedProdIds.has(s.product_id)}
+                              onChange={(e) => {
+                                setSelectedProdIds((prev) => {
+                                  const next = new Set(prev);
+                                  if (e.target.checked) next.add(s.product_id);
+                                  else next.delete(s.product_id);
+                                  return next;
+                                });
+                              }}
+                            />
+                          </td>
+                          <td>
+                            <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+                              <ProductThumbnail src={s.image_url} name={s.product_name} size="xs" />
+                              <div>
+                                <div style={{ fontWeight: 800, color: '#0b2142' }}>{s.product_name}</div>
+                                <div style={{ fontSize: 11.5, color: '#64748b' }} dir="ltr">{s.product_code}</div>
+                                <div style={{ fontSize: 11.5, color: '#0f766e', marginTop: 2 }}>{s.reason}</div>
+                              </div>
+                            </div>
+                          </td>
+                          <td dir="ltr" className="num-cell" style={{ color: '#dc2626', fontWeight: 800 }}>{formatDecimalString(s.current_qty, true)}</td>
+                          <td dir="ltr" className="num-cell">{formatDecimalString(s.reorder_level, true)}</td>
+                          <td dir="ltr" className="num-cell">{formatDecimalString(s.sold_last_30d, true)}</td>
+                          <td dir="ltr" className="num-cell" style={{ color: '#0d9488', fontWeight: 800 }}>{formatDecimalString(s.suggested_qty, true)}</td>
+                          <td>
+                            <div dir="ltr" style={{ fontWeight: 700 }}>{formatDecimalString(s.unit_cost_iqd, true)} IQD</div>
+                            <div style={{ fontSize: 11.5, color: '#64748b' }}>{s.preferred_supplier}</div>
+                          </td>
+                          <td>
+                            {canApprove && (
+                              <button
+                                type="button"
+                                className="btn-ref-teal"
+                                style={{ padding: '5px 10px', fontSize: 12 }}
+                                disabled={ocrBusy}
+                                onClick={() =>
+                                  void handleDecision('APPROVE_DRAFT', 'PURCHASE_SUGGESTION', {
+                                    supplier_name: s.preferred_supplier,
+                                    lines: [{ product_id: s.product_id, quantity: s.suggested_qty, unit_cost: s.unit_cost_iqd }],
+                                  })
+                                }
+                              >
+                                <ShoppingBag size={13} /> {t('ai.createPurchaseDraft')}
+                              </button>
+                            )}
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+
+                {/* Mobile Purchase Suggestions Cards */}
+                <div className="mobile-cards-list">
+                  {suggestions.map((s) => (
+                    <div key={`mob-${s.product_id}`} className="mobile-data-card">
+                      <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 6 }}>
+                        <ProductThumbnail src={s.image_url} name={s.product_name} size="xs" />
+                        <div style={{ flex: 1 }}>
+                          <strong style={{ color: '#0b2142' }}>{s.product_name}</strong>
+                          <div style={{ fontSize: 11.5, color: '#64748b' }}>{s.preferred_supplier}</div>
+                        </div>
+                      </div>
+                      <div style={{ fontSize: 12, color: '#0f766e', marginBottom: 8 }}>{s.reason}</div>
+                      <div className="mobile-card-grid">
+                        <div><span>{t('purchasesDetail.currentStock')}</span><strong dir="ltr" style={{ color: '#dc2626' }}>{formatDecimalString(s.current_qty, true)}</strong></div>
+                        <div><span>{t('ai.suggestedQty')}</span><strong dir="ltr" style={{ color: '#0d9488' }}>{formatDecimalString(s.suggested_qty, true)}</strong></div>
+                      </div>
+                      {canApprove && (
+                        <button
+                          type="button"
+                          className="btn-ref-teal"
+                          style={{ width: '100%', marginTop: 10, justifyContent: 'center' }}
+                          disabled={ocrBusy}
+                          onClick={() =>
+                            void handleDecision('APPROVE_DRAFT', 'PURCHASE_SUGGESTION', {
+                              supplier_name: s.preferred_supplier,
+                              lines: [{ product_id: s.product_id, quantity: s.suggested_qty, unit_cost: s.unit_cost_iqd }],
+                            })
+                          }
+                        >
+                          <ShoppingBag size={14} /> {t('ai.createPurchaseDraft')}
+                        </button>
+                      )}
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
+          </>
+        );
+      })()}
+
+      {/* ================================================================ */}
+      {/* 5) ANOMALY & ERROR DETECTION — 8+ CHECKS + DISMISS WITH REASON   */}
+      {/* ================================================================ */}
+      {mode === 'anomalies' && (() => {
+        // eslint-disable-next-line @typescript-eslint/no-explicit-any
+        const rawAnoms: any[] = listData?.anomalies ?? [];
+        const visibleAnoms = rawAnoms.filter((an) => {
+          if (!showDismissedAnoms && dismissedAnoms[an.id]) return false;
+          if (anomSevFilter !== 'ALL' && an.severity !== anomSevFilter) return false;
+          if (anomTypeFilter !== 'ALL' && an.type !== anomTypeFilter) return false;
+          return true;
+        });
+        return (
+          <>
+            <div className="sales-pro-hero">
+              <div className="sales-pro-hero-start">
+                <span className="sales-pro-icon-box" style={{ backgroundColor: '#2563eb' }}>
+                  <ShieldAlert size={20} />
+                </span>
+                <div>
+                  <h1 className="ref-page-title">{t('ai.anomaliesTitle')}</h1>
+                  <p className="card-subtitle">{t('aiPro.toolDescAnomalies')}</p>
+                </div>
+              </div>
+              <span className="pill-badge pill-blue" dir="ltr">{visibleAnoms.length}</span>
+            </div>
+
+            <div className="settings-pro-section-card settings-pro-section-body" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
+              <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+                {(['ALL', 'CRITICAL', 'WARNING', 'INFO'] as const).map((sv) => (
+                  <button
+                    key={sv}
+                    type="button"
+                    className={anomSevFilter === sv ? 'btn-ref-teal' : 'btn-ref-outline'}
+                    style={{ padding: '6px 12px', fontSize: 12.5 }}
+                    onClick={() => setAnomSevFilter(sv)}
+                  >
+                    {t(`aiPro.sev.${sv}`)}
+                  </button>
+                ))}
+              </div>
+              <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
+                <select className="select" style={{ width: 'auto' }} value={anomTypeFilter} onChange={(e) => setAnomTypeFilter(e.target.value)}>
+                  <option value="ALL">{t('common.all')}</option>
+                  {Array.from(new Set(rawAnoms.map((a) => a.type))).map((tp) => (
+                    <option key={tp} value={tp}>{tp}</option>
+                  ))}
+                </select>
+                <label style={{ display: 'inline-flex', alignItems: 'center', gap: 6, fontSize: 12.5, fontWeight: 600 }}>
+                  <input type="checkbox" checked={showDismissedAnoms} onChange={(e) => setShowDismissedAnoms(e.target.checked)} />
+                  <span>{t('aiPro.showHistory')}</span>
+                </label>
+              </div>
+            </div>
+
+            {visibleAnoms.length === 0 ? (
+              <div className="settings-pro-section-card settings-pro-section-body" style={{ textAlign: 'center', padding: 44 }}>
+                <FileSearch size={38} color="#059669" style={{ marginBottom: 10 }} />
+                <div style={{ fontWeight: 800, fontSize: 16, color: '#0b2142', marginBottom: 4 }}>{t('ai.noAnomalies')}</div>
+                <div className="card-subtitle" dir="ltr">{t('aiPro.lastCheckedLabel')}: {fmtTimeShort(lastChecked)}</div>
+              </div>
+            ) : (
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+                {visibleAnoms.map((an) => {
+                  const dis = dismissedAnoms[an.id];
+                  const col = an.severity === 'CRITICAL' ? '#dc2626' : an.severity === 'WARNING' ? '#d97706' : '#2563eb';
+                  return (
+                    <div
+                      key={an.id}
+                      className="settings-pro-section-card settings-pro-section-body"
+                      style={{ borderInlineStart: `4px solid ${col}`, opacity: dis ? 0.68 : 1, display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 12 }}
+                    >
+                      <div style={{ flex: '1 1 280px' }}>
+                        <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap', marginBottom: 5 }}>
+                          <span className={`pill-badge ${an.severity === 'CRITICAL' ? 'pill-red' : an.severity === 'WARNING' ? 'pill-amber' : 'pill-blue'}`}>
+                            {t(`aiPro.sev.${an.severity}`)}
+                          </span>
+                          <strong style={{ color: '#0b2142', fontSize: 14.5 }}>{an.title}</strong>
+                        </div>
+                        <div style={{ fontSize: 13, color: '#475569', lineHeight: 1.6 }}>{an.detail}</div>
+                        {an.suggested_fix && (
+                          <div style={{ fontSize: 12, color: '#0f766e', marginTop: 4, fontWeight: 600 }}>
+                            {t('aiPro.suggestedFixLabel')}: {an.suggested_fix}
+                          </div>
+                        )}
+                        {dis && (
+                          <div style={{ fontSize: 12, color: '#b45309', marginTop: 4 }}>
+                            {t('aiPro.dismissedReasonLabel')}: {dis.reason}
+                          </div>
+                        )}
+                      </div>
+                      <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+                        <button
+                          type="button"
+                          className="btn-ref-teal"
+                          style={{ padding: '6px 12px', fontSize: 12.5 }}
+                          onClick={() => onNavigateTab(an.target_tab, an.target_label)}
+                        >
+                          <ExternalLink size={13} /> {t('ai.openItem')}
+                        </button>
+                        {!dis && (
+                          <button
+                            type="button"
+                            className="btn-ref-outline"
+                            style={{ padding: '6px 10px', fontSize: 12.5, color: '#dc2626' }}
+                            onClick={() => {
+                              setDismissModalAnom({ id: an.id, title: an.title });
+                              setDismissReason('');
+                            }}
+                          >
+                            <X size={13} /> {t('aiPro.dismissWithReasonBtn')}
+                          </button>
+                        )}
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+          </>
+        );
+      })()}
+
+      {/* ================================================================ */}
+      {/* 6) EXECUTIVE INSIGHTS (CASH FORECAST, OVERDUE, PROFITABILITY)    */}
+      {/* ================================================================ */}
+      {mode === 'insights' && insightsData && (
+        <AIInsightsPanel data={insightsData} onNavigateTab={onNavigateTab} />
+      )}
+
+      {/* Dismiss Anomaly With Reason Modal */}
+      {dismissModalAnom && (
+        <div className="modal-backdrop" role="dialog" aria-modal="true" onClick={() => setDismissModalAnom(null)}>
+          <div className="modal-card" style={{ maxWidth: 460 }} onClick={(e) => e.stopPropagation()}>
+            <div className="ledar-modal-header">
+              <h3 className="card-title" style={{ margin: 0 }}>{t('aiPro.dismissWithReasonBtn')}</h3>
+              <button type="button" className="ledar-modal-close-btn" onClick={() => setDismissModalAnom(null)} aria-label={t('common.close')}>
+                <X size={16} />
+              </button>
+            </div>
+            <p className="card-subtitle" style={{ marginBottom: 12 }}>{dismissModalAnom.title}</p>
+            <div className="field">
+              <label className="field-label">{t('vouchers.reason')} *</label>
+              <input
+                className="input"
+                value={dismissReason}
+                onChange={(e) => setDismissReason(e.target.value)}
+                autoFocus
+                placeholder={t('aiPro.dismissReasonPlaceholder')}
+              />
+            </div>
+            <div className="modal-actions" style={{ marginTop: 14 }}>
+              <button type="button" className="btn btn-secondary" onClick={() => setDismissModalAnom(null)}>{t('common.cancel')}</button>
+              <button
+                type="button"
+                className="btn-ref-teal"
+                disabled={!dismissReason.trim()}
+                onClick={() => {
+                  setDismissedAnoms((prev) => ({
+                    ...prev,
+                    [dismissModalAnom.id]: { reason: dismissReason.trim(), at: new Date().toISOString() },
+                  }));
+                  setDismissModalAnom(null);
+                  emitToast({ kind: 'info', title: t('aiPro.dismissedToast'), message: '' });
+                }}
+              >
+                {t('common.save')}
+              </button>
+            </div>
+          </div>
+        </div>
       )}
     </div>
   );

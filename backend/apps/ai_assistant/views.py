@@ -28,6 +28,41 @@ class AIStatusView(APIView):
         )
 
 
+class AIOverviewView(APIView):
+    permission_classes = [require_tenant_permission("ai.view")]
+
+    def get(self, request):
+        return Response(
+            AIAssistantService.get_overview(
+                company=request.tenant_company,
+                membership=request.tenant_membership,
+            )
+        )
+
+
+class AISettingsView(APIView):
+    permission_classes = [HasActiveTenantContext]
+
+    def get(self, request):
+        return Response(
+            AIAssistantService.get_settings_payload(
+                company=request.tenant_company,
+                membership=request.tenant_membership,
+            )
+        )
+
+    def patch(self, request):
+        res = AIAssistantService.update_ai_settings(
+            company=request.tenant_company,
+            membership=request.tenant_membership,
+            payload=request.data or {},
+            actor=request.user,
+            active_branch=request.tenant_branch,
+            request=request,
+        )
+        return Response(res)
+
+
 class AIAskReportView(APIView):
     permission_classes = [require_tenant_permission("ai.view")]
 
@@ -61,6 +96,18 @@ class AIOcrInvoiceView(APIView):
             request=request,
         )
         return Response(res)
+
+
+class AIOcrHistoryView(APIView):
+    permission_classes = [require_tenant_permission("ai.view")]
+
+    def get(self, request):
+        return Response(
+            AIAssistantService.get_ocr_history(
+                company=request.tenant_company,
+                membership=request.tenant_membership,
+            )
+        )
 
 
 class AIDraftDecisionView(APIView):
@@ -111,6 +158,18 @@ class AIAnomaliesView(APIView):
     def get(self, request):
         return Response(
             AIAssistantService.get_anomalies(
+                company=request.tenant_company,
+                membership=request.tenant_membership,
+            )
+        )
+
+
+class AIInsightsView(APIView):
+    permission_classes = [require_tenant_permission("ai.view")]
+
+    def get(self, request):
+        return Response(
+            AIAssistantService.get_insights(
                 company=request.tenant_company,
                 membership=request.tenant_membership,
             )

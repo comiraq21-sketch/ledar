@@ -65,6 +65,7 @@ import { CashBanksView } from '../views/treasury/CashBanksView';
 import { TreasuryVouchersView } from '../views/treasury/TreasuryVouchersView';
 import { ReportsView } from '../views/reports/ReportsView';
 import { AIAssistantView } from '../views/ai/AIAssistantView';
+import { AISettingsView } from '../views/ai/AISettingsView';
 import {
   AuditLogEnhancedView,
   BackupSecurityView,
@@ -221,11 +222,13 @@ const NAV_SECTIONS: NavSection[] = [
     icon: <Sparkles size={15} />,
     iconBg: '#7c3aed',
     children: [
+      { id: 'ai.overview', labelKey: 'nav.sub.ai_overview', permission: 'ai.view' },
       { id: 'ai.assistant', labelKey: 'nav.sub.ai_assistant', permission: 'ai.view' },
       { id: 'ai.ocr', labelKey: 'nav.sub.ai_ocr', permission: 'ai.view' },
       { id: 'ai.alerts', labelKey: 'nav.sub.ai_alerts', permission: 'ai.view' },
       { id: 'ai.purchase_suggestions', labelKey: 'nav.sub.ai_purchase_suggestions', permission: 'ai.view' },
       { id: 'ai.anomalies', labelKey: 'nav.sub.ai_anomalies', permission: 'ai.view' },
+      { id: 'ai.insights', labelKey: 'nav.sub.ai_insights', permission: 'ai.view' },
     ],
   },
   {
@@ -241,6 +244,7 @@ const NAV_SECTIONS: NavSection[] = [
       { id: 'settings.languages_currencies', labelKey: 'nav.sub.settings_languages_currencies' },
       { id: 'settings.invoices_print', labelKey: 'nav.sub.settings_invoices_print' },
       { id: 'settings.notifications', labelKey: 'nav.sub.settings_notifications' },
+      { id: 'settings.ai', labelKey: 'nav.sub.settings_ai' },
       { id: 'settings.subscription', labelKey: 'nav.sub.settings_subscription', permission: 'subscription.view' },
       { id: 'settings.backup_security', labelKey: 'nav.sub.settings_backup_security', permission: 'backup.view' },
       { id: 'settings.audit', labelKey: 'nav.sub.settings_audit', permission: 'audit.view' },
@@ -894,12 +898,14 @@ export const AppShell: React.FC = () => {
     }
 
     // AI Assistant views (Phase 10 — PRO/Enterprise only)
-    const aiMap: Record<string, 'assistant' | 'ocr' | 'alerts' | 'purchase_suggestions' | 'anomalies'> = {
+    const aiMap: Record<string, 'overview' | 'assistant' | 'ocr' | 'alerts' | 'purchase_suggestions' | 'anomalies' | 'insights'> = {
+      'ai.overview': 'overview',
       'ai.assistant': 'assistant',
       'ai.ocr': 'ocr',
       'ai.alerts': 'alerts',
       'ai.purchase_suggestions': 'purchase_suggestions',
       'ai.anomalies': 'anomalies',
+      'ai.insights': 'insights',
     };
     if (aiMap[id]) {
       return (
@@ -951,6 +957,21 @@ export const AppShell: React.FC = () => {
     }
     if (id === 'settings.roles') {
       return <RolesPermissionsView key="roles" />;
+    }
+    if (id === 'settings.ai') {
+      return (
+        <AISettingsView
+          key="settings-ai"
+          onNavigateTab={(targetId, customLbl) => {
+            openTab({
+              id: targetId,
+              parentModule: (targetId.split('.')[0] || 'dashboard') as ModuleKey,
+              labelKey: customLbl ? '' : targetId,
+              customLabel: customLbl,
+            });
+          }}
+        />
+      );
     }
     if (id === 'settings.subscription') {
       return <SubscriptionView key="subscription" />;

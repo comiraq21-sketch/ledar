@@ -125,3 +125,29 @@ class Phase10AIAssistantTests(TestCase):
         self.assertEqual(sugg_2["suggestions"][0]["suggested_qty"], "16.00")
         self.assertEqual(sugg_2["suggestions"][0]["estimated_total_iqd"], "192000.00")
         self.assertTrue(len(sugg_2["suggestions"][0]["reason"]) > 10)
+
+        # Single source of truth check: Report Assistant, Smart Alerts, Purchase Suggestions, and Overview ALL agree!
+        inv_ans = AIAssistantService.ask_report_assistant(
+            company=self.company, membership=self.owner_m, question="كم قيمة المخزون وما المنتجات الناقصة؟", actor=self.owner
+        )
+        self.assertIn("1 صنف دون حد إعادة الطلب", inv_ans["answer"])
+        ov = AIAssistantService.get_overview(company=self.company, membership=self.owner_m)
+        self.assertEqual(ov["counts"]["purchase_suggestions"], 1)
+        self.assertEqual(ov["counts"]["total_alerts"], alerts_2["count"])
+
+        # Settings update & server-side tool disable enforcement
+        AIAssistantService.update_ai_settings(
+            company=self.company,
+            membership=self.owner_m,
+            payload={"enabled_tools": {"anomalies": False}, "purchase_coverage_days": 45},
+            actor=self.owner,
+            active_branch=self.br1,
+        )
+        with self.assertRaises(PermissionDeniedError) as ctx_dis:
+            AIAssistantService.get_anomalies(company=self.company, membership=self.owner_m)
+        self.assertEqual(ctx_dis.exception.code, "AI_TOOL_DISABLED")
+
+        # Insights endpoint returns forecast, overdue followup, and profitability cleanly
+        ins = AIAssistantService.get_insights(company=self.company, membership=self.owner_m)
+        self.assertEqual(len(ins["cash_forecast"]["weeks"]), 4)
+        self.assertIn("profitability", ins)
