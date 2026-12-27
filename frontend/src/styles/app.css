@@ -5669,37 +5669,47 @@ body.ledar-scroll-locked {
   line-height: 1.35;
 }
 
-/* Global Toast Viewport Stack */
-.ledar-toast-stack {
+/* Centered Executive Operation Feedback Modal */
+.ledar-feedback-backdrop {
   position: fixed;
-  top: 18px;
-  inset-inline-end: 18px;
-  z-index: 2500;
+  inset: 0;
+  z-index: 9999;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 16px;
+  background: rgba(11, 33, 66, 0.44);
+  backdrop-filter: blur(4px);
+  -webkit-backdrop-filter: blur(4px);
+  animation: ledarFeedbackBgIn 0.2s ease-out;
+}
+
+@keyframes ledarFeedbackBgIn {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+.ledar-feedback-card {
+  position: relative;
+  width: min(420px, 100%);
+  max-width: 100%;
+  background: #ffffff;
+  border-radius: 22px;
+  padding: 30px 26px 24px;
+  box-shadow: 0 24px 60px rgba(11, 33, 66, 0.26), 0 6px 18px rgba(11, 33, 66, 0.1);
+  border: 1px solid #e2e8f0;
   display: flex;
   flex-direction: column;
-  gap: 10px;
-  width: min(390px, calc(100vw - 24px));
-  pointer-events: none;
+  align-items: center;
+  text-align: center;
+  overflow: hidden;
+  animation: ledarFeedbackIn 0.26s cubic-bezier(0.16, 1, 0.3, 1);
 }
 
-.ledar-toast {
-  pointer-events: auto;
-  display: flex;
-  align-items: flex-start;
-  gap: 11px;
-  padding: 12px 14px;
-  border-radius: 13px;
-  background: #ffffff;
-  border: 1px solid #dbe4ef;
-  border-inline-start-width: 4px;
-  box-shadow: 0 14px 36px rgba(11, 33, 66, 0.18), 0 4px 10px rgba(11, 33, 66, 0.08);
-  animation: ledarToastIn 0.2s cubic-bezier(0.16, 1, 0.3, 1);
-}
-
-@keyframes ledarToastIn {
+@keyframes ledarFeedbackIn {
   from {
     opacity: 0;
-    transform: translateY(-10px) scale(0.97);
+    transform: translateY(12px) scale(0.92);
   }
   to {
     opacity: 1;
@@ -5707,64 +5717,186 @@ body.ledar-scroll-locked {
   }
 }
 
-.ledar-toast-success { border-inline-start-color: #059669; }
-.ledar-toast-error { border-inline-start-color: #dc2626; }
-.ledar-toast-warning { border-inline-start-color: #d97706; }
-.ledar-toast-info { border-inline-start-color: #0b2142; }
-
-.ledar-toast-icon {
-  width: 30px;
-  height: 30px;
-  border-radius: 9px;
+.ledar-feedback-close {
+  position: absolute;
+  top: 14px;
+  inset-inline-end: 14px;
+  width: 34px;
+  height: 34px;
+  border-radius: 10px;
+  border: 1px solid #e2e8f0;
+  background: #f8fafc;
+  color: #475569;
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  flex-shrink: 0;
+  cursor: pointer;
+  transition: background 0.15s ease, color 0.15s ease;
 }
 
-.ledar-toast-success .ledar-toast-icon { background: #ecfdf5; color: #059669; }
-.ledar-toast-error .ledar-toast-icon { background: #fef2f2; color: #dc2626; }
-.ledar-toast-warning .ledar-toast-icon { background: #fffbeb; color: #d97706; }
-.ledar-toast-info .ledar-toast-icon { background: #eff6ff; color: #0b2142; }
-
-.ledar-toast-body {
-  flex: 1;
-  min-width: 0;
+.ledar-feedback-close:hover {
+  background: #e2e8f0;
+  color: #0b2142;
 }
 
-.ledar-toast-title {
-  font-size: 13.5px;
+.ledar-feedback-icon-ring {
+  width: 76px;
+  height: 76px;
+  border-radius: 50%;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  margin-bottom: 16px;
+  animation: ledarIconPop 0.36s cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+
+@keyframes ledarIconPop {
+  0% { transform: scale(0.55); opacity: 0; }
+  70% { transform: scale(1.06); opacity: 1; }
+  100% { transform: scale(1); opacity: 1; }
+}
+
+.ledar-feedback-ring-success { background: #ecfdf5; color: #059669; box-shadow: 0 0 0 8px rgba(5, 150, 105, 0.08); }
+.ledar-feedback-ring-delete { background: #fef2f2; color: #dc2626; box-shadow: 0 0 0 8px rgba(220, 38, 38, 0.08); }
+.ledar-feedback-ring-warning { background: #fffbeb; color: #d97706; box-shadow: 0 0 0 8px rgba(217, 119, 6, 0.09); }
+.ledar-feedback-ring-error { background: #fef2f2; color: #dc2626; box-shadow: 0 0 0 8px rgba(220, 38, 38, 0.09); }
+.ledar-feedback-ring-info { background: #eff6ff; color: #0b2142; box-shadow: 0 0 0 8px rgba(11, 33, 66, 0.07); }
+
+.ledar-feedback-svg {
+  width: 52px;
+  height: 52px;
+  display: block;
+}
+
+.ledar-feedback-circle {
+  stroke: currentColor;
+  stroke-width: 2.5;
+  stroke-dasharray: 150;
+  stroke-dashoffset: 150;
+  animation: ledarStrokeDraw 0.42s ease-out forwards;
+}
+
+.ledar-feedback-check {
+  stroke: currentColor;
+  stroke-width: 3.4;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  stroke-dasharray: 48;
+  stroke-dashoffset: 48;
+  animation: ledarStrokeDraw 0.32s ease-out 0.18s forwards;
+}
+
+.ledar-feedback-cross {
+  stroke: currentColor;
+  stroke-width: 3.2;
+  stroke-linecap: round;
+  stroke-dasharray: 50;
+  stroke-dashoffset: 50;
+  animation: ledarStrokeDraw 0.32s ease-out 0.16s forwards;
+}
+
+@keyframes ledarStrokeDraw {
+  to { stroke-dashoffset: 0; }
+}
+
+.ledar-feedback-delete-badge {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.ledar-feedback-delete-check {
+  position: absolute;
+  bottom: -4px;
+  inset-inline-end: -6px;
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  background: #dc2626;
+  color: #ffffff;
+  border: 2px solid #ffffff;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.ledar-feedback-title {
+  margin: 0;
+  font-size: 19px;
   font-weight: 800;
   color: #0b2142;
   line-height: 1.35;
 }
 
-.ledar-toast-msg {
-  font-size: 12.5px;
+.ledar-feedback-detail {
+  margin: 8px 0 0;
+  font-size: 13.5px;
+  font-weight: 600;
   color: #475569;
-  margin-top: 2px;
-  line-height: 1.45;
+  line-height: 1.55;
+  max-width: 100%;
   word-break: break-word;
+  font-variant-numeric: tabular-nums;
 }
 
-.ledar-toast-close {
-  border: none;
-  background: transparent;
-  color: #64748b;
-  width: 24px;
-  height: 24px;
-  border-radius: 7px;
-  display: inline-flex;
+.ledar-feedback-actions {
+  display: flex;
   align-items: center;
   justify-content: center;
-  cursor: pointer;
-  flex-shrink: 0;
+  gap: 10px;
+  flex-wrap: wrap;
+  width: 100%;
+  margin-top: 20px;
 }
 
-.ledar-toast-close:hover {
-  background: #f1f5f9;
-  color: #0b2142;
+.ledar-feedback-ok-btn {
+  min-width: 142px;
+  min-height: 44px;
+  padding: 10px 26px;
+  border-radius: 12px;
+  border: none;
+  font-size: 14.5px;
+  font-weight: 800;
+  color: #ffffff;
+  cursor: pointer;
+  transition: transform 0.12s ease, opacity 0.15s ease;
 }
+
+.ledar-feedback-ok-btn:hover { opacity: 0.94; }
+.ledar-feedback-ok-btn:active { transform: scale(0.98); }
+
+.ledar-feedback-ok-success { background: #0b2142; }
+.ledar-feedback-ok-delete { background: #dc2626; }
+.ledar-feedback-ok-warning { background: #d97706; }
+.ledar-feedback-ok-error { background: #dc2626; }
+.ledar-feedback-ok-info { background: #0b2142; }
+
+.ledar-feedback-action-btn {
+  min-height: 44px;
+  padding: 10px 18px;
+  border-radius: 12px;
+  font-weight: 700;
+}
+
+.ledar-feedback-progress-track {
+  position: absolute;
+  bottom: 0;
+  inset-inline: 0;
+  height: 4px;
+  background: #f1f5f9;
+}
+
+.ledar-feedback-progress-bar {
+  height: 100%;
+  transition: width 60ms linear;
+}
+
+.ledar-feedback-bar-success { background: linear-gradient(90deg, #0d9488, #059669); }
+.ledar-feedback-bar-delete { background: #dc2626; }
+.ledar-feedback-bar-warning { background: #d97706; }
+.ledar-feedback-bar-error { background: #dc2626; }
+.ledar-feedback-bar-info { background: #0b2142; }
 
 .npi-charge-row-grid {
   display: grid;
@@ -5947,9 +6079,16 @@ body.ledar-scroll-locked {
     border-radius: 18px 18px 12px 12px !important;
   }
 
-  .ledar-toast-stack {
-    top: 10px;
-    inset-inline: 10px;
-    width: auto;
+  .ledar-feedback-card {
+    padding: 26px 20px 22px;
+    border-radius: 20px;
+    width: min(94vw, 390px);
+  }
+
+  .ledar-feedback-ok-btn,
+  .ledar-feedback-action-btn {
+    flex: 1;
+    min-height: 48px;
+    font-size: 15px;
   }
 }

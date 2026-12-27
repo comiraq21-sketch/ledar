@@ -940,7 +940,7 @@ export const NewPurchaseInvoiceView: React.FC<NewPurchaseInvoiceViewProps> = ({
 
       {/* Alerts & Post-Save Action Banner */}
       {error && <div className="alert alert-error" data-testid="npi-error-alert">{error}</div>}
-      {quickToast && <div className="alert alert-success" data-testid="npi-toast">{quickToast}</div>}
+      {void quickToast}
 
       {savedInvoice && (
         <div

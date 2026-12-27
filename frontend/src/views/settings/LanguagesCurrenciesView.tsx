@@ -75,8 +75,8 @@ export const LanguagesCurrenciesView: React.FC = () => {
           </div>
         </div>
 
-        {message && (
-          <div className={`alert ${message.type === 'success' ? 'alert-success' : 'alert-error'}`} style={{ marginBottom: 14 }}>
+        {message && message.type === 'error' && (
+          <div className="alert alert-error" style={{ marginBottom: 14 }}>
             {message.text}
           </div>
         )}

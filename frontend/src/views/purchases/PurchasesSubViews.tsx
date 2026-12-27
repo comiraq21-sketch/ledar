@@ -15,6 +15,7 @@ import { SearchCombobox } from '../../components/SearchCombobox';
 import { DocumentStatusFilter, matchesDocumentStatusFilter } from '../../components/DocumentStatusFilter';
 import { TableToolbarActions } from '../../components/TableToolbarActions';
 import { useAuth } from '../../context/AuthContext';
+import { emitToast } from '../../context/ToastContext';
 import { useI18n } from '../../i18n/I18nContext';
 import { buildVoucherPrintDocs } from '../../utils/voucherPrintRenderer';
 import { exportTableToExcel, printTableReport } from '../../utils/tableExport';
@@ -231,7 +232,7 @@ export const PurchaseReturnsView: React.FC<PurchasesSubViewProps> = ({
       </div>
 
       {error && <div className="alert alert-error" style={{ marginBottom: 14 }}>{error}</div>}
-      {success && <div className="alert alert-success" style={{ marginBottom: 14 }}>{success}</div>}
+      {void success}
 
       {canReturn && (
         <form className="ref-card ref-card-pad" style={{ marginBottom: 18 }} onSubmit={(e) => void handleSubmit(e)}>
@@ -692,7 +693,17 @@ export const SupplierPaymentsView: React.FC<PurchasesSubViewProps> = ({
         }),
       });
       setLastPayment(created || null);
-      setSuccess(t('purchases.payments.success'));
+      if (created) {
+        emitToast({
+          kind: 'success',
+          title: 'تم حفظ سند الصرف وترحيله',
+          message: `${created.payment_number} — ${created.supplier_name} — ${formatDecimalString(created.amount, true)} ${created.currency}`,
+          action: {
+            label: t('printStudio.vouchers.printVoucherBtn'),
+            onClick: () => openPaymentPrint(created),
+          },
+        });
+      }
       setInvoiceId('');
       setAmount('');
       setNotes('');
@@ -757,26 +768,8 @@ export const SupplierPaymentsView: React.FC<PurchasesSubViewProps> = ({
       </div>
 
       {error && <div className="alert alert-error" style={{ marginBottom: 14 }}>{error}</div>}
-      {success && (
-        <div
-          className="alert alert-success"
-          style={{ marginBottom: 14, display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}
-        >
-          <span>{success}</span>
-          {lastPayment && (
-            <button
-              type="button"
-              className="btn-ref-teal"
-              style={{ padding: '5px 12px', fontSize: 12.5 }}
-              onClick={() => openPaymentPrint(lastPayment)}
-              data-testid="supplier-payment-post-save-print-btn"
-            >
-              <Printer size={14} />
-              <span>{t('printStudio.vouchers.printVoucherBtn')} ({lastPayment.payment_number})</span>
-            </button>
-          )}
-        </div>
-      )}
+      {void success}
+      {void lastPayment}
 
       {canPay && (
         <form className="ref-card ref-card-pad" style={{ marginBottom: 18 }} onSubmit={(e) => void handleSubmit(e)}>

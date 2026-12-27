@@ -237,7 +237,7 @@ export const PosCashierView: React.FC = () => {
       </div>
 
       {error && <div className="alert alert-error" style={{ marginBottom: 14 }}>{error}</div>}
-      {quickToast && <div className="alert alert-success" style={{ marginBottom: 14 }}>{quickToast}</div>}
+      {void quickToast}
       {recordedExpenses.length > 0 && (
         <div className="alert alert-gold" style={{ marginBottom: 14, fontSize: 13 }}>
           <strong>{t('salesQuick.recordedExpenses')}:</strong>{' '}

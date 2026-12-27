@@ -249,8 +249,8 @@ export const StocktakeView: React.FC = () => {
         </div>
       </div>
 
-      {msg && (
-        <div className={`alert ${msg.type === 'success' ? 'alert-success' : 'alert-error'}`} style={{ marginBottom: 14 }}>
+      {msg && msg.type === 'error' && (
+        <div className="alert alert-error" style={{ marginBottom: 14 }}>
           {msg.text}
         </div>
       )}

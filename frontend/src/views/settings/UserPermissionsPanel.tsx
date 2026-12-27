@@ -224,7 +224,7 @@ export const UserPermissionsPanel: React.FC<UserPermissionsPanelProps> = ({
         </div>
       )}
       {error && <div className="alert alert-error" style={{ marginBottom: 12 }}>{error}</div>}
-      {success && <div className="alert alert-success" style={{ marginBottom: 12 }}>{success}</div>}
+      {void success}
 
       {/* Copy From Another User */}
       {!isLocked && (

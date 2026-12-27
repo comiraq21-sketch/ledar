@@ -688,7 +688,7 @@ export const TopbarControls: React.FC<TopbarControlsProps> = ({
               <h3 className="card-title" style={{ margin: 0 }}>{t('topbarMenu.changePassword')}</h3>
               <button type="button" className="topbar-mini-btn" onClick={() => setPwModalOpen(false)}><X size={16} /></button>
             </div>
-            {pwMsg && <div className={`alert ${pwMsg.type === 'success' ? 'alert-success' : 'alert-error'}`} style={{ marginBottom: 12 }}>{pwMsg.text}</div>}
+            {pwMsg && pwMsg.type === 'error' && <div className="alert alert-error" style={{ marginBottom: 12 }}>{pwMsg.text}</div>}
             <form onSubmit={handleChangePassword}>
               <div className="field">
                 <label className="field-label">{t('topbarMenu.currentPassword')}</label>

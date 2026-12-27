@@ -17,6 +17,7 @@ import { SearchCombobox } from '../../components/SearchCombobox';
 import { DocumentStatusFilter, matchesDocumentStatusFilter } from '../../components/DocumentStatusFilter';
 import { TableToolbarActions } from '../../components/TableToolbarActions';
 import { useAuth } from '../../context/AuthContext';
+import { emitToast } from '../../context/ToastContext';
 import { useI18n } from '../../i18n/I18nContext';
 import { buildVoucherPrintDocs } from '../../utils/voucherPrintRenderer';
 import { exportTableToExcel, printTableReport } from '../../utils/tableExport';
@@ -110,8 +111,8 @@ export const SalesReturnsView: React.FC<SalesSubViewNavProps> = ({
         <span className="pill-badge pill-amber" dir="ltr">{returns.length}</span>
       </div>
 
-      {msg && (
-        <div className={`alert ${msg.type === 'success' ? 'alert-success' : 'alert-error'}`} style={{ marginBottom: 14 }}>
+      {msg && msg.type === 'error' && (
+        <div className="alert alert-error" style={{ marginBottom: 14 }}>
           {msg.text}
         </div>
       )}
@@ -1036,7 +1037,17 @@ export const CustomerReceiptsView: React.FC<SalesSubViewNavProps> = ({
         },
       });
       setLastReceipt(created || null);
-      setMsg({ type: 'success', text: t('sales.receipts.success') });
+      if (created) {
+        emitToast({
+          kind: 'success',
+          title: 'تم حفظ سند القبض وترحيله',
+          message: `${created.receipt_number} — ${created.customer_name} — ${formatDecimalString(created.amount, true)} ${created.currency}`,
+          action: {
+            label: t('printStudio.vouchers.printVoucherBtn'),
+            onClick: () => openReceiptPrint(created),
+          },
+        });
+      }
       setSelectedInv(null);
       setSelectedCustomer('');
       setAmount('');
@@ -1061,26 +1072,12 @@ export const CustomerReceiptsView: React.FC<SalesSubViewNavProps> = ({
         <span className="pill-badge pill-green" dir="ltr">{receipts.length}</span>
       </div>
 
-      {msg && (
-        <div
-          className={`alert ${msg.type === 'success' ? 'alert-success' : 'alert-error'}`}
-          style={{ marginBottom: 14, display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}
-        >
-          <span>{msg.text}</span>
-          {msg.type === 'success' && lastReceipt && (
-            <button
-              type="button"
-              className="btn-ref-teal"
-              style={{ padding: '5px 12px', fontSize: 12.5 }}
-              onClick={() => openReceiptPrint(lastReceipt)}
-              data-testid="customer-receipt-post-save-print-btn"
-            >
-              <Printer size={14} />
-              <span>{t('printStudio.vouchers.printVoucherBtn')} ({lastReceipt.receipt_number})</span>
-            </button>
-          )}
+      {msg && msg.type === 'error' && (
+        <div className="alert alert-error" style={{ marginBottom: 14 }}>
+          {msg.text}
         </div>
       )}
+      {void lastReceipt}
 
       {canReceipt && (
         <form onSubmit={handleSubmit} className="ref-card ref-card-pad" style={{ marginBottom: 18 }}>

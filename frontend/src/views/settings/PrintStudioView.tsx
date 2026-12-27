@@ -851,9 +851,9 @@ export const PrintStudioView: React.FC = () => {
         </div>
       )}
 
-      {msg && (
+      {msg && msg.type === 'error' && (
         <div
-          className={`alert ${msg.type === 'success' ? 'alert-success' : 'alert-error'}`}
+          className="alert alert-error"
           style={{ marginBottom: 14 }}
           data-testid="print-studio-alert"
         >

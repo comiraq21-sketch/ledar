@@ -150,8 +150,8 @@ export const CompanyProfilePrintView: React.FC<{ mode: 'profile' | 'print' }> = 
         </div>
       </div>
 
-      {msg && (
-        <div className={`alert ${msg.type === 'success' ? 'alert-success' : 'alert-error'}`} style={{ marginBottom: 14 }}>
+      {msg && msg.type === 'error' && (
+        <div className="alert alert-error" style={{ marginBottom: 14 }}>
           {msg.text}
         </div>
       )}
@@ -416,7 +416,7 @@ export const SubscriptionView: React.FC = () => {
         </div>
       </div>
 
-      {msg && <div className={`alert ${msg.type === 'success' ? 'alert-success' : 'alert-error'}`} style={{ marginBottom: 14 }}>{msg.text}</div>}
+      {msg && msg.type === 'error' && <div className="alert alert-error" style={{ marginBottom: 14 }}>{msg.text}</div>}
 
       {sub && usage && (
         <div className="kpi-grid" style={{ marginBottom: 20 }}>
@@ -614,7 +614,7 @@ export const BackupSecurityView: React.FC = () => {
         )}
       </div>
 
-      {msg && <div className={`alert ${msg.type === 'success' ? 'alert-success' : 'alert-error'}`} style={{ marginBottom: 14 }}>{msg.text}</div>}
+      {msg && msg.type === 'error' && <div className="alert alert-error" style={{ marginBottom: 14 }}>{msg.text}</div>}
 
       {schedule && (
         <div className="ref-card ref-card-pad" style={{ marginBottom: 18, display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 12 }}>

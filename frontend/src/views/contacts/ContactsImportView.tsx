@@ -258,11 +258,7 @@ export const ContactsImportView: React.FC<ContactsImportViewProps> = ({
             {error}
           </div>
         )}
-        {successMsg && (
-          <div className="alert alert-success" style={{ marginBottom: 12 }}>
-            {successMsg}
-          </div>
-        )}
+        {void successMsg}
 
         {!canImport ? (
           <div className="alert alert-gold">{t('common.accessDenied')}</div>

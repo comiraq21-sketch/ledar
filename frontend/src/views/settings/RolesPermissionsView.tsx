@@ -181,7 +181,7 @@ export const RolesPermissionsView: React.FC = () => {
         </div>
 
         {error && <div className="alert alert-error" style={{ marginBottom: 12 }}>{error}</div>}
-        {success && <div className="alert alert-success" style={{ marginBottom: 12 }}>{success}</div>}
+        {void success}
 
         {loading ? (
           <p className="card-subtitle">{t('common.loading')}</p>

@@ -9,6 +9,7 @@ import { RowActions } from '../../components/RowActions';
 import { SearchCombobox } from '../../components/SearchCombobox';
 import { TableToolbarActions } from '../../components/TableToolbarActions';
 import { useAuth } from '../../context/AuthContext';
+import { emitToast } from '../../context/ToastContext';
 import { useI18n } from '../../i18n/I18nContext';
 import { buildVoucherPrintDocs, type VoucherDesignKey } from '../../utils/voucherPrintRenderer';
 import { exportTableToExcel, printTableReport } from '../../utils/tableExport';
@@ -163,6 +164,17 @@ export const CashBanksView: React.FC<CashBanksViewProps> = ({ kind, onOpenJourna
       setTransferAmount('');
       setTransferDesc('');
       setLastTransfer(created || null);
+      if (created) {
+        emitToast({
+          kind: 'success',
+          title: 'تم حفظ سند التحويل وترحيله',
+          message: `${created.voucher_number} — ${formatDecimalString(created.amount, true)} ${created.currency}`,
+          action: {
+            label: t('printStudio.vouchers.printVoucherBtn'),
+            onClick: () => openTransferVoucherPrint(created),
+          },
+        });
+      }
       await loadAccounts();
       await loadStatement();
     } catch (err) {
@@ -331,25 +343,7 @@ export const CashBanksView: React.FC<CashBanksViewProps> = ({ kind, onOpenJourna
       </div>
 
       {error && <div className="alert alert-error" style={{ marginBottom: 14 }}>{error}</div>}
-      {lastTransfer && (
-        <div
-          className="alert alert-success"
-          style={{ marginBottom: 14, display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}
-          data-testid="transfer-post-save-banner"
-        >
-          <span>{t('printStudio.vouchers.savedVoucherNotice', { num: lastTransfer.voucher_number })}</span>
-          <button
-            type="button"
-            className="btn-ref-teal"
-            style={{ padding: '5px 12px', fontSize: 12.5 }}
-            onClick={() => openTransferVoucherPrint(lastTransfer)}
-            data-testid="transfer-post-save-print-btn"
-          >
-            <Printer size={14} />
-            <span>{t('printStudio.vouchers.printVoucherBtn')}</span>
-          </button>
-        </div>
-      )}
+      {void lastTransfer}
 
       {/* Account Balance Cards */}
       <div className="kpi-grid-4">

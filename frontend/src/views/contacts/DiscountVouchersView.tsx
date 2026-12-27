@@ -21,6 +21,7 @@ import { DocumentStatusFilter, matchesDocumentStatusFilter } from '../../compone
 import { SearchCombobox } from '../../components/SearchCombobox';
 import { TableToolbarActions } from '../../components/TableToolbarActions';
 import { useAuth } from '../../context/AuthContext';
+import { emitToast } from '../../context/ToastContext';
 import { useI18n } from '../../i18n/I18nContext';
 import { buildVoucherPrintDocs } from '../../utils/voucherPrintRenderer';
 import { exportTableToExcel, printTableReport } from '../../utils/tableExport';
@@ -263,7 +264,17 @@ export const DiscountVouchersView: React.FC<DiscountVouchersViewProps> = ({
       setModalOpen(false);
       setPreview(null);
       setLastSavedVoucher(created || null);
-      setSuccess(postNow ? t('vouchers.postedSuccess') : t('vouchers.draftSaved'));
+      if (created && canPrint) {
+        emitToast({
+          kind: 'success',
+          title: postNow ? 'تم إنشاء السند وترحيله' : 'تم حفظ مسودة السند',
+          message: `${created.voucher_number} — ${created.party_name} — ${formatDecimalString(created.amount, true)} ${created.currency}`,
+          action: {
+            label: t('printStudio.vouchers.printVoucherBtn'),
+            onClick: () => printSingleVoucherA4(created),
+          },
+        });
+      }
       await loadData();
     } catch (err) {
       setModalError(err instanceof ApiError ? err.message : t('common.error'));
@@ -276,8 +287,19 @@ export const DiscountVouchersView: React.FC<DiscountVouchersViewProps> = ({
     setError(null);
     try {
       const posted = await apiRequest<VoucherItem>(`${apiBase}/${v.id}/post/`, { method: 'POST', body: {} });
-      setLastSavedVoucher(posted || { ...v, status: 'POSTED' });
-      setSuccess(t('vouchers.postedSuccess'));
+      const target = posted || { ...v, status: 'POSTED' as const };
+      setLastSavedVoucher(target);
+      if (canPrint) {
+        emitToast({
+          kind: 'success',
+          title: 'تم الاعتماد والترحيل بنجاح',
+          message: `${target.voucher_number} — ${target.party_name} — ${formatDecimalString(target.amount, true)} ${target.currency}`,
+          action: {
+            label: t('printStudio.vouchers.printVoucherBtn'),
+            onClick: () => printSingleVoucherA4(target),
+          },
+        });
+      }
       await loadData();
     } catch (err) {
       setError(err instanceof ApiError ? err.message : t('common.error'));
@@ -622,26 +644,8 @@ export const DiscountVouchersView: React.FC<DiscountVouchersViewProps> = ({
 
       <div className="ref-card">
         {error && <div className="alert alert-error" style={{ marginBottom: 12 }}>{error}</div>}
-        {success && (
-          <div
-            className="alert alert-success"
-            style={{ marginBottom: 12, display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}
-          >
-            <span>{success}</span>
-            {lastSavedVoucher && canPrint && (
-              <button
-                type="button"
-                className="btn-ref-teal"
-                style={{ padding: '5px 12px', fontSize: 12.5 }}
-                onClick={() => printSingleVoucherA4(lastSavedVoucher)}
-                data-testid="discount-voucher-post-save-print-btn"
-              >
-                <Printer size={14} />
-                <span>{t('printStudio.vouchers.printVoucherBtn')} ({lastSavedVoucher.voucher_number})</span>
-              </button>
-            )}
-          </div>
-        )}
+        {void success}
+        {void lastSavedVoucher}
 
         {loading ? (
           <p className="card-subtitle">{t('common.loading')}</p>
