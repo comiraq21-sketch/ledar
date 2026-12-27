@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { Building2, Plus } from 'lucide-react';
+import { Building2, CheckCircle2, MapPin, Plus } from 'lucide-react';
 import { ApiError, apiRequest } from '../../api/client';
 import type { BranchSummary } from '../../api/types';
 import { useAuth } from '../../context/AuthContext';
@@ -53,85 +53,124 @@ export const BranchesSettingsView: React.FC = () => {
     }
   };
 
+  const activeBranchesCount = branches.filter((b) => b.is_active).length;
+
   return (
-    <div className="ref-card" data-testid="branches-settings-view">
-      <div className="ref-card-header">
-        <div>
-          <h1 className="card-title" style={{ fontSize: 20, display: 'flex', alignItems: 'center', gap: 8 }}>
-            <Building2 size={20} /> {t('nav.sub.settings_branches')}
-          </h1>
-          <p className="card-subtitle">{t('settings.branchesSection.title')}</p>
+    <div className="sales-pro-view settings-pro-view" data-testid="branches-settings-view">
+      <div className="sales-pro-hero">
+        <div className="sales-pro-hero-start">
+          <span className="sales-pro-icon-box" style={{ backgroundColor: '#0d9488' }}>
+            <Building2 size={20} />
+          </span>
+          <div>
+            <h1 className="ref-page-title">{t('nav.sub.settings_branches')}</h1>
+            <p className="card-subtitle">{t('settings.branchesSection.title')}</p>
+          </div>
+        </div>
+        <span className="pill-badge pill-teal" dir="ltr">{branches.length}</span>
+      </div>
+
+      <div className="sales-pro-kpi-strip">
+        <div className="sales-pro-kpi">
+          <span className="sales-pro-kpi-icon" style={{ backgroundColor: '#0b2142' }}><Building2 size={18} /></span>
+          <div className="sales-pro-kpi-meta">
+            <span className="sales-pro-kpi-label">{t('nav.sub.settings_branches')}</span>
+            <span className="sales-pro-kpi-value" dir="ltr">{branches.length}</span>
+          </div>
+        </div>
+        <div className="sales-pro-kpi">
+          <span className="sales-pro-kpi-icon" style={{ backgroundColor: '#059669' }}><CheckCircle2 size={18} /></span>
+          <div className="sales-pro-kpi-meta">
+            <span className="sales-pro-kpi-label">{t('settings.branchesSection.active')}</span>
+            <span className="sales-pro-kpi-value" dir="ltr">{activeBranchesCount}</span>
+          </div>
+        </div>
+        <div className="sales-pro-kpi">
+          <span className="sales-pro-kpi-icon" style={{ backgroundColor: '#c99a3b' }}><MapPin size={18} /></span>
+          <div className="sales-pro-kpi-meta">
+            <span className="sales-pro-kpi-label">{t('printStudio.branchLabel')}</span>
+            <span className="sales-pro-kpi-value" style={{ fontSize: 15 }}>{session?.active_branch?.name || '—'}</span>
+          </div>
         </div>
       </div>
 
       {message && message.type === 'error' && (
-        <div className="alert alert-error" style={{ marginBottom: 14 }}>
+        <div className="alert alert-error">
           {message.text}
         </div>
       )}
 
       {canManage && (
-        <form onSubmit={handleCreate} className="form-grid" style={{ marginBottom: 18, alignItems: 'end' }}>
-          <div className="field">
-            <label className="field-label">{t('settings.branchesSection.name')}</label>
-            <input className="input" value={name} onChange={(e) => setName(e.target.value)} required />
+        <div className="settings-pro-section-card">
+          <div className="settings-pro-section-head">
+            <h2 className="settings-pro-section-title">
+              <Plus size={16} color="#0d9488" /> {t('settings.branchesSection.add')}
+            </h2>
           </div>
-          <div className="field">
-            <label className="field-label">{t('settings.branchesSection.code')}</label>
-            <input className="input" dir="ltr" value={code} onChange={(e) => setCode(e.target.value)} required />
-          </div>
-          <div>
-            <button type="submit" className="btn btn-primary" disabled={saving}>
-              <Plus size={15} /> {t('settings.branchesSection.add')}
-            </button>
-          </div>
-        </form>
+          <form onSubmit={handleCreate} className="settings-pro-section-body form-grid" style={{ alignItems: 'end' }}>
+            <div className="field" style={{ marginBottom: 0 }}>
+              <label className="field-label">{t('settings.branchesSection.name')}</label>
+              <input className="input" value={name} onChange={(e) => setName(e.target.value)} required />
+            </div>
+            <div className="field" style={{ marginBottom: 0 }}>
+              <label className="field-label">{t('settings.branchesSection.code')}</label>
+              <input className="input" dir="ltr" value={code} onChange={(e) => setCode(e.target.value)} required />
+            </div>
+            <div>
+              <button type="submit" className="btn-ref-teal" disabled={saving}>
+                <Plus size={15} /> {t('settings.branchesSection.add')}
+              </button>
+            </div>
+          </form>
+        </div>
       )}
 
-      {loading ? (
-        <p className="card-subtitle">{t('common.loading')}</p>
-      ) : (
-        <>
-          <div className="table-wrap desktop-table-only">
-            <table className="navy-table">
-              <thead>
-                <tr>
-                  <th>{t('settings.branchesSection.name')}</th>
-                  <th>{t('settings.branchesSection.code')}</th>
-                  <th>{t('contactsImport.col.status')}</th>
-                </tr>
-              </thead>
-              <tbody>
-                {branches.map((b) => (
-                  <tr key={b.id}>
-                    <td style={{ fontWeight: 700 }}>{b.name}</td>
-                    <td dir="ltr">{b.code}</td>
-                    <td>
-                      <span className={`status-pill ${b.is_active ? 'status-active' : 'status-inactive'}`}>
-                        {b.is_active ? t('settings.branchesSection.active') : t('settings.branchesSection.inactive')}
-                      </span>
-                    </td>
+      <div className="settings-pro-section-card">
+        {loading ? (
+          <div className="settings-pro-section-body"><p className="card-subtitle">{t('common.loading')}</p></div>
+        ) : (
+          <>
+            <div className="table-wrap desktop-table-only" style={{ marginTop: 0 }}>
+              <table className="navy-table">
+                <thead>
+                  <tr>
+                    <th>{t('settings.branchesSection.name')}</th>
+                    <th>{t('settings.branchesSection.code')}</th>
+                    <th>{t('contactsImport.col.status')}</th>
                   </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
+                </thead>
+                <tbody>
+                  {branches.map((b) => (
+                    <tr key={b.id}>
+                      <td style={{ fontWeight: 700, color: '#0b2142' }}>{b.name}</td>
+                      <td><span className="pill-doc" dir="ltr">{b.code}</span></td>
+                      <td>
+                        <span className={`status-pill ${b.is_active ? 'status-active' : 'status-inactive'}`}>
+                          {b.is_active ? t('settings.branchesSection.active') : t('settings.branchesSection.inactive')}
+                        </span>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
 
-          <div className="mobile-cards-list">
-            {branches.map((b) => (
-              <div key={b.id} className="mobile-data-card">
-                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                  <strong>{b.name}</strong>
-                  <span className={`status-pill ${b.is_active ? 'status-active' : 'status-inactive'}`}>
-                    {b.is_active ? t('settings.branchesSection.active') : t('settings.branchesSection.inactive')}
-                  </span>
+            <div className="mobile-cards-list">
+              {branches.map((b) => (
+                <div key={b.id} className="mobile-data-card">
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                    <strong style={{ color: '#0b2142' }}>{b.name}</strong>
+                    <span className={`status-pill ${b.is_active ? 'status-active' : 'status-inactive'}`}>
+                      {b.is_active ? t('settings.branchesSection.active') : t('settings.branchesSection.inactive')}
+                    </span>
+                  </div>
+                  <div className="card-subtitle" dir="ltr" style={{ marginTop: 4 }}>{b.code}</div>
                 </div>
-                <div className="card-subtitle" dir="ltr">{b.code}</div>
-              </div>
-            ))}
-          </div>
-        </>
-      )}
+              ))}
+            </div>
+          </>
+        )}
+      </div>
     </div>
   );
 };

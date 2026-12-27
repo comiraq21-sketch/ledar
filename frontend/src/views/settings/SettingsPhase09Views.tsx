@@ -140,24 +140,30 @@ export const CompanyProfilePrintView: React.FC<{ mode: 'profile' | 'print' }> = 
   };
 
   return (
-    <div data-testid={mode === 'profile' ? 'settings-company-profile-view' : 'settings-print-view'}>
-      <div className="ref-page-header">
-        <div>
-          <h1 className="ref-page-title">
-            {mode === 'profile' ? t('settingsP9.companyProfile') : t('settingsP9.printSettingsTitle')}
-          </h1>
-          <p className="card-subtitle" style={{ marginTop: 4 }}>{data?.code}</p>
+    <div className="sales-pro-view settings-pro-view" data-testid={mode === 'profile' ? 'settings-company-profile-view' : 'settings-print-view'}>
+      <div className="sales-pro-hero">
+        <div className="sales-pro-hero-start">
+          <span className="sales-pro-icon-box" style={{ backgroundColor: '#0b2142' }}>
+            <Building2 size={20} />
+          </span>
+          <div>
+            <h1 className="ref-page-title">
+              {mode === 'profile' ? t('settingsP9.companyProfile') : t('settingsP9.printSettingsTitle')}
+            </h1>
+            <p className="card-subtitle" dir="ltr">{data?.code || 'LEDAR'}</p>
+          </div>
         </div>
+        {data?.code && <span className="pill-badge pill-gold" dir="ltr">{data.code}</span>}
       </div>
 
       {msg && msg.type === 'error' && (
-        <div className="alert alert-error" style={{ marginBottom: 14 }}>
+        <div className="alert alert-error">
           {msg.text}
         </div>
       )}
 
       <div style={{ display: 'grid', gridTemplateColumns: mode === 'print' ? 'repeat(auto-fit, minmax(320px, 1fr))' : '1fr', gap: 18 }}>
-        <form className="ref-card ref-card-pad" onSubmit={handleSave}>
+        <form className="settings-pro-section-card settings-pro-section-body" onSubmit={handleSave}>
           {mode === 'profile' ? (
             <>
               <div className="form-grid" style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: 14 }}>
@@ -408,45 +414,57 @@ export const SubscriptionView: React.FC = () => {
   const getPlanName = (p: any) => (language === 'en' ? p.name_en : language === 'ckb' ? p.name_ckb : p.name_ar);
 
   return (
-    <div data-testid="settings-subscription-view">
-      <div className="ref-page-header">
-        <div>
-          <h1 className="ref-page-title">{t('settingsP9.subscriptionTitle')}</h1>
-          {!canManage && <p className="card-subtitle" style={{ marginTop: 4 }}>{t('settingsP9.ownerOnlyNote')}</p>}
+    <div className="sales-pro-view settings-pro-view" data-testid="settings-subscription-view">
+      <div className="sales-pro-hero">
+        <div className="sales-pro-hero-start">
+          <span className="sales-pro-icon-box" style={{ backgroundColor: '#c99a3b' }}>
+            <Crown size={20} />
+          </span>
+          <div>
+            <h1 className="ref-page-title">{t('settingsP9.subscriptionTitle')}</h1>
+            {!canManage && <p className="card-subtitle">{t('settingsP9.ownerOnlyNote')}</p>}
+          </div>
         </div>
+        {sub && <span className="pill-badge pill-gold">{getPlanName(sub.plan)}</span>}
       </div>
 
-      {msg && msg.type === 'error' && <div className="alert alert-error" style={{ marginBottom: 14 }}>{msg.text}</div>}
+      {msg && msg.type === 'error' && <div className="alert alert-error">{msg.text}</div>}
 
       {sub && usage && (
-        <div className="kpi-grid" style={{ marginBottom: 20 }}>
-          <div className="kpi-card">
-            <div className="kpi-icon" style={{ background: '#c99a3b' }}><Crown size={20} color="#fff" /></div>
-            <div className="kpi-body">
-              <div className="kpi-label">{t('settingsP9.currentPlan')}</div>
-              <div className="kpi-value" data-testid="sub-current-plan">{getPlanName(sub.plan)}</div>
+        <div className="sales-pro-kpi-strip">
+          <div className="sales-pro-kpi">
+            <span className="sales-pro-kpi-icon" style={{ backgroundColor: '#c99a3b' }}><Crown size={18} /></span>
+            <div className="sales-pro-kpi-meta">
+              <span className="sales-pro-kpi-label">{t('settingsP9.currentPlan')}</span>
+              <span className="sales-pro-kpi-value" style={{ fontSize: 16 }} data-testid="sub-current-plan">{getPlanName(sub.plan)}</span>
             </div>
           </div>
-          <div className="kpi-card">
-            <div className="kpi-icon" style={{ background: sub.expiring_soon ? '#d97706' : '#059669' }}><CheckCircle2 size={20} color="#fff" /></div>
-            <div className="kpi-body">
-              <div className="kpi-label">{t('settingsP9.expiresAt')}</div>
-              <div className="kpi-value" dir="ltr" data-testid="sub-expires-at">{sub.expires_at}</div>
-              <div className="card-subtitle">{t('settingsP9.daysRemaining')}: {sub.days_remaining} {t('settingsP9.days')} • {t('settingsP9.gracePeriod')}: {sub.grace_days} {t('settingsP9.days')}</div>
+          <div className="sales-pro-kpi">
+            <span className="sales-pro-kpi-icon" style={{ backgroundColor: sub.expiring_soon ? '#d97706' : '#059669' }}><CheckCircle2 size={18} /></span>
+            <div className="sales-pro-kpi-meta">
+              <span className="sales-pro-kpi-label">{t('settingsP9.expiresAt')}</span>
+              <span className="sales-pro-kpi-value" dir="ltr" style={{ fontSize: 16 }} data-testid="sub-expires-at">{sub.expires_at}</span>
+              <span className="card-subtitle" style={{ fontSize: 11 }}>{t('settingsP9.daysRemaining')}: {sub.days_remaining} {t('settingsP9.days')}</span>
             </div>
           </div>
-          <div className="kpi-card">
-            <div className="kpi-icon" style={{ background: '#2563eb' }}><Building2 size={20} color="#fff" /></div>
-            <div className="kpi-body">
-              <div className="kpi-label">{t('settingsP9.branchesUsage')}</div>
-              <div className="kpi-value" dir="ltr">{usage.active_branches} / {usage.max_branches}</div>
+          <div className="sales-pro-kpi">
+            <span className="sales-pro-kpi-icon" style={{ backgroundColor: '#2563eb' }}><Building2 size={18} /></span>
+            <div className="sales-pro-kpi-meta" style={{ flex: 1 }}>
+              <span className="sales-pro-kpi-label">{t('settingsP9.branchesUsage')}</span>
+              <span className="sales-pro-kpi-value" dir="ltr">{usage.active_branches} / {usage.max_branches}</span>
+              <div className="settings-usage-bar">
+                <div className="settings-usage-bar-fill" style={{ width: `${Math.min(100, Math.round((usage.active_branches / Math.max(1, usage.max_branches)) * 100))}%` }} />
+              </div>
             </div>
           </div>
-          <div className="kpi-card">
-            <div className="kpi-icon" style={{ background: '#0d9488' }}><ShieldCheck size={20} color="#fff" /></div>
-            <div className="kpi-body">
-              <div className="kpi-label">{t('settingsP9.usersUsage')}</div>
-              <div className="kpi-value" dir="ltr">{usage.active_users} / {usage.max_users}</div>
+          <div className="sales-pro-kpi">
+            <span className="sales-pro-kpi-icon" style={{ backgroundColor: '#0d9488' }}><ShieldCheck size={18} /></span>
+            <div className="sales-pro-kpi-meta" style={{ flex: 1 }}>
+              <span className="sales-pro-kpi-label">{t('settingsP9.usersUsage')}</span>
+              <span className="sales-pro-kpi-value" dir="ltr">{usage.active_users} / {usage.max_users}</span>
+              <div className="settings-usage-bar">
+                <div className="settings-usage-bar-fill" style={{ width: `${Math.min(100, Math.round((usage.active_users / Math.max(1, usage.max_users)) * 100))}%` }} />
+              </div>
             </div>
           </div>
         </div>
@@ -459,14 +477,7 @@ export const SubscriptionView: React.FC = () => {
           return (
             <div
               key={p.code}
-              className="ref-card ref-card-pad"
-              style={{
-                border: isCurrent ? '2px solid #0d9488' : '1px solid #dbe4ef',
-                display: 'flex',
-                flexDirection: 'column',
-                justifyContent: 'space-between',
-                gap: 14,
-              }}
+              className={`settings-plan-card ${isCurrent ? 'active' : ''}`}
               data-testid={`plan-card-${p.code}`}
             >
               <div>
@@ -592,16 +603,22 @@ export const BackupSecurityView: React.FC = () => {
   const schedule = data?.schedule;
 
   return (
-    <div data-testid="settings-backup-view">
-      <div className="ref-page-header">
-        <div>
-          <h1 className="ref-page-title">{t('settingsP9.backupTitle')}</h1>
+    <div className="sales-pro-view settings-pro-view" data-testid="settings-backup-view">
+      <div className="sales-pro-hero">
+        <div className="sales-pro-hero-start">
+          <span className="sales-pro-icon-box" style={{ backgroundColor: '#059669' }}>
+            <Database size={20} />
+          </span>
+          <div>
+            <h1 className="ref-page-title">{t('settingsP9.backupTitle')}</h1>
+            <p className="card-subtitle">{t('settingsP9.scheduleTitle')}</p>
+          </div>
         </div>
         {canManage && (
           <div className="ref-toolbar">
             <input
               className="input"
-              style={{ width: 210 }}
+              style={{ width: 210, backgroundColor: '#ffffff' }}
               placeholder={t('settingsP9.backupNotes')}
               value={notes}
               onChange={(e) => setNotes(e.target.value)}
@@ -614,10 +631,36 @@ export const BackupSecurityView: React.FC = () => {
         )}
       </div>
 
-      {msg && msg.type === 'error' && <div className="alert alert-error" style={{ marginBottom: 14 }}>{msg.text}</div>}
+      <div className="sales-pro-kpi-strip">
+        <div className="sales-pro-kpi">
+          <span className="sales-pro-kpi-icon" style={{ backgroundColor: '#0b2142' }}><Database size={18} /></span>
+          <div className="sales-pro-kpi-meta">
+            <span className="sales-pro-kpi-label">{t('settingsP9.backupTitle')}</span>
+            <span className="sales-pro-kpi-value" dir="ltr">{backups.length}</span>
+          </div>
+        </div>
+        <div className="sales-pro-kpi">
+          <span className="sales-pro-kpi-icon" style={{ backgroundColor: schedule?.auto_backup_enabled ? '#059669' : '#64748b' }}><ShieldCheck size={18} /></span>
+          <div className="sales-pro-kpi-meta">
+            <span className="sales-pro-kpi-label">{t('settingsP9.autoBackup')}</span>
+            <span className="sales-pro-kpi-value" style={{ fontSize: 15 }}>
+              {schedule?.auto_backup_enabled ? (schedule.auto_backup_frequency === 'WEEKLY' ? t('settingsP9.weekly') : t('settingsP9.daily')) : t('settings.branchesSection.inactive')}
+            </span>
+          </div>
+        </div>
+        <div className="sales-pro-kpi">
+          <span className="sales-pro-kpi-icon" style={{ backgroundColor: '#2563eb' }}><CheckCircle2 size={18} /></span>
+          <div className="sales-pro-kpi-meta">
+            <span className="sales-pro-kpi-label">{t('settingsP9.loginSecurityTitle')}</span>
+            <span className="sales-pro-kpi-value" dir="ltr">{loginLogs.length}</span>
+          </div>
+        </div>
+      </div>
+
+      {msg && msg.type === 'error' && <div className="alert alert-error">{msg.text}</div>}
 
       {schedule && (
-        <div className="ref-card ref-card-pad" style={{ marginBottom: 18, display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 12 }}>
+        <div className="settings-pro-section-card settings-pro-section-body" style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 12 }}>
           <div style={{ fontWeight: 700, color: '#0b2142' }}>{t('settingsP9.scheduleTitle')}</div>
           <div style={{ display: 'flex', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>
             <label style={{ display: 'inline-flex', alignItems: 'center', gap: 6, cursor: canManage ? 'pointer' : 'default' }}>

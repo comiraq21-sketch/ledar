@@ -590,11 +590,16 @@ export const PrintStudioView: React.FC = () => {
   };
 
   return (
-    <div data-testid="print-studio-view">
-      <div className="ref-page-header">
-        <div>
-          <h1 className="ref-page-title">{t('settingsP9.printSettingsTitle')}</h1>
-          <p className="card-subtitle" style={{ marginTop: 4 }}>{t('printStudio.subtitle')}</p>
+    <div className="sales-pro-view settings-pro-view" data-testid="print-studio-view">
+      <div className="sales-pro-hero">
+        <div className="sales-pro-hero-start">
+          <span className="sales-pro-icon-box" style={{ backgroundColor: '#c99a3b' }}>
+            <Printer size={20} />
+          </span>
+          <div>
+            <h1 className="ref-page-title">{t('settingsP9.printSettingsTitle')}</h1>
+            <p className="card-subtitle">{t('printStudio.subtitle')}</p>
+          </div>
         </div>
         <div className="ref-toolbar">
           <button type="button" className="btn-ref-outline" onClick={() => void handleCopyDesign()} data-testid="print-copy-btn">
@@ -611,20 +616,12 @@ export const PrintStudioView: React.FC = () => {
         </div>
       </div>
 
-      {/* Three Inner Tabs + External Template Import Trigger */}
+      {/* Four Inner Tabs + External Template Import Trigger */}
       <div
         role="tablist"
         aria-label={t('settingsP9.printSettingsTitle')}
-        style={{
-          display: 'flex',
-          justifyContent: 'space-between',
-          alignItems: 'center',
-          gap: 10,
-          marginBottom: 16,
-          flexWrap: 'wrap',
-          position: 'relative',
-          zIndex: 5,
-        }}
+        className="settings-print-tabstrip"
+        style={{ position: 'relative', zIndex: 5 }}
         data-testid="print-studio-tablist"
       >
         <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}>

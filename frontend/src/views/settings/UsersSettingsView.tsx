@@ -211,20 +211,26 @@ export const UsersSettingsView: React.FC = () => {
     );
   }
 
+  const activeUsersCount = users.filter((u) => u.is_active).length;
+  const customizedUsersCount = users.filter((u) => u.is_customized).length;
+
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }} data-testid="users-settings-view">
-      <div className="ref-card">
-        <div className="ref-card-header" style={{ flexWrap: 'wrap', gap: 10 }}>
+    <div className="sales-pro-view settings-pro-view" data-testid="users-settings-view">
+      <div className="sales-pro-hero">
+        <div className="sales-pro-hero-start">
+          <span className="sales-pro-icon-box" style={{ backgroundColor: '#2563eb' }}>
+            <Users size={20} />
+          </span>
           <div>
-            <h1 className="card-title" style={{ fontSize: 20, display: 'flex', alignItems: 'center', gap: 8 }}>
-              <Users size={20} /> {t('usersView.title')}
-            </h1>
+            <h1 className="ref-page-title">{t('usersView.title')}</h1>
             <p className="card-subtitle">{t('usersView.subtitle')}</p>
           </div>
+        </div>
+        <div className="ref-toolbar">
           {canManage && (
             <button
               type="button"
-              className="btn btn-primary"
+              className="btn-ref-teal"
               onClick={() => {
                 setCustomizeOnCreate(false);
                 setCreateOpen(true);
@@ -235,8 +241,34 @@ export const UsersSettingsView: React.FC = () => {
             </button>
           )}
         </div>
+      </div>
 
-        {error && <div className="alert alert-error" style={{ marginBottom: 12 }}>{error}</div>}
+      <div className="sales-pro-kpi-strip">
+        <div className="sales-pro-kpi">
+          <span className="sales-pro-kpi-icon" style={{ backgroundColor: '#0b2142' }}><Users size={18} /></span>
+          <div className="sales-pro-kpi-meta">
+            <span className="sales-pro-kpi-label">{t('usersView.title')}</span>
+            <span className="sales-pro-kpi-value" dir="ltr">{users.length}</span>
+          </div>
+        </div>
+        <div className="sales-pro-kpi">
+          <span className="sales-pro-kpi-icon" style={{ backgroundColor: '#059669' }}><Users size={18} /></span>
+          <div className="sales-pro-kpi-meta">
+            <span className="sales-pro-kpi-label">{t('settings.branchesSection.active')}</span>
+            <span className="sales-pro-kpi-value" dir="ltr">{activeUsersCount}</span>
+          </div>
+        </div>
+        <div className="sales-pro-kpi">
+          <span className="sales-pro-kpi-icon" style={{ backgroundColor: '#c99a3b' }}><ShieldCheck size={18} /></span>
+          <div className="sales-pro-kpi-meta">
+            <span className="sales-pro-kpi-label">{t('usersView.customPermsBadge')}</span>
+            <span className="sales-pro-kpi-value" dir="ltr">{customizedUsersCount}</span>
+          </div>
+        </div>
+      </div>
+
+      <div className="settings-pro-section-card">
+        {error && <div className="alert alert-error" style={{ margin: 14 }}>{error}</div>}
         {void success}
 
         {loading ? (

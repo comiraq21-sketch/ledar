@@ -5905,6 +5905,98 @@ body.ledar-scroll-locked {
   align-items: end;
 }
 
+/* Executive Settings Suite UI */
+.settings-pro-view {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.settings-pro-section-card {
+  background: #ffffff;
+  border: 1px solid #e2e8f0;
+  border-radius: 16px;
+  box-shadow: 0 4px 16px rgba(11, 33, 66, 0.04);
+  overflow: hidden;
+}
+
+.settings-pro-section-head {
+  padding: 14px 18px;
+  background: linear-gradient(180deg, #fafcff 0%, #f8fafc 100%);
+  border-bottom: 1px solid #e2e8f0;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.settings-pro-section-title {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 800;
+  color: #0b2142;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.settings-pro-section-body {
+  padding: 18px;
+}
+
+.settings-plan-card {
+  background: #ffffff;
+  border: 1.5px solid #e2e8f0;
+  border-radius: 18px;
+  padding: 22px 20px;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 16px;
+  box-shadow: 0 6px 20px rgba(11, 33, 66, 0.05);
+  transition: transform 0.16s ease, box-shadow 0.16s ease, border-color 0.16s ease;
+}
+
+.settings-plan-card:hover {
+  transform: translateY(-2px);
+  box-shadow: 0 12px 28px rgba(11, 33, 66, 0.09);
+}
+
+.settings-plan-card.active {
+  border-color: #c99a3b;
+  background: linear-gradient(180deg, #fffdf7 0%, #ffffff 38%);
+  box-shadow: 0 10px 28px rgba(201, 154, 59, 0.16);
+}
+
+.settings-usage-bar {
+  height: 6px;
+  border-radius: 999px;
+  background: #e2e8f0;
+  overflow: hidden;
+  margin-top: 6px;
+}
+
+.settings-usage-bar-fill {
+  height: 100%;
+  border-radius: 999px;
+  background: linear-gradient(90deg, #0d9488, #0b2142);
+  transition: width 0.3s ease;
+}
+
+.settings-print-tabstrip {
+  background: #ffffff;
+  border: 1px solid #e2e8f0;
+  border-radius: 14px;
+  padding: 10px 12px;
+  box-shadow: 0 3px 12px rgba(11, 33, 66, 0.04);
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
 @media (max-width: 767px) {
   .npi-charge-row-grid {
     grid-template-columns: 1fr !important;
@@ -5968,11 +6060,8 @@ body.ledar-scroll-locked {
   }
 
   .npi-charge-row-grid {
-  display: grid;
-  grid-template-columns: 2fr 1fr 1.5fr auto;
-  gap: 10px;
-  align-items: end;
-}
+    grid-template-columns: 1fr;
+  }
 
 @media (max-width: 767px) {
   .npi-charge-row-grid {

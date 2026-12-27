@@ -154,20 +154,26 @@ export const RolesPermissionsView: React.FC = () => {
     }
   };
 
+  const customRolesCount = roles.filter((r) => !r.is_system).length;
+  const totalAssignedUsers = roles.reduce((acc, r) => acc + (r.users_count || 0), 0);
+
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }} data-testid="roles-permissions-view">
-      <div className="ref-card">
-        <div className="ref-card-header" style={{ flexWrap: 'wrap', gap: 10 }}>
+    <div className="sales-pro-view settings-pro-view" data-testid="roles-permissions-view">
+      <div className="sales-pro-hero">
+        <div className="sales-pro-hero-start">
+          <span className="sales-pro-icon-box" style={{ backgroundColor: '#7c3aed' }}>
+            <ShieldCheck size={20} />
+          </span>
           <div>
-            <h1 className="card-title" style={{ fontSize: 20, display: 'flex', alignItems: 'center', gap: 8 }}>
-              <ShieldCheck size={20} /> {t('rolesView.title')}
-            </h1>
+            <h1 className="ref-page-title">{t('rolesView.title')}</h1>
             <p className="card-subtitle">{t('rolesView.subtitle')}</p>
           </div>
+        </div>
+        <div className="ref-toolbar">
           {canManage && (
             <button
               type="button"
-              className="btn btn-primary"
+              className="btn-ref-teal"
               onClick={() => {
                 setNewRoleName('');
                 setNewRolePerms(new Set(['module.dashboard']));
@@ -179,8 +185,34 @@ export const RolesPermissionsView: React.FC = () => {
             </button>
           )}
         </div>
+      </div>
 
-        {error && <div className="alert alert-error" style={{ marginBottom: 12 }}>{error}</div>}
+      <div className="sales-pro-kpi-strip">
+        <div className="sales-pro-kpi">
+          <span className="sales-pro-kpi-icon" style={{ backgroundColor: '#0b2142' }}><ShieldCheck size={18} /></span>
+          <div className="sales-pro-kpi-meta">
+            <span className="sales-pro-kpi-label">{t('rolesView.title')}</span>
+            <span className="sales-pro-kpi-value" dir="ltr">{roles.length}</span>
+          </div>
+        </div>
+        <div className="sales-pro-kpi">
+          <span className="sales-pro-kpi-icon" style={{ backgroundColor: '#c99a3b' }}><Lock size={18} /></span>
+          <div className="sales-pro-kpi-meta">
+            <span className="sales-pro-kpi-label">{t('rolesView.customRole')}</span>
+            <span className="sales-pro-kpi-value" dir="ltr">{customRolesCount}</span>
+          </div>
+        </div>
+        <div className="sales-pro-kpi">
+          <span className="sales-pro-kpi-icon" style={{ backgroundColor: '#0d9488' }}><Users size={18} /></span>
+          <div className="sales-pro-kpi-meta">
+            <span className="sales-pro-kpi-label">{t('rolesView.col.usersCount')}</span>
+            <span className="sales-pro-kpi-value" dir="ltr">{totalAssignedUsers}</span>
+          </div>
+        </div>
+      </div>
+
+      <div className="settings-pro-section-card">
+        {error && <div className="alert alert-error" style={{ margin: 14 }}>{error}</div>}
         {void success}
 
         {loading ? (

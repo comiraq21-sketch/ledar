@@ -64,26 +64,63 @@ export const LanguagesCurrenciesView: React.FC = () => {
   };
 
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }} data-testid="languages-currencies-view">
-      <div className="ref-card">
-        <div className="ref-card-header">
+    <div className="sales-pro-view settings-pro-view" data-testid="languages-currencies-view">
+      <div className="sales-pro-hero">
+        <div className="sales-pro-hero-start">
+          <span className="sales-pro-icon-box" style={{ backgroundColor: '#2563eb' }}>
+            <Globe size={20} />
+          </span>
           <div>
-            <h1 className="card-title" style={{ fontSize: 20, display: 'flex', alignItems: 'center', gap: 8 }}>
-              <Globe size={20} /> {t('nav.sub.settings_languages_currencies')}
-            </h1>
+            <h1 className="ref-page-title">{t('nav.sub.settings_languages_currencies')}</h1>
             <p className="card-subtitle">{t('settings.exchangeRate.title')}</p>
           </div>
         </div>
-
-        {message && message.type === 'error' && (
-          <div className="alert alert-error" style={{ marginBottom: 14 }}>
-            {message.text}
-          </div>
+        {company?.latest_exchange_rate && (
+          <span className="pill-badge pill-gold" dir="ltr">
+            1 USD = {company.latest_exchange_rate.rate} IQD
+          </span>
         )}
+      </div>
 
-        {/* Language & Currencies */}
-        <div className="form-grid" style={{ marginBottom: 20 }}>
-          <div className="field">
+      <div className="sales-pro-kpi-strip">
+        <div className="sales-pro-kpi">
+          <span className="sales-pro-kpi-icon" style={{ backgroundColor: '#0b2142' }}><Globe size={18} /></span>
+          <div className="sales-pro-kpi-meta">
+            <span className="sales-pro-kpi-label">{t('topbar.language')}</span>
+            <span className="sales-pro-kpi-value" style={{ fontSize: 15 }}>{t(`languages.${language}`)}</span>
+          </div>
+        </div>
+        <div className="sales-pro-kpi">
+          <span className="sales-pro-kpi-icon" style={{ backgroundColor: '#0d9488' }}><Coins size={18} /></span>
+          <div className="sales-pro-kpi-meta">
+            <span className="sales-pro-kpi-label">{t('settings.companySection.baseCurrency')}</span>
+            <span className="sales-pro-kpi-value" dir="ltr">{company?.base_currency ?? 'IQD'}</span>
+          </div>
+        </div>
+        <div className="sales-pro-kpi">
+          <span className="sales-pro-kpi-icon" style={{ backgroundColor: '#c99a3b' }}><Coins size={18} /></span>
+          <div className="sales-pro-kpi-meta">
+            <span className="sales-pro-kpi-label">{t('settings.companySection.secondaryCurrency')}</span>
+            <span className="sales-pro-kpi-value" dir="ltr">{company?.secondary_currency ?? 'USD'}</span>
+          </div>
+        </div>
+      </div>
+
+      {message && message.type === 'error' && (
+        <div className="alert alert-error">
+          {message.text}
+        </div>
+      )}
+
+      {/* Language & Currencies Card */}
+      <div className="settings-pro-section-card">
+        <div className="settings-pro-section-head">
+          <h2 className="settings-pro-section-title">
+            <Globe size={16} color="#2563eb" /> {t('nav.sub.settings_languages_currencies')}
+          </h2>
+        </div>
+        <div className="settings-pro-section-body form-grid">
+          <div className="field" style={{ marginBottom: 0 }}>
             <label className="field-label">{t('topbar.language')}</label>
             <select
               className="select"
@@ -95,30 +132,33 @@ export const LanguagesCurrenciesView: React.FC = () => {
               <option value="ckb">{t('languages.ckb')}</option>
             </select>
           </div>
-          <div className="field">
+          <div className="field" style={{ marginBottom: 0 }}>
             <label className="field-label">{t('settings.companySection.baseCurrency')}</label>
             <input className="input" value={company?.base_currency ?? 'IQD'} disabled dir="ltr" />
           </div>
-          <div className="field">
+          <div className="field" style={{ marginBottom: 0 }}>
             <label className="field-label">{t('settings.companySection.secondaryCurrency')}</label>
             <input className="input" value={company?.secondary_currency ?? 'USD'} disabled dir="ltr" />
           </div>
         </div>
+      </div>
 
-        {/* Exchange Rate (Lives ONLY here!) */}
-        <div style={{ borderTop: '1px solid var(--border-color)', paddingTop: 16 }}>
-          <h2 className="card-title" style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 8 }}>
-            <Coins size={17} /> {t('settings.exchangeRate.title')}
+      {/* Exchange Rate Card (Lives ONLY here!) */}
+      <div className="settings-pro-section-card">
+        <div className="settings-pro-section-head">
+          <h2 className="settings-pro-section-title">
+            <Coins size={16} color="#c99a3b" /> {t('settings.exchangeRate.title')}
           </h2>
-          <p className="card-subtitle" style={{ marginBottom: 14 }}>
+          <span className="card-subtitle" style={{ margin: 0 }}>
             {company?.latest_exchange_rate
               ? `${t('settings.exchangeRate.current')}: 1 USD = ${company.latest_exchange_rate.rate} IQD (${company.latest_exchange_rate.effective_date})`
               : t('settings.exchangeRate.none')}
-          </p>
-
+          </span>
+        </div>
+        <div className="settings-pro-section-body">
           {canManageRates && (
             <form onSubmit={handleSaveRate} className="form-grid" style={{ marginBottom: 18, alignItems: 'end' }}>
-              <div className="field">
+              <div className="field" style={{ marginBottom: 0 }}>
                 <label className="field-label">{t('settings.exchangeRate.rateLabel')}</label>
                 <MoneyInput
                   className="input"
@@ -128,12 +168,12 @@ export const LanguagesCurrenciesView: React.FC = () => {
                   required
                 />
               </div>
-              <div className="field">
+              <div className="field" style={{ marginBottom: 0 }}>
                 <label className="field-label">{t('settings.exchangeRate.dateLabel')}</label>
                 <DateField value={rateDateInput} onChange={setRateDateInput} testId="exchange-rate-date" />
               </div>
               <div>
-                <button type="submit" className="btn btn-primary" disabled={saving}>
+                <button type="submit" className="btn-ref-teal" disabled={saving}>
                   {t('settings.exchangeRate.save')}
                 </button>
               </div>
@@ -144,7 +184,7 @@ export const LanguagesCurrenciesView: React.FC = () => {
             <p className="card-subtitle">{t('common.loading')}</p>
           ) : (
             <>
-              <div className="table-wrap desktop-table-only">
+              <div className="table-wrap desktop-table-only" style={{ marginTop: 0 }}>
                 <table className="navy-table">
                   <thead>
                     <tr>
@@ -156,7 +196,7 @@ export const LanguagesCurrenciesView: React.FC = () => {
                     {rates.map((r) => (
                       <tr key={r.id}>
                         <td dir="ltr">{r.effective_date}</td>
-                        <td dir="ltr" className="num-cell" style={{ fontWeight: 700 }}>
+                        <td dir="ltr" className="num-cell" style={{ fontWeight: 700, color: '#0b2142' }}>
                           1 {r.from_currency} = {r.rate} {r.to_currency}
                         </td>
                       </tr>
