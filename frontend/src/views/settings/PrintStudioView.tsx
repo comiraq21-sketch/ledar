@@ -211,7 +211,6 @@ export const PrintStudioView: React.FC = () => {
       });
       await refreshSession();
       setMsg({ type: 'success', text: t('settingsP9.savedSuccess') });
-      emitToast({ kind: 'success', message: t('settingsP9.savedSuccess') });
     } catch (err) {
       const text = err instanceof ApiError ? err.message : t('common.error');
       setMsg({ type: 'error', text });

@@ -193,8 +193,11 @@ export const ToastViewport: React.FC = () => {
   if (!active) return null;
 
   const title = (active.title || '').trim() || defaultTitleForKind(active.kind);
+  const normalizeCmp = (s: string) => s.trim().replace(/[.!،؟:…\s]+$/g, '').trim();
   const detailText =
-    active.message && active.message.trim() !== title ? active.message.trim() : '';
+    active.message && normalizeCmp(active.message) !== normalizeCmp(title)
+      ? active.message.trim()
+      : '';
   const showProgress = active.kind !== 'error' || active.durationMs !== undefined;
 
   return (
