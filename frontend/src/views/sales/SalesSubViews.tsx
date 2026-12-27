@@ -11,12 +11,14 @@ import type {
 } from '../../api/types';
 import { ProductThumbnail } from '../../components/ProductThumbnail';
 import { MoneyInput } from '../../components/MoneyInput';
+import { PrintDocumentModal } from '../../components/PrintDocumentModal';
 import { RowActions } from '../../components/RowActions';
 import { SearchCombobox } from '../../components/SearchCombobox';
 import { DocumentStatusFilter, matchesDocumentStatusFilter } from '../../components/DocumentStatusFilter';
 import { TableToolbarActions } from '../../components/TableToolbarActions';
 import { useAuth } from '../../context/AuthContext';
 import { useI18n } from '../../i18n/I18nContext';
+import { buildVoucherPrintDocs } from '../../utils/voucherPrintRenderer';
 import { exportTableToExcel, printTableReport } from '../../utils/tableExport';
 import {
   decimalToScaledBigInt,
@@ -953,6 +955,34 @@ export const CustomerReceiptsView: React.FC<SalesSubViewNavProps> = ({
   const [amount, setAmount] = useState('');
   const [notes, setNotes] = useState('');
   const [msg, setMsg] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
+  const [lastReceipt, setLastReceipt] = useState<CustomerReceiptItem | null>(null);
+  const [printModal, setPrintModal] = useState<{ title: string; preview: string; print: string } | null>(null);
+
+  const openReceiptPrint = (r: CustomerReceiptItem) => {
+    const docs = buildVoucherPrintDocs(
+      'receipt',
+      {
+        voucher_number: r.receipt_number,
+        voucher_date: r.receipt_date,
+        branch_name: session?.active_branch?.name || '',
+        voucher_type: t('printStudio.vouchers.types.receipt'),
+        party_name: r.customer_name,
+        invoice_number: r.invoice_number || '',
+        cashbox_name: t('treasury.defaultCashboxLabel'),
+        payment_method: t('printStudio.payCash'),
+        amount: r.amount,
+        currency: r.currency,
+        description: r.notes || '',
+      },
+      session?.active_company?.name ?? t('brand.name'),
+      dir
+    );
+    setPrintModal({
+      title: `${t('printStudio.vouchers.types.receipt')} — ${r.receipt_number}`,
+      preview: docs.preview,
+      print: docs.print,
+    });
+  };
 
   const load = useCallback(async () => {
     try {
@@ -996,7 +1026,7 @@ export const CustomerReceiptsView: React.FC<SalesSubViewNavProps> = ({
     if (!selectedInv) return;
     setMsg(null);
     try {
-      await apiRequest('/api/v1/sales/receipts/', {
+      const created = await apiRequest<CustomerReceiptItem>('/api/v1/sales/receipts/', {
         method: 'POST',
         body: {
           receipt_date: new Date().toISOString().slice(0, 10),
@@ -1005,6 +1035,7 @@ export const CustomerReceiptsView: React.FC<SalesSubViewNavProps> = ({
           notes: notes.trim(),
         },
       });
+      setLastReceipt(created || null);
       setMsg({ type: 'success', text: t('sales.receipts.success') });
       setSelectedInv(null);
       setSelectedCustomer('');
@@ -1031,8 +1062,23 @@ export const CustomerReceiptsView: React.FC<SalesSubViewNavProps> = ({
       </div>
 
       {msg && (
-        <div className={`alert ${msg.type === 'success' ? 'alert-success' : 'alert-error'}`} style={{ marginBottom: 14 }}>
-          {msg.text}
+        <div
+          className={`alert ${msg.type === 'success' ? 'alert-success' : 'alert-error'}`}
+          style={{ marginBottom: 14, display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}
+        >
+          <span>{msg.text}</span>
+          {msg.type === 'success' && lastReceipt && (
+            <button
+              type="button"
+              className="btn-ref-teal"
+              style={{ padding: '5px 12px', fontSize: 12.5 }}
+              onClick={() => openReceiptPrint(lastReceipt)}
+              data-testid="customer-receipt-post-save-print-btn"
+            >
+              <Printer size={14} />
+              <span>{t('printStudio.vouchers.printVoucherBtn')} ({lastReceipt.receipt_number})</span>
+            </button>
+          )}
         </div>
       )}
 
@@ -1229,17 +1275,10 @@ export const CustomerReceiptsView: React.FC<SalesSubViewNavProps> = ({
                         },
                         {
                           key: 'print',
-                          label: t('tableActions.printPdf'),
+                          label: t('printStudio.vouchers.printVoucherBtn'),
                           icon: <Printer size={14} />,
                           tone: 'blue',
-                          onClick: () =>
-                            printTableReport(
-                              `${t('sales.receipts.title')} ${r.receipt_number}`,
-                              session?.active_company?.name ?? t('brand.name'),
-                              [t('sales.receipts.number'), t('sales.invoices.date'), t('sales.invoices.customer'), t('sales.receipts.amount')],
-                              [[r.receipt_number, r.receipt_date, r.customer_name, `${formatDecimalString(r.amount, true)} ${r.currency}`]],
-                              dir
-                            ),
+                          onClick: () => openReceiptPrint(r),
                         },
                         {
                           key: 'whatsapp',
@@ -1290,7 +1329,7 @@ export const CustomerReceiptsView: React.FC<SalesSubViewNavProps> = ({
                     actions={[
                       { key: 'view', label: t('tableActions.view'), icon: <Eye size={14} />, tone: 'navy', hidden: !r.invoice_id, onClick: () => r.invoice_id && onOpenInvoice?.(r.invoice_id, r.invoice_number ?? r.receipt_number) },
                       { key: 'je', label: t('tableActions.openJournal'), icon: <BookOpen size={14} />, tone: 'teal', hidden: !r.journal_entry_id, onClick: () => r.journal_entry_id && onOpenJournalEntry?.(r.journal_entry_id, r.journal_entry_number ?? undefined) },
-                      { key: 'print', label: t('tableActions.printPdf'), icon: <Printer size={14} />, tone: 'blue', onClick: () => printTableReport(`${t('sales.receipts.title')} ${r.receipt_number}`, session?.active_company?.name ?? t('brand.name'), [t('sales.receipts.number'), t('sales.invoices.date'), t('sales.invoices.customer'), t('sales.receipts.amount')], [[r.receipt_number, r.receipt_date, r.customer_name, `${formatDecimalString(r.amount, true)} ${r.currency}`]], dir) },
+                      { key: 'print', label: t('printStudio.vouchers.printVoucherBtn'), icon: <Printer size={14} />, tone: 'blue', onClick: () => openReceiptPrint(r) },
                     ]}
                   />
                 </div>
@@ -1299,6 +1338,15 @@ export const CustomerReceiptsView: React.FC<SalesSubViewNavProps> = ({
           })()}
         </div>
       </div>
+      {printModal && (
+        <PrintDocumentModal
+          title={printModal.title}
+          previewHtml={printModal.preview}
+          printHtml={printModal.print}
+          mode="A5_LANDSCAPE"
+          onClose={() => setPrintModal(null)}
+        />
+      )}
     </div>
   );
 };

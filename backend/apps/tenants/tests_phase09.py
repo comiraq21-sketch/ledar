@@ -184,3 +184,43 @@ class Phase09SettingsSubscriptionBackupTests(TestCase):
         self.assertEqual(self.company.print_settings["invoice"]["header_note"], "Inv Header")
         self.assertEqual(self.company.print_settings["thermal"]["header_note"], "Thermal Header")
         self.assertEqual(self.company.print_settings["report"]["header_note"], "Report Header")
+
+        # 8) Voucher Designs tab (5 voucher types) validation & server-side sanitization
+        for v_key in ("discount_allowance", "receipt", "payment", "currency_exchange", "cash_transfer"):
+            parsed_v = parse_uploaded_template_file(
+                filename=f"{v_key}.html",
+                raw_bytes=b'<div>{{company_name}} {{voucher_number}} {{amount_in_words}}<script>evil()</script></div>',
+                target=f"voucher_{v_key}",
+            )
+            self.assertTrue(parsed_v["valid"])
+            self.assertEqual(parsed_v["target"], f"voucher_{v_key}")
+            self.assertNotIn("<script", parsed_v["html"].lower())
+            self.assertIn("{{amount_in_words}}", parsed_v["html"])
+
+        CompanyService.update_company(
+            company=self.company,
+            membership=self.owner_m,
+            print_settings={
+                "vouchers": {
+                    "receipt": {
+                        "preset": "classic_gold",
+                        "accent_color": "#c99a3b",
+                        "external_template_enabled": True,
+                        "external_template_name": "receipt-custom.html",
+                        "external_template_html": '<div onclick="x()">{{voucher_number}}<script>bad()</script></div>',
+                    },
+                    "currency_exchange": {
+                        "preset": "bordered_gold",
+                        "footer_note": "Exchange note",
+                    },
+                }
+            },
+            actor=self.owner,
+        )
+        self.company.refresh_from_db()
+        saved_v_html = self.company.print_settings["vouchers"]["receipt"]["external_template_html"]
+        self.assertNotIn("<script", saved_v_html.lower())
+        self.assertNotIn("onclick", saved_v_html.lower())
+        self.assertEqual(self.company.print_settings["vouchers"]["currency_exchange"]["footer_note"], "Exchange note")
+        # Ensure existing invoice/thermal/report settings remain untouched
+        self.assertEqual(self.company.print_settings["invoice"]["header_note"], "Inv Header")

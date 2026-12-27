@@ -11,6 +11,7 @@ import {
   renderSalesInvoiceDocument,
   renderThermalSalesReceiptDocument,
 } from '../../utils/printRenderer';
+import { buildVoucherPrintDocs } from '../../utils/voucherPrintRenderer';
 import { formatDecimalString } from '../accounting/formatters';
 
 interface PurchaseInvoiceDetailViewProps {
@@ -24,7 +25,7 @@ export const PurchaseInvoiceDetailView: React.FC<PurchaseInvoiceDetailViewProps>
   onBack,
   onOpenJournalEntry,
 }) => {
-  const { t } = useI18n();
+  const { t, dir } = useI18n();
   const { session, hasPermission } = useAuth();
   const canPost = hasPermission('purchases.manage');
   const canCancel = hasPermission('purchases.cancel');
@@ -34,6 +35,7 @@ export const PurchaseInvoiceDetailView: React.FC<PurchaseInvoiceDetailViewProps>
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [printMode, setPrintMode] = useState<'A4' | 'THERMAL' | null>(null);
+  const [voucherPrintModal, setVoucherPrintModal] = useState<{ title: string; preview: string; print: string } | null>(null);
 
   const loadInvoice = useCallback(async () => {
     setLoading(true);
@@ -508,6 +510,7 @@ export const PurchaseInvoiceDetailView: React.FC<PurchaseInvoiceDetailViewProps>
                   <th>{t('vouchers.amount')}</th>
                   <th>{t('vouchers.reason')}</th>
                   <th>{t('vouchers.journalEntry')}</th>
+                  <th>{t('common.print')}</th>
                 </tr>
               </thead>
               <tbody>
@@ -533,6 +536,38 @@ export const PurchaseInvoiceDetailView: React.FC<PurchaseInvoiceDetailViewProps>
                       ) : (
                         av.journal_entry_number || '—'
                       )}
+                    </td>
+                    <td>
+                      <button
+                        type="button"
+                        className="btn-ref-outline"
+                        style={{ padding: '4px 9px', fontSize: 12 }}
+                        onClick={() => {
+                          const docs = buildVoucherPrintDocs(
+                            'discount_allowance',
+                            {
+                              voucher_number: av.voucher_number,
+                              voucher_date: av.voucher_date,
+                              branch_name: invoice.branch_name,
+                              voucher_type: t(`vouchers.kinds.${av.voucher_kind}`),
+                              party_name: invoice.supplier_name,
+                              invoice_number: invoice.invoice_number,
+                              amount: av.amount,
+                              currency: av.currency,
+                              description: av.reason || '',
+                            },
+                            session?.active_company?.name ?? t('brand.name'),
+                            dir
+                          );
+                          setVoucherPrintModal({
+                            title: `${t(`vouchers.kinds.${av.voucher_kind}`)} — ${av.voucher_number}`,
+                            preview: docs.preview,
+                            print: docs.print,
+                          });
+                        }}
+                      >
+                        <Printer size={13} />
+                      </button>
                     </td>
                   </tr>
                 ))}
@@ -610,16 +645,18 @@ export const PurchaseInvoiceDetailView: React.FC<PurchaseInvoiceDetailViewProps>
                     <th>{t('treasury.cashAccount')}</th>
                     <th>{t('purchases.payments.amount')}</th>
                     <th>{t('inventory.movements.journalEntry')}</th>
+                    <th>{t('common.print')}</th>
                   </tr>
                 </thead>
                 <tbody>
                   {invoice.payments.length === 0 ? (
-                    <tr><td colSpan={5} style={{ textAlign: 'center', color: 'var(--ledar-muted)' }}>{t('common.noData')}</td></tr>
+                    <tr><td colSpan={6} style={{ textAlign: 'center', color: 'var(--ledar-muted)' }}>{t('common.noData')}</td></tr>
                   ) : (
                     invoice.payments.map((p) => {
                       const ext = p as {
                         cash_account_name?: string;
                         journal_entry_id?: string | null;
+                        notes?: string;
                       };
                       return (
                         <tr key={p.id}>
@@ -645,6 +682,40 @@ export const PurchaseInvoiceDetailView: React.FC<PurchaseInvoiceDetailViewProps>
                               '—'
                             )}
                           </td>
+                          <td>
+                            <button
+                              type="button"
+                              className="btn-ref-outline"
+                              style={{ padding: '4px 9px', fontSize: 12 }}
+                              onClick={() => {
+                                const docs = buildVoucherPrintDocs(
+                                  'payment',
+                                  {
+                                    voucher_number: p.payment_number,
+                                    voucher_date: p.payment_date,
+                                    branch_name: invoice.branch_name,
+                                    voucher_type: t('printStudio.vouchers.types.payment'),
+                                    party_name: invoice.supplier_name,
+                                    invoice_number: invoice.invoice_number,
+                                    cashbox_name: ext.cash_account_name || t('treasury.defaultCashboxLabel'),
+                                    payment_method: t('printStudio.payCash'),
+                                    amount: p.amount,
+                                    currency: p.currency,
+                                    description: ext.notes || '',
+                                  },
+                                  session?.active_company?.name ?? t('brand.name'),
+                                  dir
+                                );
+                                setVoucherPrintModal({
+                                  title: `${t('printStudio.vouchers.types.payment')} — ${p.payment_number}`,
+                                  preview: docs.preview,
+                                  print: docs.print,
+                                });
+                              }}
+                            >
+                              <Printer size={13} />
+                            </button>
+                          </td>
                         </tr>
                       );
                     })
@@ -663,6 +734,15 @@ export const PurchaseInvoiceDetailView: React.FC<PurchaseInvoiceDetailViewProps>
           printHtml={printDocs.print}
           mode={printMode}
           onClose={() => setPrintMode(null)}
+        />
+      )}
+      {voucherPrintModal && (
+        <PrintDocumentModal
+          title={voucherPrintModal.title}
+          previewHtml={voucherPrintModal.preview}
+          printHtml={voucherPrintModal.print}
+          mode="A5_LANDSCAPE"
+          onClose={() => setVoucherPrintModal(null)}
         />
       )}
     </div>

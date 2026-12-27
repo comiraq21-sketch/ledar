@@ -1,15 +1,20 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
   ArrowDown,
+  ArrowLeftRight,
   ArrowUp,
+  Banknote,
   CheckCircle2,
   Code2,
   Copy,
   Download,
   FileSpreadsheet,
+  FileText,
   FileUp,
+  Percent,
   Printer,
   Receipt,
+  RefreshCw,
   RotateCcw,
   ShieldCheck,
   Upload,
@@ -17,6 +22,7 @@ import {
 import { ApiError, apiRequest, apiUpload } from '../../api/client';
 import type { SalesInvoiceItem } from '../../api/types';
 import { ConfirmActionDialog } from '../../components/ConfirmActionDialog';
+import { emitToast } from '../../context/ToastContext';
 import { formatDecimalString } from '../accounting/formatters';
 import { useAuth } from '../../context/AuthContext';
 import { useI18n } from '../../i18n/I18nContext';
@@ -41,6 +47,17 @@ import {
   syncCompanyPrintCache,
   type ThermalPrintConfig,
 } from '../../utils/printRenderer';
+import {
+  buildSampleVoucherData,
+  DEFAULT_VOUCHER_PRINT_SETTINGS,
+  downloadSampleVoucherTemplate,
+  renderVoucherDocument,
+  VOUCHER_TEMPLATE_VARS,
+  type VoucherDesignKey,
+  type VoucherDesignPreset,
+  type VoucherPrintConfig,
+  type VoucherPrintSettingsMap,
+} from '../../utils/voucherPrintRenderer';
 
 export { UNIFIED_DEFAULTS as DEFAULT_PRINT_SETTINGS };
 const DEFAULT_PRINT_SETTINGS = UNIFIED_DEFAULTS;
@@ -50,6 +67,12 @@ const COLOR_PRESETS = [
   { name: 'Royal Gold', primary: '#1e293b', accent: '#c99a3b' },
   { name: 'Emerald Pro', primary: '#064e3b', accent: '#10b981' },
   { name: 'Corporate Blue', primary: '#1e3a8a', accent: '#2563eb' },
+];
+
+const VOUCHER_GOLD_PRESETS = [
+  { name: 'ذهبي كلاسيكي', accent: '#c99a3b', text: '#111827', bg: '#ffffff' },
+  { name: 'ذهبي داكن', accent: '#a16207', text: '#111827', bg: '#ffffff' },
+  { name: 'أسود رسمي', accent: '#374151', text: '#000000', bg: '#ffffff' },
 ];
 
 const SAMPLE_LINES = [
@@ -74,12 +97,14 @@ export const PrintStudioView: React.FC = () => {
   const { session, hasPermission, refreshSession } = useAuth();
   const canManage = hasPermission('company.manage');
 
-  const [activeTab, setActiveTab] = useState<'invoice' | 'thermal' | 'report'>('invoice');
+  const [activeTab, setActiveTab] = useState<'invoice' | 'thermal' | 'report' | 'vouchers'>('invoice');
+  const [selectedVoucher, setSelectedVoucher] = useState<VoucherDesignKey>('discount_allowance');
   const [company, setCompany] = useState<CompanyApiResp | null>(null);
   const [liveSampleInvoice, setLiveSampleInvoice] = useState<SalesInvoiceItem | null>(null);
   const [invCfg, setInvCfg] = useState<InvoicePrintConfig>(DEFAULT_PRINT_SETTINGS.invoice);
   const [thermalCfg, setThermalCfg] = useState<ThermalPrintConfig>(UNIFIED_DEFAULTS.thermal);
   const [repCfg, setRepCfg] = useState<ReportPrintConfig>(DEFAULT_PRINT_SETTINGS.report);
+  const [vouchersCfg, setVouchersCfg] = useState<VoucherPrintSettingsMap>(DEFAULT_VOUCHER_PRINT_SETTINGS);
   const [saving, setSaving] = useState(false);
   const [uploadingExt, setUploadingExt] = useState(false);
   const [showImportPanel, setShowImportPanel] = useState(false);
@@ -97,6 +122,7 @@ export const PrintStudioView: React.FC = () => {
       setInvCfg(merged.invoice);
       setThermalCfg(merged.thermal);
       setRepCfg(merged.report);
+      if (merged.vouchers) setVouchersCfg(merged.vouchers);
       syncCompanyPrintCache({ ...res, print_settings: merged });
       // Also fetch real latest posted invoice (e.g. INV-2026-0001) so preview matches live screen amounts 100%
       apiRequest<SalesInvoiceItem[]>('/api/v1/sales/invoices/')
@@ -133,9 +159,21 @@ export const PrintStudioView: React.FC = () => {
     logo_data_url: session?.active_company?.logo_data_url ?? company?.logo_data_url ?? null,
   };
 
-  const switchTab = (nextTab: 'invoice' | 'thermal' | 'report') => {
+  const switchTab = (nextTab: 'invoice' | 'thermal' | 'report' | 'vouchers') => {
     setActiveTab(nextTab);
     setExtWarnings([]);
+  };
+
+  const activeVoucherCfg = vouchersCfg[selectedVoucher] ?? DEFAULT_VOUCHER_PRINT_SETTINGS[selectedVoucher];
+
+  const updateActiveVoucher = (patch: Partial<VoucherPrintConfig>) => {
+    setVouchersCfg((prev) => ({
+      ...prev,
+      [selectedVoucher]: {
+        ...(prev[selectedVoucher] ?? DEFAULT_VOUCHER_PRINT_SETTINGS[selectedVoucher]),
+        ...patch,
+      },
+    }));
   };
 
   const safeRenderDoc = (fn: () => string): string => {
@@ -150,7 +188,12 @@ export const PrintStudioView: React.FC = () => {
     if (!canManage) return;
     setSaving(true);
     setMsg(null);
-    const bundle: PrintSettingsBundle = { invoice: invCfg, thermal: thermalCfg, report: repCfg };
+    const bundle: PrintSettingsBundle = {
+      invoice: invCfg,
+      thermal: thermalCfg,
+      report: repCfg,
+      vouchers: vouchersCfg,
+    };
     try {
       await apiRequest('/api/v1/tenants/company/', {
         method: 'PATCH',
@@ -168,8 +211,11 @@ export const PrintStudioView: React.FC = () => {
       });
       await refreshSession();
       setMsg({ type: 'success', text: t('settingsP9.savedSuccess') });
+      emitToast({ kind: 'success', message: t('settingsP9.savedSuccess') });
     } catch (err) {
-      setMsg({ type: 'error', text: err instanceof ApiError ? err.message : t('common.error') });
+      const text = err instanceof ApiError ? err.message : t('common.error');
+      setMsg({ type: 'error', text });
+      emitToast({ kind: 'error', message: text });
     } finally {
       setSaving(false);
     }
@@ -177,8 +223,11 @@ export const PrintStudioView: React.FC = () => {
 
   const handleCopyDesign = async () => {
     try {
-      await navigator.clipboard.writeText(JSON.stringify({ invoice: invCfg, thermal: thermalCfg, report: repCfg }, null, 2));
+      await navigator.clipboard.writeText(
+        JSON.stringify({ invoice: invCfg, thermal: thermalCfg, report: repCfg, vouchers: vouchersCfg }, null, 2)
+      );
       setMsg({ type: 'success', text: t('printStudio.copied') });
+      emitToast({ kind: 'success', message: t('printStudio.copied') });
     } catch {
       setMsg({ type: 'success', text: t('printStudio.copied') });
     }
@@ -201,6 +250,16 @@ export const PrintStudioView: React.FC = () => {
         external_template_name: '',
         external_template_html: '',
       });
+    } else if (activeTab === 'vouchers') {
+      setVouchersCfg((prev) => ({
+        ...prev,
+        [selectedVoucher]: {
+          ...DEFAULT_VOUCHER_PRINT_SETTINGS[selectedVoucher],
+          external_template_enabled: false,
+          external_template_name: '',
+          external_template_html: '',
+        },
+      }));
     } else {
       setRepCfg({
         ...DEFAULT_PRINT_SETTINGS.report,
@@ -210,6 +269,7 @@ export const PrintStudioView: React.FC = () => {
       });
     }
     setMsg({ type: 'success', text: t('printStudio.externalResetDone') });
+    emitToast({ kind: 'success', message: t('printStudio.externalResetDone') });
   };
 
   const handleUploadExternalFile = async (file: File | null | undefined) => {
@@ -220,11 +280,12 @@ export const PrintStudioView: React.FC = () => {
     try {
       const form = new FormData();
       form.append('file', file);
-      form.append('target', activeTab);
+      const targetKey = activeTab === 'vouchers' ? `voucher_${selectedVoucher}` : activeTab;
+      form.append('target', targetKey);
       const res = await apiUpload<{
         valid: boolean;
         name: string;
-        target: 'invoice' | 'report';
+        target: string;
         html: string;
         warnings: string[];
         config_patch?: Record<string, unknown> | null;
@@ -250,6 +311,13 @@ export const PrintStudioView: React.FC = () => {
           external_template_name: res.name,
           external_template_html: res.html || '',
         }));
+      } else if (activeTab === 'vouchers') {
+        updateActiveVoucher({
+          ...(res.config_patch && typeof res.config_patch === 'object' ? (res.config_patch as Partial<VoucherPrintConfig>) : {}),
+          external_template_enabled: Boolean(res.html),
+          external_template_name: res.name,
+          external_template_html: res.html || '',
+        });
       } else {
         setRepCfg((prev) => ({
           ...prev,
@@ -260,11 +328,11 @@ export const PrintStudioView: React.FC = () => {
         }));
       }
       setMsg({ type: 'success', text: t('printStudio.importSuccess') });
+      emitToast({ kind: 'success', message: t('printStudio.importSuccess') });
     } catch (err) {
-      setMsg({
-        type: 'error',
-        text: err instanceof ApiError ? err.message : t('common.error'),
-      });
+      const text = err instanceof ApiError ? err.message : t('common.error');
+      setMsg({ type: 'error', text });
+      emitToast({ kind: 'error', message: text });
     } finally {
       setUploadingExt(false);
       if (fileInputRef.current) fileInputRef.current.value = '';
@@ -432,21 +500,53 @@ export const PrintStudioView: React.FC = () => {
       ? Boolean(invCfg.external_template_enabled && invCfg.external_template_html?.trim())
       : activeTab === 'thermal'
       ? Boolean(thermalCfg.external_template_enabled && thermalCfg.external_template_html?.trim())
+      : activeTab === 'vouchers'
+      ? Boolean(activeVoucherCfg.external_template_enabled && activeVoucherCfg.external_template_html?.trim())
       : Boolean(repCfg.external_template_enabled && repCfg.external_template_html?.trim());
   const activeExtName =
     activeTab === 'invoice'
       ? invCfg.external_template_name
       : activeTab === 'thermal'
       ? thermalCfg.external_template_name
+      : activeTab === 'vouchers'
+      ? activeVoucherCfg.external_template_name
       : repCfg.external_template_name;
   const activeVars =
     activeTab === 'invoice'
       ? INVOICE_TEMPLATE_VARS
       : activeTab === 'thermal'
       ? THERMAL_TEMPLATE_VARS
+      : activeTab === 'vouchers'
+      ? VOUCHER_TEMPLATE_VARS
       : REPORT_TEMPLATE_VARS;
   const invoiceExternalRendered = Boolean(invCfg.external_template_enabled && invCfg.external_template_html?.trim());
   const reportExternalRendered = Boolean(repCfg.external_template_enabled && repCfg.external_template_html?.trim());
+  const voucherExternalRendered = Boolean(
+    activeVoucherCfg.external_template_enabled && activeVoucherCfg.external_template_html?.trim()
+  );
+
+  const handleTestPrintVoucher = () => {
+    const win = window.open('', '_blank', 'width=940,height=640');
+    if (!win) return;
+    const html = renderVoucherDocument(
+      selectedVoucher,
+      buildSampleVoucherData(selectedVoucher),
+      effectiveCompanyProfile,
+      activeVoucherCfg,
+      { dir, autoPrint: true }
+    );
+    win.document.open();
+    win.document.write(html);
+    win.document.close();
+  };
+
+  const voucherMetaList: Array<{ key: VoucherDesignKey; label: string; icon: React.ReactNode }> = [
+    { key: 'discount_allowance', label: t('printStudio.vouchers.types.discount_allowance'), icon: <Percent size={15} /> },
+    { key: 'receipt', label: t('printStudio.vouchers.types.receipt'), icon: <Banknote size={15} /> },
+    { key: 'payment', label: t('printStudio.vouchers.types.payment'), icon: <FileText size={15} /> },
+    { key: 'currency_exchange', label: t('printStudio.vouchers.types.currency_exchange'), icon: <RefreshCw size={15} /> },
+    { key: 'cash_transfer', label: t('printStudio.vouchers.types.cash_transfer'), icon: <ArrowLeftRight size={15} /> },
+  ];
 
   const buildThermalSampleDoc = (autoPrint: boolean) =>
     renderThermalSalesReceiptDocument(
@@ -564,6 +664,18 @@ export const PrintStudioView: React.FC = () => {
             <FileSpreadsheet size={15} />
             <span>{t('printStudio.reportTab')}</span>
           </button>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={activeTab === 'vouchers'}
+            aria-controls="print-panel-vouchers"
+            className={activeTab === 'vouchers' ? 'btn-ref-teal' : 'btn-ref-outline'}
+            onClick={() => switchTab('vouchers')}
+            data-testid="print-tab-vouchers"
+          >
+            <FileText size={15} />
+            <span>{t('printStudio.vouchersTab')}</span>
+          </button>
         </div>
 
         <button
@@ -575,6 +687,8 @@ export const PrintStudioView: React.FC = () => {
               ? 'import-external-invoice-btn'
               : activeTab === 'thermal'
               ? 'import-external-thermal-btn'
+              : activeTab === 'vouchers'
+              ? `import-external-voucher-${selectedVoucher}-btn`
               : 'import-external-report-btn'
           }
           style={showImportPanel ? { fontWeight: 700 } : { borderColor: '#0d9488', color: '#0b2142', fontWeight: 700 }}
@@ -605,13 +719,19 @@ export const PrintStudioView: React.FC = () => {
                   ? t('printStudio.invoiceTab')
                   : activeTab === 'thermal'
                   ? t('printStudio.thermalTab')
+                  : activeTab === 'vouchers'
+                  ? `${t('printStudio.vouchersTab')} (${t(`printStudio.vouchers.types.${selectedVoucher}`)})`
                   : t('printStudio.reportTab')}
               </strong>
             </div>
             <button
               type="button"
               className="btn-ref-outline"
-              onClick={() => downloadSampleTemplate(activeTab)}
+              onClick={() =>
+                activeTab === 'vouchers'
+                  ? downloadSampleVoucherTemplate(selectedVoucher)
+                  : downloadSampleTemplate(activeTab)
+              }
               data-testid="download-sample-template-btn"
             >
               <Download size={14} />
@@ -764,6 +884,7 @@ export const PrintStudioView: React.FC = () => {
             onClick={() => {
               if (activeTab === 'invoice') setInvCfg((p) => ({ ...p, external_template_enabled: false }));
               else if (activeTab === 'thermal') setThermalCfg((p) => ({ ...p, external_template_enabled: false }));
+              else if (activeTab === 'vouchers') updateActiveVoucher({ external_template_enabled: false });
               else setRepCfg((p) => ({ ...p, external_template_enabled: false }));
             }}
             data-testid="switch-to-standard-design-btn"
@@ -1376,6 +1497,327 @@ export const PrintStudioView: React.FC = () => {
           </div>
         </div>
       )}
+      {/* TAB 4: DEDICATED VOUCHER DESIGNS (5 A5 LANDSCAPE VOUCHERS) */}
+      {activeTab === 'vouchers' && (
+        <div key="panel-vouchers" id="print-panel-vouchers" role="tabpanel" data-testid="print-panel-vouchers" style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
+          {/* 5-Voucher Selector Strip */}
+          <div className="ref-card ref-card-pad" style={{ padding: '14px 16px' }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, flexWrap: 'wrap', marginBottom: 10 }}>
+              <strong style={{ color: '#0b2142', fontSize: 14 }}>{t('printStudio.vouchers.selectVoucherPrompt')}</strong>
+              <span className="pill-badge pill-gold" style={{ fontSize: 11.5 }}>{t('printStudio.a5LandscapePdf')}</span>
+            </div>
+            <div className="voucher-type-selector" role="listbox" aria-label={t('printStudio.vouchersTab')} data-testid="voucher-type-selector">
+              {voucherMetaList.map((item) => {
+                const isSelected = selectedVoucher === item.key;
+                const hasCustom = Boolean(
+                  vouchersCfg[item.key]?.external_template_enabled &&
+                    vouchersCfg[item.key]?.external_template_html?.trim()
+                );
+                return (
+                  <button
+                    key={item.key}
+                    type="button"
+                    role="option"
+                    aria-selected={isSelected}
+                    className={`voucher-type-pill ${isSelected ? 'active' : ''}`}
+                    onClick={() => {
+                      setSelectedVoucher(item.key);
+                      setExtWarnings([]);
+                    }}
+                    data-testid={`voucher-design-pick-${item.key}`}
+                  >
+                    {item.icon}
+                    <span>{item.label}</span>
+                    {hasCustom && <span className="pill-badge pill-gold" style={{ fontSize: 10, padding: '1px 6px' }}>HTML</span>}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
+          {/* 2-Column Studio Grid: Selected Voucher Customization + Live A5 Landscape Preview */}
+          <div className="voucher-studio-grid">
+            {/* Controls Card */}
+            <div className="ref-card ref-card-pad" style={{ display: 'flex', flexDirection: 'column', gap: 14, minWidth: 0, maxWidth: '100%' }}>
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, flexWrap: 'wrap', borderBottom: '1px solid #eef2f6', paddingBottom: 10 }}>
+                <strong style={{ color: '#0b2142', fontSize: 14.5 }}>
+                  {t(`printStudio.vouchers.types.${selectedVoucher}`)}
+                </strong>
+                <button
+                  type="button"
+                  className="btn-ref-outline"
+                  style={{ borderColor: '#c99a3b', color: '#0b2142', fontSize: 12, padding: '5px 10px' }}
+                  onClick={() => setShowImportPanel((v) => !v)}
+                  data-testid="voucher-inline-import-btn"
+                >
+                  <FileUp size={13} />
+                  <span>{t('printStudio.vouchers.importBtn')}</span>
+                </button>
+              </div>
+
+              <div className="form-grid" style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(135px, 1fr))', gap: 10 }}>
+                <div className="field" style={{ marginBottom: 0 }}>
+                  <label className="field-label">{t('printStudio.vouchers.presetLabel')}</label>
+                  <select
+                    className="select"
+                    value={activeVoucherCfg.preset}
+                    onChange={(e) => updateActiveVoucher({ preset: e.target.value as VoucherDesignPreset })}
+                    data-testid="voucher-preset-select"
+                  >
+                    <option value="classic_gold">{t('printStudio.vouchers.presets.classic_gold')}</option>
+                    <option value="minimal_gold">{t('printStudio.vouchers.presets.minimal_gold')}</option>
+                    <option value="bordered_gold">{t('printStudio.vouchers.presets.bordered_gold')}</option>
+                  </select>
+                </div>
+                <div className="field" style={{ marginBottom: 0 }}>
+                  <label className="field-label">{t('printStudio.fontSize')}</label>
+                  <select
+                    className="select"
+                    value={activeVoucherCfg.font_size}
+                    onChange={(e) => updateActiveVoucher({ font_size: e.target.value as 'sm' | 'md' | 'lg' })}
+                    data-testid="voucher-font-size-select"
+                  >
+                    <option value="sm">{t('printStudio.sizeSm')}</option>
+                    <option value="md">{t('printStudio.sizeMd')}</option>
+                    <option value="lg">{t('printStudio.sizeLg')}</option>
+                  </select>
+                </div>
+                <div className="field" style={{ marginBottom: 0 }}>
+                  <label className="field-label">{t('printStudio.fontFamily')}</label>
+                  <select
+                    className="select"
+                    value={activeVoucherCfg.font_family}
+                    onChange={(e) => updateActiveVoucher({ font_family: e.target.value as PrintFontFamily })}
+                    data-testid="voucher-font-family-select"
+                  >
+                    <option value="arabic">IBM Plex Arabic</option>
+                    <option value="cairo">Cairo</option>
+                    <option value="system">System UI</option>
+                  </select>
+                </div>
+                <div className="field" style={{ marginBottom: 0 }}>
+                  <label className="field-label">{t('printStudio.marginMm')}</label>
+                  <input
+                    type="number"
+                    className="input"
+                    dir="ltr"
+                    min={4}
+                    max={18}
+                    value={activeVoucherCfg.margin_mm}
+                    onChange={(e) => updateActiveVoucher({ margin_mm: Number(e.target.value) || 8 })}
+                    data-testid="voucher-margin-input"
+                  />
+                </div>
+              </div>
+
+              {/* Colors */}
+              <div>
+                <label className="field-label">{t('printStudio.vouchers.colorsLabel')}</label>
+                <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
+                  {VOUCHER_GOLD_PRESETS.map((p) => (
+                    <button
+                      key={p.name}
+                      type="button"
+                      className="btn-ref-outline"
+                      style={{ padding: '4px 9px', fontSize: 11.5 }}
+                      onClick={() => updateActiveVoucher({ accent_color: p.accent, text_color: p.text, background_color: p.bg })}
+                    >
+                      <span style={{ width: 10, height: 10, borderRadius: '50%', background: p.accent, display: 'inline-block' }} />
+                      <span>{p.name}</span>
+                    </button>
+                  ))}
+                  <label style={{ display: 'inline-flex', alignItems: 'center', gap: 4, fontSize: 11.5, color: '#475569' }}>
+                    <span>{t('printStudio.vouchers.lineColor')}</span>
+                    <input
+                      type="color"
+                      value={activeVoucherCfg.accent_color}
+                      onChange={(e) => updateActiveVoucher({ accent_color: e.target.value })}
+                      data-testid="voucher-accent-color-input"
+                    />
+                  </label>
+                  <label style={{ display: 'inline-flex', alignItems: 'center', gap: 4, fontSize: 11.5, color: '#475569' }}>
+                    <span>{t('printStudio.vouchers.textColor')}</span>
+                    <input
+                      type="color"
+                      value={activeVoucherCfg.text_color}
+                      onChange={(e) => updateActiveVoucher({ text_color: e.target.value })}
+                      data-testid="voucher-text-color-input"
+                    />
+                  </label>
+                  <label style={{ display: 'inline-flex', alignItems: 'center', gap: 4, fontSize: 11.5, color: '#475569' }}>
+                    <span>{t('printStudio.bgColor')}</span>
+                    <input
+                      type="color"
+                      value={activeVoucherCfg.background_color}
+                      onChange={(e) => updateActiveVoucher({ background_color: e.target.value })}
+                      data-testid="voucher-bg-color-input"
+                    />
+                  </label>
+                </div>
+              </div>
+
+              {/* Show Logo Toggle */}
+              <div>
+                <label style={{ display: 'inline-flex', alignItems: 'center', gap: 8, cursor: 'pointer', fontWeight: 700, fontSize: 13 }}>
+                  <input
+                    type="checkbox"
+                    checked={Boolean(activeVoucherCfg.show_logo)}
+                    onChange={(e) => updateActiveVoucher({ show_logo: e.target.checked })}
+                    data-testid="voucher-show-logo-toggle"
+                  />
+                  <span>{t('printStudio.showLogo')}</span>
+                </label>
+              </div>
+
+              {/* Three Signatures Customization */}
+              <div>
+                <label className="field-label">{t('printStudio.vouchers.signaturesLabel')}</label>
+                <div className="form-grid" style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(120px, 1fr))', gap: 8 }}>
+                  <input
+                    className="input"
+                    value={activeVoucherCfg.sig_1}
+                    onChange={(e) => updateActiveVoucher({ sig_1: e.target.value })}
+                    placeholder={t('printStudio.vouchers.sig1Placeholder')}
+                    data-testid="voucher-sig1-input"
+                  />
+                  <input
+                    className="input"
+                    value={activeVoucherCfg.sig_2}
+                    onChange={(e) => updateActiveVoucher({ sig_2: e.target.value })}
+                    placeholder={t('printStudio.vouchers.sig2Placeholder')}
+                    data-testid="voucher-sig2-input"
+                  />
+                  <input
+                    className="input"
+                    value={activeVoucherCfg.sig_3}
+                    onChange={(e) => updateActiveVoucher({ sig_3: e.target.value })}
+                    placeholder={t('printStudio.vouchers.sig3Placeholder')}
+                    data-testid="voucher-sig3-input"
+                  />
+                </div>
+              </div>
+
+              {/* Footer Note */}
+              <div className="field" style={{ marginBottom: 0 }}>
+                <label className="field-label">{t('settingsP9.footerNote')}</label>
+                <input
+                  className="input"
+                  value={activeVoucherCfg.footer_note}
+                  onChange={(e) => updateActiveVoucher({ footer_note: e.target.value })}
+                  data-testid="voucher-footer-note-input"
+                />
+              </div>
+
+              {/* Real Print / PDF & Reset Actions */}
+              <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+                <button
+                  type="button"
+                  className="btn-ref-outline"
+                  style={{ flex: 1 }}
+                  onClick={handleTestPrintVoucher}
+                  data-testid="test-print-voucher-btn"
+                >
+                  <Printer size={15} />
+                  <span>{t('printStudio.testPrint')}</span>
+                </button>
+                <button
+                  type="button"
+                  className="btn-ref-outline"
+                  onClick={() => setResetConfirmOpen(true)}
+                  data-testid="voucher-reset-default-btn"
+                >
+                  <RotateCcw size={14} />
+                  <span>{t('printStudio.resetDefault')}</span>
+                </button>
+              </div>
+            </div>
+
+            {/* Live A5 Landscape Preview Card */}
+            <div className="ref-card ref-card-pad" style={{ background: '#f1f5f9', minWidth: 0, maxWidth: '100%' }} data-testid="voucher-live-preview">
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12, flexWrap: 'wrap', gap: 8 }}>
+                <strong style={{ color: '#0b2142', fontSize: 13.5 }}>
+                  {t('settingsP9.printPreview')} — {t(`printStudio.vouchers.types.${selectedVoucher}`)}
+                </strong>
+                <div style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
+                  {voucherExternalRendered && (
+                    <span className="pill-badge pill-gold">{t('printStudio.externalActiveBadge')}</span>
+                  )}
+                  <span className="pill-badge pill-teal">A5 Landscape</span>
+                </div>
+              </div>
+
+              <iframe
+                key={`iframe-voucher-${selectedVoucher}`}
+                title={`Voucher Preview ${selectedVoucher}`}
+                sandbox=""
+                srcDoc={safeRenderDoc(() =>
+                  renderVoucherDocument(
+                    selectedVoucher,
+                    buildSampleVoucherData(selectedVoucher),
+                    effectiveCompanyProfile,
+                    activeVoucherCfg,
+                    { dir, autoPrint: false }
+                  )
+                )}
+                style={{
+                  width: '100%',
+                  minHeight: 495,
+                  border: '1px solid #cbd5e1',
+                  borderRadius: 10,
+                  background: '#ffffff',
+                  boxShadow: '0 8px 26px rgba(11, 33, 66, 0.12)',
+                }}
+                data-testid="voucher-studio-preview-iframe"
+              />
+            </div>
+          </div>
+
+          {/* Documented Template Variables Reference (all 27 variables directly accessible inside the tab) */}
+          <div className="ref-card ref-card-pad" data-testid="voucher-variables-reference">
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 10, flexWrap: 'wrap', marginBottom: 10 }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                <Code2 size={16} color="#c99a3b" />
+                <strong style={{ color: '#0b2142', fontSize: 13.5 }}>{t('printStudio.vouchers.documentedVarsTitle')}</strong>
+              </div>
+              <button
+                type="button"
+                className="btn-ref-outline"
+                style={{ fontSize: 12, padding: '5px 10px' }}
+                onClick={() => downloadSampleVoucherTemplate(selectedVoucher)}
+                data-testid="voucher-download-sample-btn"
+              >
+                <Download size={13} />
+                <span>{t('printStudio.downloadSample')}</span>
+              </button>
+            </div>
+            <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
+              {VOUCHER_TEMPLATE_VARS.map((v) => (
+                <button
+                  key={v.token}
+                  type="button"
+                  onClick={() => void handleCopyToken(v.token)}
+                  style={{
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    gap: 6,
+                    padding: '4px 9px',
+                    borderRadius: 8,
+                    border: '1px solid #e2e8f0',
+                    background: '#ffffff',
+                    fontSize: 11.5,
+                    cursor: 'pointer',
+                    color: '#0b2142',
+                  }}
+                >
+                  <code dir="ltr" style={{ fontWeight: 800, color: '#a16207' }}>{v.token}</code>
+                  <span style={{ color: '#475569' }}>{language === 'en' ? v.en : language === 'ckb' ? v.ckb : v.ar}</span>
+                </button>
+              ))}
+            </div>
+          </div>
+        </div>
+      )}
+
       {resetConfirmOpen && (
         <ConfirmActionDialog
           config={{
@@ -1385,6 +1827,8 @@ export const PrintStudioView: React.FC = () => {
                 ? t('printStudio.invoiceTab')
                 : activeTab === 'thermal'
                 ? t('printStudio.thermalTab')
+                : activeTab === 'vouchers'
+                ? `${t('printStudio.vouchersTab')} — ${t(`printStudio.vouchers.types.${selectedVoucher}`)}`
                 : t('printStudio.reportTab'),
             impact: t('printStudio.resetConfirmImpact'),
             confirmLabel: t('printStudio.resetDefault'),

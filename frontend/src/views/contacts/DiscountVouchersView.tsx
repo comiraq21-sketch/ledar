@@ -15,17 +15,14 @@ import {
 import { ApiError, apiRequest } from '../../api/client';
 import { DateField } from '../../components/DateField';
 import { MoneyInput } from '../../components/MoneyInput';
+import { PrintDocumentModal } from '../../components/PrintDocumentModal';
 import { RowActions } from '../../components/RowActions';
 import { DocumentStatusFilter, matchesDocumentStatusFilter } from '../../components/DocumentStatusFilter';
 import { SearchCombobox } from '../../components/SearchCombobox';
 import { TableToolbarActions } from '../../components/TableToolbarActions';
 import { useAuth } from '../../context/AuthContext';
 import { useI18n } from '../../i18n/I18nContext';
-import {
-  getStoredCompanyProfile,
-  getStoredPrintSettings,
-  renderReportDocument,
-} from '../../utils/printRenderer';
+import { buildVoucherPrintDocs } from '../../utils/voucherPrintRenderer';
 import { exportTableToExcel, printTableReport } from '../../utils/tableExport';
 import { formatDecimalString } from '../accounting/formatters';
 
@@ -129,6 +126,8 @@ export const DiscountVouchersView: React.FC<DiscountVouchersViewProps> = ({
   const [maxAmount, setMaxAmount] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [success, setSuccess] = useState<string | null>(null);
+  const [lastSavedVoucher, setLastSavedVoucher] = useState<VoucherItem | null>(null);
+  const [printModal, setPrintModal] = useState<{ title: string; preview: string; print: string } | null>(null);
 
   // Create modal
   const [modalOpen, setModalOpen] = useState(false);
@@ -248,7 +247,7 @@ export const DiscountVouchersView: React.FC<DiscountVouchersViewProps> = ({
     setSaving(true);
     setModalError(null);
     try {
-      await apiRequest(`${apiBase}/`, {
+      const created = await apiRequest<VoucherItem>(`${apiBase}/`, {
         method: 'POST',
         body: {
           voucher_kind: voucherKind,
@@ -263,6 +262,7 @@ export const DiscountVouchersView: React.FC<DiscountVouchersViewProps> = ({
       });
       setModalOpen(false);
       setPreview(null);
+      setLastSavedVoucher(created || null);
       setSuccess(postNow ? t('vouchers.postedSuccess') : t('vouchers.draftSaved'));
       await loadData();
     } catch (err) {
@@ -275,7 +275,8 @@ export const DiscountVouchersView: React.FC<DiscountVouchersViewProps> = ({
   const handlePostExisting = async (v: VoucherItem) => {
     setError(null);
     try {
-      await apiRequest(`${apiBase}/${v.id}/post/`, { method: 'POST', body: {} });
+      const posted = await apiRequest<VoucherItem>(`${apiBase}/${v.id}/post/`, { method: 'POST', body: {} });
+      setLastSavedVoucher(posted || { ...v, status: 'POSTED' });
       setSuccess(t('vouchers.postedSuccess'));
       await loadData();
     } catch (err) {
@@ -305,41 +306,30 @@ export const DiscountVouchersView: React.FC<DiscountVouchersViewProps> = ({
   };
 
   const printSingleVoucherA4 = (v: VoucherItem) => {
-    const win = window.open('', '_blank', 'width=900,height=720');
-    if (!win) return;
-    const companyName = session?.active_company?.name || 'LEDAR | ليدار';
-    const company = getStoredCompanyProfile(companyName);
-    const repCfg = getStoredPrintSettings().report;
+    const companyName = session?.active_company?.name || t('brand.name');
     const kindTitle = t(`vouchers.kinds.${v.voucher_kind}`);
-    const statusTitle = t(`vouchers.status.${v.status}`);
-    const html = renderReportDocument(
+    const desc = [v.reason, v.notes].filter(Boolean).join(' — ');
+    const docs = buildVoucherPrintDocs(
+      'discount_allowance',
       {
-        title: `${kindTitle} — ${v.voucher_number} (${statusTitle})`,
-        headers: [t('vouchers.printField'), t('vouchers.printValue')],
-        rows: [
-          [t('vouchers.voucherNumber'), v.voucher_number],
-          [t('vouchers.kind'), kindTitle],
-          [t('vouchers.statusLabel'), statusTitle],
-          [t('accounting.entry.date'), v.voucher_date],
-          [t('accounting.entry.branch'), v.branch_name],
-          [isSales ? t('reports.col.customer') : t('reports.col.supplier'), v.party_name],
-          [t('vouchers.invoice'), v.invoice_number || '—'],
-          [t('vouchers.amount'), `${v.balance_direction} ${formatDecimalString(v.amount, true)} ${v.currency}`],
-          [t('vouchers.reason'), v.reason],
-          [t('vouchers.notes'), v.notes || '—'],
-          [t('vouchers.journalEntry'), v.journal_entry_number || '—'],
-          ...(v.status === 'CANCELLED' ? [[t('vouchers.cancelReason'), v.cancel_reason || '—']] : []),
-        ],
-        printDate: new Date().toISOString().slice(0, 10),
-        pageLabel: '1 / 1',
+        voucher_number: v.voucher_number,
+        voucher_date: v.voucher_date,
+        branch_name: v.branch_name,
+        voucher_type: kindTitle,
+        party_name: v.party_name,
+        invoice_number: v.invoice_number || '',
+        amount: v.amount,
+        currency: v.currency,
+        description: desc,
       },
-      { ...company, name: companyName },
-      repCfg,
-      { dir, autoPrint: true }
+      companyName,
+      dir
     );
-    win.document.open();
-    win.document.write(html);
-    win.document.close();
+    setPrintModal({
+      title: `${kindTitle} — ${v.voucher_number}`,
+      preview: docs.preview,
+      print: docs.print,
+    });
   };
 
   const shareWhatsApp = (v: VoucherItem) => {
@@ -632,7 +622,26 @@ export const DiscountVouchersView: React.FC<DiscountVouchersViewProps> = ({
 
       <div className="ref-card">
         {error && <div className="alert alert-error" style={{ marginBottom: 12 }}>{error}</div>}
-        {success && <div className="alert alert-success" style={{ marginBottom: 12 }}>{success}</div>}
+        {success && (
+          <div
+            className="alert alert-success"
+            style={{ marginBottom: 12, display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}
+          >
+            <span>{success}</span>
+            {lastSavedVoucher && canPrint && (
+              <button
+                type="button"
+                className="btn-ref-teal"
+                style={{ padding: '5px 12px', fontSize: 12.5 }}
+                onClick={() => printSingleVoucherA4(lastSavedVoucher)}
+                data-testid="discount-voucher-post-save-print-btn"
+              >
+                <Printer size={14} />
+                <span>{t('printStudio.vouchers.printVoucherBtn')} ({lastSavedVoucher.voucher_number})</span>
+              </button>
+            )}
+          </div>
+        )}
 
         {loading ? (
           <p className="card-subtitle">{t('common.loading')}</p>
@@ -1054,6 +1063,16 @@ export const DiscountVouchersView: React.FC<DiscountVouchersViewProps> = ({
             </form>
           </div>
         </div>
+      )}
+
+      {printModal && (
+        <PrintDocumentModal
+          title={printModal.title}
+          previewHtml={printModal.preview}
+          printHtml={printModal.print}
+          mode="A5_LANDSCAPE"
+          onClose={() => setPrintModal(null)}
+        />
       )}
     </div>
   );

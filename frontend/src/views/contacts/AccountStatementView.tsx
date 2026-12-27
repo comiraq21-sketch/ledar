@@ -3,11 +3,13 @@ import { ExternalLink, MessageCircle, Printer } from 'lucide-react';
 import { ApiError, apiRequest } from '../../api/client';
 import type { ContactItem, ContactStatementLine, ContactStatementResponse } from '../../api/types';
 import { DateField } from '../../components/DateField';
+import { PrintDocumentModal } from '../../components/PrintDocumentModal';
 import { RowActions } from '../../components/RowActions';
 import { SearchCombobox } from '../../components/SearchCombobox';
 import { TableToolbarActions } from '../../components/TableToolbarActions';
 import { useAuth } from '../../context/AuthContext';
 import { useI18n } from '../../i18n/I18nContext';
+import { buildVoucherPrintDocs, type VoucherDesignKey } from '../../utils/voucherPrintRenderer';
 import { exportTableToExcel, printTableReport } from '../../utils/tableExport';
 import { formatDecimalString } from '../accounting/formatters';
 
@@ -30,6 +32,7 @@ export const AccountStatementView: React.FC<AccountStatementViewProps> = ({
   const [statement, setStatement] = useState<ContactStatementResponse | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [voucherPrintModal, setVoucherPrintModal] = useState<{ title: string; preview: string; print: string } | null>(null);
 
   useEffect(() => {
     apiRequest<{ contacts: ContactItem[] }>('/api/v1/contacts/')
@@ -148,6 +151,51 @@ export const AccountStatementView: React.FC<AccountStatementViewProps> = ({
 
   const openLineDoc = (l: ContactStatementLine) => {
     onOpenDocument?.(l.link_type, l.doc_id, l.doc_number);
+  };
+
+  const detectStatementVoucherKey = (l: ContactStatementLine): VoucherDesignKey | null => {
+    const up = (l.doc_number || '').toUpperCase();
+    const dt = (l.doc_type || '').toUpperCase();
+    if (up.startsWith('SA-') || up.startsWith('SC-') || up.startsWith('PA-') || up.startsWith('PC-') || dt.includes('ALLOWANCE') || dt.includes('CHARGE') || dt.includes('DISCOUNT')) {
+      return 'discount_allowance';
+    }
+    if (up.startsWith('RV-') || up.startsWith('RCV-') || dt.includes('RECEIPT')) return 'receipt';
+    if (up.startsWith('PV-') || up.startsWith('PAY-') || up.startsWith('EXP-') || dt.includes('PAYMENT')) return 'payment';
+    if (up.startsWith('TR-') || dt.includes('TRANSFER')) return 'cash_transfer';
+    if (up.startsWith('EX-') || dt.includes('EXCHANGE')) return 'currency_exchange';
+    return null;
+  };
+
+  const openLineVoucherPrint = (l: ContactStatementLine) => {
+    if (!statement) return;
+    const vKey = detectStatementVoucherKey(l);
+    if (!vKey) {
+      handleExport('print');
+      return;
+    }
+    const amt = Number(l.debit_iqd) > 0 ? l.debit_iqd : l.credit_iqd;
+    const docs = buildVoucherPrintDocs(
+      vKey,
+      {
+        voucher_number: l.doc_number,
+        voucher_date: l.date,
+        branch_name: session?.active_branch?.name || '',
+        voucher_type: t(`contacts.statement.types.${l.doc_type}`) || t(`printStudio.vouchers.types.${vKey}`),
+        party_name: statement.contact.name,
+        cashbox_name: vKey === 'receipt' || vKey === 'payment' ? t('treasury.defaultCashboxLabel') : '',
+        payment_method: vKey === 'receipt' || vKey === 'payment' ? t('printStudio.payCash') : '',
+        amount: amt,
+        currency: 'IQD',
+        description: l.description || '',
+      },
+      session?.active_company?.name ?? t('brand.name'),
+      dir
+    );
+    setVoucherPrintModal({
+      title: `${t(`printStudio.vouchers.types.${vKey}`)} — ${l.doc_number}`,
+      preview: docs.preview,
+      print: docs.print,
+    });
   };
 
   return (
@@ -345,6 +393,14 @@ export const AccountStatementView: React.FC<AccountStatementViewProps> = ({
                             onClick: () => openLineDoc(l),
                           },
                           {
+                            key: 'print-voucher',
+                            label: t('printStudio.vouchers.printVoucherBtn'),
+                            icon: <Printer size={14} />,
+                            tone: 'teal',
+                            hidden: !detectStatementVoucherKey(l),
+                            onClick: () => openLineVoucherPrint(l),
+                          },
+                          {
                             key: 'print',
                             label: t('tableActions.printPdf'),
                             icon: <Printer size={14} />,
@@ -401,11 +457,37 @@ export const AccountStatementView: React.FC<AccountStatementViewProps> = ({
                     <span className="pill-badge pill-blue">{t(`contacts.statement.types.${l.doc_type}`) || l.doc_type}</span>
                   </div>
                 </div>
+                {detectStatementVoucherKey(l) && (
+                  <div style={{ display: 'flex', justifyContent: 'flex-end', marginTop: 8 }}>
+                    <button
+                      type="button"
+                      className="btn-ref-outline"
+                      style={{ padding: '6px 12px', fontSize: 12.5 }}
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        openLineVoucherPrint(l);
+                      }}
+                    >
+                      <Printer size={14} />
+                      <span>{t('printStudio.vouchers.printVoucherBtn')}</span>
+                    </button>
+                  </div>
+                )}
               </div>
             ))
           )}
         </div>
       </div>
+
+      {voucherPrintModal && (
+        <PrintDocumentModal
+          title={voucherPrintModal.title}
+          previewHtml={voucherPrintModal.preview}
+          printHtml={voucherPrintModal.print}
+          mode="A5_LANDSCAPE"
+          onClose={() => setVoucherPrintModal(null)}
+        />
+      )}
     </div>
   );
 };

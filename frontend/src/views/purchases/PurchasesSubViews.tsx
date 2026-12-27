@@ -9,12 +9,14 @@ import type {
 } from '../../api/types';
 import { ProductThumbnail } from '../../components/ProductThumbnail';
 import { MoneyInput } from '../../components/MoneyInput';
+import { PrintDocumentModal } from '../../components/PrintDocumentModal';
 import { RowActions } from '../../components/RowActions';
 import { SearchCombobox } from '../../components/SearchCombobox';
 import { DocumentStatusFilter, matchesDocumentStatusFilter } from '../../components/DocumentStatusFilter';
 import { TableToolbarActions } from '../../components/TableToolbarActions';
 import { useAuth } from '../../context/AuthContext';
 import { useI18n } from '../../i18n/I18nContext';
+import { buildVoucherPrintDocs } from '../../utils/voucherPrintRenderer';
 import { exportTableToExcel, printTableReport } from '../../utils/tableExport';
 import { formatDecimalString } from '../accounting/formatters';
 
@@ -600,6 +602,34 @@ export const SupplierPaymentsView: React.FC<PurchasesSubViewProps> = ({
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [success, setSuccess] = useState<string | null>(null);
+  const [lastPayment, setLastPayment] = useState<SupplierPaymentItem | null>(null);
+  const [printModal, setPrintModal] = useState<{ title: string; preview: string; print: string } | null>(null);
+
+  const openPaymentPrint = (p: SupplierPaymentItem) => {
+    const docs = buildVoucherPrintDocs(
+      'payment',
+      {
+        voucher_number: p.payment_number,
+        voucher_date: p.payment_date,
+        branch_name: session?.active_branch?.name || '',
+        voucher_type: t('printStudio.vouchers.types.payment'),
+        party_name: p.supplier_name,
+        invoice_number: p.invoice_number || '',
+        cashbox_name: t('treasury.defaultCashboxLabel'),
+        payment_method: t('printStudio.payCash'),
+        amount: p.amount,
+        currency: p.currency,
+        description: p.notes || '',
+      },
+      session?.active_company?.name ?? t('brand.name'),
+      dir
+    );
+    setPrintModal({
+      title: `${t('printStudio.vouchers.types.payment')} — ${p.payment_number}`,
+      preview: docs.preview,
+      print: docs.print,
+    });
+  };
 
   const loadData = useCallback(async () => {
     setLoading(true);
@@ -652,7 +682,7 @@ export const SupplierPaymentsView: React.FC<PurchasesSubViewProps> = ({
     setError(null);
     setSuccess(null);
     try {
-      await apiRequest('/api/v1/purchases/payments/', {
+      const created = await apiRequest<SupplierPaymentItem>('/api/v1/purchases/payments/', {
         method: 'POST',
         body: JSON.stringify({
           invoice_id: invoiceId || null,
@@ -661,6 +691,7 @@ export const SupplierPaymentsView: React.FC<PurchasesSubViewProps> = ({
           notes: notes.trim(),
         }),
       });
+      setLastPayment(created || null);
       setSuccess(t('purchases.payments.success'));
       setInvoiceId('');
       setAmount('');
@@ -726,7 +757,26 @@ export const SupplierPaymentsView: React.FC<PurchasesSubViewProps> = ({
       </div>
 
       {error && <div className="alert alert-error" style={{ marginBottom: 14 }}>{error}</div>}
-      {success && <div className="alert alert-success" style={{ marginBottom: 14 }}>{success}</div>}
+      {success && (
+        <div
+          className="alert alert-success"
+          style={{ marginBottom: 14, display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}
+        >
+          <span>{success}</span>
+          {lastPayment && (
+            <button
+              type="button"
+              className="btn-ref-teal"
+              style={{ padding: '5px 12px', fontSize: 12.5 }}
+              onClick={() => openPaymentPrint(lastPayment)}
+              data-testid="supplier-payment-post-save-print-btn"
+            >
+              <Printer size={14} />
+              <span>{t('printStudio.vouchers.printVoucherBtn')} ({lastPayment.payment_number})</span>
+            </button>
+          )}
+        </div>
+      )}
 
       {canPay && (
         <form className="ref-card ref-card-pad" style={{ marginBottom: 18 }} onSubmit={(e) => void handleSubmit(e)}>
@@ -893,17 +943,10 @@ export const SupplierPaymentsView: React.FC<PurchasesSubViewProps> = ({
                           },
                           {
                             key: 'print',
-                            label: t('tableActions.printPdf'),
+                            label: t('printStudio.vouchers.printVoucherBtn'),
                             icon: <Printer size={14} />,
                             tone: 'blue',
-                            onClick: () =>
-                              printTableReport(
-                                `${t('purchases.payments.title')} ${p.payment_number}`,
-                                session?.active_company?.name ?? t('brand.name'),
-                                [t('purchases.payments.number'), t('purchases.invoices.date'), t('purchases.invoices.supplier'), t('purchases.payments.amount')],
-                                [[p.payment_number, p.payment_date, p.supplier_name, `${formatDecimalString(p.amount, true)} ${p.currency}`]],
-                                dir
-                              ),
+                            onClick: () => openPaymentPrint(p),
                           },
                           {
                             key: 'whatsapp',
@@ -956,7 +999,7 @@ export const SupplierPaymentsView: React.FC<PurchasesSubViewProps> = ({
                     actions={[
                       { key: 'view', label: t('tableActions.view'), icon: <Eye size={14} />, tone: 'navy', hidden: !p.invoice_id, onClick: () => p.invoice_id && onOpenInvoice?.(p.invoice_id, p.invoice_number ?? p.payment_number) },
                       { key: 'je', label: t('tableActions.openJournal'), icon: <BookOpen size={14} />, tone: 'teal', hidden: !p.journal_entry_id, onClick: () => p.journal_entry_id && onOpenJournalEntry?.(p.journal_entry_id, p.journal_entry_number ?? undefined) },
-                      { key: 'print', label: t('tableActions.printPdf'), icon: <Printer size={14} />, tone: 'blue', onClick: () => printTableReport(`${t('purchases.payments.title')} ${p.payment_number}`, session?.active_company?.name ?? t('brand.name'), [t('purchases.payments.number'), t('purchases.invoices.date'), t('purchases.invoices.supplier'), t('purchases.payments.amount')], [[p.payment_number, p.payment_date, p.supplier_name, `${formatDecimalString(p.amount, true)} ${p.currency}`]], dir) },
+                      { key: 'print', label: t('printStudio.vouchers.printVoucherBtn'), icon: <Printer size={14} />, tone: 'blue', onClick: () => openPaymentPrint(p) },
                     ]}
                   />
                 </div>
@@ -965,6 +1008,15 @@ export const SupplierPaymentsView: React.FC<PurchasesSubViewProps> = ({
           })()}
         </div>
       </div>
+      {printModal && (
+        <PrintDocumentModal
+          title={printModal.title}
+          previewHtml={printModal.preview}
+          printHtml={printModal.print}
+          mode="A5_LANDSCAPE"
+          onClose={() => setPrintModal(null)}
+        />
+      )}
     </div>
   );
 };

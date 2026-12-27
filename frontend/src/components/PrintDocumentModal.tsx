@@ -6,7 +6,7 @@ interface PrintDocumentModalProps {
   title: string;
   previewHtml: string;
   printHtml?: string;
-  mode?: 'A4' | 'THERMAL';
+  mode?: 'A4' | 'A5_LANDSCAPE' | 'THERMAL';
   onClose: () => void;
 }
 
@@ -39,7 +39,11 @@ export const PrintDocumentModal: React.FC<PrintDocumentModalProps> = ({
     const win = window.open(
       '',
       '_blank',
-      mode === 'THERMAL' ? 'width=420,height=680' : 'width=980,height=760'
+      mode === 'THERMAL'
+        ? 'width=420,height=680'
+        : mode === 'A5_LANDSCAPE'
+        ? 'width=940,height=640'
+        : 'width=980,height=760'
     );
     if (win) {
       win.document.open();
@@ -61,7 +65,13 @@ export const PrintDocumentModal: React.FC<PrintDocumentModalProps> = ({
       data-testid="unified-print-modal"
     >
       <div
-        className={`ledar-modal-shell ${mode === 'THERMAL' ? 'ledar-modal-thermal' : 'ledar-modal-print-a4'}`}
+        className={`ledar-modal-shell ${
+          mode === 'THERMAL'
+            ? 'ledar-modal-thermal'
+            : mode === 'A5_LANDSCAPE'
+            ? 'ledar-modal-print-a5-landscape'
+            : 'ledar-modal-print-a4'
+        }`}
       >
         <div className="ledar-modal-header">
           <div className="ledar-modal-title-wrap">
@@ -71,7 +81,11 @@ export const PrintDocumentModal: React.FC<PrintDocumentModalProps> = ({
             <div>
               <h3 className="ledar-modal-title">{title}</h3>
               <p className="ledar-modal-sub">
-                {mode === 'THERMAL' ? '80mm Thermal' : 'A4 / PDF'}
+                {mode === 'THERMAL'
+                  ? '80mm Thermal'
+                  : mode === 'A5_LANDSCAPE'
+                  ? t('printStudio.a5LandscapePdf')
+                  : 'A4 / PDF'}
               </p>
             </div>
           </div>
@@ -102,7 +116,7 @@ export const PrintDocumentModal: React.FC<PrintDocumentModalProps> = ({
             srcDoc={previewHtml}
             style={{
               width: '100%',
-              height: mode === 'THERMAL' ? '560px' : '74vh',
+              height: mode === 'THERMAL' ? '560px' : mode === 'A5_LANDSCAPE' ? 'min(540px, 68vh)' : '74vh',
               border: '1px solid #cbd5e1',
               borderRadius: 10,
               background: '#ffffff',

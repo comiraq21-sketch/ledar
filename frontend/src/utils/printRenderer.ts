@@ -7,6 +7,11 @@ import {
   inspectTablePlaceholderContext,
   renderExternalTemplate,
 } from './externalPrintTemplates';
+import {
+  DEFAULT_VOUCHER_PRINT_SETTINGS,
+  mergeVoucherPrintSettings,
+  type VoucherPrintSettingsMap,
+} from './voucherPrintTypes';
 
 export type PrintFontFamily = 'arabic' | 'cairo' | 'system' | 'mono';
 export type PrintTextAlign = 'start' | 'center' | 'end';
@@ -85,6 +90,7 @@ export interface PrintSettingsBundle {
   invoice: InvoicePrintConfig;
   thermal: ThermalPrintConfig;
   report: ReportPrintConfig;
+  vouchers?: VoucherPrintSettingsMap;
 }
 
 export interface CompanyPrintProfile {
@@ -252,6 +258,7 @@ export const DEFAULT_PRINT_SETTINGS: PrintSettingsBundle = {
     external_template_name: '',
     external_template_html: '',
   },
+  vouchers: DEFAULT_VOUCHER_PRINT_SETTINGS,
 };
 
 function stripNullish<T extends object>(obj?: Partial<T> | null): Partial<T> {
@@ -306,7 +313,9 @@ export function mergePrintSettings(
   if (!rep.primary_color) rep.primary_color = DEFAULT_PRINT_SETTINGS.report.primary_color;
   if (!rep.accent_color) rep.accent_color = DEFAULT_PRINT_SETTINGS.report.accent_color;
 
-  return { invoice: inv, thermal, report: rep };
+  const vouchers = mergeVoucherPrintSettings(companyPs.vouchers, override?.vouchers);
+
+  return { invoice: inv, thermal, report: rep, vouchers };
 }
 
 export function syncCompanyPrintCache(company?: CompanyPrintProfile | null): void {

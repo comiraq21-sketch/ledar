@@ -13,6 +13,7 @@ import { ConfirmActionDialog, type ConfirmActionConfig } from '../../components/
 import { DateField } from '../../components/DateField';
 import { DocumentStatusFilter } from '../../components/DocumentStatusFilter';
 import { MoneyInput } from '../../components/MoneyInput';
+import { PrintDocumentModal } from '../../components/PrintDocumentModal';
 import { RowActions } from '../../components/RowActions';
 import { SearchCombobox } from '../../components/SearchCombobox';
 import { TableToolbarActions } from '../../components/TableToolbarActions';
@@ -23,6 +24,7 @@ import {
   getStoredPrintSettings,
   renderThermalVoucherDocument,
 } from '../../utils/printRenderer';
+import { buildVoucherPrintDocs } from '../../utils/voucherPrintRenderer';
 import { exportTableToExcel, printTableReport } from '../../utils/tableExport';
 import { formatDecimalString } from '../accounting/formatters';
 
@@ -69,6 +71,8 @@ export const TreasuryVouchersView: React.FC<TreasuryVouchersViewProps> = ({
   const [description, setDescription] = useState('');
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [lastPostedVoucher, setLastPostedVoucher] = useState<TreasuryVoucherItem | null>(null);
+  const [printModal, setPrintModal] = useState<{ title: string; preview: string; print: string } | null>(null);
   const [confirmCfg, setConfirmCfg] = useState<ConfirmActionConfig | null>(null);
 
   const loadAll = useCallback(async () => {
@@ -144,7 +148,7 @@ export const TreasuryVouchersView: React.FC<TreasuryVouchersViewProps> = ({
     setSubmitting(true);
     setError(null);
     try {
-      await apiRequest('/api/v1/treasury/vouchers/', {
+      const created = await apiRequest<TreasuryVoucherItem>('/api/v1/treasury/vouchers/', {
         method: 'POST',
         body: {
           voucher_type: mode,
@@ -158,6 +162,7 @@ export const TreasuryVouchersView: React.FC<TreasuryVouchersViewProps> = ({
           description: description.trim(),
         },
       });
+      setLastPostedVoucher(created || null);
       setAmount('');
       setInvoiceId('');
       setDescription('');
@@ -208,6 +213,35 @@ export const TreasuryVouchersView: React.FC<TreasuryVouchersViewProps> = ({
     ]);
     if (out === 'excel') exportTableToExcel(`ledar-${mode.toLowerCase()}s.csv`, headers, rows);
     else printTableReport(title, session?.active_company?.name ?? t('brand.name'), headers, rows, dir);
+  };
+
+  const openVoucherPrint = (v: TreasuryVoucherItem) => {
+    const voucherKey = mode === 'RECEIPT' ? 'receipt' : 'payment';
+    const accObj = accounts.find((a) => a.id === v.cash_account_id);
+    const payMethod = accObj?.kind === 'BANK' ? t('printStudio.vouchers.bankMethod') : t('printStudio.payCash');
+    const docs = buildVoucherPrintDocs(
+      voucherKey,
+      {
+        voucher_number: v.voucher_number,
+        voucher_date: v.voucher_date,
+        branch_name: v.branch_name,
+        voucher_type: mode === 'RECEIPT' ? t('printStudio.vouchers.types.receipt') : mode === 'EXPENSE' ? t('treasury.expensesTitle') : t('printStudio.vouchers.types.payment'),
+        party_name: mode === 'EXPENSE' ? (v.expense_category_name || '') : (v.contact_name || ''),
+        cashbox_name: v.cash_account_name,
+        payment_method: payMethod,
+        invoice_number: v.sales_invoice_number || v.purchase_invoice_number || '',
+        amount: v.amount,
+        currency: v.currency,
+        description: v.description || '',
+      },
+      session?.active_company?.name ?? t('brand.name'),
+      dir
+    );
+    setPrintModal({
+      title: `${title} — ${v.voucher_number}`,
+      preview: docs.preview,
+      print: docs.print,
+    });
   };
 
   const printVoucherThermal = (v: TreasuryVoucherItem) => {
@@ -300,6 +334,25 @@ export const TreasuryVouchersView: React.FC<TreasuryVouchersViewProps> = ({
       </div>
 
       {error && <div className="alert alert-error" style={{ marginBottom: 14 }}>{error}</div>}
+      {lastPostedVoucher && (
+        <div
+          className="alert alert-success"
+          style={{ marginBottom: 14, display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}
+          data-testid="treasury-voucher-post-save-banner"
+        >
+          <span>{t('printStudio.vouchers.savedVoucherNotice', { num: lastPostedVoucher.voucher_number })}</span>
+          <button
+            type="button"
+            className="btn-ref-teal"
+            style={{ padding: '5px 12px', fontSize: 12.5 }}
+            onClick={() => openVoucherPrint(lastPostedVoucher)}
+            data-testid="treasury-voucher-post-save-print-btn"
+          >
+            <Printer size={14} />
+            <span>{t('printStudio.vouchers.printVoucherBtn')}</span>
+          </button>
+        </div>
+      )}
       {balanceGuardError && (
         <div className="alert alert-error" style={{ marginBottom: 14 }} data-testid="treasury-balance-error">
           {balanceGuardError}
@@ -507,18 +560,10 @@ export const TreasuryVouchersView: React.FC<TreasuryVouchersViewProps> = ({
                           },
                           {
                             key: 'print',
-                            label: t('tableActions.printA4'),
+                            label: t('printStudio.vouchers.printVoucherBtn'),
                             icon: <Printer size={14} />,
                             tone: 'blue',
-                            onClick: () =>
-                              printTableReport(
-                                `${title} ${v.voucher_number}`,
-                                session?.active_company?.name ?? t('brand.name'),
-                                [t('treasury.voucherNumber'), t('treasury.voucherDate'), t('treasury.cashAccount'), t('treasury.amount'), t('treasury.description')],
-                                [[v.voucher_number, v.voucher_date, v.cash_account_name, `${formatDecimalString(v.amount, true)} ${v.currency}`, v.description || '—']],
-                                dir,
-                                { statusBadge: t(`treasury.statuses.${v.status}`) }
-                              ),
+                            onClick: () => openVoucherPrint(v),
                           },
                           {
                             key: 'whatsapp',
@@ -595,7 +640,7 @@ export const TreasuryVouchersView: React.FC<TreasuryVouchersViewProps> = ({
                     actions={[
                       { key: 'je', label: t('tableActions.openJournal'), icon: <BookOpen size={14} />, tone: 'teal', hidden: !v.journal_entry_id, onClick: () => v.journal_entry_id && onOpenJournalEntry?.(v.journal_entry_id, v.journal_entry_number ?? undefined) },
                       { key: 'print-thermal', label: t('sales.invoices.printThermal'), icon: <Printer size={14} />, tone: 'teal', onClick: () => printVoucherThermal(v) },
-                      { key: 'print', label: t('tableActions.printA4'), icon: <Printer size={14} />, tone: 'blue', onClick: () => printTableReport(`${title} ${v.voucher_number}`, session?.active_company?.name ?? t('brand.name'), [t('treasury.voucherNumber'), t('treasury.voucherDate'), t('treasury.cashAccount'), t('treasury.amount'), t('treasury.description')], [[v.voucher_number, v.voucher_date, v.cash_account_name, `${formatDecimalString(v.amount, true)} ${v.currency}`, v.description || '—']], dir, { statusBadge: t(`treasury.statuses.${v.status}`) }) },
+                      { key: 'print', label: t('printStudio.vouchers.printVoucherBtn'), icon: <Printer size={14} />, tone: 'blue', onClick: () => openVoucherPrint(v) },
                       { key: 'whatsapp', label: t('tableActions.whatsapp'), icon: <MessageCircle size={14} />, tone: 'green', onClick: () => shareWhatsApp(v) },
                     ]}
                   />
@@ -607,6 +652,15 @@ export const TreasuryVouchersView: React.FC<TreasuryVouchersViewProps> = ({
       </div>
 
       <ConfirmActionDialog config={confirmCfg} onClose={() => setConfirmCfg(null)} />
+      {printModal && (
+        <PrintDocumentModal
+          title={printModal.title}
+          previewHtml={printModal.preview}
+          printHtml={printModal.print}
+          mode="A5_LANDSCAPE"
+          onClose={() => setPrintModal(null)}
+        />
+      )}
     </div>
   );
 };

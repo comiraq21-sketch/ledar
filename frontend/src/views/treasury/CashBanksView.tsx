@@ -1,14 +1,16 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { ArrowLeftRight, Building2, Coins, ExternalLink, Landmark, Plus, Printer, Vault, X } from 'lucide-react';
 import { ApiError, apiRequest } from '../../api/client';
-import type { CashBankAccountItem, CashBankStatementResponse } from '../../api/types';
+import type { CashBankAccountItem, CashBankStatementResponse, TreasuryVoucherItem } from '../../api/types';
 import { DateField } from '../../components/DateField';
 import { MoneyInput } from '../../components/MoneyInput';
+import { PrintDocumentModal } from '../../components/PrintDocumentModal';
 import { RowActions } from '../../components/RowActions';
 import { SearchCombobox } from '../../components/SearchCombobox';
 import { TableToolbarActions } from '../../components/TableToolbarActions';
 import { useAuth } from '../../context/AuthContext';
 import { useI18n } from '../../i18n/I18nContext';
+import { buildVoucherPrintDocs, type VoucherDesignKey } from '../../utils/voucherPrintRenderer';
 import { exportTableToExcel, printTableReport } from '../../utils/tableExport';
 import { formatDecimalString } from '../accounting/formatters';
 
@@ -44,7 +46,10 @@ export const CashBanksView: React.FC<CashBanksViewProps> = ({ kind, onOpenJourna
   const [newAccNum, setNewAccNum] = useState('');
   const [newCurrency, setNewCurrency] = useState<'IQD' | 'USD'>('IQD');
 
-  // Transfer Modal
+  // Transfer Modal & Transfers History
+  const [transfers, setTransfers] = useState<TreasuryVoucherItem[]>([]);
+  const [lastTransfer, setLastTransfer] = useState<TreasuryVoucherItem | null>(null);
+  const [printModal, setPrintModal] = useState<{ title: string; preview: string; print: string } | null>(null);
   const [transferOpen, setTransferOpen] = useState(false);
   const [srcId, setSrcId] = useState('');
   const [dstId, setDstId] = useState('');
@@ -57,12 +62,14 @@ export const CashBanksView: React.FC<CashBanksViewProps> = ({ kind, onOpenJourna
     setLoading(true);
     setError(null);
     try {
-      const [filtered, all] = await Promise.all([
+      const [filtered, all, trRes] = await Promise.all([
         apiRequest<AccountsListResponse>(`/api/v1/treasury/accounts/?kind=${kind}`),
         apiRequest<AccountsListResponse>('/api/v1/treasury/accounts/'),
+        apiRequest<{ vouchers: TreasuryVoucherItem[] }>('/api/v1/treasury/vouchers/?voucher_type=TRANSFER').catch(() => ({ vouchers: [] })),
       ]);
       setData(filtered);
       setAllAccounts(all.accounts);
+      setTransfers(trRes.vouchers ?? []);
       if (!selectedAccountId && filtered.accounts.length > 0) {
         setSelectedAccountId(filtered.accounts[0].id);
       }
@@ -142,7 +149,7 @@ export const CashBanksView: React.FC<CashBanksViewProps> = ({ kind, onOpenJourna
     setSaving(true);
     setModalError(null);
     try {
-      await apiRequest('/api/v1/treasury/vouchers/', {
+      const created = await apiRequest<TreasuryVoucherItem>('/api/v1/treasury/vouchers/', {
         method: 'POST',
         body: {
           voucher_type: 'TRANSFER',
@@ -155,6 +162,7 @@ export const CashBanksView: React.FC<CashBanksViewProps> = ({ kind, onOpenJourna
       setTransferOpen(false);
       setTransferAmount('');
       setTransferDesc('');
+      setLastTransfer(created || null);
       await loadAccounts();
       await loadStatement();
     } catch (err) {
@@ -162,6 +170,84 @@ export const CashBanksView: React.FC<CashBanksViewProps> = ({ kind, onOpenJourna
     } finally {
       setSaving(false);
     }
+  };
+
+  const openTransferVoucherPrint = (tr: TreasuryVoucherItem) => {
+    const docs = buildVoucherPrintDocs(
+      'cash_transfer',
+      {
+        voucher_number: tr.voucher_number,
+        voucher_date: tr.voucher_date,
+        branch_name: tr.branch_name,
+        voucher_type: t('printStudio.vouchers.types.cash_transfer'),
+        from_cashbox: tr.cash_account_name,
+        to_cashbox: tr.destination_cash_account_name || '',
+        transfer_method: t('printStudio.vouchers.directTransferMethod'),
+        transfer_reference: tr.journal_entry_number || '',
+        amount: tr.amount,
+        currency: tr.currency,
+        description: tr.description || '',
+      },
+      session?.active_company?.name ?? t('brand.name'),
+      dir
+    );
+    setPrintModal({
+      title: `${t('printStudio.vouchers.types.cash_transfer')} — ${tr.voucher_number}`,
+      preview: docs.preview,
+      print: docs.print,
+    });
+  };
+
+  const detectStatementVoucherKey = (docType: string, docNumber: string): VoucherDesignKey | null => {
+    const up = (docNumber || '').toUpperCase();
+    const dt = (docType || '').toUpperCase();
+    if (up.startsWith('TR-') || dt.includes('TRANSFER')) return 'cash_transfer';
+    if (up.startsWith('EX-') || dt.includes('EXCHANGE')) return 'currency_exchange';
+    if (up.startsWith('SA-') || up.startsWith('SC-') || up.startsWith('PA-') || up.startsWith('PC-') || dt.includes('ALLOWANCE') || dt.includes('DISCOUNT_VOUCHER')) {
+      return 'discount_allowance';
+    }
+    if (up.startsWith('RV-') || up.startsWith('RCV-') || dt.includes('RECEIPT')) return 'receipt';
+    if (up.startsWith('PV-') || up.startsWith('PAY-') || up.startsWith('EXP-') || dt.includes('PAYMENT') || dt.includes('EXPENSE')) return 'payment';
+    return null;
+  };
+
+  const openStatementVoucherPrint = (l: CashBankStatementResponse['lines'][number]) => {
+    if (!statement) return;
+    const vKey = detectStatementVoucherKey(l.doc_type, l.doc_number);
+    if (!vKey) {
+      handleExportStatement('print');
+      return;
+    }
+    if (vKey === 'cash_transfer') {
+      const matched = transfers.find((tr) => tr.voucher_number === l.doc_number);
+      if (matched) {
+        openTransferVoucherPrint(matched);
+        return;
+      }
+    }
+    const amt = Number(l.debit) > 0 ? l.debit : l.credit;
+    const docs = buildVoucherPrintDocs(
+      vKey,
+      {
+        voucher_number: l.doc_number,
+        voucher_date: l.date,
+        branch_name: statement.account.branch_name,
+        cashbox_name: statement.account.name,
+        from_cashbox: vKey === 'cash_transfer' && Number(l.credit) > 0 ? statement.account.name : '',
+        to_cashbox: vKey === 'cash_transfer' && Number(l.debit) > 0 ? statement.account.name : '',
+        payment_method: statement.account.kind === 'BANK' ? t('printStudio.vouchers.bankMethod') : t('printStudio.payCash'),
+        amount: amt,
+        currency: statement.account.currency,
+        description: l.description || '',
+      },
+      session?.active_company?.name ?? t('brand.name'),
+      dir
+    );
+    setPrintModal({
+      title: `${t(`printStudio.vouchers.types.${vKey}`)} — ${l.doc_number}`,
+      preview: docs.preview,
+      print: docs.print,
+    });
   };
 
   const accounts = data?.accounts ?? [];
@@ -245,6 +331,25 @@ export const CashBanksView: React.FC<CashBanksViewProps> = ({ kind, onOpenJourna
       </div>
 
       {error && <div className="alert alert-error" style={{ marginBottom: 14 }}>{error}</div>}
+      {lastTransfer && (
+        <div
+          className="alert alert-success"
+          style={{ marginBottom: 14, display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}
+          data-testid="transfer-post-save-banner"
+        >
+          <span>{t('printStudio.vouchers.savedVoucherNotice', { num: lastTransfer.voucher_number })}</span>
+          <button
+            type="button"
+            className="btn-ref-teal"
+            style={{ padding: '5px 12px', fontSize: 12.5 }}
+            onClick={() => openTransferVoucherPrint(lastTransfer)}
+            data-testid="transfer-post-save-print-btn"
+          >
+            <Printer size={14} />
+            <span>{t('printStudio.vouchers.printVoucherBtn')}</span>
+          </button>
+        </div>
+      )}
 
       {/* Account Balance Cards */}
       <div className="kpi-grid-4">
@@ -365,6 +470,14 @@ export const CashBanksView: React.FC<CashBanksViewProps> = ({ kind, onOpenJourna
                               onClick: () => onOpenJournalEntry?.(l.doc_id, l.entry_number),
                             },
                             {
+                              key: 'print-voucher',
+                              label: t('printStudio.vouchers.printVoucherBtn'),
+                              icon: <Printer size={14} />,
+                              tone: 'teal',
+                              hidden: !detectStatementVoucherKey(l.doc_type, l.doc_number),
+                              onClick: () => openStatementVoucherPrint(l),
+                            },
+                            {
                               key: 'print',
                               label: t('tableActions.printPdf'),
                               icon: <Printer size={14} />,
@@ -412,6 +525,91 @@ export const CashBanksView: React.FC<CashBanksViewProps> = ({ kind, onOpenJourna
                 </div>
               ))
             )}
+          </div>
+        </div>
+      )}
+
+      {/* Posted Transfers List with direct A5 Transfer Voucher Print */}
+      {transfers.length > 0 && (
+        <div className="ref-card" style={{ marginTop: 18 }} data-testid="treasury-transfers-history">
+          <div style={{ padding: '14px 18px', borderBottom: '1px solid #eef2f6', display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
+            <strong style={{ color: '#0b2142', fontSize: 15 }}>{t('printStudio.vouchers.types.cash_transfer')}</strong>
+            <span className="pill-badge pill-teal" dir="ltr">{transfers.length}</span>
+          </div>
+          <div className="table-wrap desktop-table-only" style={{ marginTop: 0 }}>
+            <table className="navy-table">
+              <thead>
+                <tr>
+                  <th>{t('treasury.voucherNumber')}</th>
+                  <th>{t('treasury.voucherDate')}</th>
+                  <th>{t('treasury.sourceAccount')}</th>
+                  <th>{t('treasury.destAccount')}</th>
+                  <th>{t('treasury.amount')}</th>
+                  <th>{t('treasury.description')}</th>
+                  <th className="col-actions">{t('tableActions.column')}</th>
+                </tr>
+              </thead>
+              <tbody>
+                {transfers.map((tr) => (
+                  <tr key={tr.id}>
+                    <td><span className="pill-doc" dir="ltr">{tr.voucher_number}</span></td>
+                    <td dir="ltr">{tr.voucher_date}</td>
+                    <td>{tr.cash_account_name}</td>
+                    <td>{tr.destination_cash_account_name || '—'}</td>
+                    <td dir="ltr" className="num-cell" style={{ fontWeight: 800, color: '#0b2142' }}>
+                      {formatDecimalString(tr.amount, true)} {tr.currency}
+                    </td>
+                    <td>{tr.description || '—'}</td>
+                    <td className="col-actions">
+                      <RowActions
+                        rowTestId={`transfer-${tr.voucher_number}`}
+                        actions={[
+                          {
+                            key: 'print',
+                            label: t('printStudio.vouchers.printVoucherBtn'),
+                            icon: <Printer size={14} />,
+                            tone: 'blue',
+                            onClick: () => openTransferVoucherPrint(tr),
+                          },
+                          {
+                            key: 'je',
+                            label: t('tableActions.openJournal'),
+                            icon: <ExternalLink size={14} />,
+                            tone: 'navy',
+                            hidden: !tr.journal_entry_id,
+                            onClick: () => tr.journal_entry_id && onOpenJournalEntry?.(tr.journal_entry_id, tr.journal_entry_number ?? undefined),
+                          },
+                        ]}
+                      />
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+          <div className="mobile-cards-list">
+            {transfers.map((tr) => (
+              <div key={`mob-tr-${tr.id}`} className="mobile-data-card">
+                <div className="mobile-card-top">
+                  <span className="pill-doc" dir="ltr">{tr.voucher_number}</span>
+                  <strong dir="ltr">{formatDecimalString(tr.amount, true)} {tr.currency}</strong>
+                </div>
+                <div style={{ fontSize: 13, fontWeight: 700, color: '#0b2142', marginTop: 4 }}>
+                  {tr.cash_account_name} → {tr.destination_cash_account_name || '—'}
+                </div>
+                <div style={{ display: 'flex', justifyContent: 'flex-end', marginTop: 8 }}>
+                  <button
+                    type="button"
+                    className="btn-ref-outline"
+                    style={{ padding: '6px 12px', fontSize: 12.5 }}
+                    onClick={() => openTransferVoucherPrint(tr)}
+                  >
+                    <Printer size={14} />
+                    <span>{t('printStudio.vouchers.printVoucherBtn')}</span>
+                  </button>
+                </div>
+              </div>
+            ))}
           </div>
         </div>
       )}
@@ -529,6 +727,16 @@ export const CashBanksView: React.FC<CashBanksViewProps> = ({ kind, onOpenJourna
             </form>
           </div>
         </div>
+      )}
+
+      {printModal && (
+        <PrintDocumentModal
+          title={printModal.title}
+          previewHtml={printModal.preview}
+          printHtml={printModal.print}
+          mode="A5_LANDSCAPE"
+          onClose={() => setPrintModal(null)}
+        />
       )}
     </div>
   );

@@ -13,8 +13,10 @@ import {
 } from 'lucide-react';
 import { ApiError, apiRequest } from '../../api/client';
 import type { SalesInvoiceItem } from '../../api/types';
+import { PrintDocumentModal } from '../../components/PrintDocumentModal';
 import { useAuth } from '../../context/AuthContext';
 import { useI18n } from '../../i18n/I18nContext';
+import { buildVoucherPrintDocs } from '../../utils/voucherPrintRenderer';
 import { formatDecimalString } from '../accounting/formatters';
 import { PrintInvoiceModal } from './PrintInvoiceModal';
 
@@ -29,7 +31,7 @@ export const SalesInvoiceDetailView: React.FC<SalesInvoiceDetailViewProps> = ({
   onBack,
   onOpenJournalEntry,
 }) => {
-  const { t } = useI18n();
+  const { t, dir } = useI18n();
   const { session, hasPermission } = useAuth();
   const canViewPrices = hasPermission('sales.view_prices');
   const canCancel = hasPermission('sales.return_cancel');
@@ -40,6 +42,7 @@ export const SalesInvoiceDetailView: React.FC<SalesInvoiceDetailViewProps> = ({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [printMode, setPrintMode] = useState<'A4' | 'THERMAL' | null>(null);
+  const [voucherPrintModal, setVoucherPrintModal] = useState<{ title: string; preview: string; print: string } | null>(null);
 
   const loadInvoice = useCallback(async () => {
     setLoading(true);
@@ -316,6 +319,7 @@ export const SalesInvoiceDetailView: React.FC<SalesInvoiceDetailViewProps> = ({
                   <th>{t('vouchers.amount')}</th>
                   <th>{t('vouchers.reason')}</th>
                   <th>{t('vouchers.journalEntry')}</th>
+                  <th>{t('common.print')}</th>
                 </tr>
               </thead>
               <tbody>
@@ -341,6 +345,38 @@ export const SalesInvoiceDetailView: React.FC<SalesInvoiceDetailViewProps> = ({
                       ) : (
                         av.journal_entry_number || '—'
                       )}
+                    </td>
+                    <td>
+                      <button
+                        type="button"
+                        className="btn-ref-outline"
+                        style={{ padding: '4px 9px', fontSize: 12 }}
+                        onClick={() => {
+                          const docs = buildVoucherPrintDocs(
+                            'discount_allowance',
+                            {
+                              voucher_number: av.voucher_number,
+                              voucher_date: av.voucher_date,
+                              branch_name: invoice.branch_name,
+                              voucher_type: t(`vouchers.kinds.${av.voucher_kind}`),
+                              party_name: invoice.customer_name,
+                              invoice_number: invoice.invoice_number,
+                              amount: av.amount,
+                              currency: av.currency,
+                              description: av.reason || '',
+                            },
+                            session?.active_company?.name ?? t('brand.name'),
+                            dir
+                          );
+                          setVoucherPrintModal({
+                            title: `${t(`vouchers.kinds.${av.voucher_kind}`)} — ${av.voucher_number}`,
+                            preview: docs.preview,
+                            print: docs.print,
+                          });
+                        }}
+                      >
+                        <Printer size={13} />
+                      </button>
                     </td>
                   </tr>
                 ))}
@@ -398,6 +434,7 @@ export const SalesInvoiceDetailView: React.FC<SalesInvoiceDetailViewProps> = ({
                     <th>{t('treasury.amount')}</th>
                     <th>{t('accounting.entry.status')}</th>
                     <th>{t('vouchers.journalEntry')}</th>
+                    <th>{t('common.print')}</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -427,6 +464,40 @@ export const SalesInvoiceDetailView: React.FC<SalesInvoiceDetailViewProps> = ({
                         ) : (
                           r.journal_entry_number || '—'
                         )}
+                      </td>
+                      <td>
+                        <button
+                          type="button"
+                          className="btn-ref-outline"
+                          style={{ padding: '4px 9px', fontSize: 12 }}
+                          onClick={() => {
+                            const docs = buildVoucherPrintDocs(
+                              'receipt',
+                              {
+                                voucher_number: r.number,
+                                voucher_date: r.date,
+                                branch_name: invoice.branch_name,
+                                voucher_type: t('printStudio.vouchers.types.receipt'),
+                                party_name: invoice.customer_name,
+                                invoice_number: invoice.invoice_number,
+                                cashbox_name: r.cash_account_name,
+                                payment_method: t('printStudio.payCash'),
+                                amount: r.amount,
+                                currency: r.currency,
+                                description: r.notes || '',
+                              },
+                              session?.active_company?.name ?? t('brand.name'),
+                              dir
+                            );
+                            setVoucherPrintModal({
+                              title: `${t('printStudio.vouchers.types.receipt')} — ${r.number}`,
+                              preview: docs.preview,
+                              print: docs.print,
+                            });
+                          }}
+                        >
+                          <Printer size={13} />
+                        </button>
                       </td>
                     </tr>
                   ))}
@@ -477,6 +548,15 @@ export const SalesInvoiceDetailView: React.FC<SalesInvoiceDetailViewProps> = ({
 
       {printMode && (
         <PrintInvoiceModal invoice={invoice} mode={printMode} onClose={() => setPrintMode(null)} />
+      )}
+      {voucherPrintModal && (
+        <PrintDocumentModal
+          title={voucherPrintModal.title}
+          previewHtml={voucherPrintModal.preview}
+          printHtml={voucherPrintModal.print}
+          mode="A5_LANDSCAPE"
+          onClose={() => setVoucherPrintModal(null)}
+        />
       )}
     </div>
   );

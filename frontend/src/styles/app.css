@@ -5464,9 +5464,65 @@ body.ledar-scroll-locked {
   max-width: 96vw;
 }
 
+.ledar-modal-print-a5-landscape {
+  width: min(920px, 96vw);
+  max-width: 96vw;
+}
+
 .ledar-modal-thermal {
   width: min(440px, 94vw);
   max-width: 94vw;
+}
+
+/* Voucher Designs Tab — 5-Voucher Selector & Responsive Studio Grid */
+.voucher-type-selector {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(175px, 1fr));
+  gap: 8px;
+}
+
+.voucher-type-pill {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  padding: 10px 12px;
+  border-radius: 10px;
+  border: 1.5px solid #e2e8f0;
+  background: #ffffff;
+  color: #111827;
+  font-size: 13px;
+  font-weight: 700;
+  cursor: pointer;
+  transition: border-color 0.15s ease, background 0.15s ease, box-shadow 0.15s ease;
+  text-align: center;
+  min-height: 44px;
+}
+
+.voucher-type-pill:hover {
+  border-color: #c99a3b;
+  background: #fffdf7;
+}
+
+.voucher-type-pill.active {
+  border-color: #c99a3b;
+  background: #fffbeb;
+  color: #0b2142;
+  box-shadow: 0 0 0 2px rgba(201, 154, 59, 0.22);
+}
+
+.voucher-studio-grid {
+  display: grid;
+  grid-template-columns: minmax(310px, 0.92fr) minmax(400px, 1.18fr);
+  gap: 18px;
+  align-items: start;
+  max-width: 100%;
+}
+
+@media (max-width: 980px) {
+  .voucher-studio-grid {
+    grid-template-columns: 1fr;
+  }
 }
 
 .ledar-modal-header {
@@ -5861,10 +5917,15 @@ body.ledar-scroll-locked {
   }
 
   .ledar-modal-print-a4,
+  .ledar-modal-print-a5-landscape,
   .ledar-modal-thermal {
     width: 100% !important;
     max-width: 100% !important;
     border-radius: 16px 16px 10px 10px !important;
+  }
+
+  .voucher-type-selector {
+    grid-template-columns: 1fr;
   }
 
   .topbar-popover {
