@@ -122,9 +122,15 @@ class Phase10AIAssistantTests(TestCase):
         self.assertEqual(alerts_2["count"], 1)
         self.assertEqual(sugg_2["count"], 1)
         self.assertEqual(sugg_2["suggestions"][0]["product_code"], "LOW-4")
-        self.assertEqual(sugg_2["suggestions"][0]["suggested_qty"], "16.00")
-        self.assertEqual(sugg_2["suggestions"][0]["estimated_total_iqd"], "192000.00")
+        self.assertEqual(sugg_2["suggestions"][0]["suggested_qty"], "6.00")
+        self.assertEqual(sugg_2["suggestions"][0]["estimated_total_iqd"], "72000.00")
         self.assertTrue(len(sugg_2["suggestions"][0]["reason"]) > 10)
+
+        # Verify sensible default_reorder_level (> 0) and anomalies checks_summary completeness
+        ai_cfg = AIAssistantService.get_ai_settings(company=self.company)
+        self.assertEqual(ai_cfg["default_reorder_level"], 5)
+        anom_res = AIAssistantService.get_anomalies(company=self.company, membership=self.owner_m)
+        self.assertEqual(len(anom_res["checks_summary"]), 10)
 
         # Single source of truth check: Report Assistant, Smart Alerts, Purchase Suggestions, and Overview ALL agree!
         inv_ans = AIAssistantService.ask_report_assistant(
@@ -134,6 +140,29 @@ class Phase10AIAssistantTests(TestCase):
         ov = AIAssistantService.get_overview(company=self.company, membership=self.owner_m)
         self.assertEqual(ov["counts"]["purchase_suggestions"], 1)
         self.assertEqual(ov["counts"]["total_alerts"], alerts_2["count"])
+
+        # OCR history deletion removes entry cleanly without touching audit trail
+        AIAssistantService.approve_or_reject_draft(
+            company=self.company,
+            membership=self.owner_m,
+            decision="REJECT",
+            source_kind="INVOICE_OCR",
+            payload={"reason": "test reject"},
+            actor=self.owner,
+            active_branch=self.br1,
+        )
+        hist_before = AIAssistantService.get_ocr_history(company=self.company, membership=self.owner_m)["drafts"]
+        self.assertTrue(len(hist_before) >= 1)
+        del_id = hist_before[0]["id"]
+        AIAssistantService.delete_ocr_history_entry(
+            company=self.company,
+            membership=self.owner_m,
+            entry_id=del_id,
+            actor=self.owner,
+            active_branch=self.br1,
+        )
+        hist_after_ids = [d["id"] for d in AIAssistantService.get_ocr_history(company=self.company, membership=self.owner_m)["drafts"]]
+        self.assertNotIn(del_id, hist_after_ids)
 
         # Settings update & server-side tool disable enforcement
         AIAssistantService.update_ai_settings(

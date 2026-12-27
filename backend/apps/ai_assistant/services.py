@@ -40,7 +40,7 @@ DEFAULT_AI_SETTINGS = {
         "anomalies": True,
         "insights": True,
     },
-    "default_reorder_level": 0,
+    "default_reorder_level": 5,
     "purchase_coverage_days": 30,
     "purchase_safety_margin_pct": 20,
     "low_cash_threshold_iqd": 500000,
@@ -244,10 +244,18 @@ class AIAssistantService:
             val = Decimal(str(p.get("total_value_iqd", "0")))
             raw_reorder = Decimal(str(p.get("reorder_level", "0")))
             effective_reorder = raw_reorder if raw_reorder > ZERO else default_reorder
-            wh_qtys = [Decimal(str(ws.get("quantity", "0"))) for ws in p.get("warehouse_stocks", [])]
 
-            status = InventoryAnalyticsService.evaluate_stock_status(qty, effective_reorder, wh_qtys)
-            is_low = status in ("LOW_STOCK", "OUT_OF_STOCK")
+            # Canonical rule: NEVER flag a product whose total stock is strictly above its reorder level.
+            if qty <= ZERO:
+                status = "OUT_OF_STOCK"
+                is_low = True
+            elif effective_reorder > ZERO and qty <= effective_reorder:
+                status = "LOW_STOCK"
+                is_low = True
+            else:
+                status = "IN_STOCK"
+                is_low = False
+
             total_qty_all += qty
             total_val_all += val
             if is_low:
@@ -799,6 +807,7 @@ class AIAssistantService:
                 "supplier_name": draft["supplier_name"],
                 "lines_count": len(draft_lines),
                 "total": draft["total_amount"],
+                "draft_snapshot": draft,
             },
             request=request,
         )
@@ -810,6 +819,12 @@ class AIAssistantService:
             raise PermissionDeniedError(message="Not allowed to view OCR history.")
         AIAssistantService.assert_plan_allowed(company=company)
 
+        deleted_ids = set()
+        if isinstance(company.print_settings, dict):
+            raw_del = company.print_settings.get("ai_deleted_ocr_ids") or []
+            if isinstance(raw_del, list):
+                deleted_ids = {str(x) for x in raw_del}
+
         logs = list(
             AuditLog.objects.for_company(company)
             .filter(
@@ -820,10 +835,12 @@ class AIAssistantService:
                 ]
             )
             .select_related("actor")
-            .order_by("-created_at")[:25]
+            .order_by("-created_at")[:30]
         )
         drafts = []
         for lg in logs:
+            if str(lg.id) in deleted_ids:
+                continue
             meta = lg.metadata if isinstance(lg.metadata, dict) else {}
             if lg.action == AuditLog.Action.AI_SUGGESTION_APPROVED:
                 st = "SAVED"
@@ -839,13 +856,45 @@ class AIAssistantService:
                     "status": st,
                     "filename": meta.get("filename") or meta.get("source_kind") or "—",
                     "supplier_name": meta.get("supplier_name") or "—",
-                    "invoice_id": lg.target_id if lg.target_type == "PurchaseInvoice" else None,
+                    "invoice_id": str(lg.target_id) if (lg.target_type == "PurchaseInvoice" and lg.target_id) else None,
                     "invoice_number": meta.get("invoice_number") or "",
                     "total": meta.get("total") or "",
                     "reason": meta.get("reason") or "",
+                    "draft_snapshot": meta.get("draft_snapshot"),
                 }
             )
         return {"drafts": drafts}
+
+    @staticmethod
+    def delete_ocr_history_entry(
+        *,
+        company: Company,
+        membership: CompanyMembership,
+        entry_id: str,
+        actor,
+        active_branch=None,
+        request=None,
+    ) -> dict:
+        if not membership_has_permission(membership, "ai.manage"):
+            raise PermissionDeniedError(message="ليست لديك صلاحية حذف مسودات قراءة الصور.")
+        AIAssistantService.assert_plan_allowed(company=company)
+        ps = dict(company.print_settings or {})
+        deleted_ids = list(ps.get("ai_deleted_ocr_ids") or [])
+        if str(entry_id) not in deleted_ids:
+            deleted_ids.append(str(entry_id))
+        ps["ai_deleted_ocr_ids"] = deleted_ids[-200:]
+        company.print_settings = ps
+        company.save(update_fields=["print_settings", "updated_at"])
+        AuditService.log(
+            action=AuditLog.Action.AI_SUGGESTION_REJECTED,
+            actor=actor,
+            company=company,
+            branch=active_branch,
+            target_type="OCRDraftHistory",
+            metadata={"deleted_entry_id": str(entry_id), "reason": "حذف مسودة من سجل قراءة الصور"},
+            request=request,
+        )
+        return {"deleted": True, "id": str(entry_id)}
 
     @staticmethod
     def approve_or_reject_draft(
@@ -1179,20 +1228,26 @@ class AIAssistantService:
         for p in inv_state["low_items"]:
             total_qty = p["qty_decimal"]
             reorder = p["effective_reorder"]
+            # Double-guard: never suggest purchasing an item whose stock is above reorder level
+            if total_qty > ZERO and (reorder <= ZERO or total_qty > reorder):
+                continue
             sold_30d = sold_map.get(p["id"], ZERO)
             daily_rate = (sold_30d / Decimal("30")).quantize(TWO_PLACES, rounding=ROUND_HALF_UP)
-            demand_target = (daily_rate * coverage_days * (Decimal("1") + safety_pct / Decimal("100"))).quantize(
-                TWO_PLACES, rounding=ROUND_HALF_UP
-            )
-            target_stock = max(reorder * Decimal("2.00"), demand_target, reorder + Decimal("5.00"))
-            suggested_qty = max(Decimal("1.00"), target_stock - total_qty).quantize(TWO_PLACES, rounding=ROUND_HALF_UP)
+            demand_target = (
+                daily_rate * coverage_days * (Decimal("1") + safety_pct / Decimal("100"))
+            ).quantize(Decimal("1"), rounding=ROUND_HALF_UP)
+            target_stock = max(demand_target, reorder, Decimal("1"))
+            raw_needed = target_stock - total_qty
+            if raw_needed <= ZERO:
+                continue
+            suggested_qty = raw_needed.quantize(TWO_PLACES, rounding=ROUND_HALF_UP)
             unit_cost = Decimal(str(p.get("last_purchase_cost_iqd") or p["average_cost_iqd"] or "0"))
             est_total = (suggested_qty * unit_cost).quantize(TWO_PLACES, rounding=ROUND_HALF_UP)
             pref_sup = pref_supplier_map.get(p["id"], "")
             reason = (
                 f"الرصيد ({total_qty:,.0f}) <= حد إعادة الطلب ({reorder:,.0f}) • "
                 f"معدل البيع: {daily_rate:,.2f}/يوم ({sold_30d:,.0f} آخر 30 يوماً) • "
-                f"لتغطية {coverage_days:,.0f} يوماً (+{safety_pct:,.0f}% أمان) والوصول إلى {target_stock:,.0f} وحدة."
+                f"تغطية {coverage_days:,.0f} يوماً (+{safety_pct:,.0f}% أمان) ← المستهدف {target_stock:,.0f} وحدة."
             )
             suggestions.append(
                 {
@@ -1434,9 +1489,77 @@ class AIAssistantService:
                     }
                 )
 
+        # 4b) Duplicate Sales & Purchase Invoices
+        dup_sales_inv = (
+            SalesInvoice.objects.for_company(company)
+            .exclude(status__in=[SalesInvoice.Status.DRAFT, SalesInvoice.Status.CANCELLED])
+            .values("customer_name", "invoice_date", "total_amount")
+            .annotate(cnt=Count("id"))
+            .filter(cnt__gt=1)
+        )
+        for dup in dup_sales_inv:
+            anomalies.append(
+                {
+                    "id": f"dupinv-s-{dup['customer_name']}-{dup['invoice_date']}-{dup['total_amount']}",
+                    "type": "DUPLICATE_INVOICE",
+                    "severity": "WARNING",
+                    "title": f"فواتير مبيعات مكررة محتملة: {dup['customer_name']}",
+                    "detail": f"تم رصد {dup['cnt']} فواتير بنفس المبلغ ({Decimal(dup['total_amount']):,.0f}) بتاريخ {dup['invoice_date']}.",
+                    "suggested_fix": "فتح قائمة فواتير المبيعات ومراجعة الفواتير المتطابقة",
+                    "target_tab": "sales.invoices",
+                    "target_label": dup["customer_name"],
+                }
+            )
+        dup_purch_inv = (
+            PurchaseInvoice.objects.for_company(company)
+            .exclude(status__in=[PurchaseInvoice.Status.DRAFT, PurchaseInvoice.Status.CANCELLED])
+            .values("supplier_name", "invoice_date", "total_amount")
+            .annotate(cnt=Count("id"))
+            .filter(cnt__gt=1)
+        )
+        for dup in dup_purch_inv:
+            anomalies.append(
+                {
+                    "id": f"dupinv-p-{dup['supplier_name']}-{dup['invoice_date']}-{dup['total_amount']}",
+                    "type": "DUPLICATE_INVOICE",
+                    "severity": "WARNING",
+                    "title": f"فواتير مشتريات مكررة محتملة: {dup['supplier_name']}",
+                    "detail": f"تم رصد {dup['cnt']} فواتير شراء بنفس المبلغ ({Decimal(dup['total_amount']):,.0f}) بتاريخ {dup['invoice_date']}.",
+                    "suggested_fix": "فتح قائمة فواتير المشتريات ومراجعة الفواتير المتطابقة",
+                    "target_tab": "purchases.invoices",
+                    "target_label": dup["supplier_name"],
+                }
+            )
+
+        all_check_types = [
+            "DUPLICATE_ENTRY",
+            "DUPLICATE_INVOICE",
+            "NEGATIVE_AMOUNT",
+            "UNBALANCED_ENTRY",
+            "UNPOSTED_MISSING_JE",
+            "NEGATIVE_STOCK",
+            "BELOW_COST_SALE",
+            "UNUSUAL_DISCOUNT",
+            "DUPLICATE_OPENING",
+            "STAGNANT_PRODUCT",
+        ]
+        type_counts = {tp: 0 for tp in all_check_types}
+        for an in anomalies:
+            tp = an.get("type", "")
+            type_counts[tp] = type_counts.get(tp, 0) + 1
+        checks_summary = [
+            {
+                "type": tp,
+                "count": type_counts[tp],
+                "status": "ISSUES" if type_counts[tp] > 0 else "CLEAN",
+            }
+            for tp in all_check_types
+        ]
+
         return {
             "count": len(anomalies),
             "anomalies": anomalies,
+            "checks_summary": checks_summary,
             "last_checked_at": now.isoformat(),
             "thresholds": {
                 "unusual_discount_pct": int(unusual_disc_pct),

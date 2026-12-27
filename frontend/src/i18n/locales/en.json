@@ -309,7 +309,8 @@
     "noResults": "No results",
     "noData": "No data available",
     "delete": "Delete",
-    "noCancelledDocs": "No cancelled documents"
+    "noCancelledDocs": "No cancelled documents",
+    "deletedSuccess": "Deleted successfully"
   },
   "accounting": {
     "subnav": {
@@ -1916,6 +1917,52 @@
     "toolsToggleTitle": "Enable / Disable AI Tools",
     "topCustomersTitle": "Top Customers by Sales",
     "topProfitableProducts": "Most Profitable Products",
-    "unusualDiscountPct": "Unusual Discount Alert (%)"
+    "unusualDiscountPct": "Unusual Discount Alert (%)",
+    "anomHistorySectionTitle": "Scan History & Dismissed Items",
+    "checksCountLabel": "checks executed",
+    "executedChecksTitle": "Executed Data Integrity Checks",
+    "noDismissedAnoms": "No dismissed anomalies yet.",
+    "ocrDraftDeleted": "OCR draft removed from history.",
+    "openDraftBtn": "Open Draft",
+    "restoreBtn": "Restore",
+    "restoredToast": "Item restored successfully",
+    "reviewDraftBtn": "Open & Review",
+    "suggestedActionBtn": "Suggested Fix",
+    "ocrStatuses": {
+      "PENDING_REVIEW": "Pending Review",
+      "PENDING_HUMAN_REVIEW": "Pending Human Review",
+      "SAVED": "Saved as Draft",
+      "REJECTED": "Rejected"
+    },
+    "sev": {
+      "ALL": "All",
+      "CRITICAL": "Critical",
+      "HIGH": "High",
+      "WARNING": "Warning",
+      "INFO": "Info"
+    },
+    "alertCats": {
+      "LOW_STOCK": "Low / Out of Stock",
+      "OVERDUE_CUSTOMER": "Overdue Debts",
+      "CREDIT_LIMIT": "Credit Limit Exceeded",
+      "LOW_CASH": "Low Cash Balance",
+      "OLD_DRAFT": "Old Drafts",
+      "SUBSCRIPTION_EXPIRING": "Subscription Expiring",
+      "BACKUP_STALE": "Stale Backup",
+      "UNUSUAL_EXPENSE": "Unusual Expense",
+      "POTENTIAL_DUPLICATE": "Potential Duplicate"
+    },
+    "anomTypes": {
+      "DUPLICATE_ENTRY": "Duplicate Entries",
+      "DUPLICATE_INVOICE": "Duplicate Invoices",
+      "NEGATIVE_AMOUNT": "Negative Amounts",
+      "UNBALANCED_ENTRY": "Unbalanced Entries",
+      "UNPOSTED_MISSING_JE": "Documents Missing Entry",
+      "NEGATIVE_STOCK": "Negative Stock",
+      "BELOW_COST_SALE": "Below-Cost Sales",
+      "UNUSUAL_DISCOUNT": "Unusual Discounts",
+      "DUPLICATE_OPENING": "Multiple Opening Entries",
+      "STAGNANT_PRODUCT": "Stagnant Products"
+    }
   }
 }

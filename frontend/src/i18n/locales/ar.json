@@ -309,7 +309,8 @@
     "noResults": "لا توجد نتائج",
     "noData": "لا توجد بيانات",
     "delete": "حذف",
-    "noCancelledDocs": "لا توجد مستندات ملغاة"
+    "noCancelledDocs": "لا توجد مستندات ملغاة",
+    "deletedSuccess": "تم الحذف بنجاح"
   },
   "accounting": {
     "subnav": {
@@ -1916,6 +1917,52 @@
     "toolsToggleTitle": "تفعيل وتعطيل الأدوات",
     "topCustomersTitle": "أكبر العملاء مبيعاً",
     "topProfitableProducts": "الأصناف الأعلى ربحية",
-    "unusualDiscountPct": "تنبيه الخصم غير المعتاد (%)"
+    "unusualDiscountPct": "تنبيه الخصم غير المعتاد (%)",
+    "anomHistorySectionTitle": "سجل الفحوصات والملاحظات المتجاهلة",
+    "checksCountLabel": "فحوصات منفّذة",
+    "executedChecksTitle": "الفحوصات المنفّذة على البيانات",
+    "noDismissedAnoms": "لا توجد ملاحظات متجاهلة حتى الآن.",
+    "ocrDraftDeleted": "تم حذف مسودة قراءة الصورة من السجل.",
+    "openDraftBtn": "فتح المسودة",
+    "restoreBtn": "استعادة",
+    "restoredToast": "تمت استعادة الملاحظة بنجاح",
+    "reviewDraftBtn": "فتح ومراجعة",
+    "suggestedActionBtn": "معالجة مقترحة",
+    "ocrStatuses": {
+      "PENDING_REVIEW": "بانتظار المراجعة",
+      "PENDING_HUMAN_REVIEW": "بانتظار المراجعة البشرية",
+      "SAVED": "محفوظة كمسودة",
+      "REJECTED": "مرفوضة"
+    },
+    "sev": {
+      "ALL": "الكل",
+      "CRITICAL": "حرج",
+      "HIGH": "مرتفع",
+      "WARNING": "تحذير",
+      "INFO": "معلومة"
+    },
+    "alertCats": {
+      "LOW_STOCK": "نقص / نفاد المخزون",
+      "OVERDUE_CUSTOMER": "ديون متأخرة",
+      "CREDIT_LIMIT": "تجاوز حد الائتمان",
+      "LOW_CASH": "انخفاض رصيد النقد",
+      "OLD_DRAFT": "مسودات قديمة",
+      "SUBSCRIPTION_EXPIRING": "قرب انتهاء الاشتراك",
+      "BACKUP_STALE": "تأخر النسخ الاحتياطي",
+      "UNUSUAL_EXPENSE": "مصروف غير معتاد",
+      "POTENTIAL_DUPLICATE": "فواتير مكررة محتملة"
+    },
+    "anomTypes": {
+      "DUPLICATE_ENTRY": "قيود مكررة",
+      "DUPLICATE_INVOICE": "فواتير مكررة",
+      "NEGATIVE_AMOUNT": "مبالغ سالبة",
+      "UNBALANCED_ENTRY": "قيود غير متوازنة",
+      "UNPOSTED_MISSING_JE": "مستندات بلا قيد",
+      "NEGATIVE_STOCK": "مخزون سالب",
+      "BELOW_COST_SALE": "بيع دون التكلفة",
+      "UNUSUAL_DISCOUNT": "خصومات غير معتادة",
+      "DUPLICATE_OPENING": "قيود افتتاحية متعددة",
+      "STAGNANT_PRODUCT": "منتجات راكدة"
+    }
   }
 }

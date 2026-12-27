@@ -383,6 +383,39 @@ export const AIAssistantView: React.FC<AIAssistantViewProps> = ({ mode, onNaviga
     setSelectedProdIds(new Set());
   };
 
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const handleReopenOcrDraft = (d: any) => {
+    if (d.draft_snapshot) {
+      setOcrDraft(d.draft_snapshot);
+    } else {
+      setOcrDraft({
+        status: 'PENDING_HUMAN_REVIEW',
+        supplier_name: d.supplier_name || 'مورد جديد (للمراجعة)',
+        supplier_invoice_number: d.invoice_number || `OCR-${d.id.slice(0, 6)}`,
+        invoice_date: (d.created_at || new Date().toISOString()).slice(0, 10),
+        currency: 'IQD',
+        lines: [],
+        total_amount: d.total || '0.00',
+        field_confidence: {},
+        review_notice: t('ai.humanInLoopNotice'),
+      });
+    }
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
+
+  const handleDeleteOcrHistory = async (entryId: string) => {
+    setOcrBusy(true);
+    try {
+      await apiRequest(`/api/v1/ai/ocr-history/${entryId}/`, { method: 'DELETE' });
+      setOcrHistory((prev) => prev.filter((item) => item.id !== entryId));
+      emitToast({ kind: 'success', title: t('common.deletedSuccess'), message: t('aiPro.ocrDraftDeleted') });
+    } catch (e) {
+      setError(e instanceof ApiError ? e.message : t('common.error'));
+    } finally {
+      setOcrBusy(false);
+    }
+  };
+
   if (statusLoading) {
     return (
       <div className="ref-card ref-card-pad" style={{ textAlign: 'center', padding: 48, color: '#64748b' }}>
@@ -1042,7 +1075,9 @@ export const AIAssistantView: React.FC<AIAssistantViewProps> = ({ mode, onNaviga
                 <h2 className="settings-pro-section-title">
                   <Eye size={16} color="#0d9488" /> {t('ai.ocrDraftTitle')}
                 </h2>
-                <span className="pill-badge pill-gold">{ocrDraft.status}</span>
+                <span className="pill-badge pill-gold">
+                  {t(`aiPro.ocrStatuses.${ocrDraft.status}`)}
+                </span>
               </div>
               <div className="settings-pro-section-body" style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 310px), 1fr))', gap: 18 }}>
                 {ocrPreviewUrl && (
@@ -1191,18 +1226,39 @@ export const AIAssistantView: React.FC<AIAssistantViewProps> = ({ mode, onNaviga
                             </span>
                           </td>
                           <td>
-                            {d.invoice_id ? (
-                              <button
-                                type="button"
-                                className="btn-ref-outline"
-                                style={{ padding: '4px 10px', fontSize: 12 }}
-                                onClick={() => onNavigateTab(`pinvoice:${d.invoice_id}`, d.invoice_number || '')}
-                              >
-                                <ExternalLink size={12} /> {d.invoice_number || t('notifCenter.openBtn')}
-                              </button>
-                            ) : (
-                              '—'
-                            )}
+                            <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', alignItems: 'center' }}>
+                              {d.invoice_id ? (
+                                <button
+                                  type="button"
+                                  className="btn-ref-outline"
+                                  style={{ padding: '4px 10px', fontSize: 12 }}
+                                  onClick={() => onNavigateTab(`pinvoice:${d.invoice_id}`, d.invoice_number || '')}
+                                >
+                                  <ExternalLink size={12} /> {d.invoice_number || t('aiPro.openDraftBtn')}
+                                </button>
+                              ) : (
+                                <button
+                                  type="button"
+                                  className="btn-ref-outline"
+                                  style={{ padding: '4px 10px', fontSize: 12 }}
+                                  onClick={() => handleReopenOcrDraft(d)}
+                                >
+                                  <Eye size={12} /> {t('aiPro.reviewDraftBtn')}
+                                </button>
+                              )}
+                              {canApprove && (
+                                <button
+                                  type="button"
+                                  className="btn-ref-outline"
+                                  style={{ padding: '4px 10px', fontSize: 12, color: '#dc2626', borderColor: '#fecaca' }}
+                                  disabled={ocrBusy}
+                                  onClick={() => void handleDeleteOcrHistory(d.id)}
+                                  data-testid={`ai-ocr-delete-${d.id}`}
+                                >
+                                  <Trash2 size={12} /> {t('common.delete')}
+                                </button>
+                              )}
+                            </div>
                           </td>
                         </tr>
                       ))}
@@ -1261,7 +1317,7 @@ export const AIAssistantView: React.FC<AIAssistantViewProps> = ({ mode, onNaviga
                 <select className="select" style={{ width: 'auto' }} value={alertCatFilter} onChange={(e) => setAlertCatFilter(e.target.value)}>
                   <option value="ALL">{t('common.all')}</option>
                   {Array.from(new Set(rawAlerts.map((a) => a.category))).map((cat) => (
-                    <option key={cat} value={cat}>{cat}</option>
+                    <option key={cat} value={cat}>{t(`aiPro.alertCats.${cat}`)}</option>
                   ))}
                 </select>
                 <label style={{ display: 'inline-flex', alignItems: 'center', gap: 6, fontSize: 12.5, fontWeight: 600 }}>
@@ -1290,10 +1346,15 @@ export const AIAssistantView: React.FC<AIAssistantViewProps> = ({ mode, onNaviga
                       data-testid={`ai-alert-${a.id}`}
                     >
                       <div>
-                        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 }}>
-                          <span className={`pill-badge ${a.severity === 'CRITICAL' ? 'pill-red' : a.severity === 'WARNING' ? 'pill-amber' : 'pill-blue'}`}>
-                            {t(`aiPro.sev.${a.severity}`)}
-                          </span>
+                        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8, gap: 6, flexWrap: 'wrap' }}>
+                          <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+                            <span className={`pill-badge ${a.severity === 'CRITICAL' ? 'pill-red' : a.severity === 'WARNING' ? 'pill-amber' : 'pill-blue'}`}>
+                              {t(`aiPro.sev.${a.severity}`)}
+                            </span>
+                            <span className="pill-badge pill-slate">
+                              {t(`aiPro.alertCats.${a.category}`)}
+                            </span>
+                          </div>
                           <AlertTriangle size={16} color={borderCol} />
                         </div>
                         <div style={{ fontWeight: 800, color: '#0b2142', marginBottom: 6, fontSize: 14.5 }}>{a.title}</div>
@@ -1503,17 +1564,37 @@ export const AIAssistantView: React.FC<AIAssistantViewProps> = ({ mode, onNaviga
       })()}
 
       {/* ================================================================ */}
-      {/* 5) ANOMALY & ERROR DETECTION — 8+ CHECKS + DISMISS WITH REASON   */}
+      {/* 5) ANOMALY & ERROR DETECTION — 10 CHECKS + MATRIX + HISTORY      */}
       {/* ================================================================ */}
       {mode === 'anomalies' && (() => {
         // eslint-disable-next-line @typescript-eslint/no-explicit-any
         const rawAnoms: any[] = listData?.anomalies ?? [];
+        const defaultCheckTypes = [
+          'DUPLICATE_ENTRY',
+          'DUPLICATE_INVOICE',
+          'NEGATIVE_AMOUNT',
+          'UNBALANCED_ENTRY',
+          'UNPOSTED_MISSING_JE',
+          'NEGATIVE_STOCK',
+          'BELOW_COST_SALE',
+          'UNUSUAL_DISCOUNT',
+          'DUPLICATE_OPENING',
+          'STAGNANT_PRODUCT',
+        ];
+        const checksSummary: Array<{ type: string; count: number; status: string }> =
+          Array.isArray(listData?.checks_summary) && listData.checks_summary.length > 0
+            ? listData.checks_summary
+            : defaultCheckTypes.map((tp) => {
+                const cnt = rawAnoms.filter((a) => a.type === tp).length;
+                return { type: tp, count: cnt, status: cnt > 0 ? 'ISSUES' : 'CLEAN' };
+              });
         const visibleAnoms = rawAnoms.filter((an) => {
           if (!showDismissedAnoms && dismissedAnoms[an.id]) return false;
           if (anomSevFilter !== 'ALL' && an.severity !== anomSevFilter) return false;
           if (anomTypeFilter !== 'ALL' && an.type !== anomTypeFilter) return false;
           return true;
         });
+        const dismissedEntries = Object.entries(dismissedAnoms);
         return (
           <>
             <div className="sales-pro-hero">
@@ -1527,6 +1608,56 @@ export const AIAssistantView: React.FC<AIAssistantViewProps> = ({ mode, onNaviga
                 </div>
               </div>
               <span className="pill-badge pill-blue" dir="ltr">{visibleAnoms.length}</span>
+            </div>
+
+            {/* Executed Checks Summary Matrix (Always visible even when count = 0) */}
+            <div className="settings-pro-section-card" data-testid="ai-anomalies-checks-matrix">
+              <div className="settings-pro-section-head">
+                <h2 className="settings-pro-section-title">
+                  <FileSearch size={16} color="#2563eb" /> {t('aiPro.executedChecksTitle')}
+                </h2>
+                <span className="pill-badge pill-slate" dir="ltr">
+                  {checksSummary.length} {t('aiPro.checksCountLabel')}
+                </span>
+              </div>
+              <div className="settings-pro-section-body">
+                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(195px, 1fr))', gap: 10 }}>
+                  {checksSummary.map((chk) => {
+                    const active = anomTypeFilter === chk.type;
+                    const hasIssues = chk.count > 0;
+                    return (
+                      <button
+                        key={chk.type}
+                        type="button"
+                        onClick={() => setAnomTypeFilter(active ? 'ALL' : chk.type)}
+                        style={{
+                          display: 'flex',
+                          justifyContent: 'space-between',
+                          alignItems: 'center',
+                          gap: 8,
+                          padding: '10px 12px',
+                          borderRadius: 10,
+                          cursor: 'pointer',
+                          textAlign: 'start',
+                          border: `1px solid ${active ? '#2563eb' : hasIssues ? '#fecaca' : '#d1fae5'}`,
+                          background: active ? '#eff6ff' : hasIssues ? '#fef2f2' : '#f0fdf4',
+                          color: '#0b2142',
+                        }}
+                        data-testid={`ai-check-chip-${chk.type}`}
+                      >
+                        <span style={{ fontSize: 12.5, fontWeight: 700 }}>{t(`aiPro.anomTypes.${chk.type}`)}</span>
+                        <span
+                          className={`pill-badge ${hasIssues ? 'pill-red' : 'pill-green'}`}
+                          dir="ltr"
+                          style={{ fontWeight: 800, minWidth: 28, justifyContent: 'center' }}
+                        >
+                          {chk.count}
+                        </span>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
             </div>
 
             <div className="settings-pro-section-card settings-pro-section-body" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
@@ -1546,8 +1677,10 @@ export const AIAssistantView: React.FC<AIAssistantViewProps> = ({ mode, onNaviga
               <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
                 <select className="select" style={{ width: 'auto' }} value={anomTypeFilter} onChange={(e) => setAnomTypeFilter(e.target.value)}>
                   <option value="ALL">{t('common.all')}</option>
-                  {Array.from(new Set(rawAnoms.map((a) => a.type))).map((tp) => (
-                    <option key={tp} value={tp}>{tp}</option>
+                  {checksSummary.map((chk) => (
+                    <option key={chk.type} value={chk.type}>
+                      {t(`aiPro.anomTypes.${chk.type}`)} ({chk.count})
+                    </option>
                   ))}
                 </select>
                 <label style={{ display: 'inline-flex', alignItems: 'center', gap: 6, fontSize: 12.5, fontWeight: 600 }}>
@@ -1579,6 +1712,9 @@ export const AIAssistantView: React.FC<AIAssistantViewProps> = ({ mode, onNaviga
                           <span className={`pill-badge ${an.severity === 'CRITICAL' ? 'pill-red' : an.severity === 'WARNING' ? 'pill-amber' : 'pill-blue'}`}>
                             {t(`aiPro.sev.${an.severity}`)}
                           </span>
+                          <span className="pill-badge pill-slate">
+                            {t(`aiPro.anomTypes.${an.type}`)}
+                          </span>
                           <strong style={{ color: '#0b2142', fontSize: 14.5 }}>{an.title}</strong>
                         </div>
                         <div style={{ fontSize: 13, color: '#475569', lineHeight: 1.6 }}>{an.detail}</div>
@@ -1602,6 +1738,21 @@ export const AIAssistantView: React.FC<AIAssistantViewProps> = ({ mode, onNaviga
                         >
                           <ExternalLink size={13} /> {t('ai.openItem')}
                         </button>
+                        <button
+                          type="button"
+                          className="btn-ref-outline"
+                          style={{ padding: '6px 10px', fontSize: 12.5, color: '#0f766e', borderColor: '#99f6e4' }}
+                          onClick={() => {
+                            emitToast({
+                              kind: 'info',
+                              title: t('aiPro.suggestedActionBtn'),
+                              message: an.suggested_fix || an.detail,
+                            });
+                            onNavigateTab(an.target_tab, an.target_label);
+                          }}
+                        >
+                          <Sparkles size={13} /> {t('aiPro.suggestedActionBtn')}
+                        </button>
                         {!dis && (
                           <button
                             type="button"
@@ -1619,6 +1770,72 @@ export const AIAssistantView: React.FC<AIAssistantViewProps> = ({ mode, onNaviga
                     </div>
                   );
                 })}
+              </div>
+            )}
+
+            {/* Visible Scan History & Dismissed Anomalies Section */}
+            {showDismissedAnoms && (
+              <div className="settings-pro-section-card" data-testid="ai-anomalies-history-section">
+                <div className="settings-pro-section-head">
+                  <h2 className="settings-pro-section-title">
+                    <History size={16} color="#0b2142" /> {t('aiPro.anomHistorySectionTitle')}
+                  </h2>
+                  <span className="pill-badge pill-slate" dir="ltr">
+                    {t('aiPro.lastCheckedLabel')}: {fmtTimeShort(lastChecked)}
+                  </span>
+                </div>
+                <div className="settings-pro-section-body">
+                  {dismissedEntries.length === 0 ? (
+                    <div className="card-subtitle" style={{ textAlign: 'center', padding: 14 }}>
+                      {t('aiPro.noDismissedAnoms')}
+                    </div>
+                  ) : (
+                    <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+                      {dismissedEntries.map(([id, info]) => {
+                        const match = rawAnoms.find((a) => a.id === id);
+                        return (
+                          <div
+                            key={id}
+                            style={{
+                              display: 'flex',
+                              justifyContent: 'space-between',
+                              alignItems: 'center',
+                              gap: 10,
+                              flexWrap: 'wrap',
+                              padding: '10px 12px',
+                              borderRadius: 10,
+                              border: '1px solid #e2e8f0',
+                              background: '#f8fafc',
+                            }}
+                          >
+                            <div>
+                              <strong style={{ color: '#0b2142', fontSize: 13.5 }}>{match?.title || id}</strong>
+                              <div style={{ fontSize: 12, color: '#b45309', marginTop: 2 }}>
+                                {t('aiPro.dismissedReasonLabel')}: {info.reason}
+                              </div>
+                              <div style={{ fontSize: 11, color: '#64748b' }} dir="ltr">{fmtTimeShort(info.at)}</div>
+                            </div>
+                            <button
+                              type="button"
+                              className="btn-ref-outline"
+                              style={{ padding: '4px 10px', fontSize: 12 }}
+                              onClick={() => {
+                                setDismissedAnoms((prev) => {
+                                  const next = { ...prev };
+                                  delete next[id];
+                                  return next;
+                                });
+                                emitToast({ kind: 'success', title: t('aiPro.restoredToast'), message: '' });
+                              }}
+                            >
+                              {t('aiPro.restoreBtn')}
+                            </button>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  )}
+                </div>
               </div>
             )}
           </>

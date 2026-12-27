@@ -110,6 +110,22 @@ class AIOcrHistoryView(APIView):
         )
 
 
+class AIOcrHistoryDeleteView(APIView):
+    permission_classes = [require_tenant_permission("ai.manage")]
+
+    def delete(self, request, entry_id):
+        return Response(
+            AIAssistantService.delete_ocr_history_entry(
+                company=request.tenant_company,
+                membership=request.tenant_membership,
+                entry_id=str(entry_id),
+                actor=request.user,
+                active_branch=request.tenant_branch,
+                request=request,
+            )
+        )
+
+
 class AIDraftDecisionView(APIView):
     permission_classes = [require_tenant_permission("ai.manage")]
 

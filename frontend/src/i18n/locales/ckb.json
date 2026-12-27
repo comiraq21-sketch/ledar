@@ -309,7 +309,8 @@
     "noResults": "هیچ ئەنجامێک نییە",
     "noData": "هیچ زانیارییەک نییە",
     "delete": "سڕینەوە",
-    "noCancelledDocs": "هیچ بەڵگەنامەیەکی هەڵوەشاوە نییە"
+    "noCancelledDocs": "هیچ بەڵگەنامەیەکی هەڵوەشاوە نییە",
+    "deletedSuccess": "بە سەرکەوتوویی سڕایەوە"
   },
   "accounting": {
     "subnav": {
@@ -1916,6 +1917,52 @@
     "toolsToggleTitle": "چالاککردن و ناچالاککردنی ئامرازەکان",
     "topCustomersTitle": "گەورەترین کڕیاران",
     "topProfitableProducts": "بەرهەمە پڕقازانجەکان",
-    "unusualDiscountPct": "ئاگادارکردنەوەی داشکاندنی نائاسایی (%)"
+    "unusualDiscountPct": "ئاگادارکردنەوەی داشکاندنی نائاسایی (%)",
+    "anomHistorySectionTitle": "تۆماری پشکنین و پشتگوێخراوەکان",
+    "checksCountLabel": "پشکنینی جێبەجێکراو",
+    "executedChecksTitle": "پشکنینە جێبەجێکراوەکان لەسەر داتاکان",
+    "noDismissedAnoms": "هیچ تێبینییەکی پشتگوێخراو نییە.",
+    "ocrDraftDeleted": "ڕەشنووسی وێنە لە تۆمار سڕایەوە.",
+    "openDraftBtn": "کردنەوەی ڕەشنووس",
+    "restoreBtn": "گەڕاندنەوە",
+    "restoredToast": "تێبینی بە سەرکەوتوویی گەڕێندرایەوە",
+    "reviewDraftBtn": "کردنەوە و پێداچوونەوە",
+    "suggestedActionBtn": "چارەسەری پێشنیارکراو",
+    "ocrStatuses": {
+      "PENDING_REVIEW": "چاوەڕوانی پێداچوونەوە",
+      "PENDING_HUMAN_REVIEW": "چاوەڕوانی پێداچوونەوەی مرۆیی",
+      "SAVED": "پاشەکەوتکرا وەک ڕەشنووس",
+      "REJECTED": "ڕەتکرایەوە"
+    },
+    "sev": {
+      "ALL": "هەموو",
+      "CRITICAL": "گرنگ",
+      "HIGH": "بەرز",
+      "WARNING": "ئاگادارکردنەوە",
+      "INFO": "زانیاری"
+    },
+    "alertCats": {
+      "LOW_STOCK": "کەمی / نەمانی کۆگا",
+      "OVERDUE_CUSTOMER": "قەرزی دواکەوتوو",
+      "CREDIT_LIMIT": "تێپەڕاندنی سنووری قەرز",
+      "LOW_CASH": "کەمی باڵانسی نەقد",
+      "OLD_DRAFT": "ڕەشنووسە کۆنەکان",
+      "SUBSCRIPTION_EXPIRING": "نزیکبوونەوەی کۆتایی بەشداربوون",
+      "BACKUP_STALE": "دواکەوتنی پاشەکەوت",
+      "UNUSUAL_EXPENSE": "خەرجی نائاسایی",
+      "POTENTIAL_DUPLICATE": "پسوڵەی دووبارەی ئەگەری"
+    },
+    "anomTypes": {
+      "DUPLICATE_ENTRY": "قەیدی دووبارە",
+      "DUPLICATE_INVOICE": "پسوڵەی دووبارە",
+      "NEGATIVE_AMOUNT": "بڕی سالب",
+      "UNBALANCED_ENTRY": "قەیدی ناتەوازن",
+      "UNPOSTED_MISSING_JE": "بەڵگەنامەی بێ قەید",
+      "NEGATIVE_STOCK": "کۆگای سالب",
+      "BELOW_COST_SALE": "فرۆشتن کەمتر لە تێچوو",
+      "UNUSUAL_DISCOUNT": "داشکاندنی نائاسایی",
+      "DUPLICATE_OPENING": "قەیدی دەستپێکی دووبارە",
+      "STAGNANT_PRODUCT": "بەرهەمی بێجووڵە"
+    }
   }
 }
