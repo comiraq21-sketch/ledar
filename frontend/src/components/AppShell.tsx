@@ -246,6 +246,13 @@ const NAV_SECTIONS: NavSection[] = [
   },
 ];
 
+function formatMobileBranchLabel(name?: string | null): string {
+  const raw = (name ?? '').trim();
+  if (!raw) return '';
+  const stripped = raw.replace(/^TEST\s*[-–—]\s*/i, '').trim();
+  return stripped || raw;
+}
+
 function getInitials(name: string): string {
   const clean = name.replace(/^TEST\s*-\s*/i, '').trim();
   if (!clean) return 'L';
@@ -1145,7 +1152,7 @@ export const AppShell: React.FC = () => {
                   )}
                   {availableBranches.map((b) => (
                     <option key={b.id} value={b.id}>
-                      {b.name}
+                      {isMobile ? formatMobileBranchLabel(b.name) : b.name}
                     </option>
                   ))}
                 </select>
@@ -1155,7 +1162,9 @@ export const AppShell: React.FC = () => {
                   title={t('topbar.singleBranchNotice')}
                   data-testid="topbar-branch-static"
                 >
-                  {session?.active_branch?.name}
+                  {isMobile
+                    ? formatMobileBranchLabel(session?.active_branch?.name)
+                    : session?.active_branch?.name}
                 </span>
               )}
             </div>
@@ -1174,7 +1183,7 @@ export const AppShell: React.FC = () => {
 
             <InstallAppButton />
 
-            <LanguageSwitcher compact />
+            <LanguageSwitcher compact mobileShort={isMobile} />
 
             <TopbarControls
               initials={initials}

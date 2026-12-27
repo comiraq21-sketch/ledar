@@ -267,7 +267,7 @@ export const TopbarControls: React.FC<TopbarControlsProps> = ({
   };
 
   return (
-    <div ref={containerRef} style={{ display: 'inline-flex', alignItems: 'center', gap: 6, position: 'relative' }}>
+    <div ref={containerRef} className="topbar-controls-group">
       {/* 1) Notifications Bell Button */}
       <button
         type="button"

@@ -39,10 +39,23 @@ export function SearchCombobox<T>({
 
   const wrapperRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
+  const focusInputOnOpenRef = useRef(false);
 
   useEffect(() => {
     setQuery(selectedText);
   }, [selectedText]);
+
+  const showSelectedCard = Boolean(selectedText && selectedText.trim()) && !open;
+
+  useEffect(() => {
+    if (open && focusInputOnOpenRef.current) {
+      focusInputOnOpenRef.current = false;
+      requestAnimationFrame(() => {
+        inputRef.current?.focus();
+        inputRef.current?.select();
+      });
+    }
+  }, [open]);
 
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
@@ -57,13 +70,14 @@ export function SearchCombobox<T>({
   }, [filtered.length, open]);
 
   const updatePosition = () => {
-    if (!inputRef.current) return;
-    const rect = inputRef.current.getBoundingClientRect();
+    const anchor = wrapperRef.current ?? inputRef.current;
+    if (!anchor) return;
+    const rect = anchor.getBoundingClientRect();
     setDropdownStyle({
       position: 'fixed',
       top: rect.bottom + 4,
-      left: rect.left,
-      width: Math.max(rect.width, 300),
+      left: Math.max(12, Math.min(rect.left, window.innerWidth - Math.max(rect.width, 280) - 12)),
+      width: Math.min(Math.max(rect.width, 280), window.innerWidth - 24),
       maxWidth: 'calc(100vw - 24px)',
       zIndex: 220,
     });
@@ -119,50 +133,98 @@ export function SearchCombobox<T>({
 
   return (
     <div ref={wrapperRef} className="search-combo-wrap">
-      <div className="search-combo-input-box">
-        <Search size={14} className="search-combo-icon" />
-        <input
-          ref={inputRef}
+      {showSelectedCard ? (
+        <div
           id={inputId}
-          type="text"
-          className="input search-combo-input"
-          value={query}
-          disabled={disabled}
-          placeholder={placeholder}
-          onFocus={() => {
+          role="button"
+          tabIndex={disabled ? -1 : 0}
+          aria-disabled={disabled}
+          className={`search-combo-selected-box ${disabled ? 'is-disabled' : ''}`}
+          data-testid={testId}
+          onClick={() => {
+            if (disabled) return;
+            focusInputOnOpenRef.current = true;
             updatePosition();
             setOpen(true);
           }}
-          onChange={(e) => {
-            const val = e.target.value;
-            setQuery(val);
-            setOpen(true);
-            if (val === '' && onClear) {
-              onClear();
-            }
-            onFreeTextChange?.(val);
-          }}
-          onKeyDown={handleKeyDown}
-          data-testid={testId}
-          autoComplete="off"
-        />
-        {query && !disabled && (
-          <button
-            type="button"
-            className="search-combo-clear"
-            aria-label="Clear"
-            onClick={() => {
-              setQuery('');
-              onClear?.();
-              onFreeTextChange?.('');
+          onKeyDown={(e) => {
+            if (disabled) return;
+            if (e.key === 'Enter' || e.key === ' ') {
+              e.preventDefault();
+              focusInputOnOpenRef.current = true;
+              updatePosition();
               setOpen(true);
-              inputRef.current?.focus();
+            }
+          }}
+          title={selectedText}
+        >
+          <Search size={14} className="search-combo-selected-icon" />
+          <span className="search-combo-selected-text">{selectedText}</span>
+          {!disabled && (
+            <button
+              type="button"
+              className="search-combo-clear-inline"
+              aria-label="Clear"
+              onClick={(e) => {
+                e.stopPropagation();
+                setQuery('');
+                onClear?.();
+                onFreeTextChange?.('');
+                focusInputOnOpenRef.current = true;
+                updatePosition();
+                setOpen(true);
+              }}
+            >
+              <X size={13} />
+            </button>
+          )}
+        </div>
+      ) : (
+        <div className="search-combo-input-box">
+          <Search size={14} className="search-combo-icon" />
+          <input
+            ref={inputRef}
+            id={inputId}
+            type="text"
+            className="input search-combo-input"
+            value={query}
+            disabled={disabled}
+            placeholder={placeholder}
+            onFocus={() => {
+              updatePosition();
+              setOpen(true);
             }}
-          >
-            <X size={13} />
-          </button>
-        )}
-      </div>
+            onChange={(e) => {
+              const val = e.target.value;
+              setQuery(val);
+              setOpen(true);
+              if (val === '' && onClear) {
+                onClear();
+              }
+              onFreeTextChange?.(val);
+            }}
+            onKeyDown={handleKeyDown}
+            data-testid={testId}
+            autoComplete="off"
+          />
+          {query && !disabled && (
+            <button
+              type="button"
+              className="search-combo-clear"
+              aria-label="Clear"
+              onClick={() => {
+                setQuery('');
+                onClear?.();
+                onFreeTextChange?.('');
+                setOpen(true);
+                inputRef.current?.focus();
+              }}
+            >
+              <X size={13} />
+            </button>
+          )}
+        </div>
+      )}
 
       {open && !disabled && (
         <div

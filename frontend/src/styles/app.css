@@ -2159,7 +2159,77 @@ html[dir="ltr"] .daily-table td[dir="ltr"] {
 
 .search-combo-input {
   padding-inline-start: 32px;
-  padding-inline-end: 30px;
+  padding-inline-end: 36px;
+}
+
+.search-combo-selected-box {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 40px;
+  width: 100%;
+  padding: 7px 10px;
+  border: 1px solid #cbd5e1;
+  border-radius: 9px;
+  background-color: #ffffff;
+  color: #0b2142;
+  cursor: pointer;
+  transition: border-color 0.14s ease, box-shadow 0.14s ease;
+  box-sizing: border-box;
+}
+
+.search-combo-selected-box:hover:not(.is-disabled),
+.search-combo-selected-box:focus-visible {
+  border-color: #0d9488;
+  box-shadow: 0 0 0 3px rgba(13, 148, 136, 0.12);
+  outline: none;
+}
+
+.search-combo-selected-box.is-disabled {
+  background-color: #f8fafc;
+  color: #64748b;
+  cursor: not-allowed;
+}
+
+.search-combo-selected-icon {
+  color: #64748b;
+  flex-shrink: 0;
+}
+
+.search-combo-selected-text {
+  flex: 1 1 auto;
+  min-width: 0;
+  font-size: 13.5px;
+  font-weight: 600;
+  color: #0b2142;
+  line-height: 1.4;
+  white-space: normal;
+  word-break: break-word;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  text-align: start;
+}
+
+.search-combo-clear-inline {
+  border: none;
+  background: #f1f5f9;
+  color: #475569;
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  flex-shrink: 0;
+  transition: background-color 0.12s ease, color 0.12s ease;
+}
+
+.search-combo-clear-inline:hover {
+  background-color: #fee2e2;
+  color: #dc2626;
 }
 
 .search-combo-clear {
@@ -5640,6 +5710,13 @@ body.ledar-scroll-locked {
   color: #0b2142;
 }
 
+.topbar-controls-group {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  position: relative;
+}
+
 /* Complete Mobile RTL Safety & Zero Horizontal Overflow */
 @media (max-width: 767px) {
   html,
@@ -5668,23 +5745,29 @@ body.ledar-scroll-locked {
   .topbar {
     width: 100%;
     max-width: 100vw;
+    height: 58px !important;
     box-sizing: border-box;
-    padding-inline: 10px !important;
-    gap: 6px !important;
+    padding-inline: 12px !important;
+    gap: 10px !important;
     justify-content: space-between;
   }
 
   .topbar-start {
-    flex: 1 1 0 !important;
+    flex: 1 1 auto !important;
     min-width: 0 !important;
-    overflow: hidden;
-    gap: 6px !important;
+    overflow: visible;
+    gap: 8px !important;
   }
 
   .topbar-end {
     flex: 0 0 auto !important;
     flex-shrink: 0 !important;
-    gap: 6px !important;
+    gap: 10px !important;
+    align-items: center;
+  }
+
+  .topbar-controls-group {
+    gap: 10px !important;
   }
 
   .topbar .pwa-install-btn {
@@ -5694,25 +5777,51 @@ body.ledar-scroll-locked {
   .topbar .context-pill {
     flex: 0 1 auto;
     min-width: 0;
-    max-width: calc(100% - 44px) !important;
-    padding: 4px 8px !important;
+    max-width: calc(100% - 42px) !important;
+    padding: 5px 10px !important;
+    border-radius: 10px;
+    background: #f8fafc;
     overflow: hidden;
   }
 
   .topbar .branch-select {
-    width: 100% !important;
+    width: auto !important;
     max-width: 100% !important;
     min-width: 0 !important;
+    font-size: 13px !important;
+    font-weight: 700 !important;
+    padding-inline: 2px 14px !important;
+    text-overflow: clip;
+  }
+
+  .topbar .lang-select-wrap {
+    padding: 0 8px !important;
+    height: 34px !important;
+    gap: 4px !important;
+    border-radius: 10px !important;
+    flex-shrink: 0 !important;
+  }
+
+  .topbar .lang-select {
     font-size: 12px !important;
-    padding-inline: 4px !important;
-    overflow: hidden;
-    text-overflow: ellipsis;
+    font-weight: 700 !important;
+    width: auto !important;
+    min-width: 0 !important;
+    padding-inline: 2px !important;
   }
 
   .topbar-bell-btn {
     width: 36px !important;
     height: 36px !important;
     flex-shrink: 0 !important;
+  }
+
+  .notif-badge-count {
+    top: -5px !important;
+    inset-inline-end: -5px !important;
+    min-width: 17px !important;
+    height: 17px !important;
+    border: 2px solid #ffffff;
   }
 
   .topbar-profile-trigger {
