@@ -245,3 +245,41 @@ class Phase10AIAssistantTests(TestCase):
             company=self.company, membership=self.owner_m, question="قارن مبيعات هذا الشهر بالشهر الماضي", actor=self.owner
         )
         self.assertIn("مقارنة هذا الشهر", m_cmp["answer"])
+
+        # 6) Exact cashbox name lookup works cleanly without error
+        from apps.treasury.models import CashBankAccount
+        from apps.accounting.models import Account
+        cash_acc = Account.objects.for_company(self.company).filter(code="1101").first()
+        cb = CashBankAccount.objects.create(
+            company=self.company,
+            branch=self.br1,
+            code="CASH-BGD-IQD",
+            name="صندوق TEST - فرع بغداد — دينار",
+            kind=CashBankAccount.AccountKind.CASHBOX,
+            currency="IQD",
+            gl_account=cash_acc,
+            is_active=True,
+        )
+        cb_res = AIAssistantService.ask_report_assistant(
+            company=self.company, membership=self.owner_m, question="صندوق TEST - فرع بغداد — دينار", actor=self.owner
+        )
+        self.assertIn(cb.name, cb_res["answer"])
+        self.assertIsNotNone(cb_res["entity_card"])
+
+        # 7) Out-of-domain query with city name ("طقس بغداد باجر") never matches Baghdad branch/safe
+        ood = AIAssistantService.ask_report_assistant(
+            company=self.company, membership=self.owner_m, question="طقس بغداد باجر", actor=self.owner
+        )
+        self.assertIn("خارج النظام", ood["answer"])
+        self.assertIsNone(ood["entity_card"])
+        self.assertEqual(ood["metrics"], [])
+
+        # 8) Customer-scoped debts follow-up picks largest customer, not supplier
+        d_cust = AIAssistantService.ask_report_assistant(
+            company=self.company, membership=self.owner_m, question="شكد الديون اللي عليهم العملاء؟", actor=self.owner
+        )
+        self.assertEqual(d_cust["next_context"].get("last_contact_scope"), "CUSTOMER")
+
+        # 9) Arabic invoice status mapping
+        from apps.ai_assistant.nlu_assistant import _ar_status
+        self.assertEqual(_ar_status("PARTIALLY_RETURNED"), "مرتجعة جزئياً")

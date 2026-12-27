@@ -30,11 +30,48 @@ DOC_PREFIX_RE = re.compile(
 )
 
 
+AR_STATUS_MAP = {
+    "DRAFT": "مسودة",
+    "POSTED": "مرحّلة",
+    "PARTIALLY_PAID": "مدفوعة جزئياً",
+    "PAID": "مدفوعة بالكامل",
+    "PARTIALLY_RETURNED": "مرتجعة جزئياً",
+    "RETURNED": "مرتجعة بالكامل",
+    "CANCELLED": "ملغاة",
+    "APPROVED": "معتمدة",
+    "CONVERTED": "محوّلة لفاتورة",
+    "SENT": "مرسلة",
+    "REJECTED": "مرفوضة",
+    "OPEN": "مفتوحة",
+    "CLOSED": "مغلقة",
+}
+
+AR_VOUCHER_TYPE_MAP = {
+    "RECEIPT": "سند قبض",
+    "PAYMENT": "سند صرف",
+    "EXPENSE": "سند مصروف",
+    "TRANSFER": "تحويل خزينة",
+}
+
+
+def _ar_status(code: str | None) -> str:
+    if not code:
+        return "—"
+    return AR_STATUS_MAP.get(str(code).strip().upper(), str(code))
+
+
+def _ar_voucher_type(vtype: str | None) -> str:
+    if not vtype:
+        return "سند"
+    return AR_VOUCHER_TYPE_MAP.get(str(vtype).strip().upper(), str(vtype))
+
+
 def normalize_ar(text: str) -> str:
     if not text:
         return ""
     s = text.translate(ARABIC_DIGITS).strip().lower()
     s = TASHKEEL_RE.sub("", s)
+    s = s.replace("—", " ").replace("–", " ").replace("-", " ")
     s = s.replace("أ", "ا").replace("إ", "ا").replace("آ", "ا").replace("ٱ", "ا")
     s = s.replace("ة", "ه").replace("ى", "ي").replace("ئ", "ي").replace("ؤ", "و")
     s = s.replace("ک", "ك").replace("ی", "ي")
@@ -167,6 +204,55 @@ class SmartReportAssistant:
         active_branch=None,
         request=None,
     ) -> dict:
+        try:
+            return cls._answer_inner(
+                company=company,
+                membership=membership,
+                question=question,
+                date_from=date_from,
+                date_to=date_to,
+                context=context,
+                actor=actor,
+                active_branch=active_branch,
+                request=request,
+            )
+        except Exception:
+            safe_q = (question or "").strip()
+            return cls._finalize(
+                company=company,
+                actor=actor,
+                active_branch=active_branch,
+                request=request,
+                question=safe_q,
+                result={
+                    "answer": "عذراً، واجهت مشكلة مؤقتة أثناء قراءة هذه البيانات. يمكنك إعادة المحاولة أو اختيار أحد الاستعلامات المقترحة أدناه.",
+                    "source": "مساعد التقارير الذكي — LEDAR",
+                    "period_label": "محاولة مجددة",
+                    "report_tab": "",
+                    "report_label": "",
+                    "metrics": [],
+                    "breakdown": [],
+                    "inline_alerts": [],
+                    "entity_card": None,
+                    "follow_ups": DEFAULT_SUGGESTIONS[:4],
+                    "next_context": dict(context or {}) if isinstance(context, dict) else {},
+                },
+            )
+
+    @classmethod
+    def _answer_inner(
+        cls,
+        *,
+        company: Company,
+        membership: CompanyMembership,
+        question: str,
+        date_from: date | None = None,
+        date_to: date | None = None,
+        context: dict | None = None,
+        actor=None,
+        active_branch=None,
+        request=None,
+    ) -> dict:
         from apps.ai_assistant.services import AIAssistantService
 
         raw_q = (question or "").strip()
@@ -187,6 +273,16 @@ class SmartReportAssistant:
             return cls._finalize(
                 company=company, actor=actor, active_branch=active_branch, request=request,
                 question=raw_q, result=social_resp,
+            )
+
+        # ------------------------------------------------------------------
+        # 1b) Out-of-domain guard (weather, sports, news, cooking, etc.)
+        # ------------------------------------------------------------------
+        ood_resp = cls._check_out_of_domain(nq, toks, ctx)
+        if ood_resp is not None:
+            return cls._finalize(
+                company=company, actor=actor, active_branch=active_branch, request=request,
+                question=raw_q, result=ood_resp,
             )
 
         # ------------------------------------------------------------------
@@ -281,7 +377,7 @@ class SmartReportAssistant:
                 company=company, membership=membership, intent=intents[0],
                 eff_from=eff_from, eff_to=eff_to, period_label=period_label,
                 date_explicit=date_explicit, ctx=ctx,
-                ai_service=AIAssistantService,
+                ai_service=AIAssistantService, nq=nq,
             )
             return cls._finalize(
                 company=company, actor=actor, active_branch=active_branch, request=request,
@@ -401,6 +497,37 @@ class SmartReportAssistant:
         return None
 
     # ------------------------------------------------------------------
+    # Out-of-Domain Guard (Weather, Sports, News, Cooking, etc.)
+    # ------------------------------------------------------------------
+    @staticmethod
+    def _check_out_of_domain(nq: str, toks: list[str], ctx: dict) -> dict | None:
+        ood_keywords = [
+            "طقس", "الجو", "مطر", "حراره", "درجه الحراره", "غيم", "رياح", "عاصفه", "weather",
+            "مباراه", "كره قدم", "الدوري", "المنتخب", "فريق", "هدف", "كاس العالم", "football",
+            "اخبار", "سياسه", "انتخابات", "رئيس", "حكومه", "فيلم", "مسلسل", "اغنيه", "نكته",
+            "شعر", "قصيده", "طبخ", "وصفه", "مطعم", "اكله", "برياني", "دولمه",
+        ]
+        if _has_any_keyword(nq, toks, ood_keywords, fuzzy=False):
+            return {
+                "answer": (
+                    "عذراً، أنا مساعد مخصص لبيانات نظام LEDAR المحاسبي والتجاري لشركتك فقط، "
+                    "ولا أستطيع الإجابة عن أسئلة خارج النظام (مثل الطقس أو الأخبار أو الرياضة). "
+                    "يمكنك سؤالي عن المبيعات، الذمم، المخزون، الصناديق، أو البحث عن أي عميل أو فاتورة:"
+                ),
+                "source": "مساعد التقارير الذكي — LEDAR",
+                "period_label": "خارج نطاق النظام",
+                "report_tab": "",
+                "report_label": "",
+                "metrics": [],
+                "breakdown": [],
+                "inline_alerts": [],
+                "entity_card": None,
+                "follow_ups": DEFAULT_SUGGESTIONS[:5],
+                "next_context": ctx,
+            }
+        return None
+
+    # ------------------------------------------------------------------
     # Human-in-the-loop Action Guard
     # ------------------------------------------------------------------
     @staticmethod
@@ -458,14 +585,21 @@ class SmartReportAssistant:
 
         # 1) "ومنو أكبر واحد؟" / "اكبر واحد" / "اعلى واحد" after debts or sales
         if _has_any_keyword(nq, toks, ["اكبر واحد", "منو اكبر", "من اكبر", "اعلي واحد", "اكثر واحد", "اول واحد"], fuzzy=False):
-            top_cid = ctx.get("last_top_contact_id")
+            scope = ctx.get("last_contact_scope")
+            if scope == "CUSTOMER":
+                top_cid = ctx.get("last_top_customer_id") or ctx.get("last_top_contact_id")
+            elif scope == "SUPPLIER":
+                top_cid = ctx.get("last_top_supplier_id") or ctx.get("last_top_contact_id")
+            else:
+                top_cid = ctx.get("last_top_contact_id")
             if top_cid:
                 contact = Contact.objects.for_company(company).filter(id=top_cid).first()
                 if contact:
+                    role_lbl = "عميل" if contact.contact_type == Contact.ContactType.CUSTOMER else "مورد"
                     return cls._build_contact_card_response(
                         company=company, membership=membership, contact=contact,
-                        period_label=period_label, ctx=ctx,
-                        lead_prefix=f"أكبر طرف بناءً على استعلامك السابق هو «{contact.name}»: ",
+                        period_label=ctx.get("last_period_label") or period_label, ctx=ctx,
+                        lead_prefix=f"أكبر {role_lbl} بناءً على استعلامك السابق هو «{contact.name}»: ",
                     )
 
         # 2) "وشكد متبقيه؟" / "كم رصيده؟" / "كم عليه؟" / "تفاصيله" / "فواتيره" referring to last entity
@@ -536,6 +670,7 @@ class SmartReportAssistant:
         date_explicit: bool,
         ctx: dict,
         ai_service,
+        nq: str = "",
     ) -> dict:
         inline_alerts = []
         next_ctx = {
@@ -593,11 +728,26 @@ class SmartReportAssistant:
 
         if intent == "debts":
             d = ContactService.get_debts_overview(company=company, membership=membership)
-            debts_list = sorted(
+            all_debts = sorted(
                 d.get("debts", []),
                 key=lambda x: Decimal(str(x.get("balance_iqd") or "0")),
                 reverse=True,
             )
+            cust_debts = [x for x in all_debts if x["contact_type"] == "CUSTOMER"]
+            sup_debts = [x for x in all_debts if x["contact_type"] == "SUPPLIER"]
+
+            ask_cust = any(k in nq for k in ("عميل", "عملاء", "عليهم", "لنا", "زبون", "زبائن"))
+            ask_sup = any(k in nq for k in ("مورد", "موردين", "علينا", "الهم", "لهم"))
+            if ask_cust and not ask_sup:
+                scope = "CUSTOMER"
+                debts_list = cust_debts
+            elif ask_sup and not ask_cust:
+                scope = "SUPPLIER"
+                debts_list = sup_debts
+            else:
+                scope = "ALL"
+                debts_list = all_debts
+
             breakdown = []
             overdue_cnt = 0
             for item in debts_list[:12]:
@@ -611,6 +761,13 @@ class SmartReportAssistant:
                     "target_tab": f"contact:{cid}",
                     "target_label": item["name"],
                 })
+            next_ctx["last_contact_scope"] = scope
+            if cust_debts:
+                next_ctx["last_top_customer_id"] = str(cust_debts[0].get("contact_id") or cust_debts[0].get("id"))
+                next_ctx["last_top_customer_name"] = cust_debts[0]["name"]
+            if sup_debts:
+                next_ctx["last_top_supplier_id"] = str(sup_debts[0].get("contact_id") or sup_debts[0].get("id"))
+                next_ctx["last_top_supplier_name"] = sup_debts[0]["name"]
             if debts_list:
                 top_c = debts_list[0]
                 next_ctx["last_top_contact_id"] = str(top_c.get("contact_id") or top_c.get("id"))
@@ -624,11 +781,14 @@ class SmartReportAssistant:
                 })
             rec_iqd = Decimal(str(d["summary"]["receivables_iqd"]))
             pay_iqd = Decimal(str(d["summary"]["payables_iqd"]))
+            if scope == "CUSTOMER":
+                ans_txt = f"إجمالي ذمم العملاء (المستحقة لنا عليهم): {_fmt_iqd(rec_iqd)} عبر {len(cust_debts)} عميل."
+            elif scope == "SUPPLIER":
+                ans_txt = f"إجمالي ذمم الموردين (المستحقة علينا لهم): {_fmt_iqd(pay_iqd)} عبر {len(sup_debts)} مورد."
+            else:
+                ans_txt = f"إجمالي ذمم العملاء (لنا): {_fmt_iqd(rec_iqd)}، وإجمالي ذمم الموردين (علينا): {_fmt_iqd(pay_iqd)}."
             return {
-                "answer": (
-                    f"إجمالي ذمم العملاء (لنا): {_fmt_iqd(rec_iqd)}، "
-                    f"وإجمالي ذمم الموردين (علينا): {_fmt_iqd(pay_iqd)}."
-                ),
+                "answer": ans_txt,
                 "source": "تقرير الديون وكشوفات الحساب",
                 "period_label": period_label,
                 "report_tab": "reports.debts",
@@ -636,7 +796,7 @@ class SmartReportAssistant:
                 "metrics": [
                     {"label": "ذمم العملاء (لنا)", "value": f"{rec_iqd:,.0f} IQD"},
                     {"label": "ذمم الموردين (علينا)", "value": f"{pay_iqd:,.0f} IQD"},
-                    {"label": "عدد الأطراف المفتوحة", "value": str(len(debts_list))},
+                    {"label": "عدد الأطراف المعروضة", "value": str(len(debts_list))},
                 ],
                 "breakdown": breakdown,
                 "inline_alerts": inline_alerts,
@@ -1087,14 +1247,14 @@ class SmartReportAssistant:
                     {"label": "الإجمالي", "value": f"{sinv.total_amount:,.0f} {sinv.currency}"},
                     {"label": "المدفوع", "value": f"{sinv.paid_amount:,.0f} {sinv.currency}"},
                     {"label": "المتبقي", "value": f"{sinv.remaining_amount:,.0f} {sinv.currency}"},
-                    {"label": "الحالة", "value": sinv.get_status_display()},
+                    {"label": "الحالة", "value": _ar_status(sinv.status)},
                 ],
                 "breakdown": lines_bd,
                 "inline_alerts": [],
                 "entity_card": {
                     "kind": "SALES_INVOICE",
                     "title": f"{sinv.invoice_number} — {sinv.customer_name}",
-                    "subtitle": f"التاريخ: {sinv.invoice_date.isoformat()} • الحالة: {sinv.get_status_display()}",
+                    "subtitle": f"التاريخ: {sinv.invoice_date.isoformat()} • الحالة: {_ar_status(sinv.status)}",
                     "actions": [
                         {"label": "فتح الفاتورة والطباعة", "target_tab": f"invoice:{sinv.id}", "target_label": sinv.invoice_number},
                     ],
@@ -1120,14 +1280,14 @@ class SmartReportAssistant:
                     {"label": "الإجمالي", "value": f"{pinv.total_amount:,.0f} {pinv.currency}"},
                     {"label": "المدفوع", "value": f"{pinv.paid_amount:,.0f} {pinv.currency}"},
                     {"label": "المتبقي", "value": f"{pinv.remaining_amount:,.0f} {pinv.currency}"},
-                    {"label": "الحالة", "value": pinv.get_status_display()},
+                    {"label": "الحالة", "value": _ar_status(pinv.status)},
                 ],
                 "breakdown": lines_bd,
                 "inline_alerts": [],
                 "entity_card": {
                     "kind": "PURCHASE_INVOICE",
                     "title": f"{pinv.invoice_number} — {pinv.supplier_name}",
-                    "subtitle": f"التاريخ: {pinv.invoice_date.isoformat()} • الحالة: {pinv.get_status_display()}",
+                    "subtitle": f"التاريخ: {pinv.invoice_date.isoformat()} • الحالة: {_ar_status(pinv.status)}",
                     "actions": [
                         {"label": "فتح الفاتورة والطباعة", "target_tab": f"pinvoice:{pinv.id}", "target_label": pinv.invoice_number},
                     ],
@@ -1139,13 +1299,14 @@ class SmartReportAssistant:
         # 3) Sales Return / Purchase Return / Quotation
         sret = SalesReturn.objects.for_company(company).filter(return_number__iexact=doc_num).first()
         if sret:
+            st_ar = _ar_status(sret.status)
             return {
-                "answer": f"مرتجع المبيعات {sret.return_number} بتاريخ {sret.return_date} بمبلغ {sret.total_amount:,.0f} {sret.currency} (الحالة: {sret.get_status_display()}).",
+                "answer": f"مرتجع المبيعات {sret.return_number} بتاريخ {sret.return_date} بمبلغ {sret.total_amount:,.0f} {sret.currency} (الحالة: {st_ar}).",
                 "source": f"مرتجع مبيعات — {sret.return_number}",
                 "period_label": sret.return_date.isoformat(),
                 "report_tab": "sales.returns",
                 "report_label": "مرتجع المبيعات",
-                "metrics": [{"label": "مبلغ المرتجع", "value": f"{sret.total_amount:,.0f} {sret.currency}"}, {"label": "الحالة", "value": sret.get_status_display()}],
+                "metrics": [{"label": "مبلغ المرتجع", "value": f"{sret.total_amount:,.0f} {sret.currency}"}, {"label": "الحالة", "value": st_ar}],
                 "breakdown": [],
                 "inline_alerts": [],
                 "entity_card": {"kind": "RETURN", "title": sret.return_number, "subtitle": sret.reason or "مرتجع مبيعات", "actions": [{"label": "فتح مرتجعات المبيعات", "target_tab": "sales.returns", "target_label": "مرتجع المبيعات"}]},
@@ -1155,13 +1316,14 @@ class SmartReportAssistant:
 
         pret = PurchaseReturn.objects.for_company(company).filter(return_number__iexact=doc_num).first()
         if pret:
+            st_ar = _ar_status(pret.status)
             return {
-                "answer": f"مرتجع المشتريات {pret.return_number} بتاريخ {pret.return_date} بمبلغ {pret.total_amount:,.0f} {pret.currency} (الحالة: {pret.get_status_display()}).",
+                "answer": f"مرتجع المشتريات {pret.return_number} بتاريخ {pret.return_date} بمبلغ {pret.total_amount:,.0f} {pret.currency} (الحالة: {st_ar}).",
                 "source": f"مرتجع مشتريات — {pret.return_number}",
                 "period_label": pret.return_date.isoformat(),
                 "report_tab": "purchases.returns",
                 "report_label": "مرتجع المشتريات",
-                "metrics": [{"label": "مبلغ المرتجع", "value": f"{pret.total_amount:,.0f} {pret.currency}"}, {"label": "الحالة", "value": pret.get_status_display()}],
+                "metrics": [{"label": "مبلغ المرتجع", "value": f"{pret.total_amount:,.0f} {pret.currency}"}, {"label": "الحالة", "value": st_ar}],
                 "breakdown": [],
                 "inline_alerts": [],
                 "entity_card": {"kind": "RETURN", "title": pret.return_number, "subtitle": pret.reason or "مرتجع مشتريات", "actions": [{"label": "فتح مرتجعات المشتريات", "target_tab": "purchases.returns", "target_label": "مرتجع المشتريات"}]},
@@ -1171,13 +1333,14 @@ class SmartReportAssistant:
 
         quo = Quotation.objects.for_company(company).filter(quotation_number__iexact=doc_num).first()
         if quo:
+            st_ar = _ar_status(quo.status)
             return {
-                "answer": f"عرض السعر {quo.quotation_number} للعميل «{quo.customer_name}» بتاريخ {quo.quotation_date} بمبلغ {quo.total_amount:,.0f} {quo.currency} (الحالة: {quo.get_status_display()}).",
+                "answer": f"عرض السعر {quo.quotation_number} للعميل «{quo.customer_name}» بتاريخ {quo.quotation_date} بمبلغ {quo.total_amount:,.0f} {quo.currency} (الحالة: {st_ar}).",
                 "source": f"عرض سعر — {quo.quotation_number}",
                 "period_label": quo.quotation_date.isoformat(),
                 "report_tab": "sales.quotations",
                 "report_label": "عروض الأسعار",
-                "metrics": [{"label": "الإجمالي", "value": f"{quo.total_amount:,.0f} {quo.currency}"}, {"label": "الحالة", "value": quo.get_status_display()}],
+                "metrics": [{"label": "الإجمالي", "value": f"{quo.total_amount:,.0f} {quo.currency}"}, {"label": "الحالة", "value": st_ar}],
                 "breakdown": [],
                 "inline_alerts": [],
                 "entity_card": {"kind": "QUOTATION", "title": f"{quo.quotation_number} — {quo.customer_name}", "subtitle": f"التاريخ: {quo.quotation_date}", "actions": [{"label": "فتح عروض الأسعار", "target_tab": "sales.quotations", "target_label": "عروض الأسعار"}]},
@@ -1186,15 +1349,16 @@ class SmartReportAssistant:
             }
 
         # 4) Vouchers: CustomerReceipt, SupplierPayment, TreasuryVoucher, AdjustmentVoucher
-        rc = CustomerReceipt.objects.for_company(company).filter(receipt_number__iexact=doc_num).select_related("cash_bank_account", "invoice").first()
+        rc = CustomerReceipt.objects.for_company(company).filter(receipt_number__iexact=doc_num).select_related("invoice").first()
         if rc:
+            inv_ref = f" (مرتبط بالفاتورة {rc.invoice.invoice_number})" if rc.invoice else ""
             return {
-                "answer": f"سند قبض العميل {rc.receipt_number} بتاريخ {rc.receipt_date} من «{rc.customer_name}» بمبلغ {rc.amount:,.0f} {rc.currency} في {rc.cash_bank_account.name if rc.cash_bank_account else '—'}.",
+                "answer": f"سند قبض العميل {rc.receipt_number} بتاريخ {rc.receipt_date} من «{rc.customer_name}» بمبلغ {rc.amount:,.0f} {rc.currency}{inv_ref}.",
                 "source": f"مقبوضات العملاء — {rc.receipt_number}",
                 "period_label": rc.receipt_date.isoformat(),
                 "report_tab": "sales.receipts",
                 "report_label": "مقبوضات العملاء",
-                "metrics": [{"label": "المبلغ", "value": f"{rc.amount:,.0f} {rc.currency}"}, {"label": "الحالة", "value": rc.get_status_display()}],
+                "metrics": [{"label": "المبلغ", "value": f"{rc.amount:,.0f} {rc.currency}"}, {"label": "الحالة", "value": "مرحّل"}],
                 "breakdown": [],
                 "inline_alerts": [],
                 "entity_card": {"kind": "VOUCHER", "title": f"{rc.receipt_number} — {rc.customer_name}", "subtitle": rc.notes or "سند قبض عميل", "actions": [{"label": "فتح مقبوضات العملاء", "target_tab": "sales.receipts", "target_label": "مقبوضات العملاء"}]},
@@ -1202,15 +1366,16 @@ class SmartReportAssistant:
                 "next_context": ctx,
             }
 
-        sp = SupplierPayment.objects.for_company(company).filter(payment_number__iexact=doc_num).select_related("cash_bank_account").first()
+        sp = SupplierPayment.objects.for_company(company).filter(payment_number__iexact=doc_num).select_related("invoice").first()
         if sp:
+            inv_ref = f" (مرتبط بالفاتورة {sp.invoice.invoice_number})" if sp.invoice else ""
             return {
-                "answer": f"سند دفع المورد {sp.payment_number} بتاريخ {sp.payment_date} إلى «{sp.supplier_name}» بمبلغ {sp.amount:,.0f} {sp.currency} من {sp.cash_bank_account.name if sp.cash_bank_account else '—'}.",
+                "answer": f"سند دفع المورد {sp.payment_number} بتاريخ {sp.payment_date} إلى «{sp.supplier_name}» بمبلغ {sp.amount:,.0f} {sp.currency}{inv_ref}.",
                 "source": f"مدفوعات الموردين — {sp.payment_number}",
                 "period_label": sp.payment_date.isoformat(),
                 "report_tab": "purchases.payments",
                 "report_label": "مدفوعات الموردين",
-                "metrics": [{"label": "المبلغ", "value": f"{sp.amount:,.0f} {sp.currency}"}, {"label": "الحالة", "value": sp.get_status_display()}],
+                "metrics": [{"label": "المبلغ", "value": f"{sp.amount:,.0f} {sp.currency}"}, {"label": "الحالة", "value": "مرحّل"}],
                 "breakdown": [],
                 "inline_alerts": [],
                 "entity_card": {"kind": "VOUCHER", "title": f"{sp.payment_number} — {sp.supplier_name}", "subtitle": sp.notes or "سند دفع مورد", "actions": [{"label": "فتح مدفوعات الموردين", "target_tab": "purchases.payments", "target_label": "مدفوعات الموردين"}]},
@@ -1218,18 +1383,20 @@ class SmartReportAssistant:
                 "next_context": ctx,
             }
 
-        tv = TreasuryVoucher.objects.for_company(company).filter(voucher_number__iexact=doc_num).select_related("cash_bank_account").first()
+        tv = TreasuryVoucher.objects.for_company(company).filter(voucher_number__iexact=doc_num).select_related("cash_account").first()
         if tv:
+            vt_ar = _ar_voucher_type(tv.voucher_type)
+            st_ar = _ar_status(tv.status)
             return {
-                "answer": f"سند الخزينة {tv.voucher_number} ({tv.get_voucher_type_display()}) بتاريخ {tv.voucher_date} بمبلغ {tv.amount:,.0f} {tv.currency} — {tv.counterparty_name or tv.description or '—'}.",
+                "answer": f"{vt_ar} {tv.voucher_number} بتاريخ {tv.voucher_date} بمبلغ {tv.amount:,.0f} {tv.currency} في {tv.cash_account.name if tv.cash_account else '—'} ({st_ar}).",
                 "source": f"سند خزينة — {tv.voucher_number}",
                 "period_label": tv.voucher_date.isoformat(),
                 "report_tab": "cash_banks.receipts" if tv.voucher_type == TreasuryVoucher.VoucherType.RECEIPT else "cash_banks.payments",
                 "report_label": "سندات الخزينة",
-                "metrics": [{"label": "المبلغ", "value": f"{tv.amount:,.0f} {tv.currency}"}, {"label": "الحالة", "value": tv.get_status_display()}],
+                "metrics": [{"label": "المبلغ", "value": f"{tv.amount:,.0f} {tv.currency}"}, {"label": "الحالة", "value": st_ar}],
                 "breakdown": [],
                 "inline_alerts": [],
-                "entity_card": {"kind": "VOUCHER", "title": tv.voucher_number, "subtitle": tv.description or tv.counterparty_name or "", "actions": [{"label": "فتح الخزينة", "target_tab": "cash_banks.safes", "target_label": "الصناديق"}]},
+                "entity_card": {"kind": "VOUCHER", "title": f"{tv.voucher_number} — {vt_ar}", "subtitle": tv.notes or (tv.cash_account.name if tv.cash_account else ""), "actions": [{"label": "فتح الخزينة", "target_tab": "cash_banks.safes", "target_label": "الصناديق"}]},
                 "follow_ups": ["كم رصيد الصناديق والبنوك الآن؟"],
                 "next_context": ctx,
             }
@@ -1237,13 +1404,14 @@ class SmartReportAssistant:
         av = AdjustmentVoucher.objects.for_company(company).filter(voucher_number__iexact=doc_num).select_related("contact").first()
         if av:
             tab = "sales.discount_vouchers" if av.side == AdjustmentVoucher.Side.SALES else "purchases.discount_vouchers"
+            st_ar = _ar_status(av.status)
             return {
-                "answer": f"سند الخصم/السماح {av.voucher_number} للطرف «{av.contact.name}» بتاريخ {av.voucher_date} بمبلغ {av.amount:,.0f} {av.currency} (الحالة: {av.get_status_display()}).",
+                "answer": f"سند الخصم/السماح {av.voucher_number} للطرف «{av.contact.name}» بتاريخ {av.voucher_date} بمبلغ {av.amount:,.0f} {av.currency} (الحالة: {st_ar}).",
                 "source": f"سند خصم وسماح — {av.voucher_number}",
                 "period_label": av.voucher_date.isoformat(),
                 "report_tab": tab,
                 "report_label": "سندات الخصم والسماح",
-                "metrics": [{"label": "المبلغ", "value": f"{av.amount:,.0f} {av.currency}"}, {"label": "الحالة", "value": av.get_status_display()}],
+                "metrics": [{"label": "المبلغ", "value": f"{av.amount:,.0f} {av.currency}"}, {"label": "الحالة", "value": st_ar}],
                 "breakdown": [],
                 "inline_alerts": [],
                 "entity_card": {"kind": "VOUCHER", "title": f"{av.voucher_number} — {av.contact.name}", "subtitle": av.notes or "", "actions": [{"label": "فتح سندات الخصم والسماح", "target_tab": tab, "target_label": "سندات الخصم والسماح"}]},
@@ -1311,16 +1479,19 @@ class SmartReportAssistant:
             nc = normalize_ar(candidate)
             if not nc:
                 return 0.0
-            if nc in nq or query_phrase in nc:
+            if nc in nq or (len(query_phrase) >= 4 and query_phrase in nc):
                 return 0.98
-            # Check token overlap
+            # Require majority of meaningful query tokens to match so random city words ("طقس بغداد باجر") never false-match!
             c_toks = [t for t in _tokens(nc) if t not in ("test", "-")]
+            if not c_toks:
+                return 0.0
             hits = sum(
                 1 for qt in meaningful_toks
-                if any(qt in ct or ct in qt or (len(qt) >= 3 and difflib.SequenceMatcher(None, qt, ct).ratio() >= 0.78) for ct in c_toks)
+                if any(qt == ct or (len(qt) >= 3 and (qt in ct or ct in qt)) or (len(qt) >= 4 and difflib.SequenceMatcher(None, qt, ct).ratio() >= 0.80) for ct in c_toks)
             )
-            if hits > 0 and c_toks:
-                return 0.72 + 0.25 * (hits / max(len(meaningful_toks), 1))
+            coverage = hits / max(len(meaningful_toks), 1)
+            if coverage >= 0.65:
+                return 0.78 + 0.19 * coverage
             return difflib.SequenceMatcher(None, query_phrase, nc).ratio()
 
         matches = []
@@ -1474,10 +1645,22 @@ class SmartReportAssistant:
             )
             for inv in invs:
                 breakdown.append({
-                    "label": f"فاتورة {inv.invoice_number} ({inv.invoice_date})",
+                    "label": f"فاتورة {inv.invoice_number} ({inv.invoice_date}) — {_ar_status(inv.status)}",
                     "value": f"الإجمالي {inv.total_amount:,.0f} • المتبقي {inv.remaining_amount:,.0f} {inv.currency}",
                     "target_tab": f"invoice:{inv.id}",
                     "target_label": inv.invoice_number,
+                })
+            recs = list(
+                CustomerReceipt.objects.for_company(company)
+                .filter(customer_name__iexact=contact.name)
+                .order_by("-receipt_date", "-created_at")[:4]
+            )
+            for r in recs:
+                breakdown.append({
+                    "label": f"سند قبض {r.receipt_number} ({r.receipt_date})",
+                    "value": f"{r.amount:,.0f} {r.currency}",
+                    "target_tab": "sales.receipts",
+                    "target_label": r.receipt_number,
                 })
         else:
             pinvs = list(
@@ -1488,10 +1671,22 @@ class SmartReportAssistant:
             )
             for inv in pinvs:
                 breakdown.append({
-                    "label": f"فاتورة شراء {inv.invoice_number} ({inv.invoice_date})",
+                    "label": f"فاتورة شراء {inv.invoice_number} ({inv.invoice_date}) — {_ar_status(inv.status)}",
                     "value": f"الإجمالي {inv.total_amount:,.0f} • المتبقي {inv.remaining_amount:,.0f} {inv.currency}",
                     "target_tab": f"pinvoice:{inv.id}",
                     "target_label": inv.invoice_number,
+                })
+            pays = list(
+                SupplierPayment.objects.for_company(company)
+                .filter(supplier_name__iexact=contact.name)
+                .order_by("-payment_date", "-created_at")[:4]
+            )
+            for p in pays:
+                breakdown.append({
+                    "label": f"سند دفع {p.payment_number} ({p.payment_date})",
+                    "value": f"{p.amount:,.0f} {p.currency}",
+                    "target_tab": "purchases.payments",
+                    "target_label": p.payment_number,
                 })
 
         inline_alerts = []
@@ -1622,14 +1817,22 @@ class SmartReportAssistant:
         cb = ReportsService.cash_banks_report(company=company, membership=membership)
         acc_row = next((x for x in cb.get("accounts", []) if str(x["id"]) == str(account.id)), None)
         bal = Decimal(str(acc_row["current_balance"])) if acc_row else ZERO
-        tab = "cash_banks.safes" if account.kind == CashBankAccount.Kind.CASHBOX else "cash_banks.banks"
+        tab = "cash_banks.safes" if account.kind == CashBankAccount.AccountKind.CASHBOX else "cash_banks.banks"
         recent = list(
             TreasuryVoucher.objects.for_company(company)
-            .filter(cash_bank_account=account, status=TreasuryVoucher.Status.POSTED)
+            .filter(
+                Q(cash_account=account) | Q(destination_cash_account=account),
+                status=TreasuryVoucher.Status.POSTED,
+            )
             .order_by("-voucher_date", "-created_at")[:5]
         )
         breakdown = [
-            {"label": f"{v.voucher_number} ({v.get_voucher_type_display()}) — {v.voucher_date}", "value": f"{v.amount:,.0f} {v.currency}", "target_tab": tab, "target_label": account.name}
+            {
+                "label": f"{v.voucher_number} ({_ar_voucher_type(v.voucher_type)}) — {v.voucher_date}",
+                "value": f"{v.amount:,.0f} {v.currency}",
+                "target_tab": tab,
+                "target_label": account.name,
+            }
             for v in recent
         ]
         return {
