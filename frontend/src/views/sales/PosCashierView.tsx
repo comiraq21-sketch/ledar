@@ -3,6 +3,7 @@ import { Minus, PackagePlus, Plus, Printer, Receipt, Search, ShoppingCart, Trash
 import { ApiError, apiRequest } from '../../api/client';
 import type { SalesCatalogResponse, SalesInvoiceItem, SellableProductItem } from '../../api/types';
 import { ProductThumbnail } from '../../components/ProductThumbnail';
+import { MoneyInput } from '../../components/MoneyInput';
 import { useAuth } from '../../context/AuthContext';
 import { useI18n } from '../../i18n/I18nContext';
 import {
@@ -51,6 +52,23 @@ export const PosCashierView: React.FC = () => {
   useEffect(() => {
     void loadCatalog();
   }, [loadCatalog, session?.active_company?.id, session?.active_branch?.id]);
+
+  // Preload latest posted POS invoice on mount so independent Thermal Reprint works without making a new sale
+  useEffect(() => {
+    apiRequest<SalesInvoiceItem[]>('/api/v1/sales/invoices/')
+      .then((list) => {
+        const latestPos =
+          list.find((i) => i.is_pos && i.status !== 'DRAFT' && i.status !== 'CANCELLED') ||
+          list.find((i) => i.status !== 'DRAFT' && i.status !== 'CANCELLED') ||
+          null;
+        if (latestPos) {
+          setLastCompletedInvoice((cur) => cur ?? latestPos);
+        }
+      })
+      .catch(() => {
+        // ignore
+      });
+  }, [session?.active_company?.id, session?.active_branch?.id]);
 
   const addToCart = (prod: SellableProductItem) => {
     const availScaled = decimalToScaledBigInt(prod.available_quantity);
@@ -273,9 +291,9 @@ export const PosCashierView: React.FC = () => {
                       {formatDecimalString(p.available_quantity, true)}
                     </span>
                   </div>
-                  <div style={{ fontWeight: 700, color: '#0b2142', fontSize: 14 }}>{p.name}</div>
-                  <div style={{ fontSize: 11.5, color: '#64748b' }} dir="ltr">{p.code}</div>
-                  <div style={{ fontWeight: 800, color: '#0d9488', fontSize: 15, marginTop: 4 }} dir="ltr">
+                  <div className="pos-product-title" title={p.name}>{p.name}</div>
+                  <div className="pos-product-code" dir="ltr">{p.code}</div>
+                  <div className="pos-product-price" dir="ltr">
                     {formatDecimalString(p.retail_price_iqd, true)} {t('common.iqdShort')}
                   </div>
                 </button>
@@ -352,11 +370,11 @@ export const PosCashierView: React.FC = () => {
             <div className="form-grid" style={{ marginBottom: 14 }}>
               <div className="field">
                 <label className="field-label">{t('sales.invoices.discount')}</label>
-                <input className="input" dir="ltr" inputMode="decimal" value={discount} onChange={(e) => setDiscount(e.target.value)} />
+                <MoneyInput value={discount} onValueChange={setDiscount} currency="IQD" />
               </div>
               <div className="field">
                 <label className="field-label">{t('sales.pos.received')}</label>
-                <input className="input" dir="ltr" inputMode="decimal" value={received} onChange={(e) => setReceived(e.target.value)} />
+                <MoneyInput value={received} onValueChange={setReceived} currency="IQD" />
               </div>
             </div>
 

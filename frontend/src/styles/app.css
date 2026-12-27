@@ -2360,24 +2360,34 @@ html[dir="ltr"] .daily-table td[dir="ltr"] {
     top: 0;
     bottom: 0;
     inset-inline-start: 0;
-    transform: translateX(-100%);
-    transition: transform 0.2s ease;
+    transform: translateX(-110%);
+    visibility: hidden;
+    opacity: 0;
+    pointer-events: none;
+    box-shadow: none;
+    z-index: 650;
+    transition: transform 0.22s ease, opacity 0.18s ease, visibility 0.22s ease;
   }
 
   [dir='rtl'] .sidebar {
-    transform: translateX(100%);
+    transform: translateX(110%);
   }
 
   .sidebar.mobile-open {
     transform: translateX(0);
+    visibility: visible;
+    opacity: 1;
+    pointer-events: auto;
+    box-shadow: 0 0 36px rgba(11, 33, 66, 0.42);
   }
 
   .sidebar-backdrop.mobile-open {
     display: block;
     position: fixed;
     inset: 0;
-    background-color: rgba(11, 34, 65, 0.45);
-    z-index: 35;
+    background-color: rgba(11, 34, 65, 0.5);
+    backdrop-filter: blur(2px);
+    z-index: 640;
   }
 
   .tabs-bar-shell,
@@ -5339,5 +5349,278 @@ body,
     justify-content: center;
     min-height: 44px;
     font-size: 13px;
+  }
+}
+
+/* =====================================================================
+ * LEDAR 1.0.52 — Unified Modals, Scroll Lock, Global Toasts, POS Cards & Mobile Polish
+ * ===================================================================== */
+
+/* Global Scroll Lock when any modal or drawer is open */
+html.ledar-scroll-locked,
+body.ledar-scroll-locked {
+  overflow: hidden !important;
+  overscroll-behavior: none !important;
+}
+
+/* Modal Elevation Above Mobile Bottom Nav & Internal Scroll Containment */
+.modal-backdrop {
+  z-index: 1200 !important;
+  overscroll-behavior: contain;
+  backdrop-filter: blur(3px);
+}
+
+.modal-card {
+  max-height: 92dvh;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  border-radius: 16px;
+  box-shadow: 0 24px 60px rgba(11, 33, 66, 0.26);
+}
+
+.ledar-modal-shell {
+  overflow: hidden !important;
+  display: flex;
+  flex-direction: column;
+}
+
+.ledar-modal-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 14px;
+  flex-shrink: 0;
+}
+
+.ledar-modal-body {
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  flex: 1 1 auto;
+  min-height: 0;
+}
+
+.ledar-modal-footer {
+  flex-shrink: 0;
+  background: #ffffff;
+}
+
+/* Consistent Row Action Trigger Contrast & Size */
+.row-act-trigger {
+  min-width: 34px;
+  min-height: 34px;
+  border: 1.5px solid #94a3b8;
+  background: #f8fafc;
+  color: #0b2142;
+}
+
+/* Sticky Table Headers */
+.navy-table thead th {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+}
+
+/* Two-Column Responsive Detail Grid (Sales & Purchase Invoice Detail) */
+.detail-two-col-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 18px;
+}
+
+/* POS Product Card Equal Height & Clear Price Separation */
+.pos-product-card {
+  justify-content: space-between;
+  min-height: 152px;
+}
+
+.pos-product-title {
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  font-weight: 800;
+  font-size: 13.5px;
+  color: #0b2142;
+  line-height: 1.38;
+  min-height: 37px;
+}
+
+.pos-product-price {
+  margin-top: auto;
+  padding-top: 8px;
+  border-top: 1px dashed #e2e8f0;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  font-weight: 900;
+  font-size: 14.5px;
+  color: #0d9488;
+}
+
+.mobile-card-title {
+  font-weight: 800;
+  color: #0b2142;
+  font-size: 14px;
+  margin: 6px 0;
+  line-height: 1.35;
+}
+
+/* Global Toast Viewport Stack */
+.ledar-toast-stack {
+  position: fixed;
+  top: 18px;
+  inset-inline-end: 18px;
+  z-index: 2500;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  width: min(390px, calc(100vw - 24px));
+  pointer-events: none;
+}
+
+.ledar-toast {
+  pointer-events: auto;
+  display: flex;
+  align-items: flex-start;
+  gap: 11px;
+  padding: 12px 14px;
+  border-radius: 13px;
+  background: #ffffff;
+  border: 1px solid #dbe4ef;
+  border-inline-start-width: 4px;
+  box-shadow: 0 14px 36px rgba(11, 33, 66, 0.18), 0 4px 10px rgba(11, 33, 66, 0.08);
+  animation: ledarToastIn 0.2s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+@keyframes ledarToastIn {
+  from {
+    opacity: 0;
+    transform: translateY(-10px) scale(0.97);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+.ledar-toast-success { border-inline-start-color: #059669; }
+.ledar-toast-error { border-inline-start-color: #dc2626; }
+.ledar-toast-warning { border-inline-start-color: #d97706; }
+.ledar-toast-info { border-inline-start-color: #0b2142; }
+
+.ledar-toast-icon {
+  width: 30px;
+  height: 30px;
+  border-radius: 9px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.ledar-toast-success .ledar-toast-icon { background: #ecfdf5; color: #059669; }
+.ledar-toast-error .ledar-toast-icon { background: #fef2f2; color: #dc2626; }
+.ledar-toast-warning .ledar-toast-icon { background: #fffbeb; color: #d97706; }
+.ledar-toast-info .ledar-toast-icon { background: #eff6ff; color: #0b2142; }
+
+.ledar-toast-body {
+  flex: 1;
+  min-width: 0;
+}
+
+.ledar-toast-title {
+  font-size: 13.5px;
+  font-weight: 800;
+  color: #0b2142;
+  line-height: 1.35;
+}
+
+.ledar-toast-msg {
+  font-size: 12.5px;
+  color: #475569;
+  margin-top: 2px;
+  line-height: 1.45;
+  word-break: break-word;
+}
+
+.ledar-toast-close {
+  border: none;
+  background: transparent;
+  color: #64748b;
+  width: 24px;
+  height: 24px;
+  border-radius: 7px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  flex-shrink: 0;
+}
+
+.ledar-toast-close:hover {
+  background: #f1f5f9;
+  color: #0b2142;
+}
+
+/* Complete Mobile RTL Safety & Zero Horizontal Overflow */
+@media (max-width: 767px) {
+  html,
+  body,
+  #root,
+  .app-shell,
+  .shell-main {
+    max-width: 100vw;
+    overflow-x: clip !important;
+  }
+
+  .content-area {
+    padding: 12px 12px calc(104px + env(safe-area-inset-bottom)) 12px !important;
+    max-width: 100vw;
+    overflow-x: clip;
+  }
+
+  .detail-two-col-grid,
+  .kpi-grid-4,
+  .dash-charts-grid,
+  .dash-widgets-grid {
+    grid-template-columns: 1fr !important;
+    gap: 12px !important;
+  }
+
+  .topbar {
+    max-width: 100vw;
+    padding-inline: 10px !important;
+  }
+
+  .topbar .context-pill {
+    max-width: 44vw;
+    overflow: hidden;
+  }
+
+  .topbar-popover {
+    max-height: 74dvh !important;
+    overflow-y: auto !important;
+    overscroll-behavior: contain;
+    z-index: 900 !important;
+  }
+
+  .modal-backdrop {
+    padding: 8px !important;
+    align-items: flex-end !important;
+  }
+
+  .modal-card {
+    width: 100% !important;
+    max-width: 100% !important;
+    max-height: 92dvh !important;
+    border-radius: 18px 18px 12px 12px !important;
+  }
+
+  .ledar-toast-stack {
+    top: 10px;
+    inset-inline: 10px;
+    width: auto;
   }
 }

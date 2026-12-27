@@ -12,6 +12,7 @@ import type {
 import { ConfirmActionDialog, type ConfirmActionConfig } from '../../components/ConfirmActionDialog';
 import { DateField } from '../../components/DateField';
 import { DocumentStatusFilter } from '../../components/DocumentStatusFilter';
+import { MoneyInput } from '../../components/MoneyInput';
 import { RowActions } from '../../components/RowActions';
 import { SearchCombobox } from '../../components/SearchCombobox';
 import { TableToolbarActions } from '../../components/TableToolbarActions';
@@ -200,9 +201,9 @@ export const TreasuryVouchersView: React.FC<TreasuryVouchersViewProps> = ({
       v.voucher_number,
       v.voucher_date,
       v.cash_account_name,
-      mode === 'EXPENSE' ? (v.expense_category_name ?? '') : (v.contact_name ?? ''),
-      `${v.amount} ${v.currency}`,
-      v.description,
+      mode === 'EXPENSE' ? (v.expense_category_name ?? '—') : (v.contact_name ?? '—'),
+      `${formatDecimalString(v.amount, true)} ${v.currency}`,
+      v.description || '—',
       t(`treasury.statuses.${v.status}`),
     ]);
     if (out === 'excel') exportTableToExcel(`ledar-${mode.toLowerCase()}s.csv`, headers, rows);
@@ -413,13 +414,13 @@ export const TreasuryVouchersView: React.FC<TreasuryVouchersViewProps> = ({
             ) : (
               <div className="field" style={{ marginBottom: 0 }}>
                 <label>{t('treasury.voucherDate')}</label>
-                <input type="date" className="input" dir="ltr" value={voucherDate} onChange={(e) => setVoucherDate(e.target.value)} />
+                <DateField value={voucherDate} onChange={setVoucherDate} testId="voucher-date-input" />
               </div>
             )}
 
             <div className="field" style={{ marginBottom: 0 }}>
               <label>{t('treasury.amount')} *</label>
-              <input className="input" dir="ltr" inputMode="decimal" value={amount} onChange={(e) => setAmount(e.target.value)} required data-testid="voucher-amount-input" />
+              <MoneyInput className="input" currency={selectedAccount?.currency ?? 'IQD'} value={amount} onValueChange={setAmount} required data-testid="voucher-amount-input" />
             </div>
 
             <div className="field" style={{ marginBottom: 0 }}>
@@ -514,8 +515,9 @@ export const TreasuryVouchersView: React.FC<TreasuryVouchersViewProps> = ({
                                 `${title} ${v.voucher_number}`,
                                 session?.active_company?.name ?? t('brand.name'),
                                 [t('treasury.voucherNumber'), t('treasury.voucherDate'), t('treasury.cashAccount'), t('treasury.amount'), t('treasury.description')],
-                                [[v.voucher_number, v.voucher_date, v.cash_account_name, `${v.amount} ${v.currency}`, v.description]],
-                                dir
+                                [[v.voucher_number, v.voucher_date, v.cash_account_name, `${formatDecimalString(v.amount, true)} ${v.currency}`, v.description || '—']],
+                                dir,
+                                { statusBadge: t(`treasury.statuses.${v.status}`) }
                               ),
                           },
                           {
@@ -586,6 +588,17 @@ export const TreasuryVouchersView: React.FC<TreasuryVouchersViewProps> = ({
                       {formatDecimalString(v.amount, true)} {v.currency}
                     </strong>
                   </div>
+                </div>
+                <div style={{ display: 'flex', justifyContent: 'flex-end', marginTop: 8 }}>
+                  <RowActions
+                    rowTestId={`mob-${v.voucher_number}`}
+                    actions={[
+                      { key: 'je', label: t('tableActions.openJournal'), icon: <BookOpen size={14} />, tone: 'teal', hidden: !v.journal_entry_id, onClick: () => v.journal_entry_id && onOpenJournalEntry?.(v.journal_entry_id, v.journal_entry_number ?? undefined) },
+                      { key: 'print-thermal', label: t('sales.invoices.printThermal'), icon: <Printer size={14} />, tone: 'teal', onClick: () => printVoucherThermal(v) },
+                      { key: 'print', label: t('tableActions.printA4'), icon: <Printer size={14} />, tone: 'blue', onClick: () => printTableReport(`${title} ${v.voucher_number}`, session?.active_company?.name ?? t('brand.name'), [t('treasury.voucherNumber'), t('treasury.voucherDate'), t('treasury.cashAccount'), t('treasury.amount'), t('treasury.description')], [[v.voucher_number, v.voucher_date, v.cash_account_name, `${formatDecimalString(v.amount, true)} ${v.currency}`, v.description || '—']], dir, { statusBadge: t(`treasury.statuses.${v.status}`) }) },
+                      { key: 'whatsapp', label: t('tableActions.whatsapp'), icon: <MessageCircle size={14} />, tone: 'green', onClick: () => shareWhatsApp(v) },
+                    ]}
+                  />
                 </div>
               </div>
             ))

@@ -6,12 +6,14 @@ interface TableToolbarActionsProps {
   onExportExcel: () => void;
   onPrintPdf: () => void;
   testIdPrefix?: string;
+  disabled?: boolean;
 }
 
 export const TableToolbarActions: React.FC<TableToolbarActionsProps> = ({
   onExportExcel,
   onPrintPdf,
   testIdPrefix = 'table',
+  disabled = false,
 }) => {
   const { t } = useI18n();
   return (
@@ -19,6 +21,7 @@ export const TableToolbarActions: React.FC<TableToolbarActionsProps> = ({
       <button
         type="button"
         className="btn-ref-outline"
+        disabled={disabled}
         onClick={onExportExcel}
         title={t('tableActions.exportExcel')}
         data-testid={`${testIdPrefix}-export-excel-btn`}
@@ -30,6 +33,7 @@ export const TableToolbarActions: React.FC<TableToolbarActionsProps> = ({
       <button
         type="button"
         className="btn-ref-outline"
+        disabled={disabled}
         onClick={onPrintPdf}
         title={t('tableActions.printPdf')}
         data-testid={`${testIdPrefix}-print-pdf-btn`}

@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { Copy, Lock, Pencil, Plus, Save, ShieldCheck, Trash2, Users } from 'lucide-react';
+import { Copy, Lock, Pencil, Plus, Save, ShieldCheck, Trash2, Users, X } from 'lucide-react';
 import { ApiError, apiRequest } from '../../api/client';
 import { RowActions } from '../../components/RowActions';
 import { useAuth } from '../../context/AuthContext';
@@ -300,21 +300,54 @@ export const RolesPermissionsView: React.FC = () => {
         )}
       </div>
 
-      {/* Role Permissions Matrix Panel */}
+      {/* Role Permissions Matrix Modal / Drawer (Sticky Header + Sticky Footer + Scroll Lock) */}
       {editingRole && (
-        <div className="ref-card" data-testid="role-permissions-editor">
-          <div className="ref-card-header" style={{ flexWrap: 'wrap', gap: 10 }}>
-            <div>
-              <h2 className="card-title">{t('rolesView.setPermissions')} — {editingRole.name}</h2>
-              <p className="card-subtitle">
-                {editingRole.is_locked ? t('permissionsUi.ownerAlwaysFull') : t('rolesView.immediateHint')}
-              </p>
+        <div
+          className="modal-backdrop"
+          role="dialog"
+          aria-modal="true"
+          onClick={() => setEditingRole(null)}
+          data-testid="role-permissions-editor"
+        >
+          <div
+            className="modal-card ledar-modal-shell"
+            style={{ maxWidth: 900, width: '96vw', maxHeight: '90dvh', padding: 0, display: 'flex', flexDirection: 'column' }}
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="ledar-modal-header" style={{ padding: '16px 20px', borderBottom: '1px solid #e2e8f0', marginBottom: 0 }}>
+              <div>
+                <h2 className="card-title" style={{ margin: 0 }}>{t('rolesView.setPermissions')} — {editingRole.name}</h2>
+                <p className="card-subtitle" style={{ marginTop: 3 }}>
+                  {editingRole.is_locked ? t('permissionsUi.ownerAlwaysFull') : t('rolesView.immediateHint')}
+                </p>
+              </div>
+              <button
+                type="button"
+                className="topbar-mini-btn"
+                onClick={() => setEditingRole(null)}
+                aria-label={t('common.close')}
+              >
+                <X size={17} />
+              </button>
             </div>
-            <div style={{ display: 'flex', gap: 8 }}>
+
+            <div className="ledar-modal-body" style={{ padding: '16px 20px', overflowY: 'auto', flex: 1 }}>
+              <PermissionMatrixEditor
+                selected={draftPerms}
+                onChange={setDraftPerms}
+                disabled={!canManage || editingRole.is_locked}
+                grantablePermissions={actorGrantable}
+              />
+            </div>
+
+            <div className="ledar-modal-footer" style={{ padding: '12px 20px', borderTop: '1px solid #e2e8f0', display: 'flex', justifyContent: 'flex-end', gap: 10 }}>
+              <button type="button" className="btn btn-secondary" onClick={() => setEditingRole(null)}>
+                {t('common.close')}
+              </button>
               {canManage && !editingRole.is_locked && (
                 <button
                   type="button"
-                  className="btn btn-primary"
+                  className="btn-ref-teal"
                   disabled={saving}
                   onClick={() => void handleSaveRolePerms()}
                   data-testid="save-role-permissions-btn"
@@ -322,46 +355,43 @@ export const RolesPermissionsView: React.FC = () => {
                   <Save size={15} /> {saving ? t('common.loading') : t('rolesView.saveRolePerms')}
                 </button>
               )}
-              <button type="button" className="btn btn-secondary" onClick={() => setEditingRole(null)}>
-                {t('common.close')}
-              </button>
             </div>
           </div>
-
-          <PermissionMatrixEditor
-            selected={draftPerms}
-            onChange={setDraftPerms}
-            disabled={!canManage || editingRole.is_locked}
-            grantablePermissions={actorGrantable}
-          />
         </div>
       )}
 
       {/* Create Role Modal */}
       {createOpen && (
-        <div className="modal-backdrop">
-          <div className="modal-card" style={{ maxWidth: 820, maxHeight: '90vh', overflowY: 'auto' }}>
-            <h3 className="card-title" style={{ marginBottom: 12 }}>{t('rolesView.createBtn')}</h3>
-            <form onSubmit={handleCreateRole} style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
-              <div className="field">
-                <label className="field-label">{t('rolesView.col.name')} *</label>
-                <input
-                  className="input"
-                  value={newRoleName}
-                  onChange={(e) => setNewRoleName(e.target.value)}
-                  required
+        <div className="modal-backdrop" onClick={() => setCreateOpen(false)}>
+          <div className="modal-card ledar-modal-shell" style={{ maxWidth: 860, width: '96vw', maxHeight: '90dvh', padding: 0, display: 'flex', flexDirection: 'column' }} onClick={(e) => e.stopPropagation()}>
+            <div className="ledar-modal-header" style={{ padding: '16px 20px', borderBottom: '1px solid #e2e8f0', marginBottom: 0 }}>
+              <h3 className="card-title" style={{ margin: 0 }}>{t('rolesView.createBtn')}</h3>
+              <button type="button" className="topbar-mini-btn" onClick={() => setCreateOpen(false)} aria-label={t('common.cancel')}>
+                <X size={16} />
+              </button>
+            </div>
+            <form onSubmit={handleCreateRole} style={{ display: 'flex', flexDirection: 'column', flex: 1, minHeight: 0 }}>
+              <div className="ledar-modal-body" style={{ padding: '16px 20px', overflowY: 'auto', flex: 1, display: 'flex', flexDirection: 'column', gap: 14 }}>
+                <div className="field">
+                  <label className="field-label">{t('rolesView.col.name')} *</label>
+                  <input
+                    className="input"
+                    value={newRoleName}
+                    onChange={(e) => setNewRoleName(e.target.value)}
+                    required
+                  />
+                </div>
+                <PermissionMatrixEditor
+                  selected={newRolePerms}
+                  onChange={setNewRolePerms}
+                  grantablePermissions={actorGrantable}
                 />
               </div>
-              <PermissionMatrixEditor
-                selected={newRolePerms}
-                onChange={setNewRolePerms}
-                grantablePermissions={actorGrantable}
-              />
-              <div style={{ display: 'flex', gap: 8, justifyContent: 'flex-end' }}>
+              <div className="ledar-modal-footer" style={{ padding: '12px 20px', borderTop: '1px solid #e2e8f0', display: 'flex', gap: 8, justifyContent: 'flex-end' }}>
                 <button type="button" className="btn btn-secondary" onClick={() => setCreateOpen(false)}>
                   {t('common.cancel')}
                 </button>
-                <button type="submit" className="btn btn-primary" disabled={saving}>
+                <button type="submit" className="btn-ref-teal" disabled={saving}>
                   {saving ? t('common.loading') : t('rolesView.createBtn')}
                 </button>
               </div>
@@ -372,11 +402,16 @@ export const RolesPermissionsView: React.FC = () => {
 
       {/* Rename / Duplicate Modal */}
       {nameModal && (
-        <div className="modal-backdrop">
-          <div className="modal-card" style={{ maxWidth: 440 }}>
-            <h3 className="card-title" style={{ marginBottom: 12 }}>
-              {nameModal.mode === 'rename' ? t('rolesView.renameRole') : t('rolesView.duplicateRole')}
-            </h3>
+        <div className="modal-backdrop" onClick={() => setNameModal(null)}>
+          <div className="modal-card" style={{ maxWidth: 440 }} onClick={(e) => e.stopPropagation()}>
+            <div className="ledar-modal-header">
+              <h3 className="card-title" style={{ margin: 0 }}>
+                {nameModal.mode === 'rename' ? t('rolesView.renameRole') : t('rolesView.duplicateRole')}
+              </h3>
+              <button type="button" className="topbar-mini-btn" onClick={() => setNameModal(null)} aria-label={t('common.cancel')}>
+                <X size={16} />
+              </button>
+            </div>
             <form onSubmit={handleNameModalSubmit} style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
               <div className="field">
                 <label className="field-label">{t('rolesView.col.name')} *</label>
@@ -391,7 +426,7 @@ export const RolesPermissionsView: React.FC = () => {
                 <button type="button" className="btn btn-secondary" onClick={() => setNameModal(null)}>
                   {t('common.cancel')}
                 </button>
-                <button type="submit" className="btn btn-primary" disabled={saving}>
+                <button type="submit" className="btn-ref-teal" disabled={saving}>
                   {saving ? t('common.loading') : t('common.save')}
                 </button>
               </div>

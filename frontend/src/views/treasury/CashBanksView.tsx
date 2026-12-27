@@ -1,7 +1,9 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { ArrowLeftRight, Building2, Coins, ExternalLink, Landmark, Plus, Printer, Vault } from 'lucide-react';
+import { ArrowLeftRight, Building2, Coins, ExternalLink, Landmark, Plus, Printer, Vault, X } from 'lucide-react';
 import { ApiError, apiRequest } from '../../api/client';
 import type { CashBankAccountItem, CashBankStatementResponse } from '../../api/types';
+import { DateField } from '../../components/DateField';
+import { MoneyInput } from '../../components/MoneyInput';
 import { RowActions } from '../../components/RowActions';
 import { SearchCombobox } from '../../components/SearchCombobox';
 import { TableToolbarActions } from '../../components/TableToolbarActions';
@@ -175,9 +177,32 @@ export const CashBanksView: React.FC<CashBanksViewProps> = ({ kind, onOpenJourna
       t('contacts.statement.credit'),
       t('contacts.statement.runningBalance'),
     ];
-    const rows = statement.lines.map((l) => [l.date, l.doc_number, l.description, l.debit, l.credit, l.running_balance]);
+    const cur = statement.account.currency;
+    const fmtZ = (v: string | number) => (Number(v) === 0 ? '—' : `${formatDecimalString(String(v), true)} ${cur}`);
+    const rows = statement.lines.map((l) => [
+      l.date,
+      l.doc_number,
+      l.description,
+      fmtZ(l.debit),
+      fmtZ(l.credit),
+      `${formatDecimalString(l.running_balance, true)} ${cur}`,
+    ]);
     if (mode === 'excel') exportTableToExcel(`treasury-${statement.account.code}.csv`, headers, rows);
-    else printTableReport(`${statement.account.name} (${statement.account.currency})`, session?.active_company?.name ?? t('brand.name'), headers, rows, dir);
+    else
+      printTableReport(
+        `${statement.account.name} (${cur})`,
+        session?.active_company?.name ?? t('brand.name'),
+        headers,
+        rows,
+        dir,
+        {
+          summaryCards: [
+            { label: t('treasury.totalIn'), value: `${formatDecimalString(statement.total_in, true)} ${cur}`, tone: 'green' },
+            { label: t('treasury.totalOut'), value: `${formatDecimalString(statement.total_out, true)} ${cur}`, tone: 'red' },
+            { label: t('treasury.currentBalance'), value: `${formatDecimalString(statement.balance, true)} ${cur}`, tone: 'navy' },
+          ],
+        }
+      );
   };
 
   return (
@@ -283,8 +308,8 @@ export const CashBanksView: React.FC<CashBanksViewProps> = ({ kind, onOpenJourna
               </div>
             </div>
             <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
-              <input type="date" className="input" style={{ width: 'auto' }} dir="ltr" value={dateFrom} onChange={(e) => setDateFrom(e.target.value)} />
-              <input type="date" className="input" style={{ width: 'auto' }} dir="ltr" value={dateTo} onChange={(e) => setDateTo(e.target.value)} />
+              <DateField value={dateFrom} onChange={setDateFrom} placeholder={t('purchases.common.dateFrom')} testId="treasury-date-from" />
+              <DateField value={dateTo} onChange={setDateTo} placeholder={t('purchases.common.dateTo')} testId="treasury-date-to" />
               <TableToolbarActions
                 onExportExcel={() => handleExportStatement('excel')}
                 onPrintPdf={() => handleExportStatement('print')}
@@ -293,7 +318,7 @@ export const CashBanksView: React.FC<CashBanksViewProps> = ({ kind, onOpenJourna
             </div>
           </div>
 
-          <div className="table-wrap" style={{ marginTop: 0 }}>
+          <div className="table-wrap desktop-table-only" style={{ marginTop: 0 }}>
             <table className="navy-table">
               <thead>
                 <tr>
@@ -355,17 +380,55 @@ export const CashBanksView: React.FC<CashBanksViewProps> = ({ kind, onOpenJourna
               </tbody>
             </table>
           </div>
+          <div className="mobile-cards-list">
+            {statement.lines.length === 0 ? (
+              <div style={{ textAlign: 'center', padding: 20, color: '#64748b' }}>{t('common.noData')}</div>
+            ) : (
+              statement.lines.map((l, idx) => (
+                <div
+                  key={`mob-${l.doc_number}-${idx}`}
+                  className="mobile-data-card"
+                  onClick={() => onOpenJournalEntry?.(l.doc_id, l.entry_number)}
+                >
+                  <div className="mobile-card-top">
+                    <span className="pill-doc" dir="ltr">{l.doc_number}</span>
+                    <span dir="ltr" style={{ fontSize: 12, color: '#64748b' }}>{l.date}</span>
+                  </div>
+                  <div className="mobile-card-title">{l.description}</div>
+                  <div className="mobile-card-grid">
+                    <div>
+                      <span>{t('contacts.statement.debit')}</span>
+                      <strong dir="ltr" style={{ color: '#059669' }}>{Number(l.debit) > 0 ? formatDecimalString(l.debit, true) : '—'}</strong>
+                    </div>
+                    <div>
+                      <span>{t('contacts.statement.credit')}</span>
+                      <strong dir="ltr" style={{ color: '#dc2626' }}>{Number(l.credit) > 0 ? formatDecimalString(l.credit, true) : '—'}</strong>
+                    </div>
+                    <div>
+                      <span>{t('contacts.statement.runningBalance')}</span>
+                      <strong dir="ltr" style={{ color: '#0b2142' }}>{formatDecimalString(l.running_balance, true)} {statement.account.currency}</strong>
+                    </div>
+                  </div>
+                </div>
+              ))
+            )}
+          </div>
         </div>
       )}
 
       {/* Add Bank Modal */}
       {addOpen && (
-        <div className="modal-backdrop" role="dialog" aria-modal="true">
-          <div className="modal-card" style={{ maxWidth: 460 }}>
-            <h2 className="card-title" style={{ marginBottom: 14 }}>
-              <Building2 size={18} style={{ marginInlineEnd: 6 }} />
-              {t('treasury.addBank')}
-            </h2>
+        <div className="modal-backdrop" role="dialog" aria-modal="true" onClick={() => setAddOpen(false)}>
+          <div className="modal-card" style={{ maxWidth: 460 }} onClick={(e) => e.stopPropagation()}>
+            <div className="ledar-modal-header">
+              <h2 className="card-title" style={{ margin: 0, display: 'inline-flex', alignItems: 'center', gap: 8 }}>
+                <Building2 size={18} color="#0d9488" />
+                <span>{t('treasury.addBank')}</span>
+              </h2>
+              <button type="button" className="topbar-mini-btn" onClick={() => setAddOpen(false)} aria-label={t('common.cancel')}>
+                <X size={16} />
+              </button>
+            </div>
             {modalError && <div className="alert alert-error" style={{ marginBottom: 12 }}>{modalError}</div>}
             <form onSubmit={handleAddBank} className="auth-form">
               <div className="field">
@@ -400,9 +463,14 @@ export const CashBanksView: React.FC<CashBanksViewProps> = ({ kind, onOpenJourna
 
       {/* Transfer Modal */}
       {transferOpen && (
-        <div className="modal-backdrop" role="dialog" aria-modal="true" data-testid="treasury-transfer-modal">
-          <div className="modal-card" style={{ maxWidth: 480 }}>
-            <h2 className="card-title" style={{ marginBottom: 14 }}>{t('treasury.newTransfer')}</h2>
+        <div className="modal-backdrop" role="dialog" aria-modal="true" data-testid="treasury-transfer-modal" onClick={() => setTransferOpen(false)}>
+          <div className="modal-card" style={{ maxWidth: 480 }} onClick={(e) => e.stopPropagation()}>
+            <div className="ledar-modal-header">
+              <h2 className="card-title" style={{ margin: 0 }}>{t('treasury.newTransfer')}</h2>
+              <button type="button" className="topbar-mini-btn" onClick={() => setTransferOpen(false)} aria-label={t('common.cancel')}>
+                <X size={16} />
+              </button>
+            </div>
             {modalError && <div className="alert alert-error" style={{ marginBottom: 12 }}>{modalError}</div>}
             {transferOverBalance && <div className="alert alert-error" style={{ marginBottom: 12 }}>{transferOverBalance}</div>}
             <form onSubmit={handleTransfer} className="auth-form">
@@ -446,7 +514,7 @@ export const CashBanksView: React.FC<CashBanksViewProps> = ({ kind, onOpenJourna
               </div>
               <div className="field">
                 <label className="field-label">{t('treasury.amount')} *</label>
-                <input className="input" dir="ltr" inputMode="decimal" value={transferAmount} onChange={(e) => setTransferAmount(e.target.value)} required />
+                <MoneyInput className="input" currency={srcAccObj?.currency ?? 'IQD'} value={transferAmount} onValueChange={setTransferAmount} required />
               </div>
               <div className="field">
                 <label className="field-label">{t('treasury.description')}</label>

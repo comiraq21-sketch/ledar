@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import { BookOpen, Edit3, FolderTree, Plus, Power, Shield, Trash2 } from 'lucide-react';
+import { BookOpen, Edit3, FolderTree, Plus, Power, Shield, Trash2, X } from 'lucide-react';
 import { ApiError, apiRequest } from '../../api/client';
 import type { AccountItem, AccountTypeCode, NormalBalanceCode } from '../../api/types';
 import { ConfirmActionDialog, type ConfirmActionConfig } from '../../components/ConfirmActionDialog';
@@ -234,7 +234,7 @@ export const ChartOfAccountsView: React.FC<ChartOfAccountsViewProps> = ({ onOpen
       {error && <div className="alert alert-error" style={{ marginBottom: 14 }}>{error}</div>}
 
       <div className="ref-card">
-        <div className="table-wrap" style={{ marginTop: 0 }}>
+        <div className="table-wrap desktop-table-only" style={{ marginTop: 0 }}>
           <table className="navy-table">
             <thead>
               <tr>
@@ -346,14 +346,54 @@ export const ChartOfAccountsView: React.FC<ChartOfAccountsViewProps> = ({ onOpen
             </tbody>
           </table>
         </div>
+        <div className="mobile-cards-list">
+          {loading ? (
+            <div style={{ textAlign: 'center', padding: 20, color: '#64748b' }}>{t('common.loading')}</div>
+          ) : (
+            treeRows.map(({ account }) => (
+              <div key={`mob-${account.id}`} className="mobile-data-card">
+                <div className="mobile-card-top">
+                  <span className="pill-doc" dir="ltr">{account.code}</span>
+                  <span className={`pill-badge ${account.normal_balance === 'DEBIT' ? 'pill-green' : 'pill-amber'}`}>
+                    {t(`accounting.chart.balances.${account.normal_balance}`)}
+                  </span>
+                </div>
+                <div className="mobile-card-title" style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
+                  <span>{account.name}</span>
+                  {account.is_system && <span className="pill-badge pill-slate" style={{ fontSize: 10.5 }}>{t('accounting.chart.systemBadge')}</span>}
+                </div>
+                <div className="mobile-card-grid">
+                  <div><span>{t('accounting.chart.type')}</span><strong>{t(`accounting.chart.types.${account.account_type}`)}</strong></div>
+                  <div><span>{t('accounting.chart.balanceIqd')}</span><strong dir="ltr">{formatDecimalString(account.balance_iqd, true)}</strong></div>
+                </div>
+                <div style={{ display: 'flex', justifyContent: 'flex-end', marginTop: 8 }}>
+                  <RowActions
+                    rowTestId={`mob-${account.code}`}
+                    actions={[
+                      { key: 'statement', label: t('tableActions.accountStatement'), icon: <BookOpen size={14} />, tone: 'navy', onClick: () => onOpenDailyJournal?.() },
+                      { key: 'edit', label: t('tableActions.edit'), icon: <Edit3 size={14} />, tone: 'blue', hidden: !canManage, onClick: () => openEditModal(account) },
+                      { key: 'toggle', label: account.is_active ? t('tableActions.deactivate') : t('tableActions.activate'), icon: <Power size={14} />, tone: 'amber', hidden: !canManage, onClick: () => handleToggleActive(account) },
+                      { key: 'delete', label: t('tableActions.delete'), icon: <Trash2 size={14} />, tone: 'red', hidden: !canManage, disabled: account.is_system, disabledReason: t('tableActions.systemAccountProtected'), onClick: () => handleDeleteAccount(account) },
+                    ]}
+                  />
+                </div>
+              </div>
+            ))
+          )}
+        </div>
       </div>
 
       {modalOpen && (
-        <div className="modal-backdrop" role="dialog" aria-modal="true">
-          <div className="modal-card" style={{ maxWidth: 460 }}>
-            <h2 className="card-title" style={{ marginBottom: 14 }}>
-              {editing ? t('accounting.chart.editAccount') : t('accounting.chart.addAccount')}
-            </h2>
+        <div className="modal-backdrop" role="dialog" aria-modal="true" onClick={() => setModalOpen(false)}>
+          <div className="modal-card" style={{ maxWidth: 460 }} onClick={(e) => e.stopPropagation()}>
+            <div className="ledar-modal-header">
+              <h2 className="card-title" style={{ margin: 0 }}>
+                {editing ? t('accounting.chart.editAccount') : t('accounting.chart.addAccount')}
+              </h2>
+              <button type="button" className="topbar-mini-btn" onClick={() => setModalOpen(false)} aria-label={t('common.cancel')}>
+                <X size={16} />
+              </button>
+            </div>
 
             {modalError && (
               <div className="alert alert-error" style={{ marginBottom: 12 }}>

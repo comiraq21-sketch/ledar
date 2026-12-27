@@ -10,8 +10,11 @@ import {
   RotateCcw,
   Search,
   SlidersHorizontal,
+  X,
 } from 'lucide-react';
 import { ApiError, apiRequest } from '../../api/client';
+import { DateField } from '../../components/DateField';
+import { MoneyInput } from '../../components/MoneyInput';
 import { RowActions } from '../../components/RowActions';
 import { DocumentStatusFilter, matchesDocumentStatusFilter } from '../../components/DocumentStatusFilter';
 import { SearchCombobox } from '../../components/SearchCombobox';
@@ -354,13 +357,13 @@ export const DiscountVouchersView: React.FC<DiscountVouchersViewProps> = ({
   };
 
   const exportRows = () =>
-    vouchers.map((v) => [
+    displayedVouchers.map((v) => [
       v.voucher_number,
       t(`vouchers.kinds.${v.voucher_kind}`),
       v.voucher_date,
       v.party_name,
-      v.invoice_number || '',
-      `${v.balance_direction}${v.amount} ${v.currency}`,
+      v.invoice_number || '—',
+      `${v.balance_direction}${formatDecimalString(v.amount, true)} ${v.currency}`,
       v.reason,
       t(`vouchers.status.${v.status}`),
     ]);
@@ -558,19 +561,19 @@ export const DiscountVouchersView: React.FC<DiscountVouchersViewProps> = ({
             </div>
             <div className="field">
               <label className="field-label">{t('ai.dateFrom')}</label>
-              <input type="date" className="input" dir="ltr" value={dateFrom} onChange={(e) => setDateFrom(e.target.value)} />
+              <DateField value={dateFrom} onChange={setDateFrom} placeholder={t('ai.dateFrom')} />
             </div>
             <div className="field">
               <label className="field-label">{t('ai.dateTo')}</label>
-              <input type="date" className="input" dir="ltr" value={dateTo} onChange={(e) => setDateTo(e.target.value)} />
+              <DateField value={dateTo} onChange={setDateTo} placeholder={t('ai.dateTo')} />
             </div>
             <div className="field">
               <label className="field-label">{t('advSearch.minAmount')}</label>
-              <input type="number" className="input" dir="ltr" value={minAmount} onChange={(e) => setMinAmount(e.target.value)} placeholder="0" />
+              <MoneyInput className="input" currency="IQD" value={minAmount} onValueChange={setMinAmount} placeholder="0" />
             </div>
             <div className="field">
               <label className="field-label">{t('advSearch.maxAmount')}</label>
-              <input type="number" className="input" dir="ltr" value={maxAmount} onChange={(e) => setMaxAmount(e.target.value)} placeholder="∞" />
+              <MoneyInput className="input" currency="IQD" value={maxAmount} onValueChange={setMaxAmount} placeholder="∞" />
             </div>
           </div>
         </div>
@@ -797,11 +800,16 @@ export const DiscountVouchersView: React.FC<DiscountVouchersViewProps> = ({
 
       {/* New Voucher Modal */}
       {modalOpen && (
-        <div className="modal-backdrop">
-          <div className="modal-card" style={{ maxWidth: 680 }}>
-            <h3 className="card-title" style={{ marginBottom: 12 }}>
-              {isSales ? t('vouchers.newSalesTitle') : t('vouchers.newPurchasesTitle')}
-            </h3>
+        <div className="modal-backdrop" onClick={() => setModalOpen(false)}>
+          <div className="modal-card" style={{ maxWidth: 680 }} onClick={(e) => e.stopPropagation()}>
+            <div className="ledar-modal-header">
+              <h3 className="card-title" style={{ margin: 0 }}>
+                {isSales ? t('vouchers.newSalesTitle') : t('vouchers.newPurchasesTitle')}
+              </h3>
+              <button type="button" className="topbar-mini-btn" onClick={() => setModalOpen(false)} aria-label={t('common.cancel')}>
+                <X size={16} />
+              </button>
+            </div>
             {modalError && <div className="alert alert-error" style={{ marginBottom: 12 }}>{modalError}</div>}
 
             <div className="form-grid">
@@ -829,13 +837,7 @@ export const DiscountVouchersView: React.FC<DiscountVouchersViewProps> = ({
 
               <div className="field">
                 <label className="field-label">{t('accounting.entry.date')}</label>
-                <input
-                  type="date"
-                  className="input"
-                  dir="ltr"
-                  value={voucherDate}
-                  onChange={(e) => setVoucherDate(e.target.value)}
-                />
+                <DateField value={voucherDate} onChange={setVoucherDate} testId="discount-voucher-date" />
               </div>
 
               <div className="field">
@@ -926,18 +928,29 @@ export const DiscountVouchersView: React.FC<DiscountVouchersViewProps> = ({
                 <label className="field-label">
                   {calcMode === 'AMOUNT' ? `${t('vouchers.amount')} (${selectedInvoice?.currency || 'IQD'})` : `${t('vouchers.percentage')} (%)`}
                 </label>
-                <input
-                  type="number"
-                  step="0.01"
-                  className="input"
-                  dir="ltr"
-                  value={calcMode === 'AMOUNT' ? amount : percentage}
-                  onChange={(e) => {
-                    if (calcMode === 'AMOUNT') setAmount(e.target.value);
-                    else setPercentage(e.target.value);
-                    setPreview(null);
-                  }}
-                />
+                {calcMode === 'AMOUNT' ? (
+                  <MoneyInput
+                    className="input"
+                    currency={selectedInvoice?.currency || 'IQD'}
+                    value={amount}
+                    onValueChange={(raw) => {
+                      setAmount(raw);
+                      setPreview(null);
+                    }}
+                  />
+                ) : (
+                  <input
+                    type="number"
+                    step="0.01"
+                    className="input"
+                    dir="ltr"
+                    value={percentage}
+                    onChange={(e) => {
+                      setPercentage(e.target.value);
+                      setPreview(null);
+                    }}
+                  />
+                )}
               </div>
 
               <div className="field" style={{ gridColumn: '1 / -1' }}>
@@ -1011,9 +1024,14 @@ export const DiscountVouchersView: React.FC<DiscountVouchersViewProps> = ({
 
       {/* Cancel Modal */}
       {cancelTarget && (
-        <div className="modal-backdrop">
-          <div className="modal-card" style={{ maxWidth: 460 }}>
-            <h3 className="card-title">{t('vouchers.cancelTitle')} ({cancelTarget.voucher_number})</h3>
+        <div className="modal-backdrop" onClick={() => setCancelTarget(null)}>
+          <div className="modal-card" style={{ maxWidth: 460 }} onClick={(e) => e.stopPropagation()}>
+            <div className="ledar-modal-header">
+              <h3 className="card-title" style={{ margin: 0 }}>{t('vouchers.cancelTitle')} ({cancelTarget.voucher_number})</h3>
+              <button type="button" className="topbar-mini-btn" onClick={() => setCancelTarget(null)} aria-label={t('common.cancel')}>
+                <X size={16} />
+              </button>
+            </div>
             <p className="card-subtitle" style={{ marginBottom: 12 }}>{t('vouchers.cancelHint')}</p>
             <form onSubmit={handleConfirmCancel} style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
               <div className="field">

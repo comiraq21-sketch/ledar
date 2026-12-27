@@ -49,6 +49,7 @@ export const AIAssistantView: React.FC<AIAssistantViewProps> = ({ mode, onNaviga
   // Alerts / Suggestions / Anomalies
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const [listData, setListData] = useState<any>(null);
+  const [hubStats, setHubStats] = useState<{ alerts: number; suggestions: number; anomalies: number } | null>(null);
   const [msg, setMsg] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
 
   const loadStatusAndData = useCallback(async () => {
@@ -58,7 +59,18 @@ export const AIAssistantView: React.FC<AIAssistantViewProps> = ({ mode, onNaviga
       setAiEnabled(st.enabled);
       setCanApprove(st.can_approve_drafts);
       if (st.enabled) {
-        if (mode === 'alerts') {
+        if (mode === 'assistant') {
+          const [al, sg, an] = await Promise.all([
+            apiRequest<{ alerts: unknown[] }>('/api/v1/ai/alerts/').catch(() => ({ alerts: [] })),
+            apiRequest<{ suggestions: unknown[] }>('/api/v1/ai/purchase-suggestions/').catch(() => ({ suggestions: [] })),
+            apiRequest<{ anomalies: unknown[] }>('/api/v1/ai/anomalies/').catch(() => ({ anomalies: [] })),
+          ]);
+          setHubStats({
+            alerts: al.alerts?.length ?? 0,
+            suggestions: sg.suggestions?.length ?? 0,
+            anomalies: an.anomalies?.length ?? 0,
+          });
+        } else if (mode === 'alerts') {
           setListData(await apiRequest('/api/v1/ai/alerts/'));
         } else if (mode === 'purchase_suggestions') {
           setListData(await apiRequest('/api/v1/ai/purchase-suggestions/'));
@@ -187,9 +199,63 @@ export const AIAssistantView: React.FC<AIAssistantViewProps> = ({ mode, onNaviga
       {/* 1) REPORT ASSISTANT */}
       {mode === 'assistant' && (
         <>
-          <div className="ref-page-header">
-            <h1 className="ref-page-title">{t('ai.assistantTitle')}</h1>
+          <div className="sales-pro-hero">
+            <div className="sales-pro-hero-start">
+              <span className="sales-pro-icon-box" style={{ backgroundColor: '#7c3aed' }}>
+                <Sparkles size={20} />
+              </span>
+              <div>
+                <h1 className="ref-page-title">{t('ai.assistantTitle')}</h1>
+                <p className="card-subtitle" style={{ marginTop: 3 }}>{t('ai.hubSubtitle')}</p>
+              </div>
+            </div>
+            <span className="pill-badge pill-teal">{session?.active_company?.name}</span>
           </div>
+
+          {/* Executive AI Capability Cards */}
+          <div className="kpi-grid-4" style={{ marginBottom: 18 }}>
+            <button
+              type="button"
+              className="dash-kpi-card dash-kpi-emerald dash-clickable-card"
+              onClick={() => onNavigateTab('ai.ocr', t('nav.sub.ai_ocr'))}
+              data-testid="ai-hub-ocr"
+            >
+              <span className="dash-kpi-circle kpi-icon-green"><Upload size={20} /></span>
+              <div className="kpi-label">{t('nav.sub.ai_ocr')}</div>
+              <div className="dash-kpi-sub">{t('ai.ocrHint')}</div>
+            </button>
+            <button
+              type="button"
+              className="dash-kpi-card dash-kpi-rose dash-clickable-card"
+              onClick={() => onNavigateTab('ai.alerts', t('nav.sub.ai_alerts'))}
+              data-testid="ai-hub-alerts"
+            >
+              <span className="dash-kpi-circle kpi-icon-red"><AlertTriangle size={20} /></span>
+              <div className="kpi-label">{t('nav.sub.ai_alerts')}</div>
+              <div className="kpi-value" dir="ltr">{hubStats ? hubStats.alerts : '…'}</div>
+            </button>
+            <button
+              type="button"
+              className="dash-kpi-card dash-kpi-gold dash-clickable-card"
+              onClick={() => onNavigateTab('ai.purchase_suggestions', t('nav.sub.ai_purchase_suggestions'))}
+              data-testid="ai-hub-suggestions"
+            >
+              <span className="dash-kpi-circle kpi-icon-gold"><ShoppingBag size={20} /></span>
+              <div className="kpi-label">{t('nav.sub.ai_purchase_suggestions')}</div>
+              <div className="kpi-value" dir="ltr">{hubStats ? hubStats.suggestions : '…'}</div>
+            </button>
+            <button
+              type="button"
+              className="dash-kpi-card dash-kpi-blue dash-clickable-card"
+              onClick={() => onNavigateTab('ai.anomalies', t('nav.sub.ai_anomalies'))}
+              data-testid="ai-hub-anomalies"
+            >
+              <span className="dash-kpi-circle kpi-icon-blue"><ShieldAlert size={20} /></span>
+              <div className="kpi-label">{t('nav.sub.ai_anomalies')}</div>
+              <div className="kpi-value" dir="ltr">{hubStats ? hubStats.anomalies : '…'}</div>
+            </button>
+          </div>
+
           <div className="ref-card ref-card-pad" style={{ marginBottom: 18 }}>
             <form
               onSubmit={(e) => {
@@ -211,17 +277,18 @@ export const AIAssistantView: React.FC<AIAssistantViewProps> = ({ mode, onNaviga
                 <span>{t('ai.askBtn')}</span>
               </button>
             </form>
-            <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginTop: 12 }}>
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: 10, marginTop: 14 }}>
               {[t('ai.quickQ1'), t('ai.quickQ2'), t('ai.quickQ3'), t('ai.quickQ4')].map((qq, idx) => (
                 <button
                   key={idx}
                   type="button"
                   className="btn-ref-outline"
-                  style={{ fontSize: 12, padding: '6px 10px' }}
+                  style={{ fontSize: 12.5, padding: '10px 12px', justifyContent: 'flex-start', textAlign: 'start', minHeight: 44 }}
                   onClick={() => void handleAsk(qq)}
                   data-testid={`ai-quick-q-${idx + 1}`}
                 >
-                  {qq}
+                  <Sparkles size={14} color="#7c3aed" style={{ flexShrink: 0 }} />
+                  <span>{qq}</span>
                 </button>
               ))}
             </div>

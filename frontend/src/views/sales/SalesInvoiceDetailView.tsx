@@ -232,7 +232,7 @@ export const SalesInvoiceDetailView: React.FC<SalesInvoiceDetailViewProps> = ({
           </div>
           <div>
             <div className="meta-item-label"><MapPin size={13} color="#0d9488" /> {t('sales.invoices.branch')}</div>
-            <div className="meta-item-value">{invoice.branch_name} ({invoice.warehouse_name})</div>
+            <div className="meta-item-value">{invoice.branch_name} — {invoice.warehouse_name}</div>
           </div>
           <div>
             <div className="meta-item-label"><Calendar size={13} color="#0d9488" /> {t('sales.invoices.date')}</div>
@@ -439,7 +439,7 @@ export const SalesInvoiceDetailView: React.FC<SalesInvoiceDetailViewProps> = ({
 
       {/* Totals KPI Cards */}
       {canViewPrices && (
-        <div className="kpi-grid-4">
+        <div className="kpi-grid-4" style={{ marginBottom: 28 }}>
           <div className="kpi-card">
             <div>
               <div className="kpi-label">{t('sales.invoices.subtotal')}</div>

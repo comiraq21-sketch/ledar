@@ -8,6 +8,7 @@ import type {
   SupplierPaymentItem,
 } from '../../api/types';
 import { ProductThumbnail } from '../../components/ProductThumbnail';
+import { MoneyInput } from '../../components/MoneyInput';
 import { RowActions } from '../../components/RowActions';
 import { SearchCombobox } from '../../components/SearchCombobox';
 import { DocumentStatusFilter, matchesDocumentStatusFilter } from '../../components/DocumentStatusFilter';
@@ -173,6 +174,10 @@ export const PurchaseReturnsView: React.FC<PurchasesSubViewProps> = ({
   };
 
   const handleExportReturns = (mode: 'excel' | 'print') => {
+    if (loading) return;
+    const filtered = returns.filter((r) =>
+      matchesDocumentStatusFilter((r as { status?: string }).status, returnStatusFilter)
+    );
     const headers = [
       t('purchases.returns.number'),
       t('purchases.invoices.date'),
@@ -182,14 +187,14 @@ export const PurchaseReturnsView: React.FC<PurchasesSubViewProps> = ({
       t('purchases.invoices.total'),
       t('inventory.movements.journalEntry'),
     ];
-    const rows = returns.map((r) => [
+    const rows = filtered.map((r) => [
       r.return_number,
       r.return_date,
       r.invoice_number,
       r.supplier_name,
       r.settlement_type === 'CASH' ? t('purchases.returns.settlementCash') : t('purchases.returns.settlementAp'),
-      `${r.total_amount} ${r.currency}`,
-      r.journal_entry_number ?? '',
+      `${formatDecimalString(r.total_amount, true)} ${r.currency}`,
+      r.journal_entry_number ?? '—',
     ]);
     if (mode === 'excel') exportTableToExcel('ledar-purchase-returns.csv', headers, rows);
     else printTableReport(t('purchases.returns.title'), session?.active_company?.name ?? t('brand.name'), headers, rows, dir);
@@ -215,6 +220,7 @@ export const PurchaseReturnsView: React.FC<PurchasesSubViewProps> = ({
             extraOptions={[{ value: 'POSTED', label: t('purchases.invoices.statuses.POSTED') }]}
           />
           <TableToolbarActions
+            disabled={loading}
             onExportExcel={() => handleExportReturns('excel')}
             onPrintPdf={() => handleExportReturns('print')}
             testIdPrefix="purchase-returns"
@@ -406,7 +412,7 @@ export const PurchaseReturnsView: React.FC<PurchasesSubViewProps> = ({
 
       {/* Returns History Table */}
       <div className="ref-card">
-        <div className="table-wrap" style={{ marginTop: 0 }}>
+        <div className="table-wrap desktop-table-only" style={{ marginTop: 0 }}>
           <table className="navy-table">
             <thead>
               <tr>
@@ -499,8 +505,8 @@ export const PurchaseReturnsView: React.FC<PurchasesSubViewProps> = ({
                               printTableReport(
                                 `${t('purchases.returns.title')} ${r.return_number}`,
                                 session?.active_company?.name ?? t('brand.name'),
-                                [t('purchases.returns.number'), t('purchases.returns.originalInvoice'), t('purchases.invoices.supplier'), t('purchases.invoices.total')],
-                                [[r.return_number, r.invoice_number, r.supplier_name, `${r.total_amount} ${r.currency}`]],
+                                [t('purchases.returns.number'), t('purchases.invoices.date'), t('purchases.returns.originalInvoice'), t('purchases.invoices.supplier'), t('purchases.returns.settlement'), t('purchases.invoices.total')],
+                                [[r.return_number, r.return_date, r.invoice_number, r.supplier_name, r.settlement_type === 'CASH' ? t('purchases.returns.settlementCash') : t('purchases.returns.settlementAp'), `${formatDecimalString(r.total_amount, true)} ${r.currency}`]],
                                 dir
                               ),
                           },
@@ -523,6 +529,49 @@ export const PurchaseReturnsView: React.FC<PurchasesSubViewProps> = ({
               })()}
             </tbody>
           </table>
+        </div>
+        <div className="mobile-cards-list">
+          {loading ? (
+            <div style={{ textAlign: 'center', padding: 20, color: '#64748b' }}>{t('common.loading')}</div>
+          ) : (() => {
+            const filtered = returns.filter((r) =>
+              matchesDocumentStatusFilter((r as { status?: string }).status, returnStatusFilter)
+            );
+            if (filtered.length === 0) {
+              return (
+                <div style={{ textAlign: 'center', padding: 20, color: '#64748b' }}>
+                  {returnStatusFilter === 'CANCELLED' ? t('common.noCancelledDocs') : t('common.noData')}
+                </div>
+              );
+            }
+            return filtered.map((r) => (
+              <div key={r.id} className="mobile-data-card">
+                <div className="mobile-card-top">
+                  <span className="pill-doc" dir="ltr">{r.return_number}</span>
+                  <span className={`pill-badge ${r.settlement_type === 'CASH' ? 'pill-green' : 'pill-blue'}`}>
+                    {r.settlement_type === 'CASH' ? t('purchases.returns.settlementCash') : t('purchases.returns.settlementAp')}
+                  </span>
+                </div>
+                <div className="mobile-card-title">{r.supplier_name}</div>
+                <div className="mobile-card-grid">
+                  <div><span>{t('purchases.invoices.date')}</span><strong dir="ltr">{r.return_date}</strong></div>
+                  <div><span>{t('purchases.returns.originalInvoice')}</span><strong dir="ltr">{r.invoice_number}</strong></div>
+                  <div><span>{t('purchases.invoices.total')}</span><strong dir="ltr">{formatDecimalString(r.total_amount, true)} {r.currency}</strong></div>
+                  <div><span>{t('inventory.movements.journalEntry')}</span><strong dir="ltr">{r.journal_entry_number ?? '—'}</strong></div>
+                </div>
+                <div style={{ display: 'flex', justifyContent: 'flex-end', marginTop: 8 }}>
+                  <RowActions
+                    rowTestId={`mob-${r.return_number}`}
+                    actions={[
+                      { key: 'view', label: t('tableActions.view'), icon: <Eye size={14} />, tone: 'navy', onClick: () => onOpenInvoice?.(r.invoice_id, r.invoice_number) },
+                      { key: 'je', label: t('tableActions.openJournal'), icon: <BookOpen size={14} />, tone: 'teal', hidden: !r.journal_entry_id, onClick: () => r.journal_entry_id && onOpenJournalEntry?.(r.journal_entry_id, r.journal_entry_number ?? undefined) },
+                      { key: 'print', label: t('tableActions.printPdf'), icon: <Printer size={14} />, tone: 'blue', onClick: () => printTableReport(`${t('purchases.returns.title')} ${r.return_number}`, session?.active_company?.name ?? t('brand.name'), [t('purchases.returns.number'), t('purchases.invoices.date'), t('purchases.returns.originalInvoice'), t('purchases.invoices.supplier'), t('purchases.returns.settlement'), t('purchases.invoices.total')], [[r.return_number, r.return_date, r.invoice_number, r.supplier_name, r.settlement_type === 'CASH' ? t('purchases.returns.settlementCash') : t('purchases.returns.settlementAp'), `${formatDecimalString(r.total_amount, true)} ${r.currency}`]], dir) },
+                    ]}
+                  />
+                </div>
+              </div>
+            ));
+          })()}
         </div>
       </div>
     </div>
@@ -625,6 +674,10 @@ export const SupplierPaymentsView: React.FC<PurchasesSubViewProps> = ({
   };
 
   const handleExportPayments = (mode: 'excel' | 'print') => {
+    if (loading) return;
+    const filtered = payments.filter((p) =>
+      matchesDocumentStatusFilter((p as { status?: string }).status, paymentStatusFilter)
+    );
     const headers = [
       t('purchases.payments.number'),
       t('purchases.invoices.date'),
@@ -633,13 +686,13 @@ export const SupplierPaymentsView: React.FC<PurchasesSubViewProps> = ({
       t('purchases.payments.amount'),
       t('inventory.movements.journalEntry'),
     ];
-    const rows = payments.map((p) => [
+    const rows = filtered.map((p) => [
       p.payment_number,
       p.payment_date,
-      p.invoice_number ?? '',
+      p.invoice_number ?? '—',
       p.supplier_name,
-      `${p.amount} ${p.currency}`,
-      p.journal_entry_number ?? '',
+      `${formatDecimalString(p.amount, true)} ${p.currency}`,
+      p.journal_entry_number ?? '—',
     ]);
     if (mode === 'excel') exportTableToExcel('ledar-supplier-payments.csv', headers, rows);
     else printTableReport(t('purchases.payments.title'), session?.active_company?.name ?? t('brand.name'), headers, rows, dir);
@@ -731,14 +784,11 @@ export const SupplierPaymentsView: React.FC<PurchasesSubViewProps> = ({
             </div>
             <div className="field">
               <label>{t('purchases.payments.amount')} *</label>
-              <input
-                type="number"
-                step="any"
-                min="0"
+              <MoneyInput
                 className="input"
-                dir="ltr"
+                currency={selectedPaymentInvoice?.currency ?? 'IQD'}
                 value={amount}
-                onChange={(e) => setAmount(e.target.value)}
+                onValueChange={setAmount}
                 data-testid="payment-amount-input"
               />
             </div>
@@ -764,7 +814,7 @@ export const SupplierPaymentsView: React.FC<PurchasesSubViewProps> = ({
 
       {/* Payments Table */}
       <div className="ref-card">
-        <div className="table-wrap" style={{ marginTop: 0 }}>
+        <div className="table-wrap desktop-table-only" style={{ marginTop: 0 }}>
           <table className="navy-table">
             <thead>
               <tr>
@@ -851,7 +901,7 @@ export const SupplierPaymentsView: React.FC<PurchasesSubViewProps> = ({
                                 `${t('purchases.payments.title')} ${p.payment_number}`,
                                 session?.active_company?.name ?? t('brand.name'),
                                 [t('purchases.payments.number'), t('purchases.invoices.date'), t('purchases.invoices.supplier'), t('purchases.payments.amount')],
-                                [[p.payment_number, p.payment_date, p.supplier_name, `${p.amount} ${p.currency}`]],
+                                [[p.payment_number, p.payment_date, p.supplier_name, `${formatDecimalString(p.amount, true)} ${p.currency}`]],
                                 dir
                               ),
                           },
@@ -874,6 +924,45 @@ export const SupplierPaymentsView: React.FC<PurchasesSubViewProps> = ({
               })()}
             </tbody>
           </table>
+        </div>
+        <div className="mobile-cards-list">
+          {loading ? (
+            <div style={{ textAlign: 'center', padding: 20, color: '#64748b' }}>{t('common.loading')}</div>
+          ) : (() => {
+            const filtered = payments.filter((p) =>
+              matchesDocumentStatusFilter((p as { status?: string }).status, paymentStatusFilter)
+            );
+            if (filtered.length === 0) {
+              return (
+                <div style={{ textAlign: 'center', padding: 20, color: '#64748b' }}>
+                  {paymentStatusFilter === 'CANCELLED' ? t('common.noCancelledDocs') : t('common.noData')}
+                </div>
+              );
+            }
+            return filtered.map((p) => (
+              <div key={p.id} className="mobile-data-card">
+                <div className="mobile-card-top">
+                  <span className="pill-doc" dir="ltr">{p.payment_number}</span>
+                  <strong dir="ltr" style={{ color: '#059669' }}>{formatDecimalString(p.amount, true)} {p.currency}</strong>
+                </div>
+                <div className="mobile-card-title">{p.supplier_name}</div>
+                <div className="mobile-card-grid">
+                  <div><span>{t('purchases.invoices.date')}</span><strong dir="ltr">{p.payment_date}</strong></div>
+                  <div><span>{t('purchases.returns.originalInvoice')}</span><strong dir="ltr">{p.invoice_number ?? '—'}</strong></div>
+                </div>
+                <div style={{ display: 'flex', justifyContent: 'flex-end', marginTop: 8 }}>
+                  <RowActions
+                    rowTestId={`mob-${p.payment_number}`}
+                    actions={[
+                      { key: 'view', label: t('tableActions.view'), icon: <Eye size={14} />, tone: 'navy', hidden: !p.invoice_id, onClick: () => p.invoice_id && onOpenInvoice?.(p.invoice_id, p.invoice_number ?? p.payment_number) },
+                      { key: 'je', label: t('tableActions.openJournal'), icon: <BookOpen size={14} />, tone: 'teal', hidden: !p.journal_entry_id, onClick: () => p.journal_entry_id && onOpenJournalEntry?.(p.journal_entry_id, p.journal_entry_number ?? undefined) },
+                      { key: 'print', label: t('tableActions.printPdf'), icon: <Printer size={14} />, tone: 'blue', onClick: () => printTableReport(`${t('purchases.payments.title')} ${p.payment_number}`, session?.active_company?.name ?? t('brand.name'), [t('purchases.payments.number'), t('purchases.invoices.date'), t('purchases.invoices.supplier'), t('purchases.payments.amount')], [[p.payment_number, p.payment_date, p.supplier_name, `${formatDecimalString(p.amount, true)} ${p.currency}`]], dir) },
+                    ]}
+                  />
+                </div>
+              </div>
+            ));
+          })()}
         </div>
       </div>
     </div>

@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useState } from 'react';
 import { ExternalLink, MessageCircle, Printer } from 'lucide-react';
 import { ApiError, apiRequest } from '../../api/client';
 import type { ContactItem, ContactStatementLine, ContactStatementResponse } from '../../api/types';
+import { DateField } from '../../components/DateField';
 import { RowActions } from '../../components/RowActions';
 import { SearchCombobox } from '../../components/SearchCombobox';
 import { TableToolbarActions } from '../../components/TableToolbarActions';
@@ -79,24 +80,58 @@ export const AccountStatementView: React.FC<AccountStatementViewProps> = ({
       t('contacts.statement.credit'),
       t('contacts.statement.runningBalance'),
     ];
-    const rows = statement.lines.map((l) => [
-      l.date,
-      l.doc_number,
-      t(`contacts.statement.types.${l.doc_type}`) || l.doc_type,
-      l.description,
-      l.debit_iqd,
-      l.credit_iqd,
-      l.running_balance_iqd,
-    ]);
+    const fmtAmt = (val: string | number | undefined) => {
+      const n = Number(val ?? 0);
+      return n === 0 ? '—' : `${formatDecimalString(String(val), true)} ${t('common.iqdShort')}`;
+    };
+    const rows = [
+      [
+        dateFrom || '—',
+        '—',
+        t('contacts.openingBalance'),
+        t('contacts.openingBalance'),
+        '—',
+        '—',
+        `${formatDecimalString(statement.opening_balance_iqd ?? '0', true)} ${t('common.iqdShort')}`,
+      ],
+      ...statement.lines.map((l) => [
+        l.date,
+        l.doc_number,
+        t(`contacts.statement.types.${l.doc_type}`) || l.doc_type,
+        l.description,
+        fmtAmt(l.debit_iqd),
+        fmtAmt(l.credit_iqd),
+        `${formatDecimalString(l.running_balance_iqd, true)} ${t('common.iqdShort')}`,
+      ]),
+      [
+        dateTo || new Date().toISOString().slice(0, 10),
+        '—',
+        t('contacts.statement.closingBalance'),
+        t('contacts.statement.closingBalance'),
+        fmtAmt(statement.total_debit_iqd),
+        fmtAmt(statement.total_credit_iqd),
+        `${formatDecimalString(statement.closing_balance_iqd, true)} ${t('common.iqdShort')}`,
+      ],
+    ];
     if (mode === 'excel') {
       exportTableToExcel(`statement-${statement.contact.code}.csv`, headers, rows);
     } else {
+      const periodText = dateFrom || dateTo ? `${dateFrom || '—'} → ${dateTo || '—'}` : undefined;
       printTableReport(
         `${t('contacts.statement.title')} — ${statement.contact.name} (${statement.contact.code})`,
         session?.active_company?.name ?? t('brand.name'),
         headers,
         rows,
-        dir
+        dir,
+        {
+          subtitle: periodText,
+          summaryCards: [
+            { label: t('contacts.openingBalance'), value: `${formatDecimalString(statement.opening_balance_iqd ?? '0', true)} ${t('common.iqdShort')}`, tone: 'navy' },
+            { label: t('contacts.statement.debit'), value: `${formatDecimalString(statement.total_debit_iqd, true)} ${t('common.iqdShort')}`, tone: 'blue' },
+            { label: t('contacts.statement.credit'), value: `${formatDecimalString(statement.total_credit_iqd, true)} ${t('common.iqdShort')}`, tone: 'green' },
+            { label: t('contacts.statement.closingBalance'), value: `${formatDecimalString(statement.closing_balance_iqd, true)} ${t('common.iqdShort')}`, tone: Number(statement.closing_balance_iqd) > 0 ? 'red' : 'green' },
+          ],
+        }
       );
     }
   };
@@ -203,11 +238,11 @@ export const AccountStatementView: React.FC<AccountStatementViewProps> = ({
           </div>
           <div className="field" style={{ marginBottom: 0 }}>
             <label>{t('purchases.common.dateFrom')}</label>
-            <input type="date" className="input" dir="ltr" value={dateFrom} onChange={(e) => setDateFrom(e.target.value)} />
+            <DateField value={dateFrom} onChange={setDateFrom} placeholder={t('purchases.common.dateFrom')} testId="statement-date-from" />
           </div>
           <div className="field" style={{ marginBottom: 0 }}>
             <label>{t('purchases.common.dateTo')}</label>
-            <input type="date" className="input" dir="ltr" value={dateTo} onChange={(e) => setDateTo(e.target.value)} />
+            <DateField value={dateTo} onChange={setDateTo} placeholder={t('purchases.common.dateTo')} testId="statement-date-to" />
           </div>
         </div>
       </div>
@@ -254,7 +289,7 @@ export const AccountStatementView: React.FC<AccountStatementViewProps> = ({
 
       {/* Statement Ledger Table */}
       <div className="ref-card">
-        <div className="table-wrap" style={{ marginTop: 0 }}>
+        <div className="table-wrap desktop-table-only" style={{ marginTop: 0 }}>
           <table className="navy-table">
             <thead>
               <tr>
@@ -324,6 +359,51 @@ export const AccountStatementView: React.FC<AccountStatementViewProps> = ({
               )}
             </tbody>
           </table>
+        </div>
+        <div className="mobile-cards-list">
+          {loading ? (
+            <div style={{ textAlign: 'center', padding: 20, color: '#64748b' }}>{t('common.loading')}</div>
+          ) : !statement || statement.lines.length === 0 ? (
+            <div style={{ textAlign: 'center', padding: 20, color: '#64748b' }}>{t('common.noData')}</div>
+          ) : (
+            statement.lines.map((l, idx) => (
+              <div
+                key={`mob-${l.doc_number}-${idx}`}
+                className="mobile-data-card"
+                onClick={() => openLineDoc(l)}
+              >
+                <div className="mobile-card-top">
+                  <span className="pill-doc" dir="ltr">{l.doc_number}</span>
+                  <span dir="ltr" style={{ fontSize: 12, color: '#64748b' }}>{l.date}</span>
+                </div>
+                <div className="mobile-card-title">{l.description || t(`contacts.statement.types.${l.doc_type}`)}</div>
+                <div className="mobile-card-grid">
+                  <div>
+                    <span>{t('contacts.statement.debit')}</span>
+                    <strong dir="ltr" style={{ color: '#059669' }}>
+                      {Number(l.debit_iqd) > 0 ? formatDecimalString(l.debit_iqd, true) : '—'}
+                    </strong>
+                  </div>
+                  <div>
+                    <span>{t('contacts.statement.credit')}</span>
+                    <strong dir="ltr" style={{ color: '#d97706' }}>
+                      {Number(l.credit_iqd) > 0 ? formatDecimalString(l.credit_iqd, true) : '—'}
+                    </strong>
+                  </div>
+                  <div>
+                    <span>{t('contacts.statement.runningBalance')}</span>
+                    <strong dir="ltr" style={{ color: '#0b2142' }}>
+                      {formatDecimalString(l.running_balance_iqd, true)}
+                    </strong>
+                  </div>
+                  <div>
+                    <span>{t('contacts.statement.type')}</span>
+                    <span className="pill-badge pill-blue">{t(`contacts.statement.types.${l.doc_type}`) || l.doc_type}</span>
+                  </div>
+                </div>
+              </div>
+            ))
+          )}
         </div>
       </div>
     </div>

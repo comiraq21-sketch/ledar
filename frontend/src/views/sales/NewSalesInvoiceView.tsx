@@ -29,6 +29,8 @@ import type {
   SalesInvoiceItem,
   SellableProductItem,
 } from '../../api/types';
+import { DateField } from '../../components/DateField';
+import { MoneyInput } from '../../components/MoneyInput';
 import { SearchCombobox } from '../../components/SearchCombobox';
 import { ProductThumbnail } from '../../components/ProductThumbnail';
 import { useAuth } from '../../context/AuthContext';
@@ -1306,14 +1308,11 @@ export const NewSalesInvoiceView: React.FC<NewSalesInvoiceViewProps> = ({
             {/* Invoice Date */}
             <div className="nsi-field">
               <label className="nsi-label">{t('sales.invoices.date')}</label>
-              <input
-                type="date"
-                className="input"
-                dir="ltr"
+              <DateField
                 value={invoiceDate}
                 disabled={Boolean(savedInvoice)}
-                onChange={(e) => setInvoiceDate(e.target.value)}
-                data-testid="nsi-invoice-date"
+                onChange={setInvoiceDate}
+                testId="nsi-invoice-date"
               />
             </div>
 
@@ -1325,15 +1324,11 @@ export const NewSalesInvoiceView: React.FC<NewSalesInvoiceViewProps> = ({
                   <span style={{ color: '#dc2626', marginInlineStart: 4 }}>*</span>
                 )}
               </label>
-              <input
-                type="date"
-                className="input"
-                dir="ltr"
+              <DateField
                 value={paymentMode === 'CASH' ? '' : dueDate}
                 disabled={paymentMode === 'CASH' || Boolean(savedInvoice)}
-                required={paymentMode !== 'CASH'}
-                onChange={(e) => setDueDate(e.target.value)}
-                data-testid="nsi-due-date"
+                onChange={setDueDate}
+                testId="nsi-due-date"
               />
             </div>
 
@@ -1372,14 +1367,12 @@ export const NewSalesInvoiceView: React.FC<NewSalesInvoiceViewProps> = ({
                   <option value="USD">USD ($)</option>
                 </select>
                 {currency === 'USD' && (
-                  <input
-                    type="text"
-                    inputMode="decimal"
+                  <MoneyInput
                     className="input"
-                    dir="ltr"
+                    currency="IQD"
                     value={exchangeRate}
                     disabled={Boolean(savedInvoice)}
-                    onChange={(e) => setExchangeRate(e.target.value)}
+                    onValueChange={setExchangeRate}
                     title={`${t('salesDetail.exchangeRateLocked')} (${catalog?.latest_usd_rate_date ?? ''})`}
                     style={{ width: '55%' }}
                     data-testid="nsi-exchange-rate"
@@ -1552,15 +1545,14 @@ export const NewSalesInvoiceView: React.FC<NewSalesInvoiceViewProps> = ({
                       </div>
                     </td>
                     <td>
-                      <input
+                      <MoneyInput
                         className="input"
-                        dir="ltr"
-                        inputMode="decimal"
+                        currency={currency}
                         disabled={!l.product_id || !canEditPrice || Boolean(savedInvoice)}
                         value={l.product_id ? l.unit_price : ''}
-                        onChange={(e) =>
+                        onValueChange={(raw) =>
                           setLines((prev) =>
-                            prev.map((it) => (it.key === l.key ? { ...it, unit_price: e.target.value } : it))
+                            prev.map((it) => (it.key === l.key ? { ...it, unit_price: raw } : it))
                           )
                         }
                         data-testid={`inv-line-price-${idx}`}
@@ -1568,19 +1560,34 @@ export const NewSalesInvoiceView: React.FC<NewSalesInvoiceViewProps> = ({
                     </td>
                     <td>
                       <div className="nsi-disc-group">
-                        <input
-                          className="input"
-                          dir="ltr"
-                          inputMode="decimal"
-                          disabled={!l.product_id || Boolean(savedInvoice)}
-                          value={l.product_id ? l.line_discount : ''}
-                          onChange={(e) =>
-                            setLines((prev) =>
-                              prev.map((it) => (it.key === l.key ? { ...it, line_discount: e.target.value } : it))
-                            )
-                          }
-                          data-testid={`inv-line-disc-${idx}`}
-                        />
+                        {l.discount_mode === 'AMOUNT' ? (
+                          <MoneyInput
+                            className="input"
+                            currency={currency}
+                            disabled={!l.product_id || Boolean(savedInvoice)}
+                            value={l.product_id ? l.line_discount : ''}
+                            onValueChange={(raw) =>
+                              setLines((prev) =>
+                                prev.map((it) => (it.key === l.key ? { ...it, line_discount: raw } : it))
+                              )
+                            }
+                            data-testid={`inv-line-disc-${idx}`}
+                          />
+                        ) : (
+                          <input
+                            className="input"
+                            dir="ltr"
+                            inputMode="decimal"
+                            disabled={!l.product_id || Boolean(savedInvoice)}
+                            value={l.product_id ? l.line_discount : ''}
+                            onChange={(e) =>
+                              setLines((prev) =>
+                                prev.map((it) => (it.key === l.key ? { ...it, line_discount: e.target.value } : it))
+                              )
+                            }
+                            data-testid={`inv-line-disc-${idx}`}
+                          />
+                        )}
                         <button
                           type="button"
                           className={`nsi-disc-toggle ${l.discount_mode === 'PERCENT' ? 'active-pct' : ''}`}
@@ -1695,29 +1702,39 @@ export const NewSalesInvoiceView: React.FC<NewSalesInvoiceViewProps> = ({
                     </div>
                     <div className="nsi-field">
                       <label className="nsi-label">{t('sales.invoices.unitPrice')}</label>
-                      <input
+                      <MoneyInput
                         className="input"
-                        dir="ltr"
-                        inputMode="decimal"
+                        currency={currency}
                         disabled={!canEditPrice}
                         value={l.unit_price}
-                        onChange={(e) =>
-                          setLines((prev) => prev.map((it) => (it.key === l.key ? { ...it, unit_price: e.target.value } : it)))
+                        onValueChange={(raw) =>
+                          setLines((prev) => prev.map((it) => (it.key === l.key ? { ...it, unit_price: raw } : it)))
                         }
                       />
                     </div>
                     <div className="nsi-field">
                       <label className="nsi-label">{t('sales.invoices.lineDiscount')}</label>
                       <div className="nsi-disc-group">
-                        <input
-                          className="input"
-                          dir="ltr"
-                          inputMode="decimal"
-                          value={l.line_discount}
-                          onChange={(e) =>
-                            setLines((prev) => prev.map((it) => (it.key === l.key ? { ...it, line_discount: e.target.value } : it)))
-                          }
-                        />
+                        {l.discount_mode === 'AMOUNT' ? (
+                          <MoneyInput
+                            className="input"
+                            currency={currency}
+                            value={l.line_discount}
+                            onValueChange={(raw) =>
+                              setLines((prev) => prev.map((it) => (it.key === l.key ? { ...it, line_discount: raw } : it)))
+                            }
+                          />
+                        ) : (
+                          <input
+                            className="input"
+                            dir="ltr"
+                            inputMode="decimal"
+                            value={l.line_discount}
+                            onChange={(e) =>
+                              setLines((prev) => prev.map((it) => (it.key === l.key ? { ...it, line_discount: e.target.value } : it)))
+                            }
+                          />
+                        )}
                         <button
                           type="button"
                           className={`nsi-disc-toggle ${l.discount_mode === 'PERCENT' ? 'active-pct' : ''}`}
@@ -1783,15 +1800,26 @@ export const NewSalesInvoiceView: React.FC<NewSalesInvoiceViewProps> = ({
             <div className="nsi-summary-row" style={{ alignItems: 'center' }}>
               <span>{t('salesDetail.invoiceExtraDiscount')}</span>
               <div className="nsi-disc-group" style={{ width: 170 }}>
-                <input
-                  className="input"
-                  dir="ltr"
-                  inputMode="decimal"
-                  disabled={Boolean(savedInvoice)}
-                  value={discountInput}
-                  onChange={(e) => setDiscountInput(e.target.value)}
-                  data-testid="nsi-invoice-discount"
-                />
+                {discountMode === 'AMOUNT' ? (
+                  <MoneyInput
+                    className="input"
+                    currency={currency}
+                    disabled={Boolean(savedInvoice)}
+                    value={discountInput}
+                    onValueChange={setDiscountInput}
+                    data-testid="nsi-invoice-discount"
+                  />
+                ) : (
+                  <input
+                    className="input"
+                    dir="ltr"
+                    inputMode="decimal"
+                    disabled={Boolean(savedInvoice)}
+                    value={discountInput}
+                    onChange={(e) => setDiscountInput(e.target.value)}
+                    data-testid="nsi-invoice-discount"
+                  />
+                )}
                 <button
                   type="button"
                   className={`nsi-disc-toggle ${discountMode === 'PERCENT' ? 'active-pct' : ''}`}
@@ -1866,13 +1894,12 @@ export const NewSalesInvoiceView: React.FC<NewSalesInvoiceViewProps> = ({
             <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
               <div className="nsi-field">
                 <label className="nsi-label">{t('salesDetail.paidNowLabel')}</label>
-                <input
+                <MoneyInput
                   className="input"
-                  dir="ltr"
-                  inputMode="decimal"
+                  currency={currency}
                   disabled={paymentMode !== 'PARTIAL' || Boolean(savedInvoice)}
                   value={paymentMode === 'PARTIAL' ? paidInput : calc.paidStr}
-                  onChange={(e) => setPaidInput(e.target.value)}
+                  onValueChange={setPaidInput}
                   data-testid="nsi-paid-now"
                 />
               </div>
@@ -1996,18 +2023,17 @@ export const NewSalesInvoiceView: React.FC<NewSalesInvoiceViewProps> = ({
                   </div>
                   <div className="nsi-field">
                     <label className="nsi-label">{t('treasury.amount')} ({currency})</label>
-                    <input
+                    <MoneyInput
                       className="input"
-                      dir="ltr"
-                      inputMode="decimal"
+                      currency={currency}
                       value={ch.amount}
                       disabled={Boolean(savedInvoice)}
-                      onChange={(e) =>
+                      onValueChange={(raw) =>
                         setExtraCharges((prev) =>
-                          prev.map((it) => (it.key === ch.key ? { ...it, amount: e.target.value } : it))
+                          prev.map((it) => (it.key === ch.key ? { ...it, amount: raw } : it))
                         )
                       }
-                      placeholder="0.00"
+                      placeholder="0"
                     />
                   </div>
                   <div className="nsi-field">

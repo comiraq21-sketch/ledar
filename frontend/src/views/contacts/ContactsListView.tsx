@@ -11,10 +11,13 @@ import {
   Search,
   Users,
   Wallet,
+  X,
 } from 'lucide-react';
 import { ApiError, apiRequest } from '../../api/client';
 import type { ContactItem } from '../../api/types';
 import { ConfirmActionDialog, type ConfirmActionConfig } from '../../components/ConfirmActionDialog';
+import { DateField } from '../../components/DateField';
+import { MoneyInput } from '../../components/MoneyInput';
 import { RowActions } from '../../components/RowActions';
 import { TableToolbarActions } from '../../components/TableToolbarActions';
 import { useAuth } from '../../context/AuthContext';
@@ -265,7 +268,7 @@ export const ContactsListView: React.FC<ContactsListViewProps> = ({
 
       {/* Contacts Table */}
       <div className="ref-card">
-        <div className="table-wrap" style={{ marginTop: 0 }}>
+        <div className="table-wrap desktop-table-only" style={{ marginTop: 0 }}>
           <table className="navy-table">
             <thead>
               <tr>
@@ -417,15 +420,65 @@ export const ContactsListView: React.FC<ContactsListViewProps> = ({
             </tbody>
           </table>
         </div>
+        <div className="mobile-cards-list">
+          {loading ? (
+            <div style={{ textAlign: 'center', padding: 20, color: '#64748b' }}>{t('common.loading')}</div>
+          ) : contacts.length === 0 ? (
+            <div style={{ textAlign: 'center', padding: 20, color: '#64748b' }}>{t('common.noData')}</div>
+          ) : (
+            contacts.map((c) => (
+              <div key={`mob-${c.id}`} className="mobile-data-card" onClick={() => onOpenCard(c.id, c.name)}>
+                <div className="mobile-card-top">
+                  <span className="pill-doc" dir="ltr">{c.code}</span>
+                  <span className={`pill-badge ${c.is_active ? 'pill-green' : 'pill-red'}`}>
+                    {c.is_active ? t('settings.branchesSection.active') : t('settings.branchesSection.inactive')}
+                  </span>
+                </div>
+                <div className="mobile-card-title">{c.name}</div>
+                <div className="mobile-card-grid">
+                  <div><span>{t('contacts.phone')}</span><strong dir="ltr">{c.phone || '—'}</strong></div>
+                  <div>
+                    <span>{t('contacts.balanceIqd')}</span>
+                    <strong dir="ltr" style={{ color: Number(c.balance_iqd) > 0 ? (isCustomer ? '#0d9488' : '#dc2626') : '#0b2142' }}>
+                      {formatDecimalString(String(Math.abs(Number(c.balance_iqd))), true)} {t('common.iqdShort')}
+                    </strong>
+                  </div>
+                </div>
+                <div style={{ display: 'flex', justifyContent: 'flex-end', marginTop: 8 }} onClick={(e) => e.stopPropagation()}>
+                  <RowActions
+                    rowTestId={`mob-${c.code}`}
+                    actions={[
+                      { key: 'card', label: t('contacts.viewCard'), icon: <Eye size={14} />, tone: 'navy', onClick: () => onOpenCard(c.id, c.name) },
+                      { key: 'statement', label: t('contacts.viewStatement'), icon: <FileText size={14} />, tone: 'teal', onClick: () => onOpenStatement(c.id, c.name) },
+                      { key: 'edit', label: t('tableActions.edit'), icon: <Pencil size={14} />, tone: 'blue', hidden: !canManage, onClick: () => openEdit(c) },
+                      { key: 'opening', label: t('contacts.openingBalance'), icon: <Banknote size={14} />, tone: 'teal', hidden: !canOpening || c.has_opening_balance, onClick: () => { setOpeningTarget(c); setOpeningAmount(''); setOpeningError(null); } },
+                    ]}
+                  />
+                </div>
+              </div>
+            ))
+          )}
+        </div>
       </div>
 
       {/* Add/Edit Modal */}
       {modalOpen && (
-        <div className="modal-backdrop" role="dialog" aria-modal="true" data-testid="contact-modal">
-          <div className="modal-card" style={{ maxWidth: 500 }}>
-            <h2 className="card-title" style={{ marginBottom: 14 }}>
-              {editing ? t('contacts.editContact') : isCustomer ? t('contacts.addCustomer') : t('contacts.addSupplier')}
-            </h2>
+        <div className="modal-backdrop" role="dialog" aria-modal="true" data-testid="contact-modal" onClick={() => setModalOpen(false)}>
+          <div className="modal-card" style={{ maxWidth: 500 }} onClick={(e) => e.stopPropagation()}>
+            <div className="ledar-modal-header">
+              <h2 className="card-title" style={{ margin: 0 }}>
+                {editing ? t('contacts.editContact') : isCustomer ? t('contacts.addCustomer') : t('contacts.addSupplier')}
+              </h2>
+              <button
+                type="button"
+                className="topbar-mini-btn"
+                onClick={() => setModalOpen(false)}
+                aria-label={t('common.cancel')}
+                data-testid="contact-modal-close"
+              >
+                <X size={16} />
+              </button>
+            </div>
             {modalError && <div className="alert alert-error" style={{ marginBottom: 12 }}>{modalError}</div>}
             <form onSubmit={handleSave} className="auth-form">
               <div className="field">
@@ -439,7 +492,7 @@ export const ContactsListView: React.FC<ContactsListViewProps> = ({
                 </div>
                 <div className="field">
                   <label className="field-label">{t('contacts.creditLimit')}</label>
-                  <input className="input" dir="ltr" inputMode="decimal" value={creditLimit} onChange={(e) => setCreditLimit(e.target.value)} />
+                  <MoneyInput className="input" currency="IQD" value={creditLimit} onValueChange={setCreditLimit} />
                 </div>
               </div>
               <div className="field">
@@ -461,18 +514,29 @@ export const ContactsListView: React.FC<ContactsListViewProps> = ({
 
       {/* Opening Balance Modal */}
       {openingTarget && (
-        <div className="modal-backdrop" role="dialog" aria-modal="true" data-testid="opening-balance-modal">
-          <div className="modal-card" style={{ maxWidth: 460 }}>
-            <h2 className="card-title" style={{ marginBottom: 6 }}>
-              {t('contacts.openingBalance')} — {openingTarget.name}
-            </h2>
+        <div className="modal-backdrop" role="dialog" aria-modal="true" data-testid="opening-balance-modal" onClick={() => setOpeningTarget(null)}>
+          <div className="modal-card" style={{ maxWidth: 460 }} onClick={(e) => e.stopPropagation()}>
+            <div className="ledar-modal-header">
+              <h2 className="card-title" style={{ margin: 0 }}>
+                {t('contacts.openingBalance')} — {openingTarget.name}
+              </h2>
+              <button
+                type="button"
+                className="topbar-mini-btn"
+                onClick={() => setOpeningTarget(null)}
+                aria-label={t('common.cancel')}
+                data-testid="opening-modal-close"
+              >
+                <X size={16} />
+              </button>
+            </div>
             <p className="card-subtitle" style={{ marginBottom: 14 }}>{t('contacts.openingBalanceHint')}</p>
             {openingError && <div className="alert alert-error" style={{ marginBottom: 12 }}>{openingError}</div>}
             <form onSubmit={handlePostOpening} className="auth-form">
               <div className="form-grid">
                 <div className="field">
                   <label className="field-label">{t('contacts.openingAmount')} *</label>
-                  <input className="input" dir="ltr" inputMode="decimal" value={openingAmount} onChange={(e) => setOpeningAmount(e.target.value)} required />
+                  <MoneyInput className="input" currency={openingCurrency} value={openingAmount} onValueChange={setOpeningAmount} required />
                 </div>
                 <div className="field">
                   <label className="field-label">{t('accounting.entry.currency')}</label>
@@ -484,7 +548,7 @@ export const ContactsListView: React.FC<ContactsListViewProps> = ({
               </div>
               <div className="field">
                 <label className="field-label">{t('accounting.entry.date')}</label>
-                <input type="date" className="input" dir="ltr" value={openingDate} onChange={(e) => setOpeningDate(e.target.value)} />
+                <DateField value={openingDate} onChange={setOpeningDate} testId="opening-date-input" />
               </div>
               <div className="field">
                 <label className="field-label">{t('contacts.notes')}</label>

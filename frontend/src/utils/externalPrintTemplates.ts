@@ -243,6 +243,19 @@ export function renderExternalTemplate(
     }
   );
 
+  // Replace generic placeholder letter-badge logos (e.g. red "A" div/svg) in imported templates with the real company logo
+  if (logoRawSrc && values.company_logo) {
+    safeTemplate = safeTemplate.replace(
+      /<div\b[^>]*class=["'][^"']*\blogo\b[^"']*["'][^>]*>\s*[A-Z]\s*<\/div>/gi,
+      values.company_logo
+    );
+    // If the imported template contains a hardcoded inline <svg> logo badge with single letter "A"
+    safeTemplate = safeTemplate.replace(
+      /<svg\b[^>]*>[\s\S]*?<text\b[^>]*>\s*A\s*<\/text>[\s\S]*?<\/svg>/gi,
+      values.company_logo
+    );
+  }
+
   const rawSet = new Set(rawHtmlKeys);
   return safeTemplate.replace(/\{\{\s*([a-zA-Z0-9_]+)\s*\}\}/g, (_match, key: string) => {
     if (key === 'company_logo_url') return escapeHtmlText(logoRawSrc || '');
@@ -260,10 +273,15 @@ export function buildExternalPreviewDocument(
   customCss = '',
   paperSize = 'A4 portrait'
 ): string {
+  const originBase =
+    typeof window !== 'undefined' && window.location?.origin
+      ? `<base href="${escapeHtmlText(window.location.origin)}/" />`
+      : '';
   return `<!doctype html>
 <html dir="${dir}">
 <head>
 <meta charset="utf-8" />
+${originBase}
 <title>${escapeHtmlText(title)}</title>
 <style>
   @page { size: ${paperSize}; margin: ${Number(marginMm) || 12}mm; }

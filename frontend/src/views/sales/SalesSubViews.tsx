@@ -10,6 +10,7 @@ import type {
   SellableProductItem,
 } from '../../api/types';
 import { ProductThumbnail } from '../../components/ProductThumbnail';
+import { MoneyInput } from '../../components/MoneyInput';
 import { RowActions } from '../../components/RowActions';
 import { SearchCombobox } from '../../components/SearchCombobox';
 import { DocumentStatusFilter, matchesDocumentStatusFilter } from '../../components/DocumentStatusFilter';
@@ -37,6 +38,7 @@ export const SalesReturnsView: React.FC<SalesSubViewNavProps> = ({
   const canReturn = hasPermission('sales.return_cancel');
 
   const [returns, setReturns] = useState<SalesReturnItem[]>([]);
+  const [loading, setLoading] = useState(true);
   const [returnStatusFilter, setReturnStatusFilter] = useState('ACTIVE');
   const [invoices, setInvoices] = useState<SalesInvoiceItem[]>([]);
   const [selectedInv, setSelectedInv] = useState<SalesInvoiceItem | null>(null);
@@ -45,6 +47,7 @@ export const SalesReturnsView: React.FC<SalesSubViewNavProps> = ({
   const [msg, setMsg] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
 
   const load = useCallback(async () => {
+    setLoading(true);
     try {
       const [r, i] = await Promise.all([
         apiRequest<SalesReturnItem[]>('/api/v1/sales/returns/'),
@@ -54,6 +57,8 @@ export const SalesReturnsView: React.FC<SalesSubViewNavProps> = ({
       setInvoices(i.filter((inv) => inv.status !== 'DRAFT' && inv.status !== 'CANCELLED'));
     } catch {
       // ignore
+    } finally {
+      setLoading(false);
     }
   }, []);
 
@@ -210,26 +215,34 @@ export const SalesReturnsView: React.FC<SalesSubViewNavProps> = ({
             extraOptions={[{ value: 'POSTED', label: t('sales.invoices.statuses.POSTED') }]}
           />
           <TableToolbarActions
-            onExportExcel={() =>
+            disabled={loading}
+            onExportExcel={() => {
+              const filtered = returns.filter((r) =>
+                matchesDocumentStatusFilter((r as { status?: string }).status, returnStatusFilter)
+              );
               exportTableToExcel(
                 'ledar-sales-returns.csv',
-                [t('sales.returns.number'), t('sales.invoices.date'), t('sales.returns.invoice'), t('sales.invoices.customer'), t('sales.invoices.total'), t('inventory.movements.journalEntry')],
-                returns.map((r) => [r.return_number, r.return_date, r.invoice_number, r.customer_name, r.total_amount, r.journal_entry_number ?? ''])
-              )
-            }
-            onPrintPdf={() =>
+                [t('sales.returns.number'), t('sales.invoices.date'), t('sales.returns.invoice'), t('sales.invoices.customer'), t('sales.returns.settlement'), t('sales.invoices.total'), t('inventory.movements.journalEntry')],
+                filtered.map((r) => [r.return_number, r.return_date, r.invoice_number, r.customer_name, t(`sales.returns.settlements.${r.settlement_type}`), `${formatDecimalString(r.total_amount, true)} ${t('common.iqdShort')}`, r.journal_entry_number ?? '—'])
+              );
+            }}
+            onPrintPdf={() => {
+              if (loading) return;
+              const filtered = returns.filter((r) =>
+                matchesDocumentStatusFilter((r as { status?: string }).status, returnStatusFilter)
+              );
               printTableReport(
                 t('sales.returns.title'),
                 session?.active_company?.name ?? t('brand.name'),
-                [t('sales.returns.number'), t('sales.invoices.date'), t('sales.returns.invoice'), t('sales.invoices.customer'), t('sales.invoices.total'), t('inventory.movements.journalEntry')],
-                returns.map((r) => [r.return_number, r.return_date, r.invoice_number, r.customer_name, r.total_amount, r.journal_entry_number ?? '']),
+                [t('sales.returns.number'), t('sales.invoices.date'), t('sales.returns.invoice'), t('sales.invoices.customer'), t('sales.returns.settlement'), t('sales.invoices.total'), t('inventory.movements.journalEntry')],
+                filtered.map((r) => [r.return_number, r.return_date, r.invoice_number, r.customer_name, t(`sales.returns.settlements.${r.settlement_type}`), `${formatDecimalString(r.total_amount, true)} ${t('common.iqdShort')}`, r.journal_entry_number ?? '—']),
                 dir
-              )
-            }
+              );
+            }}
             testIdPrefix="sales-returns"
           />
         </div>
-        <div className="table-wrap" style={{ marginTop: 0 }}>
+        <div className="table-wrap desktop-table-only" style={{ marginTop: 0 }}>
           <table className="navy-table">
             <thead>
               <tr>
@@ -244,7 +257,13 @@ export const SalesReturnsView: React.FC<SalesSubViewNavProps> = ({
               </tr>
             </thead>
             <tbody>
-              {(() => {
+              {loading ? (
+                <tr>
+                  <td colSpan={8} style={{ textAlign: 'center', padding: 20, color: 'var(--ledar-muted)' }}>
+                    {t('common.loading')}
+                  </td>
+                </tr>
+              ) : (() => {
                 const filtered = returns.filter((r) =>
                   matchesDocumentStatusFilter((r as { status?: string }).status, returnStatusFilter)
                 );
@@ -312,8 +331,8 @@ export const SalesReturnsView: React.FC<SalesSubViewNavProps> = ({
                             printTableReport(
                               `${t('sales.returns.title')} ${r.return_number}`,
                               session?.active_company?.name ?? t('brand.name'),
-                              [t('sales.returns.number'), t('sales.returns.invoice'), t('sales.invoices.customer'), t('sales.invoices.total')],
-                              [[r.return_number, r.invoice_number, r.customer_name, `${r.total_amount} IQD`]],
+                              [t('sales.returns.number'), t('sales.invoices.date'), t('sales.returns.invoice'), t('sales.invoices.customer'), t('sales.returns.settlement'), t('sales.invoices.total')],
+                              [[r.return_number, r.return_date, r.invoice_number, r.customer_name, t(`sales.returns.settlements.${r.settlement_type}`), `${formatDecimalString(r.total_amount, true)} ${t('common.iqdShort')}`]],
                               dir
                             ),
                         },
@@ -335,6 +354,47 @@ export const SalesReturnsView: React.FC<SalesSubViewNavProps> = ({
               })()}
             </tbody>
           </table>
+        </div>
+        <div className="mobile-cards-list">
+          {loading ? (
+            <div style={{ textAlign: 'center', padding: 20, color: '#64748b' }}>{t('common.loading')}</div>
+          ) : (() => {
+            const filtered = returns.filter((r) =>
+              matchesDocumentStatusFilter((r as { status?: string }).status, returnStatusFilter)
+            );
+            if (filtered.length === 0) {
+              return (
+                <div style={{ textAlign: 'center', padding: 20, color: '#64748b' }}>
+                  {returnStatusFilter === 'CANCELLED' ? t('common.noCancelledDocs') : t('common.noData')}
+                </div>
+              );
+            }
+            return filtered.map((r) => (
+              <div key={r.id} className="mobile-data-card">
+                <div className="mobile-card-top">
+                  <span className="pill-doc" dir="ltr">{r.return_number}</span>
+                  <span className="pill-badge pill-amber">{t(`sales.returns.settlements.${r.settlement_type}`)}</span>
+                </div>
+                <div className="mobile-card-title">{r.customer_name}</div>
+                <div className="mobile-card-grid">
+                  <div><span>{t('sales.invoices.date')}</span><strong dir="ltr">{r.return_date}</strong></div>
+                  <div><span>{t('sales.returns.invoice')}</span><strong dir="ltr">{r.invoice_number}</strong></div>
+                  <div><span>{t('sales.invoices.total')}</span><strong dir="ltr">{formatDecimalString(r.total_amount, true)} {t('common.iqdShort')}</strong></div>
+                  <div><span>{t('inventory.movements.journalEntry')}</span><strong dir="ltr">{r.journal_entry_number ?? '—'}</strong></div>
+                </div>
+                <div style={{ display: 'flex', justifyContent: 'flex-end', marginTop: 8 }}>
+                  <RowActions
+                    rowTestId={`mob-${r.return_number}`}
+                    actions={[
+                      { key: 'view', label: t('tableActions.view'), icon: <Eye size={14} />, tone: 'navy', onClick: () => onOpenInvoice?.(r.invoice_id, r.invoice_number) },
+                      { key: 'je', label: t('tableActions.openJournal'), icon: <BookOpen size={14} />, tone: 'teal', hidden: !r.journal_entry_id, onClick: () => r.journal_entry_id && onOpenJournalEntry?.(r.journal_entry_id, r.journal_entry_number ?? undefined) },
+                      { key: 'print', label: t('tableActions.printPdf'), icon: <Printer size={14} />, tone: 'blue', onClick: () => printTableReport(`${t('sales.returns.title')} ${r.return_number}`, session?.active_company?.name ?? t('brand.name'), [t('sales.returns.number'), t('sales.invoices.date'), t('sales.returns.invoice'), t('sales.invoices.customer'), t('sales.returns.settlement'), t('sales.invoices.total')], [[r.return_number, r.return_date, r.invoice_number, r.customer_name, t(`sales.returns.settlements.${r.settlement_type}`), `${formatDecimalString(r.total_amount, true)} ${t('common.iqdShort')}`]], dir) },
+                    ]}
+                  />
+                </div>
+              </div>
+            ));
+          })()}
         </div>
       </div>
     </div>
@@ -407,7 +467,10 @@ export const QuotationsView: React.FC<{
 
   const handleCreate = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (filledLines.length === 0 || !customerName.trim()) return;
+    if (!customerName.trim() || filledLines.length === 0) {
+      setErr(t('sales.quotations.validationRequired'));
+      return;
+    }
     setErr(null);
     try {
       await apiRequest('/api/v1/sales/quotations/', {
@@ -481,7 +544,7 @@ export const QuotationsView: React.FC<{
               <button
                 type="submit"
                 className="btn-ref-teal"
-                disabled={!customerName.trim() || filledLines.length === 0}
+                data-testid="create-quotation-btn"
               >
                 <Plus size={15} />
                 <span>{t('sales.quotations.newQuotation')}</span>
@@ -569,15 +632,14 @@ export const QuotationsView: React.FC<{
                         />
                       </td>
                       <td>
-                        <input
+                        <MoneyInput
                           className="input"
-                          dir="ltr"
-                          inputMode="decimal"
+                          currency="IQD"
                           disabled={!l.product_id}
                           value={l.product_id ? l.unit_price : ''}
-                          onChange={(e) =>
+                          onValueChange={(raw) =>
                             setLines((prev) =>
-                              prev.map((it) => (it.key === l.key ? { ...it, unit_price: e.target.value } : it))
+                              prev.map((it) => (it.key === l.key ? { ...it, unit_price: raw } : it))
                             )
                           }
                         />
@@ -606,26 +668,7 @@ export const QuotationsView: React.FC<{
       )}
 
       <div className="ref-card">
-        <div style={{ padding: '12px 16px', display: 'flex', justifyContent: 'flex-end', borderBottom: '1px solid #eef2f6' }}>
-          <TableToolbarActions
-            onExportExcel={() =>
-              exportTableToExcel(
-                'ledar-quotations.csv',
-                [t('sales.quotations.number'), t('sales.invoices.date'), t('sales.invoices.customer'), t('sales.invoices.total'), t('accounting.entry.status')],
-                quotations.map((q) => [q.quotation_number, q.quotation_date, q.customer_name, `${q.total_amount} ${q.currency}`, t(`sales.quotations.statuses.${q.status}`)])
-              )
-            }
-            onPrintPdf={() =>
-              printTableReport(
-                t('sales.quotations.title'),
-                session?.active_company?.name ?? t('brand.name'),
-                [t('sales.quotations.number'), t('sales.invoices.date'), t('sales.invoices.customer'), t('sales.invoices.total'), t('accounting.entry.status')],
-                quotations.map((q) => [q.quotation_number, q.quotation_date, q.customer_name, `${q.total_amount} ${q.currency}`, t(`sales.quotations.statuses.${q.status}`)]),
-                dir
-              )
-            }
-            testIdPrefix="quotations"
-          />
+        <div style={{ padding: '12px 16px', display: 'flex', flexWrap: 'wrap', gap: 10, justifyContent: 'space-between', alignItems: 'center', borderBottom: '1px solid #eef2f6' }}>
           <DocumentStatusFilter
             value={statusFilter}
             onChange={(val) => setStatusFilter(val as 'ACTIVE' | 'ALL' | 'OPEN' | 'CONVERTED' | 'CANCELLED')}
@@ -636,8 +679,29 @@ export const QuotationsView: React.FC<{
               { value: 'CONVERTED', label: t('sales.quotations.statuses.CONVERTED') },
             ]}
           />
+          <TableToolbarActions
+            onExportExcel={() => {
+              const filtered = quotations.filter((q) => matchesDocumentStatusFilter(q.status, statusFilter));
+              exportTableToExcel(
+                'ledar-quotations.csv',
+                [t('sales.quotations.number'), t('sales.invoices.date'), t('sales.invoices.customer'), t('sales.invoices.total'), t('accounting.entry.status')],
+                filtered.map((q) => [q.quotation_number, q.quotation_date, q.customer_name, `${formatDecimalString(q.total_amount, true)} ${q.currency}`, t(`sales.quotations.statuses.${q.status}`)])
+              );
+            }}
+            onPrintPdf={() => {
+              const filtered = quotations.filter((q) => matchesDocumentStatusFilter(q.status, statusFilter));
+              printTableReport(
+                t('sales.quotations.title'),
+                session?.active_company?.name ?? t('brand.name'),
+                [t('sales.quotations.number'), t('sales.invoices.date'), t('sales.invoices.customer'), t('sales.invoices.total'), t('accounting.entry.status')],
+                filtered.map((q) => [q.quotation_number, q.quotation_date, q.customer_name, `${formatDecimalString(q.total_amount, true)} ${q.currency}`, t(`sales.quotations.statuses.${q.status}`)]),
+                dir
+              );
+            }}
+            testIdPrefix="quotations"
+          />
         </div>
-        <div className="table-wrap" style={{ marginTop: 0 }}>
+        <div className="table-wrap desktop-table-only" style={{ marginTop: 0 }}>
           <table className="navy-table">
             <thead>
               <tr>
@@ -700,7 +764,7 @@ export const QuotationsView: React.FC<{
                               `${t('sales.quotations.title')} ${q.quotation_number}`,
                               session?.active_company?.name ?? t('brand.name'),
                               [t('sales.quotations.number'), t('sales.invoices.date'), t('sales.invoices.customer'), t('sales.invoices.total')],
-                              [[q.quotation_number, q.quotation_date, q.customer_name, `${q.total_amount} ${q.currency}`]],
+                              [[q.quotation_number, q.quotation_date, q.customer_name, `${formatDecimalString(q.total_amount, true)} ${q.currency}`]],
                               dir
                             ),
                         },
@@ -712,6 +776,41 @@ export const QuotationsView: React.FC<{
               })()}
             </tbody>
           </table>
+        </div>
+        <div className="mobile-cards-list">
+          {(() => {
+            const filtered = quotations.filter((q) => matchesDocumentStatusFilter(q.status, statusFilter));
+            if (filtered.length === 0) {
+              return (
+                <div style={{ textAlign: 'center', padding: 20, color: '#64748b' }}>
+                  {statusFilter === 'CANCELLED' ? t('common.noCancelledDocs') : t('common.noData')}
+                </div>
+              );
+            }
+            return filtered.map((q) => (
+              <div key={q.id} className="mobile-data-card">
+                <div className="mobile-card-top">
+                  <span className="pill-doc" dir="ltr">{q.quotation_number}</span>
+                  <span className={`pill-badge ${q.status === 'CONVERTED' ? 'pill-green' : 'pill-blue'}`}>{t(`sales.quotations.statuses.${q.status}`)}</span>
+                </div>
+                <div className="mobile-card-title">{q.customer_name}</div>
+                <div className="mobile-card-grid">
+                  <div><span>{t('sales.invoices.date')}</span><strong dir="ltr">{q.quotation_date}</strong></div>
+                  <div><span>{t('sales.invoices.total')}</span><strong dir="ltr">{formatDecimalString(q.total_amount, true)} {q.currency}</strong></div>
+                </div>
+                <div style={{ display: 'flex', justifyContent: 'flex-end', marginTop: 8 }}>
+                  <RowActions
+                    rowTestId={`mob-${q.quotation_number}`}
+                    actions={[
+                      { key: 'convert', label: t('tableActions.convertToInvoice'), icon: <ArrowRightLeft size={14} />, tone: 'teal', hidden: !canManage || q.status !== 'OPEN', onClick: () => void handleConvert(q.id) },
+                      { key: 'viewInv', label: t('tableActions.view'), icon: <Eye size={14} />, tone: 'navy', hidden: !q.converted_invoice_id, onClick: () => q.converted_invoice_id && onOpenInvoice?.(q.converted_invoice_id, q.converted_invoice_number ?? q.quotation_number) },
+                      { key: 'print', label: t('tableActions.printPdf'), icon: <Printer size={14} />, tone: 'blue', onClick: () => printTableReport(`${t('sales.quotations.title')} ${q.quotation_number}`, session?.active_company?.name ?? t('brand.name'), [t('sales.quotations.number'), t('sales.invoices.date'), t('sales.invoices.customer'), t('sales.invoices.total')], [[q.quotation_number, q.quotation_date, q.customer_name, `${formatDecimalString(q.total_amount, true)} ${q.currency}`]], dir) },
+                    ]}
+                  />
+                </div>
+              </div>
+            ));
+          })()}
         </div>
       </div>
     </div>
@@ -880,7 +979,7 @@ export const CustomerReceiptsView: React.FC<SalesSubViewNavProps> = ({
 
             <div className="field">
               <label className="field-label">{t('sales.receipts.amount')}</label>
-              <input className="input" dir="ltr" inputMode="decimal" value={amount} onChange={(e) => setAmount(e.target.value)} required />
+              <MoneyInput className="input" currency={selectedInv?.currency ?? 'IQD'} value={amount} onValueChange={setAmount} required />
             </div>
 
             <div className="field">
@@ -908,26 +1007,32 @@ export const CustomerReceiptsView: React.FC<SalesSubViewNavProps> = ({
             extraOptions={[{ value: 'POSTED', label: t('sales.invoices.statuses.POSTED') }]}
           />
           <TableToolbarActions
-            onExportExcel={() =>
+            onExportExcel={() => {
+              const filtered = receipts.filter((r) =>
+                matchesDocumentStatusFilter((r as { status?: string }).status, receiptStatusFilter)
+              );
               exportTableToExcel(
                 'ledar-customer-receipts.csv',
                 [t('sales.receipts.number'), t('sales.invoices.date'), t('sales.returns.invoice'), t('sales.invoices.customer'), t('sales.receipts.amount'), t('inventory.movements.journalEntry')],
-                receipts.map((r) => [r.receipt_number, r.receipt_date, r.invoice_number ?? '', r.customer_name, `${r.amount} ${r.currency}`, r.journal_entry_number ?? ''])
-              )
-            }
-            onPrintPdf={() =>
+                filtered.map((r) => [r.receipt_number, r.receipt_date, r.invoice_number ?? '—', r.customer_name, `${formatDecimalString(r.amount, true)} ${r.currency}`, r.journal_entry_number ?? '—'])
+              );
+            }}
+            onPrintPdf={() => {
+              const filtered = receipts.filter((r) =>
+                matchesDocumentStatusFilter((r as { status?: string }).status, receiptStatusFilter)
+              );
               printTableReport(
                 t('sales.receipts.title'),
                 session?.active_company?.name ?? t('brand.name'),
                 [t('sales.receipts.number'), t('sales.invoices.date'), t('sales.returns.invoice'), t('sales.invoices.customer'), t('sales.receipts.amount'), t('inventory.movements.journalEntry')],
-                receipts.map((r) => [r.receipt_number, r.receipt_date, r.invoice_number ?? '', r.customer_name, `${r.amount} ${r.currency}`, r.journal_entry_number ?? '']),
+                filtered.map((r) => [r.receipt_number, r.receipt_date, r.invoice_number ?? '—', r.customer_name, `${formatDecimalString(r.amount, true)} ${r.currency}`, r.journal_entry_number ?? '—']),
                 dir
-              )
-            }
+              );
+            }}
             testIdPrefix="customer-receipts"
           />
         </div>
-        <div className="table-wrap" style={{ marginTop: 0 }}>
+        <div className="table-wrap desktop-table-only" style={{ marginTop: 0 }}>
           <table className="navy-table">
             <thead>
               <tr>
@@ -1012,7 +1117,7 @@ export const CustomerReceiptsView: React.FC<SalesSubViewNavProps> = ({
                               `${t('sales.receipts.title')} ${r.receipt_number}`,
                               session?.active_company?.name ?? t('brand.name'),
                               [t('sales.receipts.number'), t('sales.invoices.date'), t('sales.invoices.customer'), t('sales.receipts.amount')],
-                              [[r.receipt_number, r.receipt_date, r.customer_name, `${r.amount} ${r.currency}`]],
+                              [[r.receipt_number, r.receipt_date, r.customer_name, `${formatDecimalString(r.amount, true)} ${r.currency}`]],
                               dir
                             ),
                         },
@@ -1035,6 +1140,43 @@ export const CustomerReceiptsView: React.FC<SalesSubViewNavProps> = ({
               })()}
             </tbody>
           </table>
+        </div>
+        <div className="mobile-cards-list">
+          {(() => {
+            const filtered = receipts.filter((r) =>
+              matchesDocumentStatusFilter((r as { status?: string }).status, receiptStatusFilter)
+            );
+            if (filtered.length === 0) {
+              return (
+                <div style={{ textAlign: 'center', padding: 20, color: '#64748b' }}>
+                  {receiptStatusFilter === 'CANCELLED' ? t('common.noCancelledDocs') : t('common.noData')}
+                </div>
+              );
+            }
+            return filtered.map((r) => (
+              <div key={r.id} className="mobile-data-card">
+                <div className="mobile-card-top">
+                  <span className="pill-doc" dir="ltr">{r.receipt_number}</span>
+                  <strong dir="ltr" style={{ color: '#059669' }}>{formatDecimalString(r.amount, true)} {r.currency}</strong>
+                </div>
+                <div className="mobile-card-title">{r.customer_name}</div>
+                <div className="mobile-card-grid">
+                  <div><span>{t('sales.invoices.date')}</span><strong dir="ltr">{r.receipt_date}</strong></div>
+                  <div><span>{t('sales.returns.invoice')}</span><strong dir="ltr">{r.invoice_number ?? '—'}</strong></div>
+                </div>
+                <div style={{ display: 'flex', justifyContent: 'flex-end', marginTop: 8 }}>
+                  <RowActions
+                    rowTestId={`mob-${r.receipt_number}`}
+                    actions={[
+                      { key: 'view', label: t('tableActions.view'), icon: <Eye size={14} />, tone: 'navy', hidden: !r.invoice_id, onClick: () => r.invoice_id && onOpenInvoice?.(r.invoice_id, r.invoice_number ?? r.receipt_number) },
+                      { key: 'je', label: t('tableActions.openJournal'), icon: <BookOpen size={14} />, tone: 'teal', hidden: !r.journal_entry_id, onClick: () => r.journal_entry_id && onOpenJournalEntry?.(r.journal_entry_id, r.journal_entry_number ?? undefined) },
+                      { key: 'print', label: t('tableActions.printPdf'), icon: <Printer size={14} />, tone: 'blue', onClick: () => printTableReport(`${t('sales.receipts.title')} ${r.receipt_number}`, session?.active_company?.name ?? t('brand.name'), [t('sales.receipts.number'), t('sales.invoices.date'), t('sales.invoices.customer'), t('sales.receipts.amount')], [[r.receipt_number, r.receipt_date, r.customer_name, `${formatDecimalString(r.amount, true)} ${r.currency}`]], dir) },
+                    ]}
+                  />
+                </div>
+              </div>
+            ));
+          })()}
         </div>
       </div>
     </div>

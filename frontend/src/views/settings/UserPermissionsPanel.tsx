@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { Copy, Lock, RotateCcw, Save, ShieldCheck } from 'lucide-react';
+import { Copy, Lock, RotateCcw, Save, ShieldCheck, X } from 'lucide-react';
 import { ApiError, apiRequest } from '../../api/client';
 import type { CompanyUserItem } from '../../api/types';
 import { SearchCombobox } from '../../components/SearchCombobox';
@@ -187,47 +187,36 @@ export const UserPermissionsPanel: React.FC<UserPermissionsPanelProps> = ({
   const otherUsers = allUsers.filter((u) => u.id !== membershipId);
 
   return (
-    <div className="ref-card" style={{ marginTop: 16 }} data-testid="user-permissions-panel">
-      <div className="ref-card-header" style={{ flexWrap: 'wrap', gap: 10 }}>
-        <div>
-          <h3 className="card-title" style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-            <ShieldCheck size={18} />
-            {t('permissionsUi.title')} — {userPerms.full_name} ({userPerms.email})
-          </h3>
-          <p className="card-subtitle">
-            {userPerms.is_customized ? t('usersView.customPermsBadge') : t('usersView.rolePermsBadge')}
-          </p>
-        </div>
-        <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-          {!isLocked && userPerms.is_customized && (
-            <button
-              type="button"
-              className="btn btn-secondary"
-              disabled={saving}
-              onClick={() => void handleResetToRole()}
-              data-testid="reset-to-role-perms-btn"
-            >
-              <RotateCcw size={14} /> {t('usersView.resetToRoleBtn')}
-            </button>
-          )}
-          {!isLocked && (
-            <button
-              type="button"
-              className="btn btn-primary"
-              disabled={saving}
-              onClick={() => void handleSave()}
-              data-testid="save-user-permissions-btn"
-            >
-              <Save size={15} /> {saving ? t('common.loading') : t('permissionsUi.saveBtn')}
-            </button>
-          )}
+    <div
+      className="modal-backdrop"
+      role="dialog"
+      aria-modal="true"
+      onClick={() => onClose?.()}
+      data-testid="user-permissions-panel"
+    >
+      <div
+        className="modal-card ledar-modal-shell"
+        style={{ maxWidth: 920, width: '96vw', maxHeight: '92dvh', padding: 0, display: 'flex', flexDirection: 'column' }}
+        onClick={(e) => e.stopPropagation()}
+      >
+        <div className="ledar-modal-header" style={{ padding: '16px 20px', borderBottom: '1px solid #e2e8f0', marginBottom: 0 }}>
+          <div>
+            <h3 className="card-title" style={{ display: 'flex', alignItems: 'center', gap: 8, margin: 0 }}>
+              <ShieldCheck size={18} color="#0d9488" />
+              <span>{t('permissionsUi.title')} — {userPerms.full_name}</span>
+            </h3>
+            <p className="card-subtitle" style={{ marginTop: 3 }}>
+              <span dir="ltr">{userPerms.email}</span> · {userPerms.is_customized ? t('usersView.customPermsBadge') : t('usersView.rolePermsBadge')}
+            </p>
+          </div>
           {onClose && (
-            <button type="button" className="btn btn-secondary" onClick={onClose}>
-              {t('common.close')}
+            <button type="button" className="topbar-mini-btn" onClick={onClose} aria-label={t('common.close')}>
+              <X size={17} />
             </button>
           )}
         </div>
-      </div>
+
+        <div className="ledar-modal-body" style={{ padding: '16px 20px', overflowY: 'auto', flex: 1 }}>
 
       {userPerms.is_owner && (
         <div className="alert alert-gold" style={{ marginBottom: 12, display: 'flex', alignItems: 'center', gap: 8 }}>
@@ -331,6 +320,38 @@ export const UserPermissionsPanel: React.FC<UserPermissionsPanelProps> = ({
             ))}
           </div>
         </div>
+      </div>
+      </div>
+
+      <div className="ledar-modal-footer" style={{ padding: '12px 20px', borderTop: '1px solid #e2e8f0', display: 'flex', gap: 8, justifyContent: 'flex-end', flexWrap: 'wrap' }}>
+        {!isLocked && userPerms.is_customized && (
+          <button
+            type="button"
+            className="btn btn-secondary"
+            disabled={saving}
+            onClick={() => void handleResetToRole()}
+            data-testid="reset-to-role-perms-btn"
+          >
+            <RotateCcw size={14} /> {t('usersView.resetToRoleBtn')}
+          </button>
+        )}
+        {onClose && (
+          <button type="button" className="btn btn-secondary" onClick={onClose}>
+            {t('common.close')}
+          </button>
+        )}
+        {!isLocked && (
+          <button
+            type="button"
+            className="btn-ref-teal"
+            disabled={saving}
+            onClick={() => void handleSave()}
+            data-testid="save-user-permissions-btn"
+          >
+            <Save size={15} /> {saving ? t('common.loading') : t('permissionsUi.saveBtn')}
+          </button>
+        )}
+      </div>
       </div>
     </div>
   );

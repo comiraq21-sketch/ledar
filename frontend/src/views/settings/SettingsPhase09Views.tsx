@@ -11,6 +11,7 @@ import {
   ShieldCheck,
   Trash2,
   Upload,
+  X,
 } from 'lucide-react';
 import { ApiError, apiRequest, apiUpload } from '../../api/client';
 import type { AuditLogItem } from '../../api/types';
@@ -712,7 +713,7 @@ export const BackupSecurityView: React.FC = () => {
       {/* Login Security Log */}
       <div className="ref-card ref-card-pad">
         <h3 className="card-title" style={{ marginBottom: 12 }}>{t('settingsP9.loginSecurityTitle')}</h3>
-        <div className="table-wrap" style={{ marginTop: 0 }}>
+        <div className="table-wrap desktop-table-only" style={{ marginTop: 0 }}>
           <table className="navy-table">
             <thead>
               <tr>
@@ -724,27 +725,65 @@ export const BackupSecurityView: React.FC = () => {
             </thead>
             <tbody>
               {/* eslint-disable-next-line @typescript-eslint/no-explicit-any */}
-              {loginLogs.map((l: any) => (
-                <tr key={l.id}>
-                  <td dir="ltr">{l.created_at.slice(0, 19).replace('T', ' ')}</td>
-                  <td>
-                    <span className={`pill-badge ${l.action === 'LOGIN_SUCCESS' ? 'pill-green' : 'pill-red'}`}>
-                      {l.action}
-                    </span>
-                  </td>
-                  <td dir="ltr">{l.actor_email || '—'}</td>
-                  <td dir="ltr">{l.ip_address || '—'}</td>
-                </tr>
-              ))}
+              {loginLogs.map((l: any) => {
+                const actKey = `audit.actions.${String(l.action || '').toUpperCase()}`;
+                const actLabel = t(actKey) !== actKey ? t(actKey) : l.action;
+                return (
+                  <tr key={l.id}>
+                    <td dir="ltr">{l.created_at.slice(0, 19).replace('T', ' ')}</td>
+                    <td>
+                      <span className={`pill-badge ${l.action === 'LOGIN_SUCCESS' ? 'pill-green' : 'pill-red'}`}>
+                        {actLabel}
+                      </span>
+                    </td>
+                    <td dir="ltr">{l.actor_email || '—'}</td>
+                    <td dir="ltr">{l.ip_address || '—'}</td>
+                  </tr>
+                );
+              })}
             </tbody>
           </table>
+        </div>
+        <div className="mobile-cards-list">
+          {/* eslint-disable-next-line @typescript-eslint/no-explicit-any */}
+          {loginLogs.map((l: any) => {
+            const actKey = `audit.actions.${String(l.action || '').toUpperCase()}`;
+            const actLabel = t(actKey) !== actKey ? t(actKey) : l.action;
+            return (
+              <div key={l.id} className="mobile-data-card">
+                <div className="mobile-card-top">
+                  <span className={`pill-badge ${l.action === 'LOGIN_SUCCESS' ? 'pill-green' : 'pill-red'}`}>
+                    {actLabel}
+                  </span>
+                  <span dir="ltr" style={{ fontSize: 11.5, color: '#64748b' }}>
+                    {l.created_at.slice(0, 16).replace('T', ' ')}
+                  </span>
+                </div>
+                <div className="mobile-card-grid">
+                  <div>
+                    <span>{t('settingsP9.auditActor')}</span>
+                    <strong dir="ltr" style={{ wordBreak: 'break-all' }}>{l.actor_email || '—'}</strong>
+                  </div>
+                  <div>
+                    <span>IP</span>
+                    <strong dir="ltr">{l.ip_address || '—'}</strong>
+                  </div>
+                </div>
+              </div>
+            );
+          })}
         </div>
       </div>
 
       {restoreTarget && (
         <div className="modal-backdrop" onClick={() => setRestoreTarget(null)}>
           <div className="modal-card" style={{ maxWidth: 460 }} onClick={(e) => e.stopPropagation()}>
-            <h3 className="card-title" style={{ marginBottom: 8 }}>{t('settingsP9.restoreConfirmTitle')}</h3>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 }}>
+              <h3 className="card-title" style={{ margin: 0 }}>{t('settingsP9.restoreConfirmTitle')}</h3>
+              <button type="button" className="topbar-mini-btn" onClick={() => setRestoreTarget(null)} aria-label={t('common.cancel')}>
+                <X size={16} />
+              </button>
+            </div>
             <p className="card-subtitle" style={{ marginBottom: 12 }}>{t('settingsP9.restoreConfirmDesc')}</p>
             <input className="input" dir="ltr" value={confirmText} onChange={(e) => setConfirmText(e.target.value)} placeholder="RESTORE" />
             <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8, marginTop: 14 }}>

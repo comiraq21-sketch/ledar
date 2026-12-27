@@ -2,7 +2,6 @@ import React, { useCallback, useEffect, useState } from 'react';
 import {
   ArrowDownLeft,
   ArrowUpRight,
-  Calendar,
   FileSpreadsheet,
   Landmark,
   MapPin,
@@ -14,8 +13,11 @@ import {
 } from 'lucide-react';
 import { apiRequest } from '../../api/client';
 import type { DailyJournalResponse, JournalEntryTypeCode } from '../../api/types';
+import { DateField } from '../../components/DateField';
+import { PrintDocumentModal } from '../../components/PrintDocumentModal';
 import { useAuth } from '../../context/AuthContext';
 import { useI18n } from '../../i18n/I18nContext';
+import { buildFormattedReportHtml } from '../../utils/tableExport';
 import { formatDecimalString } from './formatters';
 
 interface DailyJournalViewProps {
@@ -27,16 +29,18 @@ export const DailyJournalView: React.FC<DailyJournalViewProps> = ({
   onOpenEntry,
   onNewEntry,
 }) => {
-  const { t } = useI18n();
+  const { t, dir } = useI18n();
   const { session, hasPermission } = useAuth();
   const canManage = hasPermission('accounting.manage');
 
-  const [selectedDate, setSelectedDate] = useState(() => new Date().toISOString().slice(0, 10));
+  // Empty initially so backend auto-resolves the latest date that has journal entries
+  const [selectedDate, setSelectedDate] = useState('');
   const [branchFilter, setBranchFilter] = useState(() =>
     session?.branch_view_mode === 'ALL' ? 'ALL' : (session?.active_branch?.id ?? '')
   );
   const [entryTypeFilter, setEntryTypeFilter] = useState<'' | JournalEntryTypeCode>('');
   const [search, setSearch] = useState('');
+  const [printHtml, setPrintHtml] = useState<string | null>(null);
 
   const [data, setData] = useState<DailyJournalResponse | null>(null);
   const [loading, setLoading] = useState(true);
@@ -53,12 +57,74 @@ export const DailyJournalView: React.FC<DailyJournalViewProps> = ({
         `/api/v1/accounting/daily-journal/?${params.toString()}`
       );
       setData(res);
+      if (!selectedDate && res.date) {
+        setSelectedDate(res.date);
+      }
     } catch {
       setData(null);
     } finally {
       setLoading(false);
     }
   }, [selectedDate, branchFilter, entryTypeFilter, search]);
+
+  const handleOpenPrint = () => {
+    if (!data) return;
+    const headers = [
+      t('accounting.daily.colEntry'),
+      t('accounting.entry.branch'),
+      t('accounting.daily.colAccount'),
+      t('accounting.daily.colDescription'),
+      t('accounting.daily.colDebit'),
+      t('accounting.daily.colCredit'),
+    ];
+    const rows = (data.movements ?? []).map((m) => {
+      const isUsd = m.currency === 'USD';
+      const dr = isUsd ? Number(m.debit_usd) : Number(m.debit_iqd);
+      const cr = isUsd ? Number(m.credit_usd) : Number(m.credit_iqd);
+      const fmt = (v: number) =>
+        v === 0
+          ? '—'
+          : isUsd
+          ? `$${formatDecimalString(String(v), true)}`
+          : `${formatDecimalString(String(v), true)} ${t('common.iqdShort')}`;
+      return [
+        m.entry_number,
+        m.branch_name,
+        `${m.account_code} — ${m.account_name}`,
+        m.description || '—',
+        fmt(dr),
+        fmt(cr),
+      ];
+    });
+    const ttls = data.totals;
+    const summaryCards: Array<{ label: string; value: string; tone?: 'navy' | 'green' | 'red' | 'amber' | 'blue' }> = [
+      { label: `${t('accounting.daily.totalDebitToday')} (IQD)`, value: `${formatDecimalString(ttls?.iqd_debit, true)} ${t('common.iqdShort')}`, tone: 'green' },
+      { label: `${t('accounting.daily.totalCreditToday')} (IQD)`, value: `${formatDecimalString(ttls?.iqd_credit, true)} ${t('common.iqdShort')}`, tone: 'red' },
+    ];
+    if (Number(ttls?.usd_debit || 0) > 0 || Number(ttls?.usd_credit || 0) > 0) {
+      summaryCards.push(
+        { label: `${t('accounting.daily.totalDebitToday')} (USD)`, value: `$${formatDecimalString(ttls?.usd_debit, true)}`, tone: 'blue' },
+        { label: `${t('accounting.daily.totalCreditToday')} (USD)`, value: `$${formatDecimalString(ttls?.usd_credit, true)}`, tone: 'amber' }
+      );
+    }
+    summaryCards.push({
+      label: t('accounting.daily.cashBalance'),
+      value: `${formatDecimalString(ttls?.cash_balance_iqd, true)} ${t('common.iqdShort')}`,
+      tone: 'navy',
+    });
+    const html = buildFormattedReportHtml(
+      `${t('accounting.daily.title')} — ${data.date || selectedDate}`,
+      session?.active_company?.name ?? t('brand.name'),
+      headers,
+      rows,
+      dir,
+      {
+        subtitle: `${t('accounting.daily.entriesToday')}: ${data.entries_count} • ${t('accounting.daily.movementsCount', { count: data.movements_count })}`,
+        summaryCards,
+      }
+    );
+    setPrintHtml(html);
+  };
 
   useEffect(() => {
     void loadDaily();
@@ -96,24 +162,12 @@ export const DailyJournalView: React.FC<DailyJournalViewProps> = ({
               )}
             </span>
 
-            <span className="pill-badge" style={{ backgroundColor: '#ffffff', color: '#0b2142', border: '1px solid #cbd5e1' }}>
-              <Calendar size={14} color="#0f9d8f" />
-              <input
-                type="date"
-                value={selectedDate}
-                onChange={(e) => setSelectedDate(e.target.value)}
-                dir="ltr"
-                style={{
-                  border: 'none',
-                  background: 'transparent',
-                  color: '#0b2142',
-                  fontWeight: 700,
-                  fontSize: 13,
-                  outline: 'none',
-                }}
-                data-testid="daily-date-input"
-              />
-            </span>
+            <DateField
+              value={selectedDate}
+              onChange={setSelectedDate}
+              testId="daily-date-input"
+              style={{ minWidth: 165 }}
+            />
           </div>
         </div>
 
@@ -130,7 +184,13 @@ export const DailyJournalView: React.FC<DailyJournalViewProps> = ({
             />
           </div>
 
-          <button type="button" className="btn-ref-outline" onClick={() => window.print()}>
+          <button
+            type="button"
+            className="btn-ref-outline"
+            disabled={loading || !data}
+            onClick={handleOpenPrint}
+            data-testid="daily-journal-print-btn"
+          >
             <Printer size={15} />
             <span>{t('common.print')}</span>
           </button>
@@ -366,6 +426,15 @@ export const DailyJournalView: React.FC<DailyJournalViewProps> = ({
           </div>
         </div>
       </div>
+
+      {printHtml && (
+        <PrintDocumentModal
+          title={`${t('accounting.daily.title')} — ${data?.date || selectedDate}`}
+          previewHtml={printHtml}
+          mode="A4"
+          onClose={() => setPrintHtml(null)}
+        />
+      )}
     </div>
   );
 };

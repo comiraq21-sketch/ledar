@@ -344,6 +344,16 @@ export const TopbarControls: React.FC<TopbarControlsProps> = ({
                   <CheckCheck size={15} color="#0d9488" />
                 </button>
               )}
+              <button
+                type="button"
+                className="topbar-mini-btn"
+                onClick={() => setNotifOpen(false)}
+                aria-label={t('sales.print.close')}
+                title={t('sales.print.close')}
+                data-testid="notif-close-btn"
+              >
+                <X size={15} />
+              </button>
             </div>
           </div>
           {soundTestStatus && (

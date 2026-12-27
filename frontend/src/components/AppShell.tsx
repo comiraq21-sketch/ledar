@@ -21,6 +21,8 @@ import {
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { useI18n } from '../i18n/I18nContext';
+import { apiRequest } from '../api/client';
+import { syncCompanyPrintCache, type CompanyPrintProfile } from '../utils/printRenderer';
 import { BrandLogo } from './BrandLogo';
 import { LanguageSwitcher } from './LanguageSwitcher';
 import { InstallAppButton } from './InstallAppButton';
@@ -279,7 +281,24 @@ export const AppShell: React.FC = () => {
   // Expanded sidebar submenus
   const [expandedMenus, setExpandedMenus] = useState<Record<string, boolean>>({});
 
-  // Independent internal tabs (each sub-item opens its own tab!)
+  // Sync live company logo & print settings cache whenever active company changes
+  useEffect(() => {
+    const cid = session?.active_company?.id;
+    if (!cid) return;
+    let alive = true;
+    apiRequest<CompanyPrintProfile>('/api/v1/tenants/company/')
+      .then((res) => {
+        if (alive && res) syncCompanyPrintCache(res);
+      })
+      .catch(() => {
+        // ignore
+      });
+    return () => {
+      alive = false;
+    };
+  }, [session?.active_company?.id]);
+
+  // Independent internal tabs (each sub-item opens its own tab, max 15 open tabs!)
   const [openTabs, setOpenTabs] = useState<OpenTab[]>([
     { id: 'dashboard', parentModule: 'dashboard', labelKey: 'nav.dashboard' },
   ]);
@@ -356,10 +375,23 @@ export const AppShell: React.FC = () => {
   );
 
   const openTab = useCallback((tab: OpenTab) => {
-    setOpenTabs((prev) => (prev.some((item) => item.id === tab.id) ? prev : [...prev, tab]));
+    setOpenTabs((prev) => {
+      if (prev.some((item) => item.id === tab.id)) return prev;
+      const MAX_TABS = 15;
+      if (prev.length < MAX_TABS) return [...prev, tab];
+      // Evict oldest non-dashboard non-active non-dirty tab to keep tab strip clean
+      const evictIdx = prev.findIndex(
+        (item) => item.id !== 'dashboard' && item.id !== activeTabId && !dirtyTabs[item.id]
+      );
+      if (evictIdx >= 0) {
+        const trimmed = [...prev.slice(0, evictIdx), ...prev.slice(evictIdx + 1)];
+        return [...trimmed, tab];
+      }
+      return [...prev, tab];
+    });
     setActiveTabId(tab.id);
     setMobileMenuOpen(false);
-  }, []);
+  }, [activeTabId, dirtyTabs]);
 
   const openEntryDetailTab = useCallback(
     (entryId: string, label?: string) => {
@@ -620,8 +652,8 @@ export const AppShell: React.FC = () => {
         />
       );
     }
-    if (id.startsWith('invoice:')) {
-      const invId = id.slice('invoice:'.length);
+    if (id.startsWith('invoice:') || id.startsWith('sales_invoice:')) {
+      const invId = id.startsWith('sales_invoice:') ? id.slice('sales_invoice:'.length) : id.slice('invoice:'.length);
       return (
         <SalesInvoiceDetailView
           invoiceId={invId}
@@ -679,8 +711,8 @@ export const AppShell: React.FC = () => {
         />
       );
     }
-    if (id.startsWith('pinvoice:')) {
-      const invId = id.slice('pinvoice:'.length);
+    if (id.startsWith('pinvoice:') || id.startsWith('purchase_invoice:')) {
+      const invId = id.startsWith('purchase_invoice:') ? id.slice('purchase_invoice:'.length) : id.slice('pinvoice:'.length);
       return (
         <PurchaseInvoiceDetailView
           invoiceId={invId}
@@ -973,7 +1005,7 @@ export const AppShell: React.FC = () => {
                       localStorage.setItem('ledar_sidebar_collapsed', 'false');
                     }
                     if (hasChildren) {
-                      setExpandedMenus((prev) => ({ ...prev, [sec.key]: !prev[sec.key] }));
+                      setExpandedMenus((prev) => ({ [sec.key]: !prev[sec.key] }));
                     } else {
                       openTab({ id: sec.key, parentModule: sec.key, labelKey: `nav.${sec.key}` });
                     }
@@ -1179,6 +1211,12 @@ export const AppShell: React.FC = () => {
                     aria-selected={isActive}
                     className={`tab-item ${isActive ? 'active' : ''}`}
                     onClick={() => setActiveTabId(tab.id)}
+                    onAuxClick={(e) => {
+                      if (e.button === 1 && tab.id !== 'dashboard') {
+                        e.preventDefault();
+                        requestCloseTab(tab.id);
+                      }
+                    }}
                     data-testid={`tab-${tab.id}`}
                   >
                     <span>{getTabLabel(tab)}</span>

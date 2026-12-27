@@ -15,7 +15,9 @@ import {
   Upload,
 } from 'lucide-react';
 import { ApiError, apiRequest, apiUpload } from '../../api/client';
+import type { SalesInvoiceItem } from '../../api/types';
 import { ConfirmActionDialog } from '../../components/ConfirmActionDialog';
+import { formatDecimalString } from '../accounting/formatters';
 import { useAuth } from '../../context/AuthContext';
 import { useI18n } from '../../i18n/I18nContext';
 import {
@@ -74,6 +76,7 @@ export const PrintStudioView: React.FC = () => {
 
   const [activeTab, setActiveTab] = useState<'invoice' | 'thermal' | 'report'>('invoice');
   const [company, setCompany] = useState<CompanyApiResp | null>(null);
+  const [liveSampleInvoice, setLiveSampleInvoice] = useState<SalesInvoiceItem | null>(null);
   const [invCfg, setInvCfg] = useState<InvoicePrintConfig>(DEFAULT_PRINT_SETTINGS.invoice);
   const [thermalCfg, setThermalCfg] = useState<ThermalPrintConfig>(UNIFIED_DEFAULTS.thermal);
   const [repCfg, setRepCfg] = useState<ReportPrintConfig>(DEFAULT_PRINT_SETTINGS.report);
@@ -95,6 +98,23 @@ export const PrintStudioView: React.FC = () => {
       setThermalCfg(merged.thermal);
       setRepCfg(merged.report);
       syncCompanyPrintCache({ ...res, print_settings: merged });
+      // Also fetch real latest posted invoice (e.g. INV-2026-0001) so preview matches live screen amounts 100%
+      apiRequest<SalesInvoiceItem[]>('/api/v1/sales/invoices/')
+        .then((list) => {
+          const picked =
+            list.find((i) => i.invoice_number === 'INV-2026-0001') ||
+            list.find((i) => i.status !== 'DRAFT' && i.status !== 'CANCELLED') ||
+            null;
+          if (picked?.id) {
+            return apiRequest<SalesInvoiceItem>(`/api/v1/sales/invoices/${picked.id}/`).then((detail) => {
+              if (detail) setLiveSampleInvoice(detail);
+            });
+          }
+          return undefined;
+        })
+        .catch(() => {
+          // keep fallback sample
+        });
     } catch {
       // ignore
     }
@@ -276,24 +296,76 @@ export const PrintStudioView: React.FC = () => {
     total: t('reports.col.total'),
   };
 
+  const sampleInvoiceData = (() => {
+    if (liveSampleInvoice) {
+      const currLbl = liveSampleInvoice.currency === 'USD' ? '$' : t('common.iqdShort');
+      const totalNum = Number(liveSampleInvoice.total_amount || 0);
+      const paidNum = Number(liveSampleInvoice.paid_amount || 0);
+      const remNum = Number(liveSampleInvoice.remaining_amount || 0);
+      const adjList = (
+        (liveSampleInvoice as SalesInvoiceItem & {
+          adjustment_vouchers?: Array<{ status?: string; voucher_kind: string; amount: string; voucher_number: string }>;
+        }).adjustment_vouchers ?? []
+      ).filter((v) => v.voucher_kind === 'SALES_ALLOWANCE');
+      const allowSum = adjList.reduce((acc, v) => acc + Number(v.amount || 0), 0);
+      const impliedAllow = Math.max(0, Number((totalNum - paidNum - remNum).toFixed(2)));
+      const effectiveAllow = allowSum > 0 ? allowSum : impliedAllow;
+      const allowNums = adjList.map((v) => v.voucher_number).join('، ');
+      return {
+        invoice_number: liveSampleInvoice.invoice_number,
+        invoice_date: liveSampleInvoice.invoice_date,
+        invoice_time: '14:35',
+        cashier_name: liveSampleInvoice.created_by_name || session?.user?.full_name || 'TEST - مالك الشركة',
+        payment_method: remNum <= 0 ? t('printStudio.payCash') : paidNum > 0 ? t('printStudio.payPartial') : t('printStudio.payCredit'),
+        status_label: t(`sales.invoices.statuses.${liveSampleInvoice.status}`),
+        customer_name: liveSampleInvoice.customer_name,
+        branch_name: liveSampleInvoice.branch_name,
+        currency: currLbl,
+        subtotal: formatDecimalString(liveSampleInvoice.subtotal, true),
+        discount: formatDecimalString(liveSampleInvoice.discount_amount, true),
+        total: formatDecimalString(liveSampleInvoice.total_amount, true),
+        paid: formatDecimalString(liveSampleInvoice.paid_amount, true),
+        allowances: effectiveAllow > 0 ? formatDecimalString(String(effectiveAllow), true) : undefined,
+        allowances_label: allowNums ? `${t('reports.salesAllowances')} (${allowNums})` : t('reports.salesAllowances'),
+        remaining: formatDecimalString(liveSampleInvoice.remaining_amount, true),
+        lines:
+          liveSampleInvoice.lines && liveSampleInvoice.lines.length > 0
+            ? liveSampleInvoice.lines.map((l) => ({
+                code: l.product_code || '—',
+                name: l.product_name,
+                qty: formatDecimalString(l.quantity, true),
+                price: formatDecimalString(l.unit_price, true),
+                total: formatDecimalString(l.line_total, true),
+              }))
+            : SAMPLE_LINES,
+      };
+    }
+    return {
+      invoice_number: 'INV-2026-0001',
+      invoice_date: '2026-12-22',
+      invoice_time: '14:35',
+      cashier_name: session?.user?.full_name || 'TEST - مالك الشركة',
+      payment_method: t('printStudio.payPartial'),
+      status_label: t('sales.invoices.statuses.PARTIALLY_RETURNED'),
+      customer_name: 'TEST - أسواق الرافدين',
+      branch_name: 'TEST - فرع بغداد',
+      currency: t('common.iqdShort'),
+      subtotal: '1,200,000',
+      discount: '0',
+      total: '1,200,000',
+      paid: '1,000,000',
+      allowances: '1,000',
+      allowances_label: `${t('reports.salesAllowances')} (SA-2026-0001)`,
+      remaining: '199,000',
+      lines: SAMPLE_LINES,
+    };
+  })();
+
   const handleTestPrintInvoice = () => {
     const win = window.open('', '_blank', invCfg.template === 'THERMAL_80' ? 'width=420,height=680' : 'width=940,height=760');
     if (!win) return;
     const html = renderSalesInvoiceDocument(
-      {
-        invoice_number: 'INV-2026-0001',
-        invoice_date: '2026-12-22',
-        status_label: t('printStudio.statusPOSTED'),
-        customer_name: 'TEST - أسواق الرافدين',
-        branch_name: 'TEST - فرع بغداد',
-        currency: 'د.ع',
-        subtotal: '1,210,000',
-        discount: '10,000',
-        total: '1,200,000',
-        paid: '1,000,000',
-        remaining: '200,000',
-        lines: SAMPLE_LINES,
-      },
+      sampleInvoiceData,
       effectiveCompanyProfile,
       invCfg,
       {
@@ -378,23 +450,7 @@ export const PrintStudioView: React.FC = () => {
 
   const buildThermalSampleDoc = (autoPrint: boolean) =>
     renderThermalSalesReceiptDocument(
-      {
-        invoice_number: 'INV-2026-0001',
-        invoice_date: '2026-12-22',
-        invoice_time: '14:35',
-        cashier_name: 'TEST - مالك الشركة',
-        payment_method: t('printStudio.payPartial'),
-        status_label: t('sales.invoices.statuses.POSTED'),
-        customer_name: 'TEST - أسواق الرافدين',
-        branch_name: 'TEST - فرع بغداد',
-        currency: 'IQD',
-        subtotal: '1,210,000',
-        discount: '10,000',
-        total: '1,200,000',
-        paid: '1,000,000',
-        remaining: '200,000',
-        lines: SAMPLE_LINES,
-      },
+      sampleInvoiceData,
       effectiveCompanyProfile,
       thermalCfg,
       {
@@ -890,23 +946,7 @@ export const PrintStudioView: React.FC = () => {
                   title="Thermal 80mm Live Preview"
                   sandbox=""
                   srcDoc={renderSalesInvoiceDocument(
-                    {
-                      invoice_number: 'INV-2026-0001',
-                      invoice_date: '2026-12-22',
-                      invoice_time: '14:35',
-                      cashier_name: 'TEST - مالك الشركة',
-                      payment_method: t('printStudio.payPartial'),
-                      status_label: t('sales.invoices.statuses.POSTED'),
-                      customer_name: 'TEST - أسواق الرافدين',
-                      branch_name: 'TEST - فرع بغداد',
-                      currency: 'د.ع',
-                      subtotal: '1,210,000',
-                      discount: '10,000',
-                      total: '1,200,000',
-                      paid: '1,000,000',
-                      remaining: '200,000',
-                      lines: SAMPLE_LINES,
-                    },
+                    sampleInvoiceData,
                     effectiveCompanyProfile,
                     invCfg,
                     {
@@ -953,20 +993,7 @@ export const PrintStudioView: React.FC = () => {
                 title="A4 Invoice Live Preview"
                 sandbox=""
                 srcDoc={renderSalesInvoiceDocument(
-                  {
-                    invoice_number: 'INV-2026-0001',
-                    invoice_date: '2026-12-22',
-                    status_label: t('sales.invoices.statuses.POSTED'),
-                    customer_name: 'TEST - أسواق الرافدين',
-                    branch_name: 'TEST - فرع بغداد',
-                    currency: 'IQD',
-                    subtotal: '1,210,000',
-                    discount: '10,000',
-                    total: '1,200,000',
-                    paid: '1,000,000',
-                    remaining: '200,000',
-                    lines: SAMPLE_LINES,
-                  },
+                  sampleInvoiceData,
                   effectiveCompanyProfile,
                   invCfg,
                   {

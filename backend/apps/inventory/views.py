@@ -303,7 +303,19 @@ class OpeningStockView(APIView):
 
 
 class TransferView(APIView):
-    permission_classes = [require_tenant_permission("inventory.manage")]
+    def get_permissions(self):
+        if self.request.method == "GET":
+            return [require_tenant_permission("inventory.view")()]
+        return [require_tenant_permission("inventory.manage")()]
+
+    def get(self, request):
+        docs = InventoryMovementService.list_documents(
+            company=request.tenant_company,
+            membership=request.tenant_membership,
+            doc_type="TRANSFER",
+            branch_ids=resolve_request_branch_ids(request),
+        )
+        return Response(docs)
 
     def post(self, request):
         s = TransferSerializer(data=request.data)
@@ -324,7 +336,19 @@ class TransferView(APIView):
 
 
 class StocktakeAdjustmentView(APIView):
-    permission_classes = [require_tenant_permission("inventory.approve_adjustment")]
+    def get_permissions(self):
+        if self.request.method == "GET":
+            return [require_tenant_permission("inventory.view")()]
+        return [require_tenant_permission("inventory.approve_adjustment")()]
+
+    def get(self, request):
+        docs = InventoryMovementService.list_documents(
+            company=request.tenant_company,
+            membership=request.tenant_membership,
+            doc_type="ADJUSTMENT",
+            branch_ids=resolve_request_branch_ids(request),
+        )
+        return Response(docs)
 
     def post(self, request):
         s = StocktakeAdjustmentSerializer(data=request.data)

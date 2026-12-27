@@ -988,6 +988,8 @@ class JournalEntryService:
         company: Company,
         membership: CompanyMembership,
         target_date: date | None = None,
+        date_from: date | None = None,
+        date_to: date | None = None,
         branch_id=None,
         branch_ids: set | None = None,
         entry_type: str | None = None,
@@ -996,21 +998,33 @@ class JournalEntryService:
         if not membership_has_permission(membership, "accounting.view"):
             raise PermissionDeniedError(message="Not allowed to view daily journal.")
 
-        line_qs = (
+        base_qs = (
             JournalLine.objects.for_company(company)
             .filter(entry__status__in=POSTED_STATUSES)
             .select_related("entry", "entry__branch", "account")
         )
 
         if branch_ids is not None:
-            line_qs = line_qs.filter(entry__branch_id__in=branch_ids)
+            base_qs = base_qs.filter(entry__branch_id__in=branch_ids)
         elif membership.branch_scope == CompanyMembership.BranchScope.SINGLE_BRANCH:
-            line_qs = line_qs.filter(entry__branch_id=membership.assigned_branch_id)
+            base_qs = base_qs.filter(entry__branch_id=membership.assigned_branch_id)
         elif branch_id:
-            line_qs = line_qs.filter(entry__branch_id=branch_id)
+            base_qs = base_qs.filter(entry__branch_id=branch_id)
 
-        if target_date:
-            line_qs = line_qs.filter(entry__entry_date=target_date)
+        # Default to the latest date that actually has entries (never open on an empty day by default)
+        effective_date = target_date
+        if effective_date is None and date_from is None and date_to is None:
+            latest_line = base_qs.order_by("-entry__entry_date").values_list("entry__entry_date", flat=True).first()
+            effective_date = latest_line or timezone.localdate()
+
+        line_qs = base_qs
+        if date_from or date_to:
+            if date_from:
+                line_qs = line_qs.filter(entry__entry_date__gte=date_from)
+            if date_to:
+                line_qs = line_qs.filter(entry__entry_date__lte=date_to)
+        elif effective_date:
+            line_qs = line_qs.filter(entry__entry_date=effective_date)
         if entry_type:
             line_qs = line_qs.filter(entry__entry_type=entry_type)
         if search:
@@ -1090,7 +1104,9 @@ class JournalEntryService:
             cash_balance_iqd = (cd - cc).quantize(TWO_PLACES, rounding=ROUND_HALF_UP)
 
         return {
-            "date": target_date.isoformat() if target_date else None,
+            "date": effective_date.isoformat() if effective_date else None,
+            "date_from": date_from.isoformat() if date_from else None,
+            "date_to": date_to.isoformat() if date_to else None,
             "movements_count": len(movements),
             "entries_count": len(entry_ids),
             "totals": {
@@ -1098,6 +1114,8 @@ class JournalEntryService:
                 "iqd_credit": str(iqd_credit_total.quantize(TWO_PLACES)),
                 "usd_debit": str(usd_debit_total.quantize(TWO_PLACES)),
                 "usd_credit": str(usd_credit_total.quantize(TWO_PLACES)),
+                "iqd_balanced": iqd_debit_total == iqd_credit_total,
+                "usd_balanced": usd_debit_total == usd_credit_total,
                 "cash_balance_iqd": str(cash_balance_iqd),
             },
             "movements": movements,

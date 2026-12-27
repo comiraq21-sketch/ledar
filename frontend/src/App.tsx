@@ -4,7 +4,9 @@ import { I18nProvider } from './i18n/I18nContext';
 import { AppShell } from './components/AppShell';
 import { CompanySelectorScreen } from './components/CompanySelectorScreen';
 import { LoginScreen } from './components/LoginScreen';
+import { ModalScrollGuard } from './components/ModalScrollGuard';
 import { SplashLoader } from './components/SplashLoader';
+import { ToastViewport } from './context/ToastContext';
 
 const SPLASH_DURATION_MS = 5500;
 
@@ -60,6 +62,8 @@ export const App: React.FC = () => {
   return (
     <I18nProvider>
       <AuthProvider>
+        <ModalScrollGuard />
+        <ToastViewport />
         <RootRouter />
       </AuthProvider>
     </I18nProvider>

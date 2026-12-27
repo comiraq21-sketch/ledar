@@ -29,6 +29,7 @@ import type {
   WarehouseStatsItem,
 } from '../../api/types';
 import { ConfirmActionDialog, type ConfirmActionConfig } from '../../components/ConfirmActionDialog';
+import { MoneyInput } from '../../components/MoneyInput';
 import { ProductImageUploader } from '../../components/ProductImageUploader';
 import { ProductThumbnail } from '../../components/ProductThumbnail';
 import { RowActions } from '../../components/RowActions';
@@ -485,11 +486,11 @@ export const ProductsMainView: React.FC<ProductsMainViewProps> = ({
             </div>
             <div className="field">
               <label className="field-label">{t('inventory.adv.minPrice')}</label>
-              <input type="number" className="input" dir="ltr" value={minPrice} onChange={(e) => setMinPrice(e.target.value)} placeholder="0" />
+              <MoneyInput className="input" currency="IQD" value={minPrice} onValueChange={setMinPrice} placeholder="0" />
             </div>
             <div className="field">
               <label className="field-label">{t('inventory.adv.maxPrice')}</label>
-              <input type="number" className="input" dir="ltr" value={maxPrice} onChange={(e) => setMaxPrice(e.target.value)} placeholder="∞" />
+              <MoneyInput className="input" currency="IQD" value={maxPrice} onValueChange={setMaxPrice} placeholder="∞" />
             </div>
           </div>
         </div>
@@ -1024,18 +1025,18 @@ export const ProductsMainView: React.FC<ProductsMainViewProps> = ({
                   <div className="form-grid">
                     <div className="field" style={{ marginBottom: 0 }}>
                       <label className="field-label">{t('inventory.retailIqd')}</label>
-                      <input className="input" dir="ltr" inputMode="decimal" value={retailIqd} onChange={(e) => setRetailIqd(e.target.value)} required />
+                      <MoneyInput className="input" currency="IQD" value={retailIqd} onValueChange={setRetailIqd} required />
                     </div>
                     <div className="field" style={{ marginBottom: 0 }}>
                       <label className="field-label">{t('inventory.wholesaleIqd')}</label>
-                      <input className="input" dir="ltr" inputMode="decimal" value={wholesaleIqd} onChange={(e) => setWholesaleIqd(e.target.value)} required />
+                      <MoneyInput className="input" currency="IQD" value={wholesaleIqd} onValueChange={setWholesaleIqd} required />
                     </div>
                   </div>
 
                   <div className="form-grid">
                     <div className="field" style={{ marginBottom: 0 }}>
                       <label className="field-label">{t('inventory.retailUsd')}</label>
-                      <input className="input" dir="ltr" inputMode="decimal" value={retailUsd} onChange={(e) => setRetailUsd(e.target.value)} />
+                      <MoneyInput className="input" currency="USD" value={retailUsd} onValueChange={setRetailUsd} />
                     </div>
                     <div className="field" style={{ marginBottom: 0 }}>
                       <label className="field-label">{t('inventory.reorderLevel')}</label>

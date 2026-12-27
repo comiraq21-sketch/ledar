@@ -1,8 +1,15 @@
 import {
   getStoredCompanyProfile,
   getStoredPrintSettings,
+  type PrintableReportSummaryCard,
   renderReportDocument,
 } from './printRenderer';
+
+export interface PrintReportOptions {
+  subtitle?: string;
+  statusBadge?: string;
+  summaryCards?: PrintableReportSummaryCard[];
+}
 
 export function exportTableToExcel(
   filename: string,
@@ -69,21 +76,23 @@ function formatPrintCell(val: string | number | null | undefined, dir: 'rtl' | '
   return val;
 }
 
-export function printTableReport(
+export function buildFormattedReportHtml(
   title: string,
   companyName: string,
   headers: string[],
   rows: (string | number | null | undefined)[][],
-  dir: 'rtl' | 'ltr' = 'rtl'
-): void {
-  const win = window.open('', '_blank', 'width=980,height=720');
-  if (!win) return;
+  dir: 'rtl' | 'ltr' = 'rtl',
+  options: PrintReportOptions & { autoPrint?: boolean } = {}
+): string {
   const repCfg = getStoredPrintSettings().report;
   const company = getStoredCompanyProfile(companyName);
   const formattedRows = rows.map((row) => row.map((cell) => formatPrintCell(cell, dir)));
-  const html = renderReportDocument(
+  return renderReportDocument(
     {
       title,
+      subtitle: options.subtitle,
+      statusBadge: options.statusBadge,
+      summaryCards: options.summaryCards,
       headers,
       rows: formattedRows,
       printDate: new Date().toISOString().slice(0, 10),
@@ -91,8 +100,24 @@ export function printTableReport(
     },
     { ...company, name: companyName || company.name },
     repCfg,
-    { dir, autoPrint: true }
+    { dir, autoPrint: Boolean(options.autoPrint) }
   );
+}
+
+export function printTableReport(
+  title: string,
+  companyName: string,
+  headers: string[],
+  rows: (string | number | null | undefined)[][],
+  dir: 'rtl' | 'ltr' = 'rtl',
+  options: PrintReportOptions = {}
+): void {
+  const win = window.open('', '_blank', 'width=980,height=720');
+  if (!win) return;
+  const html = buildFormattedReportHtml(title, companyName, headers, rows, dir, {
+    ...options,
+    autoPrint: true,
+  });
   win.document.open();
   win.document.write(html);
   win.document.close();

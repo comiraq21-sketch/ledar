@@ -9,6 +9,8 @@ import type {
   MovementTypeCode,
   PartyTypeCode,
 } from '../../api/types';
+import { DateField } from '../../components/DateField';
+import { MoneyInput } from '../../components/MoneyInput';
 import { useAuth } from '../../context/AuthContext';
 import { useI18n } from '../../i18n/I18nContext';
 import {
@@ -258,13 +260,7 @@ export const NewJournalEntryView: React.FC<NewJournalEntryViewProps> = ({
         <div className="form-grid">
           <div className="field">
             <label className="field-label">{t('accounting.entry.date')}</label>
-            <input
-              type="date"
-              className="input"
-              dir="ltr"
-              value={entryDate}
-              onChange={(e) => setEntryDate(e.target.value)}
-            />
+            <DateField value={entryDate} onChange={setEntryDate} testId="new-entry-date" />
           </div>
 
           <div className="field">
@@ -312,14 +308,12 @@ export const NewJournalEntryView: React.FC<NewJournalEntryViewProps> = ({
 
           <div className="field">
             <label className="field-label">{t('accounting.entry.exchangeRate')}</label>
-            <input
-              type="text"
-              inputMode="decimal"
+            <MoneyInput
               className="input"
-              dir="ltr"
+              currency="IQD"
               value={currency === 'IQD' ? '1' : exchangeRate}
               disabled={currency === 'IQD'}
-              onChange={(e) => setExchangeRate(e.target.value)}
+              onValueChange={setExchangeRate}
             />
           </div>
         </div>
@@ -407,26 +401,22 @@ export const NewJournalEntryView: React.FC<NewJournalEntryViewProps> = ({
                     </select>
                   </td>
                   <td className="td-debit-accent">
-                    <input
-                      type="text"
-                      inputMode="decimal"
+                    <MoneyInput
                       className="input input-debit"
-                      dir="ltr"
-                      placeholder="0.00"
+                      currency={currency}
+                      placeholder="0"
                       value={line.debit}
-                      onChange={(e) => updateLine(line.key, { debit: e.target.value })}
+                      onValueChange={(raw) => updateLine(line.key, { debit: raw })}
                       data-testid={`line-debit-${index}`}
                     />
                   </td>
                   <td className="td-credit-accent">
-                    <input
-                      type="text"
-                      inputMode="decimal"
+                    <MoneyInput
                       className="input input-credit"
-                      dir="ltr"
-                      placeholder="0.00"
+                      currency={currency}
+                      placeholder="0"
                       value={line.credit}
-                      onChange={(e) => updateLine(line.key, { credit: e.target.value })}
+                      onValueChange={(raw) => updateLine(line.key, { credit: raw })}
                       data-testid={`line-credit-${index}`}
                     />
                   </td>

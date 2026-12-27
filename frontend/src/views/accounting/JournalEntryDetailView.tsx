@@ -16,8 +16,10 @@ import {
 } from 'lucide-react';
 import { ApiError, apiRequest } from '../../api/client';
 import type { JournalEntryItem } from '../../api/types';
+import { PrintDocumentModal } from '../../components/PrintDocumentModal';
 import { useAuth } from '../../context/AuthContext';
 import { useI18n } from '../../i18n/I18nContext';
+import { buildFormattedReportHtml } from '../../utils/tableExport';
 import { formatDecimalString } from './formatters';
 
 interface JournalEntryDetailViewProps {
@@ -31,14 +33,15 @@ export const JournalEntryDetailView: React.FC<JournalEntryDetailViewProps> = ({
   onBack,
   onOpenEntry,
 }) => {
-  const { t } = useI18n();
-  const { hasPermission } = useAuth();
+  const { t, dir } = useI18n();
+  const { session, hasPermission } = useAuth();
   const canManage = hasPermission('accounting.manage');
 
   const [entry, setEntry] = useState<JournalEntryItem | null>(null);
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [printHtml, setPrintHtml] = useState<string | null>(null);
 
   const loadEntry = useCallback(async () => {
     setLoading(true);
@@ -158,7 +161,61 @@ export const JournalEntryDetailView: React.FC<JournalEntryDetailViewProps> = ({
             <span>{t('common.back')}</span>
           </button>
 
-          <button type="button" className="btn-ref-outline" onClick={() => window.print()}>
+          <button
+            type="button"
+            className="btn-ref-outline"
+            onClick={() => {
+              const currSym = isUsd ? '$' : t('common.iqdShort');
+              const fmtCell = (val: string | number) => {
+                const n = Number(val || 0);
+                if (n === 0) return '—';
+                return isUsd ? `$${formatDecimalString(String(val), true)}` : `${formatDecimalString(String(val), true)} ${currSym}`;
+              };
+              const headers = [
+                '#',
+                t('accounting.daily.colAccount'),
+                t('accounting.entry.party'),
+                t('accounting.daily.colDescription'),
+                t('accounting.daily.colDebit'),
+                t('accounting.daily.colCredit'),
+              ];
+              const rows = entry.lines.map((ln, idx) => [
+                String(idx + 1),
+                `${ln.account_code} — ${ln.account_name}`,
+                ln.party_name || '—',
+                ln.description || '—',
+                fmtCell(ln.debit),
+                fmtCell(ln.credit),
+              ]);
+              rows.push([
+                '',
+                t('reports.col.total'),
+                '',
+                '',
+                fmtCell(entry.total_debit),
+                fmtCell(entry.total_credit),
+              ]);
+              setPrintHtml(
+                buildFormattedReportHtml(
+                  `${t('accounting.entry.title')} ${entry.entry_number}`,
+                  session?.active_company?.name ?? t('brand.name'),
+                  headers,
+                  rows,
+                  dir,
+                  {
+                    subtitle: `${entry.entry_date} • ${entry.branch_name}${entry.description ? ` • ${entry.description}` : ''}`,
+                    statusBadge: t(`accounting.entry.statuses.${entry.status}`),
+                    summaryCards: [
+                      { label: t('accounting.entry.debit'), value: fmtCell(entry.total_debit), tone: 'green' },
+                      { label: t('accounting.entry.credit'), value: fmtCell(entry.total_credit), tone: 'red' },
+                      { label: t('accounting.entry.currency'), value: entry.currency, tone: 'navy' },
+                    ],
+                  }
+                )
+              );
+            }}
+            data-testid="journal-entry-print-btn"
+          >
             <Printer size={15} />
             <span>{t('common.print')}</span>
           </button>
@@ -422,6 +479,15 @@ export const JournalEntryDetailView: React.FC<JournalEntryDetailViewProps> = ({
           <span>{t('accounting.entry.immutableNotice')}</span>
         </span>
       </div>
+
+      {printHtml && (
+        <PrintDocumentModal
+          title={`${t('accounting.entry.title')} ${entry.entry_number}`}
+          previewHtml={printHtml}
+          mode="A4"
+          onClose={() => setPrintHtml(null)}
+        />
+      )}
     </div>
   );
 };

@@ -14,6 +14,8 @@ import {
 } from 'lucide-react';
 import { ApiError, apiRequest } from '../../api/client';
 import type { CategoryItem, UnitOfMeasureItem } from '../../api/types';
+import { DateField } from '../../components/DateField';
+import { MoneyInput } from '../../components/MoneyInput';
 import { useI18n } from '../../i18n/I18nContext';
 import { InventoryLookupManagerModal } from '../inventory/InventoryLookupManagerModal';
 
@@ -87,7 +89,7 @@ export const QuickAddCustomerModal: React.FC<QuickCustomerModalProps> = ({
             </div>
             <div className="field">
               <label className="field-label">{t('salesQuick.creditLimitIqd')}</label>
-              <input type="number" className="input" dir="ltr" value={creditLimit} onChange={(e) => setCreditLimit(e.target.value)} />
+              <MoneyInput className="input" currency="IQD" value={creditLimit} onValueChange={setCreditLimit} />
             </div>
             <div className="field" style={{ gridColumn: '1 / -1' }}>
               <label className="field-label">{t('salesQuick.address')}</label>
@@ -436,26 +438,22 @@ export const QuickAddProductModal: React.FC<QuickProductModalProps> = ({ warehou
             <div className="form-grid" style={{ gap: 12 }}>
               <div className="field">
                 <label className="field-label">{t('salesQuick.retailPriceIqd')} *</label>
-                <input
-                  type="number"
-                  step="0.01"
+                <MoneyInput
                   className="input"
-                  dir="ltr"
+                  currency="IQD"
                   value={retailPrice}
-                  onChange={(e) => setRetailPrice(e.target.value)}
+                  onValueChange={setRetailPrice}
                   placeholder="0"
                   required
                 />
               </div>
               <div className="field">
                 <label className="field-label">{t('salesQuick.wholesalePriceIqd')}</label>
-                <input
-                  type="number"
-                  step="0.01"
+                <MoneyInput
                   className="input"
-                  dir="ltr"
+                  currency="IQD"
                   value={wholesalePrice}
-                  onChange={(e) => setWholesalePrice(e.target.value)}
+                  onValueChange={setWholesalePrice}
                   placeholder="0"
                 />
               </div>
@@ -502,13 +500,11 @@ export const QuickAddProductModal: React.FC<QuickProductModalProps> = ({ warehou
               </div>
               <div className="field">
                 <label className="field-label">{t('salesQuick.openingCostIqd')}</label>
-                <input
-                  type="number"
-                  step="0.01"
+                <MoneyInput
                   className="input"
-                  dir="ltr"
+                  currency="IQD"
                   value={openingCost}
-                  onChange={(e) => setOpeningCost(e.target.value)}
+                  onValueChange={setOpeningCost}
                   placeholder="0"
                 />
               </div>
@@ -672,11 +668,11 @@ export const QuickAddExpenseModal: React.FC<QuickExpenseModalProps> = ({
             </div>
             <div className="field">
               <label className="field-label">{t('vouchers.amount')} *</label>
-              <input type="number" step="0.01" className="input" dir="ltr" value={amount} onChange={(e) => setAmount(e.target.value)} required autoFocus />
+              <MoneyInput className="input" currency="IQD" value={amount} onValueChange={setAmount} required autoFocus />
             </div>
             <div className="field">
               <label className="field-label">{t('accounting.entry.date')}</label>
-              <input type="date" className="input" dir="ltr" value={voucherDate} onChange={(e) => setVoucherDate(e.target.value)} required />
+              <DateField value={voucherDate} onChange={setVoucherDate} testId="quick-expense-date" />
             </div>
             <div className="field" style={{ gridColumn: '1 / -1' }}>
               <label className="field-label">{t('salesQuick.expenseDesc')} *</label>

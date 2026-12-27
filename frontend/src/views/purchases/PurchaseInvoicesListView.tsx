@@ -3,6 +3,8 @@ import { Banknote, BookOpen, Copy, Eye, FileText, Plus, Printer, RotateCcw, Sear
 import { ApiError, apiRequest } from '../../api/client';
 import type { PurchaseInvoiceDetail, PurchaseInvoiceSummary } from '../../api/types';
 import { ConfirmActionDialog, type ConfirmActionConfig } from '../../components/ConfirmActionDialog';
+import { DateField } from '../../components/DateField';
+import { MoneyInput } from '../../components/MoneyInput';
 import { RowActions } from '../../components/RowActions';
 import { DocumentStatusFilter } from '../../components/DocumentStatusFilter';
 import { TableToolbarActions } from '../../components/TableToolbarActions';
@@ -90,7 +92,7 @@ export const PurchaseInvoicesListView: React.FC<PurchaseInvoicesListViewProps> =
   };
 
   const handleExport = (mode: 'excel' | 'print') => {
-    const invs = data?.invoices ?? [];
+    const invs = displayedInvoices;
     const headers = [
       t('purchases.invoices.number'),
       t('purchases.invoices.date'),
@@ -288,11 +290,11 @@ export const PurchaseInvoicesListView: React.FC<PurchaseInvoicesListViewProps> =
             </div>
             <div className="field">
               <label className="field-label">{t('purchases.common.dateFrom')}</label>
-              <input type="date" className="input" dir="ltr" value={dateFrom} onChange={(e) => setDateFrom(e.target.value)} />
+              <DateField value={dateFrom} onChange={setDateFrom} placeholder={t('purchases.common.dateFrom')} />
             </div>
             <div className="field">
               <label className="field-label">{t('purchases.common.dateTo')}</label>
-              <input type="date" className="input" dir="ltr" value={dateTo} onChange={(e) => setDateTo(e.target.value)} />
+              <DateField value={dateTo} onChange={setDateTo} placeholder={t('purchases.common.dateTo')} />
             </div>
             <div className="field">
               <label className="field-label">{t('accounting.entry.currency')}</label>
@@ -312,11 +314,11 @@ export const PurchaseInvoicesListView: React.FC<PurchaseInvoicesListViewProps> =
             </div>
             <div className="field">
               <label className="field-label">{t('advSearch.minAmount')}</label>
-              <input type="number" className="input" dir="ltr" value={minAmount} onChange={(e) => setMinAmount(e.target.value)} placeholder="0" />
+              <MoneyInput className="input" currency="IQD" value={minAmount} onValueChange={setMinAmount} placeholder="0" />
             </div>
             <div className="field">
               <label className="field-label">{t('advSearch.maxAmount')}</label>
-              <input type="number" className="input" dir="ltr" value={maxAmount} onChange={(e) => setMaxAmount(e.target.value)} placeholder="∞" />
+              <MoneyInput className="input" currency="IQD" value={maxAmount} onValueChange={setMaxAmount} placeholder="∞" />
             </div>
           </div>
         </div>

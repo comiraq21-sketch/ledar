@@ -16,7 +16,9 @@ import {
 import { ApiError, apiRequest } from '../../api/client';
 import type { SalesInvoiceItem } from '../../api/types';
 import { ConfirmActionDialog, type ConfirmActionConfig } from '../../components/ConfirmActionDialog';
+import { DateField } from '../../components/DateField';
 import { DocumentStatusFilter } from '../../components/DocumentStatusFilter';
+import { MoneyInput } from '../../components/MoneyInput';
 import { RowActions } from '../../components/RowActions';
 import { TableToolbarActions } from '../../components/TableToolbarActions';
 import { useAuth } from '../../context/AuthContext';
@@ -145,12 +147,12 @@ export const SalesInvoicesListView: React.FC<SalesInvoicesListViewProps> = ({
       ...(canViewPrices ? [t('sales.invoices.total'), t('sales.invoices.paid'), t('sales.invoices.remaining')] : []),
       t('accounting.entry.status'),
     ];
-    const rows = invoices.map((inv) => [
+    const rows = displayedInvoices.map((inv) => [
       inv.invoice_number,
       inv.invoice_date,
       inv.customer_name,
       inv.branch_name,
-      ...(canViewPrices ? [`${inv.total_amount ?? '0'} ${inv.currency}`, inv.paid_amount ?? '0', inv.remaining_amount ?? '0'] : []),
+      ...(canViewPrices ? [`${inv.total_amount ?? '0'} ${inv.currency}`, `${inv.paid_amount ?? '0'} ${inv.currency}`, `${inv.remaining_amount ?? '0'} ${inv.currency}`] : []),
       t(`sales.invoices.statuses.${inv.status}`),
     ]);
     if (mode === 'excel') {
@@ -294,11 +296,11 @@ export const SalesInvoicesListView: React.FC<SalesInvoicesListViewProps> = ({
           <div className="adv-search-grid">
             <div className="field">
               <label className="field-label">{t('ai.dateFrom')}</label>
-              <input type="date" className="input" dir="ltr" value={dateFrom} onChange={(e) => setDateFrom(e.target.value)} />
+              <DateField value={dateFrom} onChange={setDateFrom} placeholder={t('ai.dateFrom')} />
             </div>
             <div className="field">
               <label className="field-label">{t('ai.dateTo')}</label>
-              <input type="date" className="input" dir="ltr" value={dateTo} onChange={(e) => setDateTo(e.target.value)} />
+              <DateField value={dateTo} onChange={setDateTo} placeholder={t('ai.dateTo')} />
             </div>
             <div className="field">
               <label className="field-label">{t('accounting.entry.currency')}</label>
@@ -326,11 +328,11 @@ export const SalesInvoicesListView: React.FC<SalesInvoicesListViewProps> = ({
             </div>
             <div className="field">
               <label className="field-label">{t('advSearch.minAmount')}</label>
-              <input type="number" className="input" dir="ltr" value={minAmount} onChange={(e) => setMinAmount(e.target.value)} placeholder="0" />
+              <MoneyInput className="input" currency="IQD" value={minAmount} onValueChange={setMinAmount} placeholder="0" />
             </div>
             <div className="field">
               <label className="field-label">{t('advSearch.maxAmount')}</label>
-              <input type="number" className="input" dir="ltr" value={maxAmount} onChange={(e) => setMaxAmount(e.target.value)} placeholder="∞" />
+              <MoneyInput className="input" currency="IQD" value={maxAmount} onValueChange={setMaxAmount} placeholder="∞" />
             </div>
           </div>
         </div>

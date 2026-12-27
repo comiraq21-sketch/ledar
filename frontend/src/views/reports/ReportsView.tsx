@@ -171,54 +171,102 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
     const title = titleMap[kind];
     let headers: string[] = [];
     let rows: string[][] = [];
+    let summaryCards: Array<{ label: string; value: string; tone?: 'navy' | 'green' | 'red' | 'amber' | 'blue' }> | undefined;
 
     if (kind === 'trial_balance') {
       headers = [t('accounting.chart.code'), t('accounting.chart.name'), t('reports.debitTotal'), t('reports.creditTotal'), t('reports.balanceDebit'), t('reports.balanceCredit')];
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      rows = (data.rows ?? []).map((r: any) => [r.code, r.name, r.debit, r.credit, r.balance_debit, r.balance_credit]);
-      rows.push(['', t('reports.col.total'), data.totals?.total_debit ?? '0', data.totals?.total_credit ?? '0', data.totals?.total_balance_debit ?? '0', data.totals?.total_balance_credit ?? '0']);
+      rows = (data.rows ?? []).map((r: any) => [
+        r.code,
+        r.name,
+        Number(r.debit) > 0 ? formatDecimalString(r.debit, true) : '—',
+        Number(r.credit) > 0 ? formatDecimalString(r.credit, true) : '—',
+        Number(r.balance_debit) > 0 ? formatDecimalString(r.balance_debit, true) : '—',
+        Number(r.balance_credit) > 0 ? formatDecimalString(r.balance_credit, true) : '—',
+      ]);
+      rows.push(['', t('reports.col.total'), formatDecimalString(data.totals?.total_debit ?? '0', true), formatDecimalString(data.totals?.total_credit ?? '0', true), formatDecimalString(data.totals?.total_balance_debit ?? '0', true), formatDecimalString(data.totals?.total_balance_credit ?? '0', true)]);
+      summaryCards = [
+        { label: t('reports.debitTotal'), value: `${formatDecimalString(data.totals?.total_debit ?? '0', true)} ${data.currency === 'USD' ? '$' : t('common.iqdShort')}`, tone: 'blue' },
+        { label: t('reports.creditTotal'), value: `${formatDecimalString(data.totals?.total_credit ?? '0', true)} ${data.currency === 'USD' ? '$' : t('common.iqdShort')}`, tone: 'navy' },
+        { label: t('reports.difference'), value: `${formatDecimalString(data.totals?.difference ?? '0', true)} (${data.totals?.is_balanced ? t('reports.balanced') : t('reports.unbalanced')})`, tone: data.totals?.is_balanced ? 'green' : 'red' },
+      ];
     } else if (kind === 'pnl') {
       headers = [t('accounting.entry.description'), t('treasury.amount')];
+      const currLbl = data.currency === 'USD' ? '$' : t('common.iqdShort');
       rows = [
-        [t('reports.grossSales'), data.gross_sales],
-        [t('reports.salesReturns'), `-${data.sales_returns}`],
-        [t('reports.netSales'), data.net_sales],
-        [t('reports.cogs'), `-${data.cogs}`],
-        [t('reports.grossProfit'), data.gross_profit],
+        [t('reports.grossSales'), `${formatDecimalString(data.gross_sales, true)} ${currLbl}`],
+        [t('reports.salesReturns'), `-${formatDecimalString(data.sales_returns, true)} ${currLbl}`],
+        ...(Number(data.sales_allowances ?? 0) !== 0 ? [[t('reports.salesAllowances'), `-${formatDecimalString(data.sales_allowances, true)} ${currLbl}`]] : []),
+        [t('reports.netSales'), `${formatDecimalString(data.net_sales, true)} ${currLbl}`],
+        [t('reports.cogs'), `-${formatDecimalString(data.cogs, true)} ${currLbl}`],
+        [t('reports.grossProfit'), `${formatDecimalString(data.gross_profit, true)} ${currLbl}`],
         // eslint-disable-next-line @typescript-eslint/no-explicit-any
-        ...(data.expense_breakdown ?? []).map((e: any) => [e.category_name, `-${e.amount}`]),
-        [t('reports.operatingExpenses'), `-${data.total_expenses}`],
-        [t('reports.netProfit'), data.net_profit],
+        ...(data.expense_breakdown ?? []).map((e: any) => [`• ${e.category_name}`, `-${formatDecimalString(e.amount, true)} ${currLbl}`]),
+        [t('reports.operatingExpenses'), `-${formatDecimalString(data.total_expenses, true)} ${currLbl}`],
+        [t('reports.netProfit'), `${formatDecimalString(data.net_profit, true)} ${currLbl}`],
+      ];
+      summaryCards = [
+        { label: t('reports.netSales'), value: `${formatDecimalString(data.net_sales, true)} ${currLbl}`, tone: 'green' },
+        { label: t('reports.grossProfit'), value: `${formatDecimalString(data.gross_profit, true)} ${currLbl}`, tone: 'blue' },
+        { label: t('reports.operatingExpenses'), value: `${formatDecimalString(data.total_expenses, true)} ${currLbl}`, tone: 'amber' },
+        { label: t('reports.netProfit'), value: `${formatDecimalString(data.net_profit, true)} ${currLbl}`, tone: Number(data.net_profit) >= 0 ? 'green' : 'red' },
       ];
     } else if (kind === 'sales') {
       headers = [t('reports.col.invoiceNumber'), t('accounting.entry.date'), t('accounting.entry.branch'), t('reports.col.customer'), t('reports.col.invoiceTotal'), t('reports.col.paid'), t('sales.remaining')];
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
       rows = (data.invoices ?? []).map((i: any) => [i.invoice_number, i.invoice_date, i.branch_name, i.customer_name, `${i.total_amount} ${i.currency}`, `${i.paid_amount} ${i.currency}`, `${i.remaining_amount} ${i.currency}`]);
+      const tIqd = data.totals_by_currency?.IQD;
+      if (tIqd) {
+        summaryCards = [
+          { label: t('reports.grossInvoices'), value: `${formatDecimalString(tIqd.gross, true)} ${t('common.iqdShort')}`, tone: 'blue' },
+          { label: t('reports.returns'), value: `${formatDecimalString(tIqd.returns, true)} ${t('common.iqdShort')}`, tone: 'amber' },
+          ...(Number(tIqd.allowances ?? 0) > 0 ? [{ label: t('reports.salesAllowances'), value: `${formatDecimalString(tIqd.allowances, true)} ${t('common.iqdShort')}`, tone: 'amber' as const }] : []),
+          { label: t('reports.net'), value: `${formatDecimalString(tIqd.net, true)} ${t('common.iqdShort')}`, tone: 'green' },
+          { label: t('sales.remaining'), value: `${formatDecimalString(tIqd.remaining, true)} ${t('common.iqdShort')}`, tone: 'red' },
+        ];
+      }
     } else if (kind === 'purchases') {
       headers = [t('reports.col.invoiceNumber'), t('accounting.entry.date'), t('accounting.entry.branch'), t('reports.col.supplier'), t('reports.col.invoiceTotal'), t('reports.paid'), t('sales.remaining')];
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
       rows = (data.invoices ?? []).map((i: any) => [i.invoice_number, i.invoice_date, i.branch_name, i.supplier_name, `${i.total_amount} ${i.currency}`, `${i.paid_amount} ${i.currency}`, `${i.remaining_amount} ${i.currency}`]);
+      const pIqd = data.totals_by_currency?.IQD;
+      if (pIqd) {
+        summaryCards = [
+          { label: t('reports.grossInvoices'), value: `${formatDecimalString(pIqd.gross, true)} ${t('common.iqdShort')}`, tone: 'blue' },
+          { label: t('reports.returns'), value: `${formatDecimalString(pIqd.returns, true)} ${t('common.iqdShort')}`, tone: 'amber' },
+          { label: t('reports.net'), value: `${formatDecimalString(pIqd.net, true)} ${t('common.iqdShort')}`, tone: 'green' },
+          { label: t('sales.remaining'), value: `${formatDecimalString(pIqd.remaining, true)} ${t('common.iqdShort')}`, tone: 'red' },
+        ];
+      }
     } else if (kind === 'inventory') {
-      headers = [t('reports.col.code'), t('reports.col.productName'), t('reports.col.qtyTotal'), t('reports.col.avgCost'), t('reports.totalValue')];
+      headers = [t('reports.col.code'), t('reports.col.productName'), t('reports.col.qtyTotal'), t('reports.col.avgCost'), t('reports.totalValue'), t('accounting.entry.status')];
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      rows = (data.products ?? []).map((p: any) => [p.code, p.name, p.total_quantity, p.average_cost_iqd, p.total_value_iqd]);
-      rows.push(['', t('reports.col.total'), data.totals?.total_quantity ?? '0', '', data.totals?.total_value_iqd ?? '0']);
+      rows = (data.products ?? []).map((p: any) => [p.code, p.name, formatDecimalString(p.total_quantity, true), `${p.average_cost_iqd} IQD`, `${p.total_value_iqd} IQD`, t(`inventory.statuses.${p.stock_status}`)]);
+      rows.push(['', t('reports.col.total'), formatDecimalString(data.totals?.total_quantity ?? '0', true), '', `${data.totals?.total_value_iqd ?? '0'} IQD`, '']);
+      summaryCards = [
+        { label: t('inventory.totalProducts'), value: String(data.totals?.product_count ?? 0), tone: 'navy' },
+        { label: t('reports.col.qtyTotal'), value: formatDecimalString(data.totals?.total_quantity ?? '0', true), tone: 'blue' },
+        { label: t('reports.totalValue'), value: `${formatDecimalString(data.totals?.total_value_iqd ?? '0', true)} ${t('common.iqdShort')}`, tone: 'green' },
+      ];
     } else if (kind === 'cash_banks') {
       headers = [t('accounting.chart.code'), t('treasury.cashAccount'), t('accounting.entry.branch'), t('accounting.entry.currency'), t('reports.periodIn'), t('reports.periodOut'), t('reports.currentBalance')];
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      rows = (data.accounts ?? []).map((a: any) => [a.code, a.name, a.branch_name, a.currency, a.period_in, a.period_out, a.current_balance]);
+      rows = (data.accounts ?? []).map((a: any) => [a.code, a.name, a.branch_name, a.currency, Number(a.period_in) ? `${a.period_in} ${a.currency}` : '—', Number(a.period_out) ? `${a.period_out} ${a.currency}` : '—', `${a.current_balance} ${a.currency}`]);
     } else if (kind === 'debts') {
       headers = [t('contacts.code'), t('contacts.name'), t('contacts.debts.partyType'), t('contacts.debts.oldestDoc'), t('contacts.debts.dueDate'), t('reports.currentBalance')];
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      rows = (data.debts ?? data.items ?? []).map((d: any) => [d.code, d.name, d.contact_type, d.oldest_doc_number ?? '', d.due_date ?? '', `${d.balance_iqd} IQD`]);
+      rows = (data.debts ?? data.items ?? []).map((d: any) => [d.code, d.name, d.contact_type === 'CUSTOMER' ? t('contacts.customer') : t('contacts.supplier'), d.oldest_doc_number ?? '—', d.due_date ?? '—', `${d.balance_iqd} IQD`]);
     } else if (kind === 'expenses') {
       headers = [t('treasury.voucherNumber'), t('treasury.voucherDate'), t('treasury.expenseCategory'), t('treasury.cashAccount'), t('treasury.amount'), t('treasury.description')];
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
       rows = (data.expenses ?? []).map((e: any) => [e.voucher_number, e.voucher_date, e.expense_category_name, e.cash_account_name, `${e.amount} ${e.currency}`, e.description]);
+      summaryCards = [
+        { label: t('reports.operatingExpenses'), value: `${formatDecimalString(data.totals?.total_iqd ?? '0', true)} ${t('common.iqdShort')}`, tone: 'red' },
+      ];
     }
 
     if (out === 'excel') exportTableToExcel(`ledar-report-${kind}.csv`, headers, rows);
-    else printTableReport(title, companyName, headers, rows, dir);
+    else printTableReport(title, companyName, headers, rows, dir, { summaryCards });
   };
 
   return (
@@ -793,7 +841,7 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
                       <span className="pill-doc" dir="ltr">{p.code}</span>
                     </div>
                     <span className={`pill-badge ${p.stock_status === 'IN_STOCK' ? 'pill-green' : p.stock_status === 'LOW_STOCK' ? 'pill-gold' : 'pill-red'}`}>
-                      {t(`inventory.status.${p.stock_status}`)}
+                      {t(`inventory.statuses.${p.stock_status}`)}
                     </span>
                   </div>
                   <div className="mobile-card-grid">

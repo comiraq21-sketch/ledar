@@ -2,6 +2,8 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { CheckCircle2, Minus, PackagePlus, Plus, Receipt, Save, ShoppingBag, Trash2, UserPlus } from 'lucide-react';
 import { ApiError, apiRequest } from '../../api/client';
 import type { PurchaseCatalogResponse, PurchaseInvoiceDetail } from '../../api/types';
+import { DateField } from '../../components/DateField';
+import { MoneyInput } from '../../components/MoneyInput';
 import { SearchCombobox } from '../../components/SearchCombobox';
 import { ProductThumbnail } from '../../components/ProductThumbnail';
 import { useAuth } from '../../context/AuthContext';
@@ -346,12 +348,7 @@ export const NewPurchaseInvoiceView: React.FC<NewPurchaseInvoiceViewProps> = ({
           </div>
           <div className="field">
             <label>{t('purchases.invoices.date')}</label>
-            <input
-              type="date"
-              className="input"
-              value={invoiceDate}
-              onChange={(e) => setInvoiceDate(e.target.value)}
-            />
+            <DateField value={invoiceDate} onChange={setInvoiceDate} testId="purchase-invoice-date" />
           </div>
           <div className="field">
             <label>{t('accounting.entry.currency')}</label>
@@ -367,11 +364,11 @@ export const NewPurchaseInvoiceView: React.FC<NewPurchaseInvoiceViewProps> = ({
           {currency === 'USD' ? (
             <div className="field">
               <label>{t('accounting.entry.exchangeRate')}</label>
-              <input
+              <MoneyInput
                 className="input"
-                dir="ltr"
+                currency="IQD"
                 value={exchangeRate}
-                onChange={(e) => setExchangeRate(e.target.value)}
+                onValueChange={setExchangeRate}
               />
             </div>
           ) : (
@@ -479,28 +476,22 @@ export const NewPurchaseInvoiceView: React.FC<NewPurchaseInvoiceViewProps> = ({
                       </div>
                     </td>
                     <td>
-                      <input
-                        type="number"
-                        step="any"
-                        min="0"
+                      <MoneyInput
                         className="input"
-                        dir="ltr"
+                        currency={currency}
                         value={ln.unit_cost}
                         disabled={!ln.product_id}
-                        onChange={(e) => updateLine(ln.key, { unit_cost: e.target.value })}
+                        onValueChange={(raw) => updateLine(ln.key, { unit_cost: raw })}
                         data-testid={`purchase-line-cost-${idx}`}
                       />
                     </td>
                     <td>
-                      <input
-                        type="number"
-                        step="any"
-                        min="0"
+                      <MoneyInput
                         className="input"
-                        dir="ltr"
+                        currency={currency}
                         value={ln.line_discount}
                         disabled={!ln.product_id}
-                        onChange={(e) => updateLine(ln.key, { line_discount: e.target.value })}
+                        onValueChange={(raw) => updateLine(ln.key, { line_discount: raw })}
                       />
                     </td>
                     <td dir="ltr" className="num-cell" style={{ fontWeight: 700, color: '#0b2142' }}>
@@ -537,14 +528,11 @@ export const NewPurchaseInvoiceView: React.FC<NewPurchaseInvoiceViewProps> = ({
           </div>
           <div className="field" style={{ marginBottom: 0 }}>
             <label>{t('purchases.invoices.discount')}</label>
-            <input
-              type="number"
-              step="any"
-              min="0"
+            <MoneyInput
               className="input"
-              dir="ltr"
+              currency={currency}
               value={discountAmount}
-              onChange={(e) => setDiscountAmount(e.target.value)}
+              onValueChange={setDiscountAmount}
             />
           </div>
           <div className="field" style={{ marginBottom: 0 }}>
@@ -555,14 +543,11 @@ export const NewPurchaseInvoiceView: React.FC<NewPurchaseInvoiceViewProps> = ({
           </div>
           <div className="field" style={{ marginBottom: 0 }}>
             <label>{t('purchases.invoices.paid')}</label>
-            <input
-              type="number"
-              step="any"
-              min="0"
+            <MoneyInput
               className="input"
-              dir="ltr"
+              currency={currency}
               value={paidAmount}
-              onChange={(e) => setPaidAmount(e.target.value)}
+              onValueChange={setPaidAmount}
               data-testid="purchase-paid-amount"
             />
           </div>

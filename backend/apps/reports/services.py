@@ -1146,7 +1146,22 @@ class ReportsService:
                     sales_by_date[d_key]["total_iqd"] += delta
                     sales_by_date[d_key]["count"] += 1
                 elif code == "SALES_ALLOWANCES":
+                    # Attribute allowance to its linked invoice date when available so sales chart
+                    # never draws a misleading standalone negative bar on an adjustment-only day.
                     d_key = ln.entry.entry_date.isoformat()
+                    if ln.entry.source_module == "ADJUSTMENT_VOUCHER" and ln.entry.source_reference:
+                        from apps.contacts.models import AdjustmentVoucher
+                        av_inv_date = (
+                            AdjustmentVoucher.objects.filter(
+                                company=company,
+                                voucher_number=ln.entry.source_reference,
+                                sales_invoice__isnull=False,
+                            )
+                            .values_list("sales_invoice__invoice_date", flat=True)
+                            .first()
+                        )
+                        if av_inv_date:
+                            d_key = av_inv_date.isoformat()
                     if d_key not in sales_by_date:
                         sales_by_date[d_key] = {
                             "date": d_key,
@@ -1224,7 +1239,8 @@ class ReportsService:
             if item["total_iqd"] != ZERO or item["total_usd"] != ZERO
         ]
 
-        # 4) Expenses chart (grouped by ExpenseCategory from posted EXPENSE TreasuryVouchers)
+        # 4) Expenses chart (Treasury EXPENSE vouchers + GL-only EXPENSES 5103 & INVENTORY_VARIANCE 5106)
+        #    Single source of truth matching Expenses List, Expenses Report, P&L, and Trial Balance!
         TreasurySetupService.ensure_defaults(company=company)
         exp_qs = (
             TreasuryVoucher.objects.for_company(company)
@@ -1241,8 +1257,11 @@ class ReportsService:
         exp_total_iqd = ZERO
         exp_total_usd = ZERO
         exp_count = 0
+        voucher_je_ids = set()
         for v in exp_qs:
             exp_count += 1
+            if v.journal_entry_id:
+                voucher_je_ids.add(v.journal_entry_id)
             cid = str(v.expense_category_id) if v.expense_category_id else "UNCAT"
             cname = v.expense_category.name if v.expense_category else "أخرى"
             if cid not in exp_by_cat:
@@ -1261,6 +1280,37 @@ class ReportsService:
                 exp_by_cat[cid]["total_iqd"] += v.amount
                 exp_total_iqd += v.amount
 
+        gl_exp_qs = (
+            JournalLine.objects.filter(
+                entry__company=company,
+                entry__status__in=POSTED_STATUSES,
+                account__system_code__in=["EXPENSES", "INVENTORY_VARIANCE"],
+            )
+            .exclude(entry_id__in=voucher_je_ids)
+            .select_related("entry", "account")
+        )
+        if eff_branch_ids is not None:
+            gl_exp_qs = gl_exp_qs.filter(entry__branch_id__in=eff_branch_ids)
+        for ln in gl_exp_qs:
+            net_amt = ln.debit_iqd - ln.credit_iqd
+            if net_amt == ZERO:
+                continue
+            is_var = ln.account.system_code == "INVENTORY_VARIANCE"
+            cid = "INVENTORY_VARIANCE" if is_var else "GL_OTHER"
+            cname = "عجز/زيادة المخزون (5106)" if is_var else "مصروفات وتسويات أخرى (قيود)"
+            if cid not in exp_by_cat:
+                exp_by_cat[cid] = {
+                    "category_id": cid,
+                    "category_name": cname,
+                    "total_iqd": ZERO,
+                    "total_usd": ZERO,
+                    "count": 0,
+                }
+            exp_by_cat[cid]["count"] += 1
+            exp_by_cat[cid]["total_iqd"] += net_amt
+            exp_total_iqd += net_amt
+            exp_count += 1
+
         expenses_categories = [
             {
                 "category_id": c["category_id"],
@@ -1274,25 +1324,21 @@ class ReportsService:
                 key=lambda x: (x["total_iqd"], x["total_usd"]),
                 reverse=True,
             )
+            if c["total_iqd"] != ZERO or c["total_usd"] != ZERO
         ]
 
-        # 5) Low stock products — single source of truth via InventoryAnalyticsService.evaluate_stock_status
+        # 5) Low stock products + canonical Inventory Value — single source of truth
         low_stock_products = []
         total_active_products = 0
+        inventory_value_iqd = ZERO
         if membership_has_permission(membership, "inventory.view"):
             inv_data = ProductService.list_products_with_stock(
                 company=company,
                 membership=membership,
+                branch_ids=eff_branch_ids,
             )
+            inventory_value_iqd = Decimal(str(inv_data.get("total_inventory_value_iqd", "0")))
             warehouses = inv_data["warehouses"]
-            if eff_branch_ids is not None:
-                branch_wh_ids = set(
-                    str(wid)
-                    for wid in Warehouse.objects.for_company(company)
-                    .filter(branch_id__in=eff_branch_ids)
-                    .values_list("id", flat=True)
-                )
-                warehouses = [w for w in warehouses if w["id"] in branch_wh_ids]
             allowed_wh_ids = {w["id"] for w in warehouses}
 
             for p in inv_data["products"]:
@@ -1383,6 +1429,7 @@ class ReportsService:
                 "ar_iqd": _q2(ar_kpi_iqd),
                 "ar_usd": _q2(ar_kpi_usd),
                 "ar_label": sys_accounts["AR"].name if "AR" in sys_accounts else None,
+                "inventory_value_iqd": _q2(inventory_value_iqd),
             },
             "sales_chart": {
                 "total_iqd": _q2(sales_total_iqd),

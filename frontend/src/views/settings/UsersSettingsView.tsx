@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import { Pencil, Plus, Power, RotateCcw, ShieldCheck, Sliders, Users } from 'lucide-react';
+import { Pencil, Plus, Power, RotateCcw, ShieldCheck, Sliders, Users, X } from 'lucide-react';
 import { ApiError, apiRequest } from '../../api/client';
 import type { BranchScopeCode, BranchSummary, CompanyUserItem } from '../../api/types';
 import { RowActions } from '../../components/RowActions';
@@ -383,10 +383,16 @@ export const UsersSettingsView: React.FC = () => {
 
       {/* Create User Modal with Inline Role Preview & Custom Permissions Matrix */}
       {createOpen && (
-        <div className="modal-backdrop">
-          <div className="modal-card" style={{ maxWidth: 820, maxHeight: '92vh', overflowY: 'auto' }}>
-            <h3 className="card-title" style={{ marginBottom: 12 }}>{t('usersView.createBtn')}</h3>
-            <form onSubmit={handleCreateUser} style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
+        <div className="modal-backdrop" onClick={() => setCreateOpen(false)}>
+          <div className="modal-card ledar-modal-shell" style={{ maxWidth: 820, width: '96vw', maxHeight: '92dvh', padding: 0, display: 'flex', flexDirection: 'column' }} onClick={(e) => e.stopPropagation()}>
+            <div className="ledar-modal-header" style={{ padding: '16px 20px', borderBottom: '1px solid #e2e8f0', marginBottom: 0 }}>
+              <h3 className="card-title" style={{ margin: 0 }}>{t('usersView.createBtn')}</h3>
+              <button type="button" className="topbar-mini-btn" onClick={() => setCreateOpen(false)} aria-label={t('common.cancel')}>
+                <X size={16} />
+              </button>
+            </div>
+            <form onSubmit={handleCreateUser} style={{ display: 'flex', flexDirection: 'column', flex: 1, minHeight: 0 }}>
+              <div className="ledar-modal-body" style={{ padding: '16px 20px', overflowY: 'auto', flex: 1, display: 'flex', flexDirection: 'column', gap: 14 }}>
               <div className="form-grid">
                 <div className="field">
                   <label className="field-label">{t('settings.usersSection.fullName')} *</label>
@@ -489,11 +495,13 @@ export const UsersSettingsView: React.FC = () => {
                 )}
               </div>
 
-              <div style={{ display: 'flex', gap: 8, justifyContent: 'flex-end' }}>
+              </div>
+
+              <div className="ledar-modal-footer" style={{ padding: '12px 20px', borderTop: '1px solid #e2e8f0', display: 'flex', gap: 8, justifyContent: 'flex-end' }}>
                 <button type="button" className="btn btn-secondary" onClick={() => setCreateOpen(false)}>
                   {t('common.cancel')}
                 </button>
-                <button type="submit" className="btn btn-primary" disabled={saving} data-testid="submit-create-user-btn">
+                <button type="submit" className="btn-ref-teal" disabled={saving} data-testid="submit-create-user-btn">
                   {saving ? t('common.loading') : t('settings.usersSection.save')}
                 </button>
               </div>
@@ -504,9 +512,14 @@ export const UsersSettingsView: React.FC = () => {
 
       {/* Edit User Modal */}
       {editTarget && (
-        <div className="modal-backdrop">
-          <div className="modal-card" style={{ maxWidth: 520 }}>
-            <h3 className="card-title" style={{ marginBottom: 12 }}>{t('usersView.editUser')} — {editTarget.email}</h3>
+        <div className="modal-backdrop" onClick={() => setEditTarget(null)}>
+          <div className="modal-card" style={{ maxWidth: 520 }} onClick={(e) => e.stopPropagation()}>
+            <div className="ledar-modal-header">
+              <h3 className="card-title" style={{ margin: 0 }}>{t('usersView.editUser')} — {editTarget.email}</h3>
+              <button type="button" className="topbar-mini-btn" onClick={() => setEditTarget(null)} aria-label={t('common.cancel')}>
+                <X size={16} />
+              </button>
+            </div>
             <form onSubmit={handleEditSubmit} style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
               <div className="field">
                 <label className="field-label">{t('settings.usersSection.fullName')} *</label>

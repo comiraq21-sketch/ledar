@@ -119,9 +119,7 @@ function pad2(n: number): string {
 }
 
 function formatCompactAxis(val: number): string {
-  if (val >= 1_000_000) return `${(val / 1_000_000).toFixed(1).replace(/\.0$/, '')}M`;
-  if (val >= 1_000) return `${Math.round(val / 1_000)}K`;
-  return String(Math.round(val));
+  return Math.round(val).toLocaleString('en-US');
 }
 
 export const DashboardView: React.FC<DashboardViewProps> = ({
@@ -186,8 +184,8 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
 
   // Sales chart computed metrics
   const salesChartData = useMemo(() => {
-    const series = summary?.sales_chart.series ?? [];
-    const values = series.map((s) => Number(s.total_iqd) || 0);
+    const series = (summary?.sales_chart.series ?? []).filter((s) => (Number(s.total_iqd) || 0) > 0);
+    const values = series.map((s) => Math.max(0, Number(s.total_iqd) || 0));
     const maxVal = Math.max(...values, 1);
     return { series, maxVal };
   }, [summary]);
@@ -476,8 +474,8 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                     const labelVal = salesChartData.maxVal * ratio;
                     return (
                       <g key={ratio}>
-                        <line x1="50" y1={y} x2="520" y2={y} stroke="#e2e8f0" strokeDasharray="3 3" />
-                        <text x="44" y={y + 4} textAnchor="end" fontSize="10" fill="#64748b">
+                        <line x1="74" y1={y} x2="524" y2={y} stroke="#e2e8f0" strokeDasharray="3 3" />
+                        <text x="68" y={y + 4} textAnchor="end" fontSize="9.5" fill="#64748b">
                           {formatCompactAxis(labelVal)}
                         </text>
                       </g>
@@ -486,14 +484,14 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                   {/* Bars & Points */}
                   {(() => {
                     const count = salesChartData.series.length;
-                    const plotW = 460;
-                    const startX = 56;
+                    const plotW = 436;
+                    const startX = 82;
                     const step = plotW / Math.max(count, 1);
-                    const barW = Math.min(48, Math.max(18, step * 0.48));
+                    const barW = Math.min(54, Math.max(22, step * 0.44));
                     const points: Array<{ x: number; y: number }> = [];
                     const bars = salesChartData.series.map((pt, i) => {
-                      const val = Number(pt.total_iqd) || 0;
-                      const h = Math.max(6, (val / salesChartData.maxVal) * 135);
+                      const val = Math.max(0, Number(pt.total_iqd) || 0);
+                      const h = Math.max(10, (val / salesChartData.maxVal) * 135);
                       const cx = startX + step * i + step / 2;
                       const y = 170 - h;
                       points.push({ x: cx, y });
@@ -507,7 +505,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                             rx="6"
                             fill="url(#ledarSalesBar)"
                           />
-                          <text x={cx} y={y - 6} textAnchor="middle" fontSize="10" fontWeight="700" fill="#0b2142">
+                          <text x={cx} y={y - 7} textAnchor="middle" fontSize="10" fontWeight="700" fill="#0b2142">
                             {formatCompactAxis(val)}
                           </text>
                           <text x={cx} y="192" textAnchor="middle" fontSize="10" fill="#475569">
@@ -619,15 +617,20 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                 </div>
 
                 <div className="dash-donut-legend">
-                  {expensesDonut.segments.slice(0, 5).map((seg) => (
-                    <div key={seg.category_id} className="dash-legend-row">
-                      <span className="dash-legend-name">
-                        <span className="dash-legend-dot" style={{ backgroundColor: seg.color }} />
-                        <span>{seg.category_name}</span>
-                      </span>
-                      <span className="dash-legend-val" dir="ltr">
-                        <strong>{seg.pct}%</strong> · {formatDecimalString(seg.total_iqd, true)}
-                      </span>
+                  {expensesDonut.segments.slice(0, 6).map((seg) => (
+                    <div key={seg.category_id} className="dash-legend-row" style={{ flexDirection: 'column', alignItems: 'stretch', gap: 5 }}>
+                      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
+                        <span className="dash-legend-name">
+                          <span className="dash-legend-dot" style={{ backgroundColor: seg.color }} />
+                          <span>{seg.category_name}</span>
+                        </span>
+                        <span className="dash-legend-val" dir="ltr">
+                          <strong>{seg.pct}%</strong> · {formatDecimalString(seg.total_iqd, true)} {t('common.iqdShort')}
+                        </span>
+                      </div>
+                      <div style={{ height: 6, borderRadius: 99, background: '#eef2f6', overflow: 'hidden' }}>
+                        <div style={{ width: `${Math.max(4, seg.pct)}%`, height: '100%', background: seg.color, borderRadius: 99 }} />
+                      </div>
                     </div>
                   ))}
                 </div>

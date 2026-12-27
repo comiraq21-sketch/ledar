@@ -183,9 +183,17 @@ export interface PrintableVoucherThermalLabels {
   status: string;
 }
 
+export interface PrintableReportSummaryCard {
+  label: string;
+  value: string;
+  tone?: 'navy' | 'green' | 'red' | 'amber' | 'blue';
+}
+
 export interface PrintableReportData {
   title: string;
   subtitle?: string;
+  statusBadge?: string;
+  summaryCards?: PrintableReportSummaryCard[];
   headers: string[];
   rows: (string | number | null | undefined)[][];
   printDate?: string;
@@ -403,12 +411,23 @@ export function buildExternalCustomizerCss(opts: {
   `;
 }
 
+function resolveAbsoluteLogoUrl(rawSrc: string | null | undefined): string | null {
+  if (!rawSrc) return null;
+  const trimmed = rawSrc.trim();
+  if (!trimmed) return null;
+  if (/^(data:|blob:|https?:\/\/)/i.test(trimmed)) return trimmed;
+  if (typeof window !== 'undefined' && window.location?.origin) {
+    return `${window.location.origin}${trimmed.startsWith('/') ? trimmed : `/${trimmed}`}`;
+  }
+  return trimmed;
+}
+
 export function buildConstrainedLogoHtml(
   company: CompanyPrintProfile,
   primaryColor: string,
   compact = false
 ): string {
-  const src = company.logo_data_url || company.logo_url;
+  const src = resolveAbsoluteLogoUrl(company.logo_data_url || company.logo_url);
   if (src) {
     const h = compact ? 34 : 44;
     const maxW = compact ? 110 : 140;
@@ -490,18 +509,15 @@ export function renderSalesInvoiceDocument(
         return `<tr>${cfg.columns_order
           .map((c) => {
             if (c === 'product') {
-              const thumb = cfg.show_product_image
-                ? `<span style="width:22px;height:22px;border-radius:5px;background:#e2e8f0;display:inline-flex;align-items:center;justify-content:center;font-size:10px;font-weight:800;color:${cfg.primary_color};flex-shrink:0">P</span>`
-                : '';
               const bc =
-                cfg.show_barcode && (ln.barcode || ln.code)
-                  ? `<div style="font-size:10px;color:#64748b;font-family:monospace" dir="ltr">|||| ${escapeHtmlText(
-                      ln.barcode || ln.code
+                cfg.show_barcode && ln.barcode && ln.barcode !== ln.code && ln.barcode !== ln.name
+                  ? `<div style="font-size:10px;color:#64748b;font-family:monospace;margin-top:2px" dir="ltr">${escapeHtmlText(
+                      ln.barcode
                     )}</div>`
                   : '';
-              return `<td style="padding:7px 8px;border-bottom:1px solid #e2e8f0;vertical-align:middle"><div style="display:flex;align-items:center;gap:6px">${thumb}<div><div style="font-weight:700">${escapeHtmlText(
+              return `<td style="padding:7px 8px;border-bottom:1px solid #e2e8f0;vertical-align:middle"><div style="font-weight:700">${escapeHtmlText(
                 ln.name
-              )}</div>${bc}</div></div></td>`;
+              )}</div>${bc}</td>`;
             }
             const val =
               c === 'code'
@@ -560,7 +576,7 @@ export function renderSalesInvoiceDocument(
         )}: ________________</span><span>${escapeHtmlText(labels.receiverSig)}: ________________</span></div>`
       : '';
     const logoRawSrc = cfg.show_logo
-      ? company.logo_data_url || company.logo_url || buildDefaultLedarLogoDataUri(cfg.primary_color)
+      ? resolveAbsoluteLogoUrl(company.logo_data_url || company.logo_url) || buildDefaultLedarLogoDataUri(cfg.primary_color)
       : '';
     const effectiveLogoHtml = cfg.show_logo ? logoHtml : '';
     let rendered = renderExternalTemplate(
@@ -992,7 +1008,31 @@ export function renderReportDocument(
     )
     .join('');
 
-  const tableHtml = `<table>
+  const summaryGridHtml =
+    report.summaryCards && report.summaryCards.length > 0
+      ? `<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(135px,1fr));gap:10px;margin-bottom:14px">
+          ${report.summaryCards
+            .map((sc) => {
+              const toneColor =
+                sc.tone === 'green'
+                  ? '#059669'
+                  : sc.tone === 'red'
+                  ? '#dc2626'
+                  : sc.tone === 'amber'
+                  ? '#d97706'
+                  : sc.tone === 'blue'
+                  ? '#2563eb'
+                  : cfg.primary_color;
+              return `<div style="background:#f8fafc;border:1px solid #cbd5e1;border-inline-start:4px solid ${toneColor};border-radius:8px;padding:9px 12px">
+                <div style="font-size:11px;color:#64748b;font-weight:700;margin-bottom:3px">${escapeHtmlText(sc.label)}</div>
+                <div dir="ltr" style="font-size:14px;font-weight:800;color:${toneColor};font-variant-numeric:tabular-nums">${escapeHtmlText(sc.value)}</div>
+              </div>`;
+            })
+            .join('')}
+        </div>`
+      : '';
+
+  const tableHtml = `${summaryGridHtml}<table>
     <thead>
       <tr>
         ${report.headers
@@ -1018,7 +1058,7 @@ export function renderReportDocument(
   if (cfg.external_template_enabled && cfg.external_template_html?.trim()) {
     const repCtx = inspectTablePlaceholderContext(cfg.external_template_html, 'table_html');
     const logoRawSrc = cfg.show_logo
-      ? company.logo_data_url || company.logo_url || buildDefaultLedarLogoDataUri(cfg.primary_color)
+      ? resolveAbsoluteLogoUrl(company.logo_data_url || company.logo_url) || buildDefaultLedarLogoDataUri(cfg.primary_color)
       : '';
     const effectiveLogoHtml = cfg.show_logo ? logoHtml : '';
     const hasRepHeaderNoteToken = /\{\{\s*(header_note|header_text)\s*\}\}/i.test(
@@ -1154,7 +1194,8 @@ export function renderReportDocument(
         ? `<div class="hdr">
             <div style="min-width:0;flex:1">
               <div class="co-name">${escapeHtmlText(company.name || 'LEDAR | ليدار')}</div>
-              <div class="rep-title">${escapeHtmlText(report.title)}</div>
+              <div class="rep-title">${escapeHtmlText(report.title)}${report.statusBadge ? ` <span style="display:inline-block;margin-inline-start:8px;padding:2px 10px;border-radius:999px;font-size:11px;font-weight:800;background:${cfg.primary_color};color:#fff">${escapeHtmlText(report.statusBadge)}</span>` : ''}</div>
+              ${report.subtitle ? `<div class="rep-note" style="font-weight:600;color:#334155">${escapeHtmlText(report.subtitle)}</div>` : ''}
               ${companyInfoHtml}
               ${cfg.header_note ? `<div class="rep-note">${escapeHtmlText(cfg.header_note)}</div>` : ''}
             </div>
@@ -1219,7 +1260,7 @@ export function renderThermalSalesReceiptDocument(
       cfg.external_template_html
     );
     const logoRawSrc = cfg.show_logo
-      ? company.logo_data_url || company.logo_url || buildDefaultLedarLogoDataUri(cfg.primary_color)
+      ? resolveAbsoluteLogoUrl(company.logo_data_url || company.logo_url) || buildDefaultLedarLogoDataUri(cfg.primary_color)
       : '';
     const effectiveLogoHtml = cfg.show_logo ? logoHtml : '';
     const tFont = resolveFontFamilyCss(cfg.font_family);

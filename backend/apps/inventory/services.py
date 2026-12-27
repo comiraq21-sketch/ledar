@@ -1508,3 +1508,84 @@ class InventoryMovementService:
         if date_to:
             qs = qs.filter(movement_date__lte=date_to)
         return qs.order_by("-movement_date", "-created_at")[:200]
+
+    @staticmethod
+    def list_documents(
+        *,
+        company: Company,
+        membership: CompanyMembership,
+        doc_type: str,
+        branch_ids: set | None = None,
+    ) -> list[dict]:
+        if not membership_has_permission(membership, "inventory.view"):
+            raise PermissionDeniedError(message="Not allowed to view inventory documents.")
+        qs = (
+            InventoryDocument.objects.for_company(company)
+            .filter(doc_type=doc_type)
+            .select_related("branch", "warehouse", "destination_warehouse", "journal_entry", "created_by")
+            .prefetch_related("movements__product")
+            .order_by("-doc_date", "-created_at")
+        )
+        if branch_ids is not None:
+            qs = qs.filter(
+                Q(branch_id__in=branch_ids)
+                | Q(destination_warehouse__branch_id__in=branch_ids)
+            )
+        elif membership.branch_scope == CompanyMembership.BranchScope.SINGLE_BRANCH:
+            qs = qs.filter(
+                Q(branch_id=membership.assigned_branch_id)
+                | Q(destination_warehouse__branch_id=membership.assigned_branch_id)
+            )
+
+        out = []
+        for doc in qs[:100]:
+            moves = list(doc.movements.all())
+            # For transfers, list TRANSFER_OUT legs once per product; for adjustments, list all diffs
+            if doc_type == InventoryDocument.DocType.TRANSFER:
+                display_moves = [m for m in moves if m.movement_type == StockMovement.MovementType.TRANSFER_OUT]
+            else:
+                display_moves = moves
+            total_val = ZERO
+            lines = []
+            for m in display_moves:
+                is_in = (m.quantity_in or ZERO_QTY) > ZERO_QTY
+                qty = m.quantity_in if is_in else m.quantity_out
+                signed_qty = qty if is_in else -qty
+                cost = (m.total_cost_iqd or ZERO).quantize(TWO_PLACES, rounding=ROUND_HALF_UP)
+                if doc_type == InventoryDocument.DocType.ADJUSTMENT:
+                    total_val += cost if is_in else -cost
+                else:
+                    total_val += cost
+                lines.append(
+                    {
+                        "id": str(m.id),
+                        "product_id": str(m.product_id),
+                        "product_code": m.product.code,
+                        "product_name": m.product.name,
+                        "quantity": str((signed_qty if doc_type == InventoryDocument.DocType.ADJUSTMENT else qty).quantize(THREE_PLACES)),
+                        "unit_cost_iqd": str((m.unit_cost_iqd or ZERO).quantize(TWO_PLACES)),
+                        "total_cost_iqd": str(cost),
+                        "direction": "IN" if is_in else "OUT",
+                    }
+                )
+            out.append(
+                {
+                    "id": str(doc.id),
+                    "document_number": doc.document_number,
+                    "doc_type": doc.doc_type,
+                    "doc_date": doc.doc_date.isoformat(),
+                    "status": doc.status,
+                    "branch_name": doc.branch.name,
+                    "warehouse_id": str(doc.warehouse_id),
+                    "warehouse_name": doc.warehouse.name,
+                    "destination_warehouse_id": str(doc.destination_warehouse_id) if doc.destination_warehouse_id else None,
+                    "destination_warehouse_name": doc.destination_warehouse.name if doc.destination_warehouse else None,
+                    "notes": doc.notes,
+                    "journal_entry_id": str(doc.journal_entry_id) if doc.journal_entry_id else None,
+                    "journal_entry_number": doc.journal_entry.entry_number if doc.journal_entry else None,
+                    "created_by_name": doc.created_by.full_name if doc.created_by else "",
+                    "total_value_iqd": str(total_val.quantize(TWO_PLACES)),
+                    "lines": lines,
+                }
+            )
+        return out

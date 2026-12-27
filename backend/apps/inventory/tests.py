@@ -170,6 +170,22 @@ class LedarInventoryPhase03TestSuite(TestCase):
         alerts = self.client.get("/api/v1/inventory/alerts/?branch_id=ALL").data
         self.assertTrue(any(a["product_code"] == "TV-43" and a["warehouse_id"] == str(self.wh_bsr.id) for a in alerts))
 
+        # 1.0.52: Transfer history, Stocktake history, and Daily Journal auto-default date
+        trf_list = self.client.get("/api/v1/inventory/transfers/?branch_id=ALL")
+        self.assertEqual(trf_list.status_code, 200)
+        self.assertEqual(len(trf_list.data), 1)
+        self.assertEqual(trf_list.data[0]["doc_type"], "TRANSFER")
+
+        adj_list = self.client.get("/api/v1/inventory/adjustments/?branch_id=ALL")
+        self.assertEqual(adj_list.status_code, 200)
+        self.assertEqual(len(adj_list.data), 1)
+        self.assertEqual(adj_list.data[0]["doc_type"], "ADJUSTMENT")
+
+        dj = self.client.get("/api/v1/accounting/daily-journal/?branch_id=ALL")
+        self.assertEqual(dj.status_code, 200)
+        self.assertTrue(dj.data["totals"]["iqd_balanced"])
+        self.assertGreaterEqual(dj.data["entries_count"], 5)
+
     def test_ac4_validations_rbac_branch_and_tenant_isolation(self):
         self._login("owner@inv.test")
         self._run_test_scenario()

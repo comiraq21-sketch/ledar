@@ -1,9 +1,16 @@
-import React, { useCallback, useEffect, useState } from 'react';
-import { ArrowLeft, Calendar, CheckCircle2, Coins, FileText, MapPin, RotateCcw, Truck } from 'lucide-react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import { ArrowLeft, Calendar, CheckCircle2, Coins, FileText, MapPin, MessageCircle, Printer, Receipt, RotateCcw, Truck } from 'lucide-react';
 import { ApiError, apiRequest } from '../../api/client';
 import type { PurchaseInvoiceDetail } from '../../api/types';
+import { PrintDocumentModal } from '../../components/PrintDocumentModal';
 import { useAuth } from '../../context/AuthContext';
 import { useI18n } from '../../i18n/I18nContext';
+import {
+  getStoredCompanyProfile,
+  getStoredPrintSettings,
+  renderSalesInvoiceDocument,
+  renderThermalSalesReceiptDocument,
+} from '../../utils/printRenderer';
 import { formatDecimalString } from '../accounting/formatters';
 
 interface PurchaseInvoiceDetailViewProps {
@@ -18,7 +25,7 @@ export const PurchaseInvoiceDetailView: React.FC<PurchaseInvoiceDetailViewProps>
   onOpenJournalEntry,
 }) => {
   const { t } = useI18n();
-  const { hasPermission } = useAuth();
+  const { session, hasPermission } = useAuth();
   const canPost = hasPermission('purchases.manage');
   const canCancel = hasPermission('purchases.cancel');
 
@@ -26,6 +33,7 @@ export const PurchaseInvoiceDetailView: React.FC<PurchaseInvoiceDetailViewProps>
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [printMode, setPrintMode] = useState<'A4' | 'THERMAL' | null>(null);
 
   const loadInvoice = useCallback(async () => {
     setLoading(true);
@@ -69,6 +77,89 @@ export const PurchaseInvoiceDetailView: React.FC<PurchaseInvoiceDetailViewProps>
     }
   };
 
+  const printDocs = useMemo(() => {
+    if (!invoice || !printMode) return null;
+    const company = getStoredCompanyProfile(session?.active_company?.name ?? t('brand.name'));
+    const bundle = getStoredPrintSettings();
+    const adjVouchers = (
+      (invoice as PurchaseInvoiceDetail & {
+        adjustment_vouchers?: Array<{ status?: string; voucher_kind: string; amount: string; voucher_number: string }>;
+      }).adjustment_vouchers ?? []
+    ).filter((v) => v.voucher_kind === 'PURCHASE_ALLOWANCE');
+    const allowSum = adjVouchers.reduce((acc, v) => acc + Number(v.amount || 0), 0);
+    const allowNums = adjVouchers.map((v) => v.voucher_number).join('، ');
+    const currLabel = invoice.currency === 'USD' ? '$' : t('common.iqdShort');
+
+    const printable = {
+      invoice_number: invoice.invoice_number,
+      invoice_date: invoice.invoice_date,
+      invoice_time: new Date().toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' }),
+      cashier_name: session?.user?.full_name || '',
+      payment_method:
+        Number(invoice.remaining_amount) <= 0
+          ? t('printStudio.payCash')
+          : Number(invoice.paid_amount) > 0
+          ? t('printStudio.payPartial')
+          : t('printStudio.payCredit'),
+      status_label: t(`purchases.invoices.statuses.${invoice.status}`),
+      customer_name: invoice.supplier_name,
+      branch_name: invoice.branch_name,
+      warehouse_name: invoice.warehouse_name,
+      currency: currLabel,
+      subtotal: formatDecimalString(invoice.subtotal, true),
+      discount: formatDecimalString(invoice.discount_amount, true),
+      total: formatDecimalString(invoice.total_amount, true),
+      paid: formatDecimalString(invoice.paid_amount, true),
+      allowances: allowSum > 0 ? formatDecimalString(String(allowSum), true) : undefined,
+      allowances_label: allowNums ? `${t('vouchers.purchasesTitle')} (${allowNums})` : t('vouchers.purchasesTitle'),
+      remaining: formatDecimalString(invoice.remaining_amount, true),
+      notes: invoice.notes,
+      lines: invoice.lines.map((l) => ({
+        code: l.product_code || '—',
+        name: l.product_name,
+        qty: formatDecimalString(l.quantity, true),
+        price: formatDecimalString(l.unit_cost, true),
+        discount: formatDecimalString(l.line_discount, true),
+        total: formatDecimalString(l.line_total, true),
+      })),
+    };
+    const labels = {
+      invoiceTitle: t('purchases.invoices.title'),
+      invoiceNumber: t('purchases.invoices.number'),
+      date: t('purchases.invoices.date'),
+      cashier: t('printStudio.cashierLabel'),
+      paymentMethod: t('printStudio.paymentMethodLabel'),
+      status: t('printStudio.statusLabel'),
+      customer: t('purchases.invoices.supplier'),
+      branch: t('printStudio.branchLabel'),
+      currency: t('accounting.entry.currency'),
+      subtotal: t('sales.invoices.subtotal'),
+      discount: t('sales.invoices.discount'),
+      total: t('purchases.invoices.total'),
+      paid: t('purchases.invoices.paid'),
+      remaining: t('purchases.invoices.remaining'),
+      sellerSig: t('printStudio.sellerSig'),
+      receiverSig: t('printStudio.receiverSig'),
+      cols: {
+        code: t('reports.col.code'),
+        product: t('reports.col.productName'),
+        qty: t('reports.col.qtyTotal'),
+        price: t('purchases.invoices.unitCost'),
+        total: t('reports.col.total'),
+      },
+    };
+    if (printMode === 'THERMAL') {
+      return {
+        preview: renderThermalSalesReceiptDocument(printable, company, bundle.thermal, labels, { autoPrint: false }),
+        print: renderThermalSalesReceiptDocument(printable, company, bundle.thermal, labels, { autoPrint: true }),
+      };
+    }
+    return {
+      preview: renderSalesInvoiceDocument(printable, company, bundle.invoice, labels, { modeOverride: 'A4', autoPrint: false }),
+      print: renderSalesInvoiceDocument(printable, company, bundle.invoice, labels, { modeOverride: 'A4', autoPrint: true }),
+    };
+  }, [invoice, printMode, session?.active_company?.name, session?.user?.full_name, t]);
+
   if (loading) return <div className="ref-card ref-card-pad">{t('common.loading')}</div>;
   if (!invoice) return <div className="ref-card ref-card-pad alert alert-error">{error ?? t('common.error')}</div>;
 
@@ -100,6 +191,42 @@ export const PurchaseInvoiceDetailView: React.FC<PurchaseInvoiceDetailViewProps>
             <ArrowLeft size={15} />
             <span>{t('common.back')}</span>
           </button>
+
+          {invoice.status !== 'DRAFT' && (
+            <>
+              <button
+                type="button"
+                className="btn-ref-outline"
+                onClick={() => setPrintMode('A4')}
+                data-testid="purchase-print-a4-btn"
+              >
+                <Printer size={15} />
+                <span>{t('sales.invoices.printA4')}</span>
+              </button>
+              <button
+                type="button"
+                className="btn-ref-outline"
+                onClick={() => setPrintMode('THERMAL')}
+                data-testid="purchase-print-thermal-btn"
+              >
+                <Receipt size={15} />
+                <span>{t('sales.invoices.printThermal')}</span>
+              </button>
+              <a
+                href={`https://wa.me/?text=${encodeURIComponent(
+                  `${session?.active_company?.name ?? t('brand.name')}\n${t('purchases.invoices.title')}: ${invoice.invoice_number}\n${t('purchases.invoices.supplier')}: ${invoice.supplier_name}\n${t('purchases.invoices.total')}: ${formatDecimalString(invoice.total_amount, true)} ${invoice.currency === 'USD' ? '$' : t('common.iqdShort')}\n${t('purchases.invoices.remaining')}: ${formatDecimalString(invoice.remaining_amount, true)} ${invoice.currency === 'USD' ? '$' : t('common.iqdShort')}`
+                )}`}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="btn-ref-outline"
+                style={{ textDecoration: 'none', color: '#059669', borderColor: '#10b981' }}
+                data-testid="purchase-whatsapp-share-btn"
+              >
+                <MessageCircle size={15} />
+                <span>{t('sales.invoices.whatsapp')}</span>
+              </a>
+            </>
+          )}
 
           {canPost && invoice.status === 'DRAFT' && (
             <button type="button" className="btn-ref-teal" disabled={busy} onClick={() => void handlePost()}>
@@ -322,7 +449,7 @@ export const PurchaseInvoiceDetailView: React.FC<PurchaseInvoiceDetailViewProps>
 
       {/* Related Returns & Payments */}
       {(invoice.returns.length > 0 || invoice.payments.length > 0) && (
-        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 18 }}>
+        <div className="detail-two-col-grid">
           <div className="ref-card">
             <div className="ref-card-pad" style={{ borderBottom: '1px solid var(--ledar-border)', fontWeight: 700, color: '#0b2142' }}>
               {t('purchases.invoices.returnsTitle')}
@@ -432,6 +559,16 @@ export const PurchaseInvoiceDetailView: React.FC<PurchaseInvoiceDetailViewProps>
             </div>
           </div>
         </div>
+      )}
+
+      {printMode && printDocs && (
+        <PrintDocumentModal
+          title={`${t('purchases.invoices.title')} ${invoice.invoice_number}`}
+          previewHtml={printDocs.preview}
+          printHtml={printDocs.print}
+          mode={printMode}
+          onClose={() => setPrintMode(null)}
+        />
       )}
     </div>
   );

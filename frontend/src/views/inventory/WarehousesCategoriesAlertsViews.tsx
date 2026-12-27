@@ -12,12 +12,14 @@ import {
 } from 'lucide-react';
 import { ApiError, apiRequest } from '../../api/client';
 import type { CategoryItem, LowStockAlertItem, WarehouseStatsItem } from '../../api/types';
+import { TableToolbarActions } from '../../components/TableToolbarActions';
 import { useAuth } from '../../context/AuthContext';
 import { useI18n } from '../../i18n/I18nContext';
+import { exportTableToExcel, printTableReport } from '../../utils/tableExport';
 import { formatDecimalString } from '../accounting/formatters';
 
 export const WarehousesSubView: React.FC = () => {
-  const { t } = useI18n();
+  const { t, dir } = useI18n();
   const { session, hasPermission } = useAuth();
   const canManage = hasPermission('inventory.manage');
   const [warehouses, setWarehouses] = useState<WarehouseStatsItem[]>([]);
@@ -36,7 +38,7 @@ export const WarehousesSubView: React.FC = () => {
 
   useEffect(() => {
     void load();
-  }, [load]);
+  }, [load, session?.active_company?.id, session?.active_branch?.id, session?.branch_view_mode]);
 
   const totals = useMemo(() => {
     let skus = 0;
@@ -77,6 +79,34 @@ export const WarehousesSubView: React.FC = () => {
             <h1 className="ref-page-title">{t('inventory.warehouses.title')}</h1>
             <p className="card-subtitle">{session?.active_company?.name}</p>
           </div>
+        </div>
+        <div className="ref-toolbar">
+          <TableToolbarActions
+            onExportExcel={() =>
+              exportTableToExcel(
+                'ledar-warehouses.csv',
+                [t('inventory.warehouses.code'), t('inventory.warehouses.name'), t('inventory.warehouses.branch'), t('inventory.warehouses.productsCount'), t('inventory.warehouses.totalQty'), t('inventory.warehouses.totalValue')],
+                warehouses.map((w) => [w.code, w.name, w.branch_name, w.products_count, formatDecimalString(w.total_quantity, true), `${formatDecimalString(w.total_value_iqd, true)} ${t('common.iqdShort')}`])
+              )
+            }
+            onPrintPdf={() =>
+              printTableReport(
+                t('inventory.warehouses.title'),
+                session?.active_company?.name ?? t('brand.name'),
+                [t('inventory.warehouses.code'), t('inventory.warehouses.name'), t('inventory.warehouses.branch'), t('inventory.warehouses.productsCount'), t('inventory.warehouses.totalQty'), t('inventory.warehouses.totalValue')],
+                warehouses.map((w) => [w.code, w.name, w.branch_name, w.products_count, formatDecimalString(w.total_quantity, true), `${w.total_value_iqd} IQD`]),
+                dir,
+                {
+                  summaryCards: [
+                    { label: t('inventory.warehouses.title'), value: String(totals.count), tone: 'navy' },
+                    { label: t('inventory.warehouses.totalQty'), value: formatDecimalString(totals.qty.toFixed(3), true), tone: 'blue' },
+                    { label: t('inventory.warehouses.totalValue'), value: `${formatDecimalString(totals.val.toFixed(2), true)} ${t('common.iqdShort')}`, tone: 'green' },
+                  ],
+                }
+              )
+            }
+            testIdPrefix="warehouses"
+          />
         </div>
       </div>
 
@@ -195,7 +225,7 @@ export const WarehousesSubView: React.FC = () => {
 };
 
 export const CategoriesSubView: React.FC = () => {
-  const { t } = useI18n();
+  const { t, dir } = useI18n();
   const { session, hasPermission } = useAuth();
   const canManage = hasPermission('inventory.manage');
   const [cats, setCats] = useState<CategoryItem[]>([]);
@@ -217,7 +247,7 @@ export const CategoriesSubView: React.FC = () => {
 
   useEffect(() => {
     void load();
-  }, [load]);
+  }, [load, session?.active_company?.id, session?.active_branch?.id, session?.branch_view_mode]);
 
   const handleAdd = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -272,6 +302,28 @@ export const CategoriesSubView: React.FC = () => {
             <h1 className="ref-page-title">{t('inventory.categories.title')}</h1>
             <p className="card-subtitle">{session?.active_company?.name}</p>
           </div>
+        </div>
+        <div className="ref-toolbar">
+          <TableToolbarActions
+            onExportExcel={() =>
+              exportTableToExcel(
+                'ledar-categories.csv',
+                [t('inventory.categories.code'), t('inventory.categories.name'), t('inventory.status')],
+                cats.map((c) => [c.code, c.name, c.is_active ? t('settings.branchesSection.active') : t('settings.branchesSection.inactive')])
+              )
+            }
+            onPrintPdf={() =>
+              printTableReport(
+                t('inventory.categories.title'),
+                session?.active_company?.name ?? t('brand.name'),
+                [t('inventory.categories.code'), t('inventory.categories.name'), t('inventory.status')],
+                cats.map((c) => [c.code, c.name, c.is_active ? t('settings.branchesSection.active') : t('settings.branchesSection.inactive')]),
+                dir,
+                { summaryCards: [{ label: t('inventory.categories.title'), value: String(cats.length), tone: 'navy' }] }
+              )
+            }
+            testIdPrefix="categories"
+          />
         </div>
       </div>
 
@@ -397,14 +449,15 @@ export const CategoriesSubView: React.FC = () => {
 };
 
 export const LowStockAlertsSubView: React.FC = () => {
-  const { t } = useI18n();
+  const { t, dir } = useI18n();
+  const { session } = useAuth();
   const [alerts, setAlerts] = useState<LowStockAlertItem[]>([]);
 
   useEffect(() => {
     apiRequest<LowStockAlertItem[]>('/api/v1/inventory/alerts/')
       .then(setAlerts)
       .catch(() => setAlerts([]));
-  }, []);
+  }, [session?.active_company?.id, session?.active_branch?.id, session?.branch_view_mode]);
 
   const outCount = useMemo(() => alerts.filter((a) => a.severity === 'OUT_OF_STOCK').length, [alerts]);
   const lowCount = useMemo(() => alerts.filter((a) => a.severity !== 'OUT_OF_STOCK').length, [alerts]);
@@ -420,6 +473,36 @@ export const LowStockAlertsSubView: React.FC = () => {
             <h1 className="ref-page-title">{t('inventory.alerts.title')}</h1>
             <p className="card-subtitle">{t('inventory.alerts.subtitle')}</p>
           </div>
+        </div>
+        <div className="ref-toolbar">
+          <TableToolbarActions
+            onExportExcel={() =>
+              exportTableToExcel(
+                'ledar-low-stock-alerts.csv',
+                [t('inventory.code'), t('inventory.name'), t('inventory.movements.warehouse'), t('inventory.totalQty'), t('inventory.reorderLevel'), t('inventory.status')],
+                alerts.map((a) => [a.product_code, a.product_name, a.warehouse_name, formatDecimalString(a.quantity, true), formatDecimalString(a.reorder_level, true), t(`inventory.statuses.${a.severity}`)])
+              )
+            }
+            onPrintPdf={() =>
+              printTableReport(
+                t('inventory.alerts.title'),
+                session?.active_company?.name ?? t('brand.name'),
+                [t('inventory.code'), t('inventory.name'), t('inventory.movements.warehouse'), t('inventory.totalQty'), t('inventory.reorderLevel'), t('inventory.status')],
+                alerts.length > 0
+                  ? alerts.map((a) => [a.product_code, a.product_name, a.warehouse_name, formatDecimalString(a.quantity, true), formatDecimalString(a.reorder_level, true), t(`inventory.statuses.${a.severity}`)])
+                  : [['—', t('inventory.alerts.empty'), '—', '—', '—', '—']],
+                dir,
+                {
+                  summaryCards: [
+                    { label: t('inventory.lowAlertsCount'), value: String(alerts.length), tone: alerts.length > 0 ? 'red' : 'green' },
+                    { label: t('inventory.statuses.OUT_OF_STOCK'), value: String(outCount), tone: 'red' },
+                    { label: t('inventory.statuses.LOW_STOCK'), value: String(lowCount), tone: 'amber' },
+                  ],
+                }
+              )
+            }
+            testIdPrefix="low-stock-alerts"
+          />
         </div>
       </div>
 

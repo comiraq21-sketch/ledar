@@ -2,6 +2,8 @@ import React, { useCallback, useEffect, useState } from 'react';
 import { Coins, Globe } from 'lucide-react';
 import { ApiError, apiRequest } from '../../api/client';
 import type { CompanyDetails, ExchangeRateItem } from '../../api/types';
+import { DateField } from '../../components/DateField';
+import { MoneyInput } from '../../components/MoneyInput';
 import { useAuth } from '../../context/AuthContext';
 import { useI18n } from '../../i18n/I18nContext';
 import type { LanguageCode } from '../../i18n/types';
@@ -118,26 +120,17 @@ export const LanguagesCurrenciesView: React.FC = () => {
             <form onSubmit={handleSaveRate} className="form-grid" style={{ marginBottom: 18, alignItems: 'end' }}>
               <div className="field">
                 <label className="field-label">{t('settings.exchangeRate.rateLabel')}</label>
-                <input
-                  type="number"
-                  step="0.0001"
+                <MoneyInput
                   className="input"
-                  dir="ltr"
+                  currency="USD"
                   value={rateInput}
-                  onChange={(e) => setRateInput(e.target.value)}
+                  onValueChange={setRateInput}
                   required
                 />
               </div>
               <div className="field">
                 <label className="field-label">{t('settings.exchangeRate.dateLabel')}</label>
-                <input
-                  type="date"
-                  className="input"
-                  dir="ltr"
-                  value={rateDateInput}
-                  onChange={(e) => setRateDateInput(e.target.value)}
-                  required
-                />
+                <DateField value={rateDateInput} onChange={setRateDateInput} testId="exchange-rate-date" />
               </div>
               <div>
                 <button type="submit" className="btn btn-primary" disabled={saving}>

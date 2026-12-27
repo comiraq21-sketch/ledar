@@ -257,6 +257,8 @@ class DailyJournalView(APIView):
             company=request.tenant_company,
             membership=request.tenant_membership,
             target_date=_parse_optional_date(request.query_params.get("date")),
+            date_from=_parse_optional_date(request.query_params.get("date_from")),
+            date_to=_parse_optional_date(request.query_params.get("date_to")),
             branch_ids=resolve_request_branch_ids(request),
             entry_type=request.query_params.get("entry_type") or None,
             search=request.query_params.get("search") or None,
