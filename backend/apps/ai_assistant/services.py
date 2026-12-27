@@ -380,6 +380,7 @@ class AIAssistantService:
         question: str,
         date_from: date | None = None,
         date_to: date | None = None,
+        context: dict | None = None,
         actor,
         active_branch=None,
         request=None,
@@ -391,41 +392,25 @@ class AIAssistantService:
         q = (question or "").strip()
         if not q:
             raise ValidationServiceError(code="QUESTION_REQUIRED", message="Please enter a question.")
-        ql = q.lower()
 
-        found_dates = re.findall(r"\b\d{4}-\d{2}-\d{2}\b", q)
-        if not date_from and len(found_dates) >= 1:
-            try:
-                date_from = date.fromisoformat(found_dates[0])
-            except ValueError:
-                pass
-        if not date_to and len(found_dates) >= 2:
-            try:
-                date_to = date.fromisoformat(found_dates[1])
-            except ValueError:
-                pass
+        from apps.ai_assistant.nlu_assistant import SmartReportAssistant
 
-        is_compare = any(k in ql for k in ["مقارنة", "الشهر السابق", "الشهر الماضي", "compare", "last month", "بەراورد"])
-        is_top = any(k in ql for k in ["أفضل", "افضل", "الأكثر", "الاكثر", "top", "best", "باشترین"])
-        is_overdue = any(k in ql for k in ["متأخر", "متاخر", "استحقاق", "overdue", "دواکەوتوو"])
-        is_debts = any(k in ql for k in ["دين", "ديون", "ذمم", "متبقي", "العميل", "العملاء", "المورد", "الموردين", "debt", "receivable", "payable", "customer", "supplier", "قەرز", "کڕیار", "دابینکەر"])
-        is_inventory = any(k in ql for k in ["مخزون", "مخزن", "بضاعة", "كمية", "منتج", "نقص", "إعادة الطلب", "inventory", "stock", "warehouse", "product", "کۆگا", "بەرهەم"])
-        is_expenses = any(k in ql for k in ["مصروف", "مصاريف", "إيجار", "ايجار", "رواتب", "expense", "rent", "خەرجی", "کرێ"])
-        is_cash = any(k in ql for k in ["صندوق", "صناديق", "بنك", "بنوك", "نقد", "خزينة", "سيولة", "cash", "bank", "safe", "سندوق", "بانک"])
-        is_pnl = any(k in ql for k in ["ربح", "أرباح", "ارباح", "خسارة", "خسائر", "profit", "loss", "pnl", "قازانج", "زیان"])
-        is_tb = any(k in ql for k in ["ميزان", "توازن", "trial", "balance", "تەرازوو"])
-        is_purchases = any(k in ql for k in ["مشتريات", "شراء", "purchase", "کڕین"])
+        return SmartReportAssistant.answer(
+            company=company,
+            membership=membership,
+            question=q,
+            date_from=date_from,
+            date_to=date_to,
+            context=context,
+            actor=actor,
+            active_branch=active_branch,
+            request=request,
+        )
 
-        metrics: list[dict] = []
-        breakdown: list[dict] = []
-        follow_ups: list[str] = []
-        report_tab = "reports.sales"
-        report_label = "تقرير المبيعات"
-        source = "تقرير المبيعات"
-        period_label = f"{date_from.isoformat() if date_from else 'البداية'} → {date_to.isoformat() if date_to else timezone.localdate().isoformat()}"
-        answer_text = ""
-
-        if is_compare:
+    @staticmethod
+    def _legacy_unused_placeholder():
+        if False:
+            is_compare = False
             today = timezone.localdate()
             this_start = today.replace(day=1)
             prev_end = this_start - timedelta(days=1)

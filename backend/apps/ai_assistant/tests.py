@@ -180,3 +180,68 @@ class Phase10AIAssistantTests(TestCase):
         ins = AIAssistantService.get_insights(company=self.company, membership=self.owner_m)
         self.assertEqual(len(ins["cash_forecast"]["weeks"]), 4)
         self.assertIn("profitability", ins)
+
+    def test_smart_local_nlu_social_context_entity_and_fallback(self):
+        # 1) Social greeting & Iraqi wellbeing
+        g1 = AIAssistantService.ask_report_assistant(
+            company=self.company, membership=self.owner_m, question="مرحبا", actor=self.owner
+        )
+        self.assertIn("أهلاً", g1["answer"])
+        self.assertEqual(g1["metrics"], [])
+        self.assertTrue(len(g1["follow_ups"]) >= 3)
+
+        g2 = AIAssistantService.ask_report_assistant(
+            company=self.company, membership=self.owner_m, question="شلونك", actor=self.owner
+        )
+        self.assertIn("الحمد لله", g2["answer"])
+        self.assertEqual(g2["metrics"], [])
+
+        # 2) Unknown question -> polite fallback, ZERO random numbers
+        unk = AIAssistantService.ask_report_assistant(
+            company=self.company, membership=self.owner_m, question="طماطة خضرة بالسوق اليوم؟", actor=self.owner
+        )
+        self.assertIn("لم أفهم", unk["answer"])
+        self.assertEqual(unk["metrics"], [])
+
+        # 3) Action request guard -> human-in-the-loop
+        act = AIAssistantService.ask_report_assistant(
+            company=self.company, membership=self.owner_m, question="احذف الفاتورة الآن", actor=self.owner
+        )
+        self.assertIn("لا أستطيع", act["answer"])
+
+        # 4) Iraqi synonym for debts + context follow-up + entity search
+        from apps.contacts.models import Contact
+        cust = Contact.objects.create(
+            company=self.company,
+            contact_type=Contact.ContactType.CUSTOMER,
+            name="أسواق الرافدين",
+            phone="07701234567",
+            is_active=True,
+        )
+        ent = AIAssistantService.ask_report_assistant(
+            company=self.company, membership=self.owner_m, question="كم رصيد أسواق الرافدين؟", actor=self.owner
+        )
+        self.assertIn("أسواق الرافدين", ent["answer"])
+        self.assertIsNotNone(ent["entity_card"])
+        self.assertEqual(ent["next_context"]["last_entity_id"], str(cust.id))
+
+        # Pronoun follow-up using returned context
+        fup = AIAssistantService.ask_report_assistant(
+            company=self.company,
+            membership=self.owner_m,
+            question="وشكد متبقيه؟",
+            context=ent["next_context"],
+            actor=self.owner,
+        )
+        self.assertIn("أسواق الرافدين", fup["answer"])
+
+        # 5) Compound query & Month comparison
+        cmp_q = AIAssistantService.ask_report_assistant(
+            company=self.company, membership=self.owner_m, question="المبيعات والمصروفات هذا الشهر", actor=self.owner
+        )
+        self.assertIn("ملخص مركّب", cmp_q["answer"])
+
+        m_cmp = AIAssistantService.ask_report_assistant(
+            company=self.company, membership=self.owner_m, question="قارن مبيعات هذا الشهر بالشهر الماضي", actor=self.owner
+        )
+        self.assertIn("مقارنة هذا الشهر", m_cmp["answer"])

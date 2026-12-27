@@ -74,6 +74,7 @@ class AIAskReportView(APIView):
             question=body.get("question", ""),
             date_from=_parse_date(body.get("date_from")),
             date_to=_parse_date(body.get("date_to")),
+            context=body.get("context") if isinstance(body.get("context"), dict) else None,
             actor=request.user,
             active_branch=request.tenant_branch,
             request=request,

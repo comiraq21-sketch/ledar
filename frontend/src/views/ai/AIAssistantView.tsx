@@ -63,6 +63,14 @@ interface ChatMessage {
   report_label?: string;
   metrics?: Array<{ label: string; value: string }>;
   breakdown?: Array<{ label: string; value: string; target_tab: string; target_label: string }>;
+  inline_alerts?: Array<{ severity: string; text: string; target_tab: string; target_label: string }>;
+  entity_card?: {
+    kind: string;
+    title: string;
+    subtitle?: string;
+    image_url?: string | null;
+    actions?: Array<{ label: string; target_tab?: string; target_label?: string; external_url?: string }>;
+  } | null;
   follow_ups?: string[];
 }
 
@@ -70,6 +78,7 @@ interface ChatConversation {
   id: string;
   title: string;
   updatedAt: string;
+  context?: Record<string, unknown>;
   messages: ChatMessage[];
 }
 
@@ -272,11 +281,12 @@ export const AIAssistantView: React.FC<AIAssistantViewProps> = ({ mode, onNaviga
       );
     }
 
+    const currentContext = activeConvId ? conversations.find((c) => c.id === activeConvId)?.context ?? {} : {};
     try {
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
       const res = await apiRequest<any>('/api/v1/ai/ask/', {
         method: 'POST',
-        body: { question: q },
+        body: { question: q, context: currentContext },
         silentToast: true,
       });
       const aiMsg: ChatMessage = {
@@ -290,12 +300,14 @@ export const AIAssistantView: React.FC<AIAssistantViewProps> = ({ mode, onNaviga
         report_label: res.report_label,
         metrics: res.metrics,
         breakdown: res.breakdown,
+        inline_alerts: res.inline_alerts,
+        entity_card: res.entity_card,
         follow_ups: res.follow_ups,
       };
       setConversations((prev) =>
         prev.map((c) =>
           c.id === targetConvId
-            ? { ...c, updatedAt: aiMsg.time, messages: [...c.messages, aiMsg] }
+            ? { ...c, updatedAt: aiMsg.time, context: res.next_context ?? c.context ?? {}, messages: [...c.messages, aiMsg] }
             : c
         )
       );
@@ -854,6 +866,100 @@ export const AIAssistantView: React.FC<AIAssistantViewProps> = ({ mode, onNaviga
                       <div style={{ whiteSpace: 'pre-line', fontSize: 14.5, fontWeight: m.role === 'assistant' ? 700 : 600, lineHeight: 1.7 }} data-testid={m.role === 'assistant' ? 'ai-answer-text' : undefined}>
                         {m.text}
                       </div>
+
+                      {m.role === 'assistant' && m.entity_card && (
+                        <div
+                          style={{
+                            marginTop: 10,
+                            padding: '12px 14px',
+                            borderRadius: 12,
+                            background: '#ffffff',
+                            border: '1px solid #cbd5e1',
+                            display: 'flex',
+                            justifyContent: 'space-between',
+                            alignItems: 'center',
+                            gap: 12,
+                            flexWrap: 'wrap',
+                          }}
+                          data-testid="ai-entity-card"
+                        >
+                          <div style={{ display: 'flex', alignItems: 'center', gap: 10, minWidth: 0 }}>
+                            {m.entity_card.image_url !== undefined && (
+                              <ProductThumbnail src={m.entity_card.image_url} name={m.entity_card.title} size="xs" />
+                            )}
+                            <div>
+                              <div style={{ fontWeight: 800, color: '#0b2142', fontSize: 14 }}>{m.entity_card.title}</div>
+                              {m.entity_card.subtitle && (
+                                <div style={{ fontSize: 12, color: '#475569', marginTop: 2 }}>{m.entity_card.subtitle}</div>
+                              )}
+                            </div>
+                          </div>
+                          {m.entity_card.actions && m.entity_card.actions.length > 0 && (
+                            <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+                              {m.entity_card.actions.map((act, ai) =>
+                                act.external_url ? (
+                                  <a
+                                    key={ai}
+                                    href={act.external_url}
+                                    target="_blank"
+                                    rel="noopener noreferrer"
+                                    className="btn-ref-outline"
+                                    style={{ padding: '5px 10px', fontSize: 12, textDecoration: 'none', color: '#059669', borderColor: '#a7f3d0' }}
+                                  >
+                                    <ExternalLink size={12} /> {act.label}
+                                  </a>
+                                ) : (
+                                  <button
+                                    key={ai}
+                                    type="button"
+                                    className="btn-ref-teal"
+                                    style={{ padding: '5px 10px', fontSize: 12 }}
+                                    onClick={() => act.target_tab && onNavigateTab(act.target_tab, act.target_label)}
+                                  >
+                                    <ExternalLink size={12} /> {act.label}
+                                  </button>
+                                )
+                              )}
+                            </div>
+                          )}
+                        </div>
+                      )}
+
+                      {m.role === 'assistant' && m.inline_alerts && m.inline_alerts.length > 0 && (
+                        <div style={{ display: 'flex', flexDirection: 'column', gap: 6, marginTop: 10 }}>
+                          {m.inline_alerts.map((al, ai) => (
+                            <div
+                              key={ai}
+                              style={{
+                                display: 'flex',
+                                justifyContent: 'space-between',
+                                alignItems: 'center',
+                                gap: 10,
+                                flexWrap: 'wrap',
+                                padding: '8px 12px',
+                                borderRadius: 10,
+                                background: al.severity === 'CRITICAL' ? '#fef2f2' : '#fffbeb',
+                                border: `1px solid ${al.severity === 'CRITICAL' ? '#fecaca' : '#fde68a'}`,
+                                color: al.severity === 'CRITICAL' ? '#991b1b' : '#92400e',
+                                fontSize: 12.5,
+                                fontWeight: 700,
+                              }}
+                            >
+                              <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
+                                <AlertTriangle size={14} /> {al.text}
+                              </span>
+                              <button
+                                type="button"
+                                className="btn-ref-outline"
+                                style={{ padding: '3px 9px', fontSize: 11.5 }}
+                                onClick={() => onNavigateTab(al.target_tab, al.target_label)}
+                              >
+                                <ExternalLink size={11} /> {al.target_label}
+                              </button>
+                            </div>
+                          ))}
+                        </div>
+                      )}
 
                       {m.role === 'assistant' && m.metrics && m.metrics.length > 0 && (
                         <div className="sales-pro-kpi-strip" style={{ marginTop: 12 }}>
