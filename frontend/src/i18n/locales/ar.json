@@ -123,7 +123,8 @@
       "purchases_discount_vouchers": "سندات الخصم والسماح",
       "contacts_import_customers": "استيراد العملاء",
       "contacts_import_suppliers": "استيراد الموردين",
-      "settings_roles": "الأدوار والصلاحيات"
+      "settings_roles": "الأدوار والصلاحيات",
+      "settings_notifications": "مركز الإشعارات"
     }
   },
   "topbar": {
@@ -1798,5 +1799,37 @@
     "supplierBalance": "رصيد المورد",
     "supplierRequired": "يرجى اختيار المورد أولاً.",
     "supplierSearchPlaceholder": "ابحث باسم المورد أو رقم الهاتف..."
+  },
+  "notifCenter": {
+    "subtitle": "متابعة وإدارة جميع تنبيهات وإشعارات النظام والصوت من مكان واحد.",
+    "refresh": "تحديث",
+    "kpiTotal": "إجمالي الإشعارات",
+    "kpiUnread": "غير المقروءة",
+    "kpiUrgent": "تنبيهات هامة",
+    "kpiSound": "صوت الإشعارات",
+    "soundOn": "مفعّل",
+    "soundOff": "مكتوم",
+    "soundMutedTitle": "تم كتم صوت الإشعارات",
+    "soundMutedHint": "لن يتم تشغيل نغمة عند وصول إشعارات جديدة.",
+    "soundEnabledTitle": "تم تفعيل صوت الإشعارات",
+    "soundEnabledHint": "سيتم تشغيل نغمة تنبيه احترافية عند وصول إشعارات جديدة.",
+    "allReadSuccess": "تم تعيين جميع الإشعارات كمقروءة",
+    "searchPlaceholder": "ابحث في عنوان أو محتوى الإشعار...",
+    "unreadOnly": "غير مقروءة",
+    "readOnly": "مقروءة",
+    "emptyHint": "ستظهر هنا جميع الإشعارات والتنبيهات فور صدورها من النظام.",
+    "openBtn": "فتح",
+    "markReadBtn": "تحديد كمقروء",
+    "categories": {
+      "ALL": "الكل",
+      "INVOICE": "الفواتير",
+      "PAYMENT": "المقبوضات والمدفوعات",
+      "LOW_STOCK": "نقص المخزون",
+      "OVERDUE": "الديون المتأخرة",
+      "AI_ALERT": "تنبيهات الذكاء الاصطناعي",
+      "BACKUP": "النسخ الاحتياطي",
+      "SUBSCRIPTION": "الاشتراك والباقة",
+      "LOGIN": "الأمان وتسجيل الدخول"
+    }
   }
 }

@@ -72,6 +72,7 @@ import {
   SubscriptionView,
 } from '../views/settings/SettingsPhase09Views';
 import { PrintStudioView } from '../views/settings/PrintStudioView';
+import { NotificationCenterView } from '../views/settings/NotificationCenterView';
 import { PosCashierView } from '../views/sales/PosCashierView';
 import {
   CustomerReceiptsView,
@@ -239,6 +240,7 @@ const NAV_SECTIONS: NavSection[] = [
       { id: 'settings.roles', labelKey: 'nav.sub.settings_roles', permission: 'user.view' },
       { id: 'settings.languages_currencies', labelKey: 'nav.sub.settings_languages_currencies' },
       { id: 'settings.invoices_print', labelKey: 'nav.sub.settings_invoices_print' },
+      { id: 'settings.notifications', labelKey: 'nav.sub.settings_notifications' },
       { id: 'settings.subscription', labelKey: 'nav.sub.settings_subscription', permission: 'subscription.view' },
       { id: 'settings.backup_security', labelKey: 'nav.sub.settings_backup_security', permission: 'backup.view' },
       { id: 'settings.audit', labelKey: 'nav.sub.settings_audit', permission: 'audit.view' },
@@ -922,6 +924,21 @@ export const AppShell: React.FC = () => {
     }
     if (id === 'settings.invoices_print') {
       return <PrintStudioView key="print-studio" />;
+    }
+    if (id === 'settings.notifications') {
+      return (
+        <NotificationCenterView
+          key="notifications-center"
+          onNavigateTab={(targetId, customLbl) => {
+            openTab({
+              id: targetId,
+              parentModule: (targetId.split('.')[0] || 'dashboard') as ModuleKey,
+              labelKey: customLbl ? '' : targetId,
+              customLabel: customLbl,
+            });
+          }}
+        />
+      );
     }
     if (id === 'settings.languages_currencies') {
       return <LanguagesCurrenciesView key="lang-curr" />;

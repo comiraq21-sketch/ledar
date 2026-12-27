@@ -161,7 +161,15 @@ export const TopbarControls: React.FC<TopbarControlsProps> = ({
     const timer = window.setInterval(() => {
       void fetchNotifications();
     }, 30000);
-    return () => window.clearInterval(timer);
+    const onSync = () => {
+      setMuted(isNotificationSoundMuted());
+      void fetchNotifications();
+    };
+    window.addEventListener('ledar-notif-sync', onSync);
+    return () => {
+      window.clearInterval(timer);
+      window.removeEventListener('ledar-notif-sync', onSync);
+    };
   }, [fetchNotifications, session?.active_company?.id, session?.active_branch?.id]);
 
   useEffect(() => {
@@ -400,6 +408,30 @@ export const TopbarControls: React.FC<TopbarControlsProps> = ({
                 );
               })
             )}
+          </div>
+
+          <div
+            style={{
+              padding: '10px 12px',
+              borderTop: '1px solid #e2e8f0',
+              background: '#f8fafc',
+              borderBottomLeftRadius: 14,
+              borderBottomRightRadius: 14,
+            }}
+          >
+            <button
+              type="button"
+              className="btn-ref-teal"
+              style={{ width: '100%', justifyContent: 'center', minHeight: 38, fontSize: 13 }}
+              onClick={() => {
+                setNotifOpen(false);
+                onNavigateTab('settings.notifications', t('nav.sub.settings_notifications'));
+              }}
+              data-testid="notif-open-center-btn"
+            >
+              <Bell size={15} />
+              <span>{t('nav.sub.settings_notifications')}</span>
+            </button>
           </div>
         </div>
       )}

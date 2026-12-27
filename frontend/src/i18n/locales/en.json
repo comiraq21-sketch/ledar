@@ -123,7 +123,8 @@
       "purchases_discount_vouchers": "Discount & Allowance Vouchers",
       "contacts_import_customers": "Import Customers",
       "contacts_import_suppliers": "Import Suppliers",
-      "settings_roles": "Roles & Permissions"
+      "settings_roles": "Roles & Permissions",
+      "settings_notifications": "Notification Center"
     }
   },
   "topbar": {
@@ -1798,5 +1799,37 @@
     "supplierBalance": "Supplier Balance",
     "supplierRequired": "Please select a supplier first.",
     "supplierSearchPlaceholder": "Search supplier by name or phone..."
+  },
+  "notifCenter": {
+    "subtitle": "Monitor and manage all system notifications, alerts, and sound preferences in one place.",
+    "refresh": "Refresh",
+    "kpiTotal": "Total Notifications",
+    "kpiUnread": "Unread",
+    "kpiUrgent": "Priority Alerts",
+    "kpiSound": "Notification Sound",
+    "soundOn": "Enabled",
+    "soundOff": "Muted",
+    "soundMutedTitle": "Notification Sound Muted",
+    "soundMutedHint": "No chime will play when new notifications arrive.",
+    "soundEnabledTitle": "Notification Sound Enabled",
+    "soundEnabledHint": "A short chime will play when new notifications arrive.",
+    "allReadSuccess": "All notifications marked as read",
+    "searchPlaceholder": "Search notification title or message...",
+    "unreadOnly": "Unread",
+    "readOnly": "Read",
+    "emptyHint": "System alerts and activity notifications will appear here automatically.",
+    "openBtn": "Open",
+    "markReadBtn": "Mark as read",
+    "categories": {
+      "ALL": "All",
+      "INVOICE": "Invoices",
+      "PAYMENT": "Receipts & Payments",
+      "LOW_STOCK": "Low Stock",
+      "OVERDUE": "Overdue Debts",
+      "AI_ALERT": "AI Alerts",
+      "BACKUP": "Backups",
+      "SUBSCRIPTION": "Subscription",
+      "LOGIN": "Security & Login"
+    }
   }
 }
