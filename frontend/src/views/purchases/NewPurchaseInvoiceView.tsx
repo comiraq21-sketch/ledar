@@ -8,6 +8,7 @@ import {
   Image as ImageIcon,
   MessageCircle,
   Minus,
+  PackagePlus,
   Paperclip,
   Plus,
   Printer,
@@ -42,7 +43,7 @@ import {
   formatDecimalString,
   scaledBigIntToString,
 } from '../accounting/formatters';
-import { QuickAddCustomerModal } from '../sales/SalesInvoiceQuickModals';
+import { QuickAddCustomerModal, QuickAddProductModal } from '../sales/SalesInvoiceQuickModals';
 
 interface DraftPurchaseLine {
   key: string;
@@ -123,10 +124,12 @@ export const NewPurchaseInvoiceView: React.FC<NewPurchaseInvoiceViewProps> = ({
   const { session, hasPermission } = useAuth();
   const canManage = hasPermission('purchases.manage');
   const canAddSupplier = hasPermission('contacts.manage');
+  const canAddProduct = hasPermission('inventory.manage');
   const isSingleBranch = session?.branch_scope === 'SINGLE_BRANCH';
   const availableBranches = session?.available_branches ?? [];
 
   const [quickSupplierOpen, setQuickSupplierOpen] = useState(false);
+  const [quickProductOpen, setQuickProductOpen] = useState(false);
   const [copyModalOpen, setCopyModalOpen] = useState(false);
   const [prevInvoices, setPrevInvoices] = useState<PurchaseInvoiceSummary[]>([]);
   const [pickerSearch, setPickerSearch] = useState('');
@@ -447,28 +450,6 @@ export const NewPurchaseInvoiceView: React.FC<NewPurchaseInvoiceViewProps> = ({
         return { ...l, quantity: String(next) };
       })
     );
-  };
-
-  // '+ إضافة منتج' button: focuses existing blank row if present, or appends a new blank row and focuses its search input
-  const handleAddProductLineClick = () => {
-    const existingEmpty = lines.find((l) => !l.product_id);
-    if (existingEmpty) {
-      const el =
-        document.getElementById(`npi-line-input-${existingEmpty.key}`) ??
-        document.getElementById(`npi-mob-line-input-${existingEmpty.key}`);
-      el?.focus();
-      el?.scrollIntoView({ behavior: 'smooth', block: 'center' });
-      return;
-    }
-    const fresh = makeEmptyLine();
-    setLines((prev) => [...prev, fresh]);
-    requestAnimationFrame(() => {
-      const el =
-        document.getElementById(`npi-line-input-${fresh.key}`) ??
-        document.getElementById(`npi-mob-line-input-${fresh.key}`);
-      el?.focus();
-      el?.scrollIntoView({ behavior: 'smooth', block: 'center' });
-    });
   };
 
   // Barcode scan handler: adds product or increments qty if already in lines
@@ -1234,16 +1215,18 @@ export const NewPurchaseInvoiceView: React.FC<NewPurchaseInvoiceViewProps> = ({
                 data-testid="npi-barcode-input"
               />
             </form>
-            <button
-              type="button"
-              className="btn-ref-teal"
-              disabled={Boolean(savedInvoice)}
-              onClick={handleAddProductLineClick}
-              data-testid="npi-add-line-btn"
-            >
-              <Plus size={16} />
-              <span>{t('salesDetail.addProductLineBtn')}</span>
-            </button>
+            {canAddProduct && (
+              <button
+                type="button"
+                className="btn-ref-teal"
+                disabled={Boolean(savedInvoice)}
+                onClick={() => setQuickProductOpen(true)}
+                data-testid="npi-add-line-btn"
+              >
+                <PackagePlus size={16} />
+                <span>{t('salesDetail.addProductLineBtn')}</span>
+              </button>
+            )}
           </div>
         </div>
 
@@ -2084,6 +2067,41 @@ export const NewPurchaseInvoiceView: React.FC<NewPurchaseInvoiceViewProps> = ({
             setSupplierName(createdName);
             setQuickToast(t('salesQuick.supplierCreatedToast', { name: createdName }));
             await loadCatalog(selectedBranchId || undefined, selectedWarehouseId || undefined);
+          }}
+        />
+      )}
+
+      {/* Quick Add Product Modal (linked directly to Inventory & selected Warehouse) */}
+      {quickProductOpen && (
+        <QuickAddProductModal
+          warehouseId={selectedWarehouseId || catalog?.warehouse.id}
+          onClose={() => setQuickProductOpen(false)}
+          onCreated={async (createdProductId) => {
+            setQuickProductOpen(false);
+            setQuickToast(t('salesQuick.productCreatedToast'));
+            await loadCatalog(selectedBranchId || undefined, selectedWarehouseId || undefined);
+            if (createdProductId) {
+              setLines((prev) => {
+                const emptyIdx = prev.findIndex((l) => !l.product_id);
+                if (emptyIdx >= 0) {
+                  const next = prev.map((it, idx) =>
+                    idx === emptyIdx ? { ...it, product_id: createdProductId, quantity: '1' } : it
+                  );
+                  return ensureTrailingEmpty(next);
+                }
+                return ensureTrailingEmpty([
+                  ...prev,
+                  {
+                    key: `np-${Date.now()}`,
+                    product_id: createdProductId,
+                    quantity: '1',
+                    unit_cost: '0',
+                    line_discount: '0',
+                    discount_mode: 'AMOUNT',
+                  },
+                ]);
+              });
+            }
           }}
         />
       )}
