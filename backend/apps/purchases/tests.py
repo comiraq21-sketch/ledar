@@ -219,3 +219,122 @@ class PurchasesModuleTests(TestCase):
         # Cross-company isolation
         other_client = self._login("other@pur.test")
         self.assertEqual(other_client.get(f"/api/v1/purchases/invoices/{inv_id}/").status_code, 404)
+
+    def test_executive_purchase_invoice_extra_charges_due_date_last_prices_and_rbac(self):
+        owner_client = self._login("owner@pur.test")
+
+        # 1. Catalog exposes next_invoice_number, warehouses, cash_accounts, charge_accounts, capability flags
+        cat = owner_client.get(f"/api/v1/purchases/catalog/?branch_id={self.baghdad.id}")
+        self.assertEqual(cat.status_code, 200)
+        self.assertTrue(cat.data["next_invoice_number"].startswith("PINV-"))
+        self.assertGreaterEqual(len(cat.data["warehouses"]), 1)
+        self.assertGreaterEqual(len(cat.data["cash_accounts"]), 1)
+        self.assertGreaterEqual(len(cat.data["charge_accounts"]), 1)
+        self.assertTrue(cat.data["can_edit_price"])
+        self.assertTrue(cat.data["can_credit_purchase"])
+
+        # 2. CREDIT without due_date rejected with 400 DUE_DATE_REQUIRED
+        r_no_due = owner_client.post(
+            "/api/v1/purchases/invoices/",
+            {
+                "supplier_name": "شركة دجلة للتوريد",
+                "branch_id": str(self.baghdad.id),
+                "warehouse_id": str(self.wh_bgw.id),
+                "payment_mode": "CREDIT",
+                "paid_amount": "0",
+                "auto_post": True,
+                "lines": [{"product_id": str(self.tv.id), "quantity": "2", "unit_cost": "150000"}],
+            },
+            format="json",
+        )
+        self.assertEqual(r_no_due.status_code, 400)
+        self.assertEqual(r_no_due.data["code"], "DUE_DATE_REQUIRED")
+
+        # 3. Create & Post purchase invoice with extra charges, due date, partial payment & reference_key
+        charge_acc_id = cat.data["charge_accounts"][0]["id"]
+        cash_acc_id = cat.data["cash_accounts"][0]["id"]
+        ref_key = "PINV-IDEMP-001"
+        payload = {
+            "supplier_name": "شركة دجلة للتوريد",
+            "supplier_invoice_number": "SUP-8899",
+            "branch_id": str(self.baghdad.id),
+            "warehouse_id": str(self.wh_bgw.id),
+            "payment_mode": "PARTIAL",
+            "due_date": "2026-12-31",
+            "cash_account_id": cash_acc_id,
+            "paid_amount": "120000",
+            "extra_charges": [{"description": "شحن بري", "amount": "20000", "account_id": charge_acc_id}],
+            "notes": "ملاحظة مطبوعة",
+            "internal_notes": "ملاحظة داخلية لا تطبع",
+            "reference_key": ref_key,
+            "auto_post": True,
+            "lines": [{"product_id": str(self.tv.id), "quantity": "2", "unit_cost": "150000"}],
+        }
+        r_ok = owner_client.post("/api/v1/purchases/invoices/", payload, format="json")
+        self.assertEqual(r_ok.status_code, 201)
+        self.assertEqual(Decimal(r_ok.data["subtotal"]), Decimal("300000.00"))
+        self.assertEqual(Decimal(r_ok.data["extra_charges_total"]), Decimal("20000.00"))
+        self.assertEqual(Decimal(r_ok.data["total_amount"]), Decimal("320000.00"))
+        self.assertEqual(Decimal(r_ok.data["paid_amount"]), Decimal("120000.00"))
+        self.assertEqual(Decimal(r_ok.data["remaining_amount"]), Decimal("200000.00"))
+        self.assertEqual(r_ok.data["due_date"], "2026-12-31")
+        self.assertEqual(r_ok.data["payment_mode"], "PARTIAL")
+
+        # Balanced GL entry check
+        je = JournalEntry.objects.get(id=r_ok.data["journal_entry_id"])
+        je_lines = list(je.lines.all())
+        self.assertEqual(sum(l.debit_iqd for l in je_lines), Decimal("320000.00"))
+        self.assertEqual(sum(l.credit_iqd for l in je_lines), Decimal("320000.00"))
+
+        # 4. Duplicate reference_key returns existing invoice (no double post!)
+        r_dup = owner_client.post("/api/v1/purchases/invoices/", payload, format="json")
+        self.assertEqual(r_dup.status_code, 201)
+        self.assertEqual(r_dup.data["id"], r_ok.data["id"])
+
+        # 5. Supplier last prices endpoint returns 150,000 for TV
+        lp = owner_client.get("/api/v1/purchases/supplier-last-prices/?supplier_name=شركة دجلة للتوريد")
+        self.assertEqual(lp.status_code, 200)
+        self.assertEqual(Decimal(lp.data[str(self.tv.id)]["unit_cost"]), Decimal("150000.00"))
+
+        # 6. RBAC: custom user with purchases.manage ONLY (no purchases.edit, no purchases.payment) cannot discount or buy on credit
+        buyer = User.objects.create_user(email="buyer@pur.test", password=self.password, full_name="Restricted Buyer")
+        CompanyMembership.objects.create(
+            company=self.company,
+            user=buyer,
+            role=CompanyMembership.Role.EMPLOYEE,
+            branch_scope=CompanyMembership.BranchScope.SINGLE_BRANCH,
+            assigned_branch=self.baghdad,
+            custom_permissions=["module.purchases", "purchases.view", "purchases.manage"],
+        )
+        buyer_client = self._login("buyer@pur.test")
+        b_cat = buyer_client.get("/api/v1/purchases/catalog/")
+        self.assertFalse(b_cat.data["can_edit_price"])
+        self.assertFalse(b_cat.data["can_credit_purchase"])
+
+        # Blocked from applying discount without purchases.edit
+        r_disc_block = buyer_client.post(
+            "/api/v1/purchases/invoices/",
+            {
+                "supplier_name": "شركة دجلة للتوريد",
+                "payment_mode": "CASH",
+                "paid_amount": "135000",
+                "discount_amount": "5000",
+                "lines": [{"product_id": str(self.tv.id), "quantity": "1", "unit_cost": "140000"}],
+            },
+            format="json",
+        )
+        self.assertEqual(r_disc_block.status_code, 403)
+
+        # Blocked from credit purchase without purchases.payment
+        r_cred_block = buyer_client.post(
+            "/api/v1/purchases/invoices/",
+            {
+                "supplier_name": "شركة دجلة للتوريد",
+                "payment_mode": "CREDIT",
+                "due_date": "2026-12-31",
+                "paid_amount": "0",
+                "lines": [{"product_id": str(self.tv.id), "quantity": "1", "unit_cost": "150000"}],
+            },
+            format="json",
+        )
+        self.assertEqual(r_cred_block.status_code, 403)

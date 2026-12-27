@@ -689,9 +689,25 @@ export interface PurchaseCatalogProduct {
 }
 
 export interface PurchaseCatalogResponse {
+  next_invoice_number?: string;
   branch: { id: string; name: string };
   warehouse: { id: string; name: string; code: string };
+  warehouses?: Array<{ id: string; code: string; name: string; branch_id: string }>;
   latest_usd_rate: string;
+  latest_usd_rate_date?: string;
+  cash_accounts?: Array<{
+    id: string;
+    code: string;
+    name: string;
+    kind: string;
+    currency: 'IQD' | 'USD';
+    branch_id: string;
+    is_default: boolean;
+  }>;
+  charge_accounts?: Array<{ id: string; code: string; name: string; account_type: string }>;
+  can_edit_price?: boolean;
+  can_apply_discount?: boolean;
+  can_credit_purchase?: boolean;
   suppliers: string[];
   supplier_contacts?: Array<{
     id: string;
@@ -729,6 +745,7 @@ export interface PurchaseInvoiceSummary {
   invoice_number: string;
   supplier_invoice_number: string;
   invoice_date: string;
+  due_date?: string | null;
   branch_id: string;
   branch_name: string;
   warehouse_id: string;
@@ -736,13 +753,20 @@ export interface PurchaseInvoiceSummary {
   supplier_name: string;
   currency: 'IQD' | 'USD';
   exchange_rate: string;
+  payment_mode?: 'CASH' | 'CREDIT' | 'PARTIAL';
+  cash_account_id?: string | null;
+  cash_account_name?: string | null;
   subtotal: string;
   discount_amount: string;
+  extra_charges_total?: string;
+  extra_charges_json?: Array<{ description: string; amount: string; account_id?: string | null; account_name?: string | null }>;
   total_amount: string;
   paid_amount: string;
   remaining_amount: string;
   status: 'DRAFT' | 'POSTED' | 'PARTIALLY_RETURNED' | 'RETURNED' | 'CANCELLED';
   notes: string;
+  internal_notes?: string;
+  attachments_json?: Array<{ name: string; size?: number; type?: string; data_url?: string }>;
   journal_entry_id: string | null;
   journal_entry_number: string | null;
   inventory_document_number: string | null;

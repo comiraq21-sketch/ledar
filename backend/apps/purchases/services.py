@@ -51,17 +51,27 @@ def _resolve_branch_and_warehouse(
         if not branch or not branch.is_active:
             raise ValidationServiceError(code="INVALID_BRANCH", message="Assigned branch is inactive.")
     else:
+        allowed_branch_ids = set(membership.allowed_branches.values_list("id", flat=True))
         target_bid = branch_id or (fallback_branch.id if fallback_branch else None)
         branch = Branch.objects.for_company(company).filter(id=target_bid, is_active=True).first()
         if branch is None:
             raise ValidationServiceError(code="INVALID_BRANCH", message="Valid active branch is required.")
+        if allowed_branch_ids and branch.id not in allowed_branch_ids:
+            raise PermissionDeniedError(message="Not allowed to purchase for this branch.")
 
+    allowed_wh_ids = set(membership.allowed_warehouses.values_list("id", flat=True))
     if warehouse_id:
         wh = Warehouse.objects.for_company(company).filter(id=warehouse_id, branch=branch, is_active=True).first()
         if wh is None:
             raise PermissionDeniedError(message="Warehouse does not belong to the selected branch.")
+        if allowed_wh_ids and wh.id not in allowed_wh_ids:
+            raise PermissionDeniedError(message="Not allowed to purchase into this warehouse.")
     else:
         wh = WarehouseService.ensure_default_warehouse_for_branch(company=company, branch=branch)
+        if allowed_wh_ids and wh.id not in allowed_wh_ids:
+            fallback_wh = Warehouse.objects.for_company(company).filter(id__in=allowed_wh_ids, branch=branch, is_active=True).first()
+            if fallback_wh:
+                wh = fallback_wh
     return branch, wh
 
 
@@ -98,18 +108,42 @@ def _next_seq(*, model_cls, company: Company, field_name: str, prefix: str) -> s
 
 class PurchaseCatalogService:
     @staticmethod
+    def _preview_next_invoice_number(*, company: Company) -> str:
+        year = timezone.localdate().year
+        prefix = f"PINV-{year}-"
+        last = (
+            PurchaseInvoice.objects.for_company(company)
+            .filter(invoice_number__startswith=prefix)
+            .order_by("-invoice_number")
+            .first()
+        )
+        seq = 1
+        if last:
+            try:
+                seq = int(last.invoice_number.split("-")[-1]) + 1
+            except ValueError:
+                seq = PurchaseInvoice.objects.for_company(company).filter(invoice_number__startswith=prefix).count() + 1
+        return f"{prefix}{seq:04d}"
+
+    @staticmethod
     def get_catalog(
         *,
         company: Company,
         membership: CompanyMembership,
         active_branch=None,
+        branch_id=None,
+        warehouse_id=None,
         search: str | None = None,
     ) -> dict:
         if not membership_has_permission(membership, "purchases.view"):
             raise PermissionDeniedError(message="Not allowed to access purchases catalog.")
 
         branch, wh = _resolve_branch_and_warehouse(
-            company=company, membership=membership, fallback_branch=active_branch
+            company=company,
+            membership=membership,
+            branch_id=branch_id,
+            warehouse_id=warehouse_id,
+            fallback_branch=active_branch,
         )
         qs = Product.objects.for_company(company).filter(is_active=True).select_related("category", "base_unit")
         if search:
@@ -148,6 +182,8 @@ class PurchaseCatalogService:
         suppliers = sorted(set(inv_suppliers + pay_suppliers))
         from apps.contacts.models import Contact
         from apps.contacts.services import ContactLedgerService
+        from apps.treasury.services import CashBankService, TreasurySetupService
+
         supplier_contacts = []
         for c in Contact.objects.for_company(company).filter(contact_type=Contact.ContactType.SUPPLIER).order_by("name"):
             bal_iqd, _ = ContactLedgerService.get_contact_balance(company=company, membership=membership, contact=c)
@@ -166,10 +202,63 @@ class PurchaseCatalogService:
             )
         suppliers = sorted(set(suppliers))
 
+        # Warehouses allowed in selected branch
+        allowed_whs = list(
+            WarehouseService.allowed_warehouses_qs(company=company, membership=membership).filter(branch=branch)
+        )
+        if not any(w.id == wh.id for w in allowed_whs):
+            allowed_whs.insert(0, wh)
+
+        # Cash & Bank accounts allowed for payment card
+        TreasurySetupService.ensure_defaults(company=company)
+        cash_accounts = [
+            {
+                "id": str(ca.id),
+                "code": ca.code,
+                "name": ca.name,
+                "kind": ca.kind,
+                "currency": ca.currency,
+                "branch_id": str(ca.branch_id),
+                "is_default": ca.is_default,
+            }
+            for ca in CashBankService.allowed_accounts_qs(company=company, membership=membership).order_by(
+                "-is_default", "kind", "name"
+            )
+        ]
+
+        # Postable accounts for Extra Purchase Charges lines (Expenses, Inventory/Cost, Assets)
+        ChartOfAccountsService.ensure_default_chart(company=company)
+        charge_accounts = [
+            {"id": str(a.id), "code": a.code, "name": a.name, "account_type": a.account_type}
+            for a in Account.objects.for_company(company)
+            .filter(
+                is_postable=True,
+                is_active=True,
+                account_type__in=[Account.AccountType.EXPENSE, Account.AccountType.ASSET],
+            )
+            .order_by("code")
+        ]
+
+        is_admin_role = membership.role in (CompanyMembership.Role.OWNER, CompanyMembership.Role.MANAGER)
+        can_edit_price = is_admin_role or membership_has_permission(membership, "purchases.edit")
+        can_apply_discount = can_edit_price
+        can_credit_purchase = is_admin_role or membership_has_permission(membership, "purchases.payment")
+
         return {
+            "next_invoice_number": PurchaseCatalogService._preview_next_invoice_number(company=company),
             "branch": {"id": str(branch.id), "name": branch.name},
             "warehouse": {"id": str(wh.id), "name": wh.name, "code": wh.code},
+            "warehouses": [
+                {"id": str(w.id), "code": w.code, "name": w.name, "branch_id": str(w.branch_id)}
+                for w in allowed_whs
+            ],
             "latest_usd_rate": str(latest_rate.rate) if latest_rate else "1310.000000",
+            "latest_usd_rate_date": latest_rate.effective_date.isoformat() if latest_rate else timezone.localdate().isoformat(),
+            "cash_accounts": cash_accounts,
+            "charge_accounts": charge_accounts,
+            "can_edit_price": can_edit_price,
+            "can_apply_discount": can_apply_discount,
+            "can_credit_purchase": can_credit_purchase,
             "suppliers": suppliers,
             "supplier_contacts": supplier_contacts,
             "products": [
@@ -189,6 +278,38 @@ class PurchaseCatalogService:
             ],
         }
 
+    @staticmethod
+    def get_supplier_last_prices(*, company: Company, membership: CompanyMembership, supplier_name: str) -> dict:
+        if not membership_has_permission(membership, "purchases.view"):
+            raise PermissionDeniedError(message="Not allowed to access purchase prices.")
+        clean = (supplier_name or "").strip()
+        if not clean:
+            return {}
+        lines = (
+            PurchaseInvoiceLine.objects.for_company(company)
+            .filter(
+                invoice__supplier_name__iexact=clean,
+                invoice__status__in=[
+                    PurchaseInvoice.Status.POSTED,
+                    PurchaseInvoice.Status.PARTIALLY_RETURNED,
+                    PurchaseInvoice.Status.RETURNED,
+                ],
+            )
+            .select_related("invoice")
+            .order_by("-invoice__invoice_date", "-invoice__created_at")[:200]
+        )
+        out: dict[str, dict] = {}
+        for ln in lines:
+            pid = str(ln.product_id)
+            if pid not in out:
+                out[pid] = {
+                    "unit_cost": str(ln.unit_cost),
+                    "currency": ln.invoice.currency,
+                    "invoice_number": ln.invoice.invoice_number,
+                    "invoice_date": ln.invoice.invoice_date.isoformat(),
+                }
+        return out
+
 
 class PurchaseInvoiceService:
     @staticmethod
@@ -198,6 +319,7 @@ class PurchaseInvoiceService:
             .select_related(
                 "branch",
                 "warehouse",
+                "cash_account",
                 "journal_entry",
                 "inventory_document",
                 "created_by",
@@ -216,6 +338,7 @@ class PurchaseInvoiceService:
             "invoice_number": inv.invoice_number,
             "supplier_invoice_number": inv.supplier_invoice_number,
             "invoice_date": inv.invoice_date.isoformat(),
+            "due_date": inv.due_date.isoformat() if inv.due_date else None,
             "branch_id": str(inv.branch_id),
             "branch_name": inv.branch.name,
             "warehouse_id": str(inv.warehouse_id),
@@ -223,13 +346,20 @@ class PurchaseInvoiceService:
             "supplier_name": inv.supplier_name,
             "currency": inv.currency,
             "exchange_rate": str(inv.exchange_rate),
+            "payment_mode": inv.payment_mode,
+            "cash_account_id": str(inv.cash_account_id) if inv.cash_account_id else None,
+            "cash_account_name": inv.cash_account.name if inv.cash_account_id and inv.cash_account else None,
             "subtotal": str(inv.subtotal),
             "discount_amount": str(inv.discount_amount),
+            "extra_charges_total": str(inv.extra_charges_total),
+            "extra_charges_json": inv.extra_charges_json or [],
             "total_amount": str(inv.total_amount),
             "paid_amount": str(inv.paid_amount),
             "remaining_amount": str(inv.remaining_amount),
             "status": inv.status,
             "notes": inv.notes,
+            "internal_notes": inv.internal_notes,
+            "attachments_json": inv.attachments_json or [],
             "journal_entry_id": str(inv.journal_entry_id) if inv.journal_entry_id else None,
             "journal_entry_number": inv.journal_entry.entry_number if inv.journal_entry else None,
             "inventory_document_number": inv.inventory_document.document_number if inv.inventory_document else None,
@@ -382,7 +512,7 @@ class PurchaseInvoiceService:
                 "payment_date": p.payment_date.isoformat(),
                 "amount": str(p.amount),
                 "currency": p.currency,
-                "cash_account_name": "الصندوق الرئيسي",
+                "cash_account_name": inv.cash_account.name if inv.cash_account_id and inv.cash_account else "الصندوق الرئيسي",
                 "status": "POSTED",
                 "notes": p.notes or "",
                 "journal_entry_id": str(p.journal_entry_id) if p.journal_entry_id else None,
@@ -484,10 +614,16 @@ class PurchaseInvoiceService:
         supplier_invoice_number: str = "",
         currency: str = Currency.IQD,
         exchange_rate=None,
+        due_date: date | None = None,
+        payment_mode: str | None = None,
+        cash_account_id=None,
         discount_amount="0.00",
+        extra_charges: list[dict] | None = None,
         paid_amount="0.00",
         auto_post: bool = True,
         notes: str = "",
+        internal_notes: str = "",
+        attachments: list[dict] | None = None,
         reference_key: str = "",
         actor,
         active_branch=None,
@@ -495,6 +631,13 @@ class PurchaseInvoiceService:
     ) -> PurchaseInvoice:
         if not membership_has_permission(membership, "purchases.manage"):
             raise PermissionDeniedError(message="Not allowed to create purchase invoices.")
+
+        clean_ref = (reference_key or "").strip()
+        if clean_ref:
+            existing = PurchaseInvoice.objects.for_company(company).filter(reference_key=clean_ref).first()
+            if existing is not None:
+                return existing
+
         if not lines:
             raise ValidationServiceError(code="EMPTY_LINES", message="At least one product line is required.")
         clean_supplier = (supplier_name or "").strip()
@@ -521,8 +664,14 @@ class PurchaseInvoiceService:
         if inv_discount < ZERO or paid < ZERO:
             raise ValidationServiceError(code="NEGATIVE_AMOUNT", message="Discount and paid amounts cannot be negative.")
 
+        is_admin_role = membership.role in (CompanyMembership.Role.OWNER, CompanyMembership.Role.MANAGER)
+        can_edit_price = is_admin_role or membership_has_permission(membership, "purchases.edit")
+        can_credit_purchase = is_admin_role or membership_has_permission(membership, "purchases.payment")
+        last_costs_iqd = InventoryAnalyticsService.compute_last_purchase_costs(company=company) if not can_edit_price else {}
+
         prepared_lines = []
         subtotal = ZERO
+        total_line_discounts = ZERO
         for idx, raw in enumerate(lines, start=1):
             prod = Product.objects.for_company(company).filter(id=raw.get("product_id"), is_active=True).first()
             if prod is None:
@@ -534,6 +683,13 @@ class PurchaseInvoiceService:
             except ValueError as exc:
                 raise ValidationServiceError(code=str(exc), message=f"Invalid numeric value on line {idx}.") from exc
 
+            if not can_edit_price:
+                ref_cost_iqd = last_costs_iqd.get(prod.id, ZERO)
+                if ref_cost_iqd > ZERO:
+                    expected_cost = (ref_cost_iqd / rate).quantize(TWO_PLACES, rounding=ROUND_HALF_UP) if currency == Currency.USD else ref_cost_iqd.quantize(TWO_PLACES, rounding=ROUND_HALF_UP)
+                    if abs(unit_cost - expected_cost) > Decimal("0.05"):
+                        raise PermissionDeniedError(message="ليست لديك صلاحية تعديل سعر الشراء.")
+
             if l_disc < ZERO:
                 raise ValidationServiceError(code="NEGATIVE_DISCOUNT", message=f"Line discount cannot be negative on line {idx}.")
             gross = (qty * unit_cost).quantize(TWO_PLACES, rounding=ROUND_HALF_UP)
@@ -541,16 +697,80 @@ class PurchaseInvoiceService:
                 raise ValidationServiceError(code="DISCOUNT_EXCEEDS_LINE", message=f"Line discount exceeds line total on line {idx}.")
             l_total = (gross - l_disc).quantize(TWO_PLACES, rounding=ROUND_HALF_UP)
             subtotal += l_total
+            total_line_discounts += l_disc
             prepared_lines.append((idx, prod, qty, unit_cost, l_disc, l_total))
+
+        if (inv_discount > ZERO or total_line_discounts > ZERO) and not can_edit_price:
+            raise PermissionDeniedError(message="ليست لديك صلاحية تطبيق خصم على فاتورة المشتريات.")
 
         if inv_discount > subtotal:
             raise ValidationServiceError(code="DISCOUNT_EXCEEDS_SUBTOTAL", message="Invoice discount exceeds subtotal.")
-        total_amount = (subtotal - inv_discount).quantize(TWO_PLACES, rounding=ROUND_HALF_UP)
+
+        # Validate extra purchase charges (freight, customs, handling, etc.)
+        prepared_charges: list[dict] = []
+        extra_charges_total = ZERO
+        for ch in (extra_charges or []):
+            if not isinstance(ch, dict):
+                continue
+            raw_amt = ch.get("amount")
+            if raw_amt in (None, "", "0", "0.00"):
+                continue
+            try:
+                ch_amt = validate_positive_decimal(raw_amt).quantize(TWO_PLACES, rounding=ROUND_HALF_UP)
+            except ValueError as exc:
+                raise ValidationServiceError(code="INVALID_EXTRA_CHARGE", message="مبلغ المصروف الإضافي يجب أن يكون موجباً.") from exc
+            ch_acc_id = ch.get("account_id")
+            ch_acc_name = ""
+            if ch_acc_id:
+                acc_obj = Account.objects.for_company(company).filter(id=ch_acc_id, is_postable=True, is_active=True).first()
+                if acc_obj is None:
+                    raise ValidationServiceError(code="INVALID_CHARGE_ACCOUNT", message="حساب المصروف الإضافي غير صالح.")
+                ch_acc_id = str(acc_obj.id)
+                ch_acc_name = f"{acc_obj.code} — {acc_obj.name}"
+            else:
+                ch_acc_id = None
+            prepared_charges.append(
+                {
+                    "description": str(ch.get("description") or "مصاريف إضافية").strip()[:200],
+                    "amount": str(ch_amt),
+                    "account_id": ch_acc_id,
+                    "account_name": ch_acc_name,
+                }
+            )
+            extra_charges_total += ch_amt
+
+        net_goods_amount = (subtotal - inv_discount).quantize(TWO_PLACES, rounding=ROUND_HALF_UP)
+        total_amount = (net_goods_amount + extra_charges_total).quantize(TWO_PLACES, rounding=ROUND_HALF_UP)
         if total_amount <= ZERO:
             raise ValidationServiceError(code="INVALID_TOTAL", message="Invoice total must be greater than zero.")
         if paid > total_amount:
             raise ValidationServiceError(code="PAID_EXCEEDS_TOTAL", message="Paid amount cannot exceed invoice total.")
         remaining = (total_amount - paid).quantize(TWO_PLACES, rounding=ROUND_HALF_UP)
+
+        explicit_mode = (payment_mode or "").strip().upper()
+        if explicit_mode in ("CASH", "CREDIT", "PARTIAL"):
+            resolved_mode = explicit_mode
+        else:
+            resolved_mode = "CASH" if remaining == ZERO else ("CREDIT" if paid == ZERO else "PARTIAL")
+
+        if resolved_mode == "CASH":
+            due_date = None
+        elif explicit_mode in ("CREDIT", "PARTIAL") and auto_post and due_date is None:
+            raise ValidationServiceError(
+                code="DUE_DATE_REQUIRED",
+                message="تاريخ الاستحقاق مطلوب عند الشراء الآجل أو الدفع الجزئي.",
+            )
+
+        if remaining > ZERO and not can_credit_purchase:
+            raise PermissionDeniedError(message="ليست لديك صلاحية الشراء الآجل أو الدفع الجزئي.")
+
+        # Resolve cash/bank account if provided
+        cash_acc_obj = None
+        if cash_account_id and paid > ZERO:
+            from apps.treasury.services import CashBankService
+            cash_acc_obj = CashBankService.allowed_accounts_qs(company=company, membership=membership).filter(id=cash_account_id).first()
+            if cash_acc_obj is None:
+                raise PermissionDeniedError(message="الصندوق أو الحساب البنكي المختار غير مسموح به.")
 
         # Phase 06 fix: Enforce Supplier Credit Limit & Active status on credit purchases
         if remaining > ZERO:
@@ -582,6 +802,19 @@ class PurchaseInvoiceService:
                             ),
                         )
 
+        # Clean attachments (cap at 5 items)
+        clean_attachments = []
+        for att in (attachments or [])[:5]:
+            if isinstance(att, dict) and att.get("name"):
+                clean_attachments.append(
+                    {
+                        "name": str(att.get("name"))[:180],
+                        "type": str(att.get("type") or "")[:80],
+                        "size": int(att.get("size") or 0),
+                        "data_url": str(att.get("data_url") or "")[:400000],
+                    }
+                )
+
         inv_number = _next_seq(
             model_cls=PurchaseInvoice,
             company=company,
@@ -595,27 +828,34 @@ class PurchaseInvoiceService:
             invoice_number=inv_number,
             supplier_invoice_number=(supplier_invoice_number or "").strip(),
             invoice_date=invoice_date,
+            due_date=due_date,
             supplier_name=clean_supplier,
             currency=currency,
             exchange_rate=rate,
+            payment_mode=resolved_mode,
+            cash_account=cash_acc_obj,
             subtotal=subtotal,
             discount_amount=inv_discount,
+            extra_charges_total=extra_charges_total,
+            extra_charges_json=prepared_charges,
             total_amount=total_amount,
             paid_amount=paid,
             remaining_amount=remaining,
             status=PurchaseInvoice.Status.DRAFT,
             notes=(notes or "").strip(),
-            reference_key=(reference_key or "").strip(),
+            internal_notes=(internal_notes or "").strip(),
+            attachments_json=clean_attachments,
+            reference_key=clean_ref,
             created_by=actor,
         )
 
-        # Compute IQD landed cost per line (distributing invoice discount proportionally if any)
-        total_iqd_target = (total_amount * rate).quantize(TWO_PLACES, rounding=ROUND_HALF_UP)
+        # Compute IQD landed goods cost per line (distributing invoice discount proportionally if any)
+        goods_iqd_target = (net_goods_amount * rate).quantize(TWO_PLACES, rounding=ROUND_HALF_UP)
         accumulated_iqd = ZERO
         line_objs = []
         for i, (idx, prod, qty, unit_cost, l_disc, l_total) in enumerate(prepared_lines):
             if i == len(prepared_lines) - 1:
-                line_total_iqd = (total_iqd_target - accumulated_iqd).quantize(TWO_PLACES, rounding=ROUND_HALF_UP)
+                line_total_iqd = (goods_iqd_target - accumulated_iqd).quantize(TWO_PLACES, rounding=ROUND_HALF_UP)
             else:
                 share = (l_total / subtotal) if subtotal > ZERO else ZERO
                 net_line_curr = l_total - (inv_discount * share)
@@ -661,8 +901,14 @@ class PurchaseInvoiceService:
         company = inv.company
         ChartOfAccountsService.ensure_default_chart(company=company, actor=actor)
         inv_acc = Account.objects.for_company(company).get(system_code="INVENTORY")
-        cash_acc = Account.objects.for_company(company).get(system_code="CASH")
+        default_cash_acc = Account.objects.for_company(company).get(system_code="CASH")
+        cash_acc = (
+            inv.cash_account.gl_account
+            if inv.cash_account_id and inv.cash_account and inv.cash_account.gl_account_id
+            else default_cash_acc
+        )
         ap_acc = Account.objects.for_company(company).get(system_code="AP")
+        default_exp_acc = Account.objects.for_company(company).filter(system_code="EXPENSES").first() or inv_acc
 
         lines = list(inv.lines.select_related("product").all())
         if not lines:
@@ -707,18 +953,38 @@ class PurchaseInvoiceService:
             ]
         )
 
-        # 2. Create balanced Journal Entry: Debit Inventory, Credit Cash (paid), Credit AP (remaining)
+        # 2. Create balanced Journal Entry:
+        #    Debit Inventory (net goods), Debit Extra Charge accounts (if any),
+        #    Credit Cash/Bank (paid), Credit AP 2101 (remaining)
+        extra_total = inv.extra_charges_total or ZERO
+        goods_debit = (inv.total_amount - extra_total).quantize(TWO_PLACES, rounding=ROUND_HALF_UP)
         je_lines = [
             {
                 "account_id": str(inv_acc.id),
                 "party_type": JournalLine.PartyType.NONE,
                 "party_name": "",
                 "movement_type": JournalLine.MovementType.PURCHASE,
-                "debit": str(inv.total_amount),
+                "debit": str(goods_debit),
                 "credit": "0.00",
                 "description": f"إدخال مخزون فاتورة شراء {inv.invoice_number}",
             }
         ]
+        for ch in (inv.extra_charges_json or []):
+            ch_amt = to_decimal(ch.get("amount") or "0").quantize(TWO_PLACES, rounding=ROUND_HALF_UP)
+            if ch_amt <= ZERO:
+                continue
+            ch_acc_id = ch.get("account_id") or str(default_exp_acc.id)
+            je_lines.append(
+                {
+                    "account_id": str(ch_acc_id),
+                    "party_type": JournalLine.PartyType.NONE,
+                    "party_name": "",
+                    "movement_type": JournalLine.MovementType.PURCHASE,
+                    "debit": str(ch_amt),
+                    "credit": "0.00",
+                    "description": f"{ch.get('description') or 'مصاريف إضافية'} — {inv.invoice_number}",
+                }
+            )
         if inv.paid_amount > ZERO:
             je_lines.append(
                 {

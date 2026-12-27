@@ -1751,5 +1751,20 @@
     "cancelledAt": "Cancelled At",
     "reversalEntry": "Reversal Entry",
     "linkedReceiptsTitle": "Linked Receipt Vouchers"
+  },
+  "purchasesDetail": {
+    "chargeDescPlaceholder": "Charge description (freight, handling, customs...)",
+    "createAnother": "Another Purchase Invoice",
+    "currentStock": "Current Stock",
+    "draftSavedSuccess": "Purchase invoice draft {num} saved successfully.",
+    "lastSupplierPrice": "Last purchase",
+    "postedSuccess": "Purchase invoice {num} saved and posted successfully.",
+    "printPdfBtn": "Print / PDF",
+    "supplierAttachmentsDrop": "Drag supplier invoice image here or click to upload",
+    "supplierAttachmentsHint": "Supports PNG, JPG, PDF (up to 5 files)",
+    "supplierAttachmentsTitle": "Supplier Attachments",
+    "supplierBalance": "Supplier Balance",
+    "supplierRequired": "Please select a supplier first.",
+    "supplierSearchPlaceholder": "Search supplier by name or phone..."
   }
 }

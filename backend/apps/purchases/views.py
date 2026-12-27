@@ -31,7 +31,21 @@ class PurchaseCatalogView(APIView):
             company=request.tenant_company,
             membership=request.tenant_membership,
             active_branch=request.tenant_branch,
+            branch_id=request.query_params.get("branch_id"),
+            warehouse_id=request.query_params.get("warehouse_id"),
             search=request.query_params.get("search"),
+        )
+        return Response(data)
+
+
+class PurchaseSupplierLastPricesView(APIView):
+    permission_classes = [require_tenant_permission("purchases.view")]
+
+    def get(self, request):
+        data = PurchaseCatalogService.get_supplier_last_prices(
+            company=request.tenant_company,
+            membership=request.tenant_membership,
+            supplier_name=request.query_params.get("supplier_name", ""),
         )
         return Response(data)
 
@@ -56,10 +70,12 @@ class PurchaseInvoiceListCreateView(APIView):
 
     def post(self, request):
         body = request.data or {}
+        raw_due = body.get("due_date")
         inv = PurchaseInvoiceService.create_invoice(
             company=request.tenant_company,
             membership=request.tenant_membership,
             invoice_date=_parse_date(body.get("invoice_date")),
+            due_date=_parse_date(raw_due) if raw_due else None,
             supplier_name=body.get("supplier_name", ""),
             supplier_invoice_number=body.get("supplier_invoice_number", ""),
             lines=body.get("lines") or [],
@@ -67,10 +83,16 @@ class PurchaseInvoiceListCreateView(APIView):
             warehouse_id=body.get("warehouse_id"),
             currency=body.get("currency", Currency.IQD),
             exchange_rate=body.get("exchange_rate"),
+            payment_mode=body.get("payment_mode"),
+            cash_account_id=body.get("cash_account_id"),
             discount_amount=body.get("discount_amount", "0.00"),
+            extra_charges=body.get("extra_charges") or [],
             paid_amount=body.get("paid_amount", "0.00"),
             auto_post=bool(body.get("auto_post", True)),
             notes=body.get("notes", ""),
+            internal_notes=body.get("internal_notes", ""),
+            attachments=body.get("attachments") or [],
+            reference_key=body.get("reference_key", ""),
             actor=request.user,
             active_branch=request.tenant_branch,
             request=request,

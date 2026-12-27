@@ -1751,5 +1751,20 @@
     "cancelledAt": "تاريخ ووقت الإلغاء",
     "reversalEntry": "القيد العكسي",
     "linkedReceiptsTitle": "سندات القبض المرتبطة بالفاتورة"
+  },
+  "purchasesDetail": {
+    "chargeDescPlaceholder": "بيان المصروف (نقل، تحميل، جمرك...)",
+    "createAnother": "فاتورة مشتريات أخرى",
+    "currentStock": "المخزون الحالي",
+    "draftSavedSuccess": "تم حفظ مسودة فاتورة المشتريات رقم {num} بنجاح.",
+    "lastSupplierPrice": "آخر شراء",
+    "postedSuccess": "تم حفظ وترحيل فاتورة المشتريات رقم {num} بنجاح.",
+    "printPdfBtn": "طباعة / PDF",
+    "supplierAttachmentsDrop": "اسحب صورة فاتورة المورد هنا أو اضغط للرفع",
+    "supplierAttachmentsHint": "يدعم PNG، JPG، PDF (حتى 5 مرفقات)",
+    "supplierAttachmentsTitle": "مرفقات المورد",
+    "supplierBalance": "رصيد المورد",
+    "supplierRequired": "يرجى اختيار المورد أولاً.",
+    "supplierSearchPlaceholder": "ابحث باسم المورد أو رقم الهاتف..."
   }
 }

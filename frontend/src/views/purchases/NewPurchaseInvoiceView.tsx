@@ -1,20 +1,48 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { CheckCircle2, Minus, PackagePlus, Plus, Receipt, Save, ShoppingBag, Trash2, UserPlus } from 'lucide-react';
+import {
+  Barcode,
+  CheckCircle2,
+  Copy,
+  FileCheck2,
+  FileText,
+  Image as ImageIcon,
+  MessageCircle,
+  Minus,
+  Paperclip,
+  Plus,
+  Printer,
+  Receipt,
+  Save,
+  ShoppingBag,
+  Trash2,
+  Upload,
+  UserPlus,
+  X,
+} from 'lucide-react';
 import { ApiError, apiRequest } from '../../api/client';
-import type { PurchaseCatalogResponse, PurchaseInvoiceDetail } from '../../api/types';
+import type {
+  PurchaseCatalogProduct,
+  PurchaseCatalogResponse,
+  PurchaseInvoiceDetail,
+  PurchaseInvoiceSummary,
+} from '../../api/types';
 import { DateField } from '../../components/DateField';
 import { MoneyInput } from '../../components/MoneyInput';
-import { SearchCombobox } from '../../components/SearchCombobox';
 import { ProductThumbnail } from '../../components/ProductThumbnail';
+import { SearchCombobox } from '../../components/SearchCombobox';
 import { useAuth } from '../../context/AuthContext';
 import { useI18n } from '../../i18n/I18nContext';
-import { formatDecimalString } from '../accounting/formatters';
-import { QuickAddCustomerModal, QuickAddExpenseModal, QuickAddProductModal } from '../sales/SalesInvoiceQuickModals';
-
-interface NewPurchaseInvoiceViewProps {
-  onCreated: (invoice: PurchaseInvoiceDetail) => void;
-  onDirtyChange?: (dirty: boolean) => void;
-}
+import {
+  getStoredCompanyProfile,
+  getStoredPrintSettings,
+  renderSalesInvoiceDocument,
+} from '../../utils/printRenderer';
+import {
+  decimalToScaledBigInt,
+  formatDecimalString,
+  scaledBigIntToString,
+} from '../accounting/formatters';
+import { QuickAddCustomerModal } from '../sales/SalesInvoiceQuickModals';
 
 interface DraftPurchaseLine {
   key: string;
@@ -22,456 +50,1311 @@ interface DraftPurchaseLine {
   quantity: string;
   unit_cost: string;
   line_discount: string;
+  discount_mode: 'AMOUNT' | 'PERCENT';
 }
 
-function makeEmptyLine(idx: number): DraftPurchaseLine {
+interface ExtraChargeRow {
+  key: string;
+  description: string;
+  amount: string;
+  account_id: string;
+}
+
+interface AttachmentRow {
+  name: string;
+  type: string;
+  size: number;
+  data_url: string;
+}
+
+interface SupplierLastPriceInfo {
+  unit_cost: string;
+  currency: string;
+  invoice_number: string;
+  invoice_date: string;
+}
+
+interface NewPurchaseInvoiceViewProps {
+  onCreated: (invoice: PurchaseInvoiceDetail) => void;
+  onCancel?: () => void;
+  onDirtyChange?: (dirty: boolean) => void;
+}
+
+function makeEmptyLine(): DraftPurchaseLine {
   return {
-    key: `pl-${Date.now()}-${idx}-${Math.random().toString(36).slice(2, 6)}`,
+    key: `pl-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
     product_id: '',
     quantity: '1',
-    unit_cost: '',
+    unit_cost: '0',
     line_discount: '0',
+    discount_mode: 'AMOUNT',
   };
 }
 
-function parseNum(v: string): number {
-  const n = Number(v);
-  return Number.isFinite(n) && n >= 0 ? n : 0;
+function makeEmptyCharge(defaultAccountId = ''): ExtraChargeRow {
+  return {
+    key: `pchg-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+    description: '',
+    amount: '',
+    account_id: defaultAccountId,
+  };
+}
+
+function computeLineDiscountAmount(line: DraftPurchaseLine): bigint {
+  const qScaled = decimalToScaledBigInt(line.quantity);
+  const prScaled = decimalToScaledBigInt(line.unit_cost);
+  const gross = (qScaled * prScaled) / 100n;
+  if (gross <= 0n) return 0n;
+  if (line.discount_mode === 'PERCENT') {
+    const pctScaled = decimalToScaledBigInt(line.line_discount);
+    const amt = (gross * pctScaled) / 10000n;
+    return amt > gross ? gross : amt;
+  }
+  const fixed = decimalToScaledBigInt(line.line_discount);
+  return fixed > gross ? gross : fixed;
 }
 
 export const NewPurchaseInvoiceView: React.FC<NewPurchaseInvoiceViewProps> = ({
   onCreated,
+  onCancel,
   onDirtyChange,
 }) => {
   const { t } = useI18n();
   const { session, hasPermission } = useAuth();
+  const canManage = hasPermission('purchases.manage');
   const canAddSupplier = hasPermission('contacts.manage');
-  const canAddProduct = hasPermission('inventory.manage');
-  const canAddExpense = hasPermission('treasury.manage') || hasPermission('treasury.receipt');
-  const [quickModal, setQuickModal] = useState<'supplier' | 'product' | 'expense' | null>(null);
+  const isSingleBranch = session?.branch_scope === 'SINGLE_BRANCH';
+  const availableBranches = session?.available_branches ?? [];
+
+  const [quickSupplierOpen, setQuickSupplierOpen] = useState(false);
+  const [copyModalOpen, setCopyModalOpen] = useState(false);
+  const [prevInvoices, setPrevInvoices] = useState<PurchaseInvoiceSummary[]>([]);
+  const [pickerSearch, setPickerSearch] = useState('');
   const [quickToast, setQuickToast] = useState<string | null>(null);
-  const [recordedExpenses, setRecordedExpenses] = useState<Array<{ voucher_number: string; amount: string; currency: string; description: string }>>([]);
-  const onDirtyRef = useRef(onDirtyChange);
-  onDirtyRef.current = onDirtyChange;
+  const [dragActive, setDragActive] = useState(false);
 
   const [catalog, setCatalog] = useState<PurchaseCatalogResponse | null>(null);
-  const [loading, setLoading] = useState(true);
-  const [submitting, setSubmitting] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [selectedBranchId, setSelectedBranchId] = useState<string>(() => session?.active_branch?.id ?? '');
+  const [selectedWarehouseId, setSelectedWarehouseId] = useState<string>('');
+  const [lastPrices, setLastPrices] = useState<Record<string, SupplierLastPriceInfo>>({});
 
+  // Core Purchase Invoice State
   const [invoiceDate, setInvoiceDate] = useState(() => new Date().toISOString().slice(0, 10));
+  const [dueDate, setDueDate] = useState(() => {
+    const d = new Date();
+    d.setDate(d.getDate() + 30);
+    return d.toISOString().slice(0, 10);
+  });
   const [supplierName, setSupplierName] = useState('');
   const [supplierInvoiceNumber, setSupplierInvoiceNumber] = useState('');
   const [currency, setCurrency] = useState<'IQD' | 'USD'>('IQD');
-  const [exchangeRate, setExchangeRate] = useState('1310');
-  const [discountAmount, setDiscountAmount] = useState('0');
-  const [paidAmount, setPaidAmount] = useState('0');
+  const [exchangeRate, setExchangeRate] = useState('1');
+  const [paymentMode, setPaymentMode] = useState<'CASH' | 'CREDIT' | 'PARTIAL'>('CASH');
+  const [cashAccountId, setCashAccountId] = useState('');
+  const [discountInput, setDiscountInput] = useState('0');
+  const [discountMode, setDiscountMode] = useState<'AMOUNT' | 'PERCENT'>('AMOUNT');
+  const [paidInput, setPaidInput] = useState('0');
   const [notes, setNotes] = useState('');
-  const [lines, setLines] = useState<DraftPurchaseLine[]>(() => [makeEmptyLine(0)]);
+  const [internalNotes, setInternalNotes] = useState('');
+  const [lines, setLines] = useState<DraftPurchaseLine[]>(() => [makeEmptyLine()]);
+  const [barcodeInput, setBarcodeInput] = useState('');
 
-  const loadCatalog = useCallback(async () => {
-    setLoading(true);
-    try {
-      const res = await apiRequest<PurchaseCatalogResponse>('/api/v1/purchases/catalog/');
-      setCatalog(res);
-      setExchangeRate(String(Number(res.latest_usd_rate) || 1310));
-    } catch (err) {
-      setError(err instanceof ApiError ? err.message : t('common.error'));
-    } finally {
-      setLoading(false);
-    }
-  }, [t]);
+  // Extra Charges (ONLY via full-width '+ مصاريف إضافية' button below Totals & Payment)
+  const [extraChargesOpen, setExtraChargesOpen] = useState(false);
+  const [extraCharges, setExtraCharges] = useState<ExtraChargeRow[]>([]);
 
-  useEffect(() => {
-    void loadCatalog();
-  }, [loadCatalog, session?.active_branch?.id]);
+  // Supplier Invoice Attachments (Drag & Drop or Click with preview & delete)
+  const [attachments, setAttachments] = useState<AttachmentRow[]>([]);
 
-  // Dirty tracking
-  useEffect(() => {
-    const hasContent = Boolean(
-      supplierName.trim() ||
-        supplierInvoiceNumber.trim() ||
-        notes.trim() ||
-        lines.some((l) => Boolean(l.product_id))
-    );
-    onDirtyRef.current?.(hasContent);
-  }, [supplierName, supplierInvoiceNumber, notes, lines]);
+  // Submission & Auto-save state
+  const [submitting, setSubmitting] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [savedInvoice, setSavedInvoice] = useState<PurchaseInvoiceDetail | null>(null);
+  const [lastAutosavedAt, setLastAutosavedAt] = useState<string | null>(null);
+  const referenceKeyRef = useRef<string>(`PINV-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`);
+  const submitLockRef = useRef(false);
 
-  const suppliers = useMemo(() => catalog?.suppliers ?? [], [catalog]);
-  const products = useMemo(() => catalog?.products ?? [], [catalog]);
+  const autosaveKey = useMemo(
+    () => `ledar_npi_draft_${session?.active_company?.id ?? 'default'}`,
+    [session?.active_company?.id]
+  );
 
-  const productsById = useMemo(() => {
-    const m: Record<string, PurchaseCatalogResponse['products'][number]> = {};
-    for (const p of catalog?.products ?? []) m[p.id] = p;
-    return m;
-  }, [catalog]);
+  // RBAC flags mirrored from API catalog + session permissions
+  const canEditPrice = catalog?.can_edit_price ?? (hasPermission('purchases.edit') || session?.role === 'OWNER' || session?.role === 'MANAGER');
+  const canApplyDiscount = catalog?.can_apply_discount ?? canEditPrice;
+  const canCreditPurchase = catalog?.can_credit_purchase ?? (hasPermission('purchases.payment') || session?.role === 'OWNER' || session?.role === 'MANAGER');
 
-  const updateLine = (key: string, patch: Partial<DraftPurchaseLine>) => {
-    setLines((prev) => {
-      const updated = prev.map((l) => (l.key === key ? { ...l, ...patch } : l));
-      // Permanent Rule: automatically append a blank trailing row when the last row has a product
-      const last = updated[updated.length - 1];
-      if (last && last.product_id) {
-        return [...updated, makeEmptyLine(updated.length)];
+  const loadCatalog = useCallback(
+    async (branchOverride?: string, warehouseOverride?: string) => {
+      try {
+        const qs = new URLSearchParams();
+        if (branchOverride) qs.set('branch_id', branchOverride);
+        if (warehouseOverride) qs.set('warehouse_id', warehouseOverride);
+        const catRes = await apiRequest<PurchaseCatalogResponse>(
+          `/api/v1/purchases/catalog/${qs.toString() ? `?${qs.toString()}` : ''}`
+        );
+        setCatalog(catRes);
+        if (!branchOverride && !selectedBranchId) setSelectedBranchId(catRes.branch.id);
+        setSelectedWarehouseId(catRes.warehouse.id);
+        if (currency === 'USD' && (!exchangeRate || exchangeRate === '1')) {
+          setExchangeRate(catRes.latest_usd_rate || '1310');
+        }
+        return catRes;
+      } catch {
+        setCatalog(null);
+        return null;
       }
-      return updated;
+    },
+    [selectedBranchId, currency, exchangeRate]
+  );
+
+  useEffect(() => {
+    void loadCatalog(selectedBranchId || undefined, selectedWarehouseId || undefined);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [session?.active_company?.id, session?.active_branch?.id]);
+
+  // Auto-select matching cash/bank account when currency or catalog changes
+  const filteredCashAccounts = useMemo(() => {
+    const all = catalog?.cash_accounts ?? [];
+    const byCurr = all.filter((ca) => ca.currency === currency);
+    return byCurr.length > 0 ? byCurr : all;
+  }, [catalog?.cash_accounts, currency]);
+
+  useEffect(() => {
+    if (filteredCashAccounts.length === 0) return;
+    const stillValid = filteredCashAccounts.some((a) => a.id === cashAccountId);
+    if (!stillValid) {
+      const def =
+        filteredCashAccounts.find((a) => a.is_default && a.branch_id === (selectedBranchId || catalog?.branch.id)) ??
+        filteredCashAccounts[0];
+      if (def) setCashAccountId(def.id);
+    }
+  }, [filteredCashAccounts, cashAccountId, selectedBranchId, catalog?.branch.id]);
+
+  // Enforce CASH mode if user lacks credit purchase permission
+  useEffect(() => {
+    if (!canCreditPurchase && paymentMode !== 'CASH') {
+      setPaymentMode('CASH');
+    }
+  }, [canCreditPurchase, paymentMode]);
+
+  // Restore draft from localStorage on mount if present
+  useEffect(() => {
+    try {
+      const raw = localStorage.getItem(autosaveKey);
+      if (!raw) return;
+      const parsed = JSON.parse(raw);
+      if (parsed && Array.isArray(parsed.lines) && parsed.lines.some((l: DraftPurchaseLine) => l.product_id)) {
+        setSupplierName(parsed.supplierName || '');
+        setSupplierInvoiceNumber(parsed.supplierInvoiceNumber || '');
+        setInvoiceDate(parsed.invoiceDate || new Date().toISOString().slice(0, 10));
+        if (parsed.dueDate) setDueDate(parsed.dueDate);
+        if (parsed.currency === 'USD' || parsed.currency === 'IQD') setCurrency(parsed.currency);
+        if (parsed.exchangeRate) setExchangeRate(parsed.exchangeRate);
+        if (parsed.paymentMode) setPaymentMode(parsed.paymentMode);
+        if (parsed.discountInput !== undefined) setDiscountInput(parsed.discountInput);
+        if (parsed.discountMode) setDiscountMode(parsed.discountMode);
+        if (parsed.paidInput !== undefined) setPaidInput(parsed.paidInput);
+        if (parsed.notes !== undefined) setNotes(parsed.notes);
+        if (parsed.internalNotes !== undefined) setInternalNotes(parsed.internalNotes);
+        if (Array.isArray(parsed.extraCharges)) {
+          setExtraCharges(parsed.extraCharges);
+          if (parsed.extraCharges.length > 0) setExtraChargesOpen(true);
+        }
+        setLines(parsed.lines);
+        if (parsed.savedAt) setLastAutosavedAt(parsed.savedAt);
+      }
+    } catch {
+      // ignore corrupted draft
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [autosaveKey]);
+
+  // Unified Supplier search list (combining structured supplier contacts & historical supplier names)
+  const supplierOptions = useMemo(() => {
+    const map = new Map<string, { id: string; code: string; name: string; phone: string; balance_iqd: string }>();
+    for (const sc of catalog?.supplier_contacts ?? []) {
+      map.set(sc.name.trim().toLowerCase(), {
+        id: sc.id,
+        code: sc.code,
+        name: sc.name,
+        phone: sc.phone || '',
+        balance_iqd: sc.balance_iqd || '0',
+      });
+    }
+    for (const sName of catalog?.suppliers ?? []) {
+      const k = sName.trim().toLowerCase();
+      if (k && !map.has(k)) {
+        map.set(k, { id: `hist-${k}`, code: '', name: sName, phone: '', balance_iqd: '0' });
+      }
+    }
+    return Array.from(map.values());
+  }, [catalog?.supplier_contacts, catalog?.suppliers]);
+
+  const selectedSupplierObj = useMemo(() => {
+    const clean = supplierName.trim().toLowerCase();
+    if (!clean) return null;
+    return supplierOptions.find((s) => s.name.trim().toLowerCase() === clean) ?? null;
+  }, [supplierOptions, supplierName]);
+
+  // Fetch supplier's last purchase cost per product whenever supplier changes
+  useEffect(() => {
+    const clean = supplierName.trim();
+    if (!clean) {
+      setLastPrices({});
+      return;
+    }
+    let active = true;
+    apiRequest<Record<string, SupplierLastPriceInfo>>(
+      `/api/v1/purchases/supplier-last-prices/?supplier_name=${encodeURIComponent(clean)}`
+    )
+      .then((res) => {
+        if (active) setLastPrices(res || {});
+      })
+      .catch(() => {
+        if (active) setLastPrices({});
+      });
+    return () => {
+      active = false;
+    };
+  }, [supplierName]);
+
+  // Filled lines (trailing empty row excluded)
+  const filledLines = useMemo(() => lines.filter((l) => l.product_id !== ''), [lines]);
+  const isDirty = useMemo(
+    () =>
+      !savedInvoice &&
+      (supplierName.trim() !== '' ||
+        supplierInvoiceNumber.trim() !== '' ||
+        filledLines.length > 0 ||
+        extraCharges.some((c) => c.amount)),
+    [savedInvoice, supplierName, supplierInvoiceNumber, filledLines.length, extraCharges]
+  );
+
+  const onDirtyRef = useRef(onDirtyChange);
+  onDirtyRef.current = onDirtyChange;
+  useEffect(() => {
+    onDirtyRef.current?.(isDirty);
+    return () => onDirtyRef.current?.(false);
+  }, [isDirty]);
+
+  // Auto-save draft to localStorage
+  useEffect(() => {
+    if (!isDirty) return;
+    const timer = window.setTimeout(() => {
+      try {
+        const nowStr = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+        localStorage.setItem(
+          autosaveKey,
+          JSON.stringify({
+            supplierName,
+            supplierInvoiceNumber,
+            invoiceDate,
+            dueDate,
+            currency,
+            exchangeRate,
+            paymentMode,
+            discountInput,
+            discountMode,
+            paidInput,
+            notes,
+            internalNotes,
+            extraCharges,
+            lines,
+            savedAt: nowStr,
+          })
+        );
+        setLastAutosavedAt(nowStr);
+      } catch {
+        // ignore storage quota
+      }
+    }, 2000);
+    return () => window.clearTimeout(timer);
+  }, [
+    isDirty,
+    autosaveKey,
+    supplierName,
+    supplierInvoiceNumber,
+    invoiceDate,
+    dueDate,
+    currency,
+    exchangeRate,
+    paymentMode,
+    discountInput,
+    discountMode,
+    paidInput,
+    notes,
+    internalNotes,
+    extraCharges,
+    lines,
+  ]);
+
+  const products = catalog?.products ?? [];
+  const getProd = (pid: string) => products.find((p) => p.id === pid);
+
+  const ensureTrailingEmpty = (nextLines: DraftPurchaseLine[]): DraftPurchaseLine[] => {
+    if (nextLines.length === 0) return [makeEmptyLine()];
+    const last = nextLines[nextLines.length - 1];
+    if (last.product_id !== '') {
+      return [...nextLines, makeEmptyLine()];
+    }
+    return nextLines;
+  };
+
+  const getSuggestedCost = useCallback(
+    (prod: PurchaseCatalogProduct): string => {
+      const lp = lastPrices[prod.id];
+      if (lp && lp.currency === currency) {
+        return lp.unit_cost;
+      }
+      const baseIqd = Number(prod.last_purchase_cost_iqd || prod.average_cost_iqd || 0);
+      if (baseIqd <= 0) return '0';
+      if (currency === 'USD') {
+        const rate = Number(exchangeRate) || Number(catalog?.latest_usd_rate) || 1310;
+        return (baseIqd / rate).toFixed(2);
+      }
+      return String(baseIqd);
+    },
+    [lastPrices, currency, exchangeRate, catalog?.latest_usd_rate]
+  );
+
+  const selectProduct = (key: string, prod: PurchaseCatalogProduct) => {
+    const suggested = getSuggestedCost(prod);
+    setLines((prev) => {
+      const updated = prev.map((l) =>
+        l.key === key ? { ...l, product_id: prod.id, unit_cost: suggested } : l
+      );
+      return ensureTrailingEmpty(updated);
     });
   };
 
-  const handleSelectProduct = (key: string, productId: string) => {
-    const prod = productsById[productId];
-    if (!prod) {
-      updateLine(key, { product_id: '', unit_cost: '' });
-      return;
-    }
-    const rate = parseNum(exchangeRate) || 1310;
-    const baseIqd = parseNum(prod.last_purchase_cost_iqd);
-    const suggested =
-      currency === 'USD'
-        ? baseIqd > 0
-          ? (baseIqd / rate).toFixed(2)
-          : ''
-        : baseIqd > 0
-        ? String(baseIqd)
-        : '';
-    updateLine(key, { product_id: productId, unit_cost: suggested, quantity: '1' });
+  const clearProduct = (key: string) => {
+    setLines((prev) =>
+      prev.map((l) => (l.key === key ? { ...l, product_id: '', unit_cost: '0', line_discount: '0' } : l))
+    );
   };
 
   const removeLine = (key: string) => {
-    setLines((prev) => {
-      const next = prev.filter((l) => l.key !== key);
-      if (next.length === 0 || next[next.length - 1].product_id) {
-        return [...next, makeEmptyLine(next.length)];
-      }
-      return next;
+    setLines((prev) => ensureTrailingEmpty(prev.filter((l) => l.key !== key)));
+  };
+
+  const stepQty = (key: string, delta: number) => {
+    setLines((prev) =>
+      prev.map((l) => {
+        if (l.key !== key) return l;
+        const cur = Number(l.quantity || 0);
+        const next = Math.max(1, (Number.isFinite(cur) ? cur : 0) + delta);
+        return { ...l, quantity: String(next) };
+      })
+    );
+  };
+
+  // '+ إضافة منتج' button: focuses existing blank row if present, or appends a new blank row and focuses its search input
+  const handleAddProductLineClick = () => {
+    const existingEmpty = lines.find((l) => !l.product_id);
+    if (existingEmpty) {
+      const el =
+        document.getElementById(`npi-line-input-${existingEmpty.key}`) ??
+        document.getElementById(`npi-mob-line-input-${existingEmpty.key}`);
+      el?.focus();
+      el?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      return;
+    }
+    const fresh = makeEmptyLine();
+    setLines((prev) => [...prev, fresh]);
+    requestAnimationFrame(() => {
+      const el =
+        document.getElementById(`npi-line-input-${fresh.key}`) ??
+        document.getElementById(`npi-mob-line-input-${fresh.key}`);
+      el?.focus();
+      el?.scrollIntoView({ behavior: 'smooth', block: 'center' });
     });
   };
 
-  const stepQty = (line: DraftPurchaseLine, delta: number) => {
-    const cur = parseNum(line.quantity);
-    const next = Math.max(1, cur + delta);
-    updateLine(line.key, { quantity: String(next) });
-  };
-
-  const filledLines = useMemo(() => lines.filter((l) => Boolean(l.product_id)), [lines]);
-
-  const totals = useMemo(() => {
-    let subtotal = 0;
-    for (const l of filledLines) {
-      const gross = parseNum(l.quantity) * parseNum(l.unit_cost);
-      const disc = parseNum(l.line_discount);
-      subtotal += Math.max(0, gross - disc);
+  // Barcode scan handler: adds product or increments qty if already in lines
+  const handleBarcodeScan = (e: React.FormEvent) => {
+    e.preventDefault();
+    const q = barcodeInput.trim().toLowerCase();
+    if (!q) return;
+    const matched = products.find(
+      (p) => (p.barcode && p.barcode.toLowerCase() === q) || p.code.toLowerCase() === q
+    );
+    if (!matched) {
+      setError(t('salesDetail.barcodeNotFound', { code: barcodeInput.trim() }));
+      return;
     }
-    const invDisc = parseNum(discountAmount);
-    const total = Math.max(0, subtotal - invDisc);
-    const paid = parseNum(paidAmount);
-    const remaining = Math.max(0, total - paid);
-    return { subtotal, invDisc, total, paid, remaining };
-  }, [filledLines, discountAmount, paidAmount]);
-
-  const handleSubmit = async (autoPost: boolean) => {
     setError(null);
-    if (!supplierName.trim()) {
-      setError(t('purchases.invoices.supplier'));
-      return;
-    }
-    if (filledLines.length === 0) {
-      setError(t('common.noData'));
-      return;
-    }
-    setSubmitting(true);
-    try {
-      const created = await apiRequest<PurchaseInvoiceDetail>('/api/v1/purchases/invoices/', {
-        method: 'POST',
-        body: JSON.stringify({
-          invoice_date: invoiceDate,
-          supplier_name: supplierName.trim(),
-          supplier_invoice_number: supplierInvoiceNumber.trim(),
-          currency,
-          exchange_rate: currency === 'USD' ? exchangeRate : '1',
-          discount_amount: discountAmount || '0',
-          paid_amount: paidAmount || '0',
-          auto_post: autoPost,
-          notes: notes.trim(),
-          lines: filledLines.map((l) => ({
-            product_id: l.product_id,
-            quantity: l.quantity,
-            unit_cost: l.unit_cost,
-            line_discount: l.line_discount || '0',
-          })),
-        }),
-      });
-      onDirtyRef.current?.(false);
-      onCreated(created);
-    } catch (err) {
-      setError(err instanceof ApiError ? err.message : t('common.error'));
-    } finally {
-      setSubmitting(false);
-    }
+    setLines((prev) => {
+      const existsIdx = prev.findIndex((l) => l.product_id === matched.id);
+      if (existsIdx >= 0) {
+        return prev.map((l, i) =>
+          i === existsIdx ? { ...l, quantity: String((Number(l.quantity) || 0) + 1) } : l
+        );
+      }
+      const emptyIdx = prev.findIndex((l) => !l.product_id);
+      const suggested = getSuggestedCost(matched);
+      if (emptyIdx >= 0) {
+        const updated = prev.map((l, i) =>
+          i === emptyIdx ? { ...l, product_id: matched.id, quantity: '1', unit_cost: suggested } : l
+        );
+        return ensureTrailingEmpty(updated);
+      }
+      return ensureTrailingEmpty([
+        ...prev,
+        { ...makeEmptyLine(), product_id: matched.id, quantity: '1', unit_cost: suggested },
+      ]);
+    });
+    setBarcodeInput('');
   };
 
-  const supplierCreditError = useMemo(() => {
-    const clean = supplierName.trim().toLowerCase();
-    if (!clean || totals.remaining <= 0) return null;
-    const sc = (catalog?.supplier_contacts ?? []).find((c) => c.name.trim().toLowerCase() === clean);
-    if (!sc) return null;
-    if (!sc.is_active) return t('contacts.guards.supplierInactive');
-    if (sc.credit_limit_iqd !== null) {
-      const rateNum = currency === 'USD' ? parseNum(exchangeRate) || 1310 : 1;
-      const newCreditIqd = totals.remaining * rateNum;
-      const curBal = Number(sc.balance_iqd) || 0;
-      const limit = Number(sc.credit_limit_iqd);
-      if (curBal + newCreditIqd > limit) {
-        return t('contacts.guards.supplierCreditExceeded', {
-          limit: formatDecimalString(sc.credit_limit_iqd, true),
-          current: formatDecimalString(sc.balance_iqd, true),
-        });
+  // Live financial calculations (100% scaled BigInt, zero float drift)
+  const calc = useMemo(() => {
+    let grossScaled = 0n;
+    let lineDiscScaled = 0n;
+    let subScaled = 0n;
+
+    for (const l of filledLines) {
+      const qScaled = decimalToScaledBigInt(l.quantity);
+      const prScaled = decimalToScaledBigInt(l.unit_cost);
+      const g = (qScaled * prScaled) / 100n;
+      const d = canApplyDiscount ? computeLineDiscountAmount(l) : 0n;
+      const lt = g > d ? g - d : 0n;
+      grossScaled += g;
+      lineDiscScaled += d;
+      subScaled += lt;
+    }
+
+    let invDiscScaled = 0n;
+    if (canApplyDiscount) {
+      if (discountMode === 'PERCENT') {
+        const pctScaled = decimalToScaledBigInt(discountInput);
+        invDiscScaled = (subScaled * pctScaled) / 10000n;
+      } else {
+        invDiscScaled = decimalToScaledBigInt(discountInput);
+      }
+      if (invDiscScaled > subScaled) invDiscScaled = subScaled;
+    }
+
+    let extraScaled = 0n;
+    for (const ch of extraCharges) {
+      if (ch.amount.trim()) {
+        const a = decimalToScaledBigInt(ch.amount);
+        if (a > 0n) extraScaled += a;
       }
     }
-    return null;
-  }, [catalog, supplierName, totals.remaining, currency, exchangeRate, t]);
 
-  if (loading) return <div className="ref-card ref-card-pad">{t('common.loading')}</div>;
+    const netGoodsScaled = subScaled - invDiscScaled;
+    const totScaled = netGoodsScaled + extraScaled;
+    const pScaled =
+      paymentMode === 'CASH'
+        ? totScaled
+        : paymentMode === 'CREDIT'
+        ? 0n
+        : decimalToScaledBigInt(paidInput);
+    const remScaled = totScaled > pScaled ? totScaled - pScaled : 0n;
+
+    return {
+      grossStr: scaledBigIntToString(grossScaled),
+      lineDiscStr: scaledBigIntToString(lineDiscScaled),
+      subtotalStr: scaledBigIntToString(subScaled),
+      invDiscStr: scaledBigIntToString(invDiscScaled),
+      extraChargesStr: scaledBigIntToString(extraScaled),
+      totalStr: scaledBigIntToString(totScaled),
+      paidStr: scaledBigIntToString(pScaled),
+      remainingStr: scaledBigIntToString(remScaled),
+    };
+  }, [filledLines, canApplyDiscount, discountInput, discountMode, extraCharges, paymentMode, paidInput]);
+
+  const dueDateRequiredMissing = (paymentMode === 'CREDIT' || paymentMode === 'PARTIAL') && !dueDate;
+
+  // Print A4 Purchase Invoice helper (titled 'فاتورة مشتريات')
+  const printPurchaseDoc = useCallback(
+    (invObj: PurchaseInvoiceDetail | null) => {
+      const win = window.open('', '_blank', 'width=980,height=760');
+      if (!win) return;
+      const companyName = session?.active_company?.name ?? t('brand.name');
+      const company = getStoredCompanyProfile(companyName);
+      const invCfg = getStoredPrintSettings().invoice;
+      const isPosted = invObj?.status === 'POSTED';
+      const currLabel = (invObj?.currency || currency) === 'USD' ? '$' : t('common.iqdShort');
+
+      const docLines = invObj
+        ? invObj.lines.map((l) => ({
+            code: l.product_code,
+            name: l.product_name,
+            qty: formatDecimalString(l.quantity, true),
+            price: formatDecimalString(l.unit_cost || '0', true),
+            discount: formatDecimalString(l.line_discount || '0', true),
+            total: formatDecimalString(l.line_total || '0', true),
+          }))
+        : filledLines.map((l) => {
+            const p = getProd(l.product_id);
+            const qS = decimalToScaledBigInt(l.quantity);
+            const pS = decimalToScaledBigInt(l.unit_cost);
+            const dS = computeLineDiscountAmount(l);
+            return {
+              code: p?.code || '',
+              barcode: p?.barcode || null,
+              name: p?.name || '',
+              qty: formatDecimalString(l.quantity, true),
+              price: formatDecimalString(l.unit_cost, true),
+              discount: formatDecimalString(scaledBigIntToString(dS), true),
+              total: formatDecimalString(scaledBigIntToString((qS * pS) / 100n - dS), true),
+            };
+          });
+
+      const html = renderSalesInvoiceDocument(
+        {
+          invoice_number: invObj?.invoice_number || catalog?.next_invoice_number || t('salesQuick.draftInvoiceNumber'),
+          invoice_date: invObj?.invoice_date || invoiceDate,
+          status_label: isPosted ? t('purchases.invoices.statuses.POSTED') : t('purchases.invoices.statuses.DRAFT'),
+          customer_name: invObj?.supplier_name || supplierName.trim() || '—',
+          branch_name: invObj?.branch_name || catalog?.branch.name || session?.active_branch?.name || '',
+          warehouse_name: invObj?.warehouse_name || catalog?.warehouse.name || '',
+          payment_method: t(`sales.invoices.modes.${paymentMode}`),
+          currency: currLabel,
+          subtotal: formatDecimalString(invObj?.subtotal || calc.subtotalStr, true),
+          discount: formatDecimalString(invObj?.discount_amount || calc.invDiscStr, true),
+          extra_charges:
+            Number(invObj?.extra_charges_total || calc.extraChargesStr) > 0
+              ? formatDecimalString(invObj?.extra_charges_total || calc.extraChargesStr, true)
+              : undefined,
+          extra_charges_label: t('salesDetail.extraCharges'),
+          total: formatDecimalString(invObj?.total_amount || calc.totalStr, true),
+          paid: formatDecimalString(invObj?.paid_amount || calc.paidStr, true),
+          remaining: formatDecimalString(invObj?.remaining_amount || calc.remainingStr, true),
+          notes: invObj?.notes ?? notes.trim(),
+          lines: docLines,
+        },
+        { ...company, name: companyName },
+        invCfg,
+        {
+          invoiceTitle: t('purchases.print.invoiceTitle'),
+          invoiceNumber: t('purchases.invoices.number'),
+          date: t('purchases.invoices.date'),
+          cashier: t('printStudio.cashierLabel'),
+          paymentMethod: t('printStudio.paymentMethodLabel'),
+          status: t('printStudio.statusLabel'),
+          customer: t('purchases.invoices.supplier'),
+          branch: t('printStudio.branchLabel'),
+          currency: t('accounting.entry.currency'),
+          subtotal: t('purchases.invoices.subtotal'),
+          discount: t('purchases.invoices.discount'),
+          total: t('purchases.invoices.total'),
+          paid: t('purchases.invoices.paid'),
+          remaining: t('purchases.invoices.remaining'),
+          sellerSig: t('printStudio.sellerSig'),
+          receiverSig: t('printStudio.receiverSig'),
+          cols: {
+            code: t('reports.col.code'),
+            product: t('reports.col.productName'),
+            qty: t('reports.col.qtyTotal'),
+            price: t('purchases.invoices.unitCost'),
+            total: t('reports.col.total'),
+          },
+        },
+        { modeOverride: 'A4', autoPrint: true }
+      );
+      win.document.open();
+      win.document.write(html);
+      win.document.close();
+    },
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [session, t, filledLines, catalog, invoiceDate, supplierName, paymentMode, currency, calc, notes]
+  );
+
+  // Main Save / Post / Save & Print handler with double-submit guard
+  const handleSubmit = useCallback(
+    async (autoPost: boolean, printAfter = false) => {
+      if (submitLockRef.current || filledLines.length === 0) return;
+      if (!supplierName.trim()) {
+        setError(t('purchasesDetail.supplierRequired'));
+        return;
+      }
+      if (autoPost && dueDateRequiredMissing) {
+        setError(t('salesDetail.dueDateRequired'));
+        return;
+      }
+
+      submitLockRef.current = true;
+      setSubmitting(true);
+      setError(null);
+
+      try {
+        const cleanCharges = extraCharges
+          .filter((c) => c.amount.trim() && Number(c.amount) > 0)
+          .map((c) => ({
+            description: c.description.trim() || t('salesDetail.extraCharges'),
+            amount: c.amount.trim(),
+            account_id: c.account_id || null,
+          }));
+
+        const created = await apiRequest<PurchaseInvoiceDetail>('/api/v1/purchases/invoices/', {
+          method: 'POST',
+          body: {
+            invoice_date: invoiceDate,
+            due_date: paymentMode === 'CASH' ? null : dueDate || null,
+            branch_id: selectedBranchId || catalog?.branch.id,
+            warehouse_id: selectedWarehouseId || catalog?.warehouse.id,
+            supplier_name: supplierName.trim(),
+            supplier_invoice_number: supplierInvoiceNumber.trim(),
+            currency,
+            exchange_rate: currency === 'IQD' ? '1' : exchangeRate.trim() || '1310',
+            payment_mode: paymentMode,
+            cash_account_id: paymentMode === 'CREDIT' ? null : cashAccountId || null,
+            discount_amount: canApplyDiscount ? calc.invDiscStr : '0',
+            extra_charges: cleanCharges,
+            paid_amount: calc.paidStr,
+            auto_post: autoPost,
+            notes: notes.trim(),
+            internal_notes: internalNotes.trim(),
+            attachments,
+            reference_key: referenceKeyRef.current,
+            lines: filledLines.map((l) => ({
+              product_id: l.product_id,
+              quantity: l.quantity.trim() || '0',
+              unit_cost: l.unit_cost.trim() || '0',
+              line_discount: canApplyDiscount ? scaledBigIntToString(computeLineDiscountAmount(l)) : '0',
+            })),
+          },
+        });
+
+        try {
+          localStorage.removeItem(autosaveKey);
+        } catch {
+          // ignore
+        }
+        onDirtyRef.current?.(false);
+        setSavedInvoice(created);
+        setQuickToast(
+          autoPost
+            ? t('purchasesDetail.postedSuccess', { num: created.invoice_number })
+            : t('purchasesDetail.draftSavedSuccess', { num: created.invoice_number })
+        );
+        if (printAfter) {
+          printPurchaseDoc(created);
+        }
+      } catch (err) {
+        setError(err instanceof ApiError ? err.message : t('common.error'));
+      } finally {
+        setSubmitting(false);
+        submitLockRef.current = false;
+      }
+    },
+    [
+      filledLines,
+      supplierName,
+      dueDateRequiredMissing,
+      extraCharges,
+      invoiceDate,
+      paymentMode,
+      dueDate,
+      selectedBranchId,
+      catalog,
+      selectedWarehouseId,
+      supplierInvoiceNumber,
+      currency,
+      exchangeRate,
+      cashAccountId,
+      canApplyDiscount,
+      calc,
+      notes,
+      internalNotes,
+      attachments,
+      autosaveKey,
+      t,
+      printPurchaseDoc,
+    ]
+  );
+
+  // Keyboard shortcuts: Ctrl+S (Post), Ctrl+P (Save & Print), Ctrl+D (Save Draft)
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (!(e.ctrlKey || e.metaKey) || savedInvoice) return;
+      const k = e.key.toLowerCase();
+      if (k === 's') {
+        e.preventDefault();
+        void handleSubmit(true, false);
+      } else if (k === 'p') {
+        e.preventDefault();
+        void handleSubmit(true, true);
+      } else if (k === 'd') {
+        e.preventDefault();
+        void handleSubmit(false, false);
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [handleSubmit, savedInvoice]);
+
+  // Open Copy Previous Invoice picker
+  const openCopyPicker = async () => {
+    setPickerSearch('');
+    setCopyModalOpen(true);
+    try {
+      const res = await apiRequest<{ invoices: PurchaseInvoiceSummary[] }>('/api/v1/purchases/invoices/');
+      setPrevInvoices((res.invoices ?? []).slice(0, 40));
+    } catch {
+      setPrevInvoices([]);
+    }
+  };
+
+  const applyCopiedInvoice = async (inv: PurchaseInvoiceSummary) => {
+    try {
+      const detail = await apiRequest<PurchaseInvoiceDetail>(`/api/v1/purchases/invoices/${inv.id}/`);
+      setSupplierName(detail.supplier_name);
+      setCurrency(detail.currency);
+      setExchangeRate(detail.currency === 'USD' ? detail.exchange_rate : '1');
+      setDiscountMode('AMOUNT');
+      setDiscountInput(detail.discount_amount || '0');
+      setNotes(detail.notes || '');
+      if (Array.isArray(detail.extra_charges_json) && detail.extra_charges_json.length > 0) {
+        setExtraCharges(
+          detail.extra_charges_json.map((ch, idx) => ({
+            key: `cp-ch-${Date.now()}-${idx}`,
+            description: ch.description || '',
+            amount: ch.amount || '',
+            account_id: ch.account_id || '',
+          }))
+        );
+        setExtraChargesOpen(true);
+      }
+      const copiedLines: DraftPurchaseLine[] = detail.lines.map((dl) => ({
+        key: `${Date.now()}-${dl.id}`,
+        product_id: dl.product_id,
+        quantity: dl.quantity,
+        unit_cost: dl.unit_cost || '0',
+        line_discount: dl.line_discount || '0',
+        discount_mode: 'AMOUNT',
+      }));
+      setLines(ensureTrailingEmpty(copiedLines));
+      setCopyModalOpen(false);
+      setQuickToast(t('salesDetail.invoiceCopiedToast', { num: detail.invoice_number }));
+    } catch {
+      // ignore
+    }
+  };
+
+  // Drag & Drop or Click Supplier Attachments
+  const ingestFiles = (fileList: FileList | File[]) => {
+    const files = Array.from(fileList);
+    for (const file of files.slice(0, 5 - attachments.length)) {
+      if (file.size > 380 * 1024) {
+        setError(t('salesDetail.attachmentTooLarge'));
+        continue;
+      }
+      const reader = new FileReader();
+      reader.onload = () => {
+        setAttachments((prev) => [
+          ...prev.slice(0, 4),
+          {
+            name: file.name,
+            type: file.type,
+            size: file.size,
+            data_url: typeof reader.result === 'string' ? reader.result : '',
+          },
+        ]);
+      };
+      reader.readAsDataURL(file);
+    }
+  };
+
+  const handleFileAttach = (e: React.ChangeEvent<HTMLInputElement>) => {
+    if (e.target.files) ingestFiles(e.target.files);
+    e.target.value = '';
+  };
+
+  const handleWhatsAppShare = (inv: PurchaseInvoiceDetail) => {
+    const phone = (selectedSupplierObj?.phone || '').replace(/[^\d]/g, '');
+    const companyName = session?.active_company?.name ?? 'LEDAR';
+    const currLabel = inv.currency === 'USD' ? '$' : t('common.iqdShort');
+    const msg = [
+      `*${companyName}*`,
+      `${t('purchases.print.invoiceTitle')}: ${inv.invoice_number}`,
+      `${t('purchases.invoices.date')}: ${inv.invoice_date}`,
+      `${t('purchases.invoices.supplier')}: ${inv.supplier_name}`,
+      `${t('purchases.invoices.total')}: ${formatDecimalString(inv.total_amount, true)} ${currLabel}`,
+      `${t('purchases.invoices.paid')}: ${formatDecimalString(inv.paid_amount, true)} ${currLabel}`,
+      `${t('purchases.invoices.remaining')}: ${formatDecimalString(inv.remaining_amount, true)} ${currLabel}`,
+    ].join('\n');
+    const url = phone
+      ? `https://wa.me/${phone}?text=${encodeURIComponent(msg)}`
+      : `https://wa.me/?text=${encodeURIComponent(msg)}`;
+    window.open(url, '_blank', 'noopener,noreferrer');
+  };
+
+  const resetForNewInvoice = () => {
+    setSavedInvoice(null);
+    setSupplierName('');
+    setSupplierInvoiceNumber('');
+    setLines([makeEmptyLine()]);
+    setDiscountInput('0');
+    setDiscountMode('AMOUNT');
+    setPaidInput('0');
+    setPaymentMode('CASH');
+    setNotes('');
+    setInternalNotes('');
+    setExtraCharges([]);
+    setExtraChargesOpen(false);
+    setAttachments([]);
+    setError(null);
+    setQuickToast(null);
+    referenceKeyRef.current = `PINV-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+    void loadCatalog(selectedBranchId || undefined, selectedWarehouseId || undefined);
+  };
+
+  if (!canManage) {
+    return <div className="ref-card ref-card-pad alert alert-error">{t('common.accessDenied')}</div>;
+  }
+
+  const displayInvoiceNum = savedInvoice?.invoice_number || catalog?.next_invoice_number || 'PINV-2026-NEW';
+  const statusIsPosted = savedInvoice?.status === 'POSTED';
 
   return (
-    <div className="sales-pro-view" data-testid="new-purchase-invoice-view">
-      <div className="sales-pro-hero">
-        <div className="sales-pro-hero-start">
-          <span className="sales-pro-icon-box" style={{ backgroundColor: '#d97706' }}>
-            <ShoppingBag size={20} />
+    <div className="nsi-page" data-testid="new-purchase-invoice-view">
+      {/* 1) Top Executive Header Bar */}
+      <div className="nsi-header-bar">
+        <div className="nsi-header-start">
+          <span className="nsi-header-icon">
+            <ShoppingBag size={22} />
           </span>
           <div>
-            <h1 className="ref-page-title">{t('purchases.invoices.newInvoice')}</h1>
-            <p className="card-subtitle">
-              {catalog?.branch.name} — {catalog?.warehouse.name}
-            </p>
+            <div className="nsi-header-title-row">
+              <h1 className="nsi-header-title">{t('purchases.invoices.newInvoice')}</h1>
+              <span className="nsi-inv-num-badge" dir="ltr" data-testid="npi-next-number">
+                {displayInvoiceNum}
+              </span>
+              <span
+                className={`nsi-status-badge ${statusIsPosted ? 'posted' : 'draft'}`}
+                data-testid="npi-status-badge"
+              >
+                {statusIsPosted ? <CheckCircle2 size={13} /> : <FileText size={13} />}
+                <span>{statusIsPosted ? t('purchases.invoices.statuses.POSTED') : t('purchases.invoices.statuses.DRAFT')}</span>
+              </span>
+            </div>
+            <div style={{ fontSize: 12, color: '#cbd5e1', marginTop: 4, display: 'flex', gap: 12, flexWrap: 'wrap' }}>
+              <span>{catalog ? `${catalog.branch.name} — ${catalog.warehouse.name}` : ''}</span>
+              {lastAutosavedAt && !savedInvoice && (
+                <span data-testid="npi-autosave-indicator">
+                  • {t('salesDetail.autosavedAt', { time: lastAutosavedAt })}
+                </span>
+              )}
+            </div>
           </div>
         </div>
-        <div className="ref-toolbar">
-          {canAddSupplier && (
-            <button
-              type="button"
-              className="adv-search-btn"
-              onClick={() => setQuickModal('supplier')}
-              data-testid="quick-add-supplier-btn"
-            >
-              <UserPlus size={15} />
-              <span>{t('salesQuick.addSupplierBtn')}</span>
-            </button>
-          )}
-          {canAddProduct && (
-            <button
-              type="button"
-              className="adv-search-btn"
-              onClick={() => setQuickModal('product')}
-              data-testid="purchase-quick-add-product-btn"
-            >
-              <PackagePlus size={15} />
-              <span>{t('salesQuick.addProductBtn')}</span>
-            </button>
-          )}
-          {canAddExpense && (
-            <button
-              type="button"
-              className="adv-search-btn"
-              onClick={() => setQuickModal('expense')}
-              data-testid="purchase-quick-add-expense-btn"
-            >
-              <Receipt size={15} />
-              <span>{t('salesQuick.addExpenseBtn')}</span>
-            </button>
-          )}
+
+        <div className="nsi-header-actions">
           <button
             type="button"
-            className="btn-ref-outline"
-            disabled={submitting || filledLines.length === 0}
-            onClick={() => void handleSubmit(false)}
+            className="nsi-ghost-btn"
+            disabled={Boolean(savedInvoice)}
+            onClick={() => void openCopyPicker()}
+            data-testid="npi-copy-invoice-btn"
           >
-            <Save size={15} />
-            <span>{t('purchases.invoices.saveDraft')}</span>
-          </button>
-          <button
-            type="button"
-            className="btn-ref-teal"
-            disabled={submitting || Boolean(supplierCreditError) || filledLines.length === 0}
-            onClick={() => void handleSubmit(true)}
-            data-testid="post-purchase-invoice-btn"
-          >
-            <CheckCircle2 size={15} />
-            <span>{t('purchases.invoices.saveAndPost')}</span>
+            <Copy size={15} />
+            <span>{t('salesDetail.copyInvoiceBtn')}</span>
           </button>
         </div>
       </div>
 
-      {error && <div className="alert alert-error" style={{ marginBottom: 14 }}>{error}</div>}
-      {quickToast && <div className="alert alert-success" style={{ marginBottom: 14 }}>{quickToast}</div>}
-      {recordedExpenses.length > 0 && (
-        <div className="alert alert-gold" style={{ marginBottom: 14, fontSize: 13 }}>
-          <strong>{t('salesQuick.recordedExpenses')}:</strong>{' '}
-          {recordedExpenses.map((ex) => `${ex.voucher_number} (${formatDecimalString(ex.amount, true)} ${ex.currency})`).join(' · ')}
-        </div>
-      )}
-      {supplierCreditError && (
-        <div className="alert alert-error" style={{ marginBottom: 14 }} data-testid="purchase-credit-guard-error">
-          {supplierCreditError}
+      {/* Alerts & Post-Save Action Banner */}
+      {error && <div className="alert alert-error" data-testid="npi-error-alert">{error}</div>}
+      {quickToast && <div className="alert alert-success" data-testid="npi-toast">{quickToast}</div>}
+
+      {savedInvoice && (
+        <div
+          className="nsi-card"
+          style={{ borderColor: '#10b981', background: '#f0fdf4' }}
+          data-testid="npi-post-save-banner"
+        >
+          <div className="nsi-card-body" style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12, flexWrap: 'wrap' }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+              <CheckCircle2 size={22} color="#059669" />
+              <div>
+                <strong style={{ color: '#065f46', fontSize: 15 }}>
+                  {savedInvoice.invoice_number} — {formatDecimalString(savedInvoice.total_amount, true)} {savedInvoice.currency}
+                </strong>
+                <div style={{ fontSize: 12.5, color: '#047857' }}>
+                  {savedInvoice.journal_entry_number ? `${t('accounting.entry.title')}: ${savedInvoice.journal_entry_number}` : t('purchases.invoices.statuses.DRAFT')}
+                </div>
+              </div>
+            </div>
+            <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+              <button type="button" className="btn-ref-teal" onClick={() => printPurchaseDoc(savedInvoice)} data-testid="npi-pdf-btn">
+                <Printer size={15} />
+                <span>{t('purchasesDetail.printPdfBtn')}</span>
+              </button>
+              <button
+                type="button"
+                className="btn-ref-outline"
+                style={{ borderColor: '#16a34a', color: '#15803d' }}
+                onClick={() => handleWhatsAppShare(savedInvoice)}
+                data-testid="npi-whatsapp-btn"
+              >
+                <MessageCircle size={15} />
+                <span>{t('salesDetail.whatsappShare')}</span>
+              </button>
+              <button type="button" className="btn-ref-outline" onClick={() => onCreated(savedInvoice)}>
+                <FileText size={15} />
+                <span>{t('salesDetail.openInvoiceDetail')}</span>
+              </button>
+              <button type="button" className="btn btn-secondary" onClick={resetForNewInvoice}>
+                <Plus size={15} />
+                <span>{t('purchasesDetail.createAnother')}</span>
+              </button>
+            </div>
+          </div>
         </div>
       )}
 
-      {/* Header Fields Card */}
-      <div className="ref-card ref-card-pad" style={{ marginBottom: 18 }}>
-        <div className="form-grid" style={{ gridTemplateColumns: '2fr 1.2fr 1fr 1fr 1fr' }}>
-          <div className="field">
-            <label>{t('purchases.invoices.supplier')} *</label>
-            <SearchCombobox<string>
-              items={suppliers}
-              selectedText={supplierName}
-              onSelect={(val) => setSupplierName(val)}
-              onFreeTextChange={(txt) => setSupplierName(txt)}
-              onClear={() => setSupplierName('')}
-              filterFn={(item, q) => item.toLowerCase().includes(q)}
-              getKey={(item) => item}
-              renderOption={(item) => <div className="scb-opt-title">{item}</div>}
-              placeholder={t('purchases.search.supplierPlaceholder')}
-              emptyText={t('sales.search.noResults')}
-              testId="purchase-supplier-search"
-            />
+      {/* 2) Purchase Invoice Info Card */}
+      <div className="nsi-card">
+        <div className="nsi-card-header">
+          <h2 className="nsi-card-title">
+            <FileCheck2 size={16} color="#0d9488" />
+            <span>{t('salesDetail.invoiceInfoTitle')}</span>
+          </h2>
+          <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
+            {currency === 'USD' && (
+              <span className="pill-badge pill-amber" dir="ltr">
+                1 USD = {formatDecimalString(exchangeRate, true)} IQD ({catalog?.latest_usd_rate_date ?? invoiceDate})
+              </span>
+            )}
           </div>
-          <div className="field">
-            <label>{t('purchases.invoices.supplierInvoiceNumber')}</label>
-            <input
-              className="input"
-              value={supplierInvoiceNumber}
-              onChange={(e) => setSupplierInvoiceNumber(e.target.value)}
-              placeholder="SUP-..."
-              dir="ltr"
-            />
-          </div>
-          <div className="field">
-            <label>{t('purchases.invoices.date')}</label>
-            <DateField value={invoiceDate} onChange={setInvoiceDate} testId="purchase-invoice-date" />
-          </div>
-          <div className="field">
-            <label>{t('accounting.entry.currency')}</label>
-            <select
-              className="select"
-              value={currency}
-              onChange={(e) => setCurrency(e.target.value as 'IQD' | 'USD')}
-            >
-              <option value="IQD">{t('purchases.common.iqd')}</option>
-              <option value="USD">{t('purchases.common.usd')}</option>
-            </select>
-          </div>
-          {currency === 'USD' ? (
-            <div className="field">
-              <label>{t('accounting.entry.exchangeRate')}</label>
-              <MoneyInput
-                className="input"
-                currency="IQD"
-                value={exchangeRate}
-                onValueChange={setExchangeRate}
+        </div>
+
+        <div className="nsi-card-body">
+          <div className="nsi-info-grid">
+            {/* Supplier Instant Search (Name or Phone) + Quick Add Supplier + Live Balance */}
+            <div className="nsi-field nsi-span-2">
+              <div className="nsi-label-row">
+                <label className="nsi-label">{t('purchases.invoices.supplier')} *</label>
+                {canAddSupplier && (
+                  <button
+                    type="button"
+                    className="nsi-inline-btn"
+                    disabled={Boolean(savedInvoice)}
+                    onClick={() => setQuickSupplierOpen(true)}
+                    data-testid="quick-add-supplier-btn"
+                  >
+                    <UserPlus size={12} />
+                    <span>{t('salesQuick.addSupplierBtn')}</span>
+                  </button>
+                )}
+              </div>
+              <SearchCombobox
+                items={supplierOptions}
+                selectedText={supplierName}
+                onSelect={(s) => setSupplierName(s.name)}
+                onFreeTextChange={(txt) => setSupplierName(txt)}
+                onClear={() => setSupplierName('')}
+                filterFn={(s, q) =>
+                  s.name.toLowerCase().includes(q) ||
+                  (s.phone || '').toLowerCase().includes(q) ||
+                  (s.code || '').toLowerCase().includes(q)
+                }
+                getKey={(s) => s.id}
+                renderOption={(s) => (
+                  <div>
+                    <div className="combo-row-main">
+                      <span>{s.name}</span>
+                      <span dir="ltr" style={{ fontSize: 12, color: Number(s.balance_iqd) > 0 ? '#dc2626' : '#059669' }}>
+                        {formatDecimalString(s.balance_iqd, true)} {t('common.iqdShort')}
+                      </span>
+                    </div>
+                    <div className="combo-row-sub">
+                      {s.code && <span dir="ltr">{s.code}</span>}
+                      {s.phone && <span dir="ltr">{s.phone}</span>}
+                    </div>
+                  </div>
+                )}
+                placeholder={t('purchasesDetail.supplierSearchPlaceholder')}
+                emptyText={t('sales.search.noResults')}
+                disabled={Boolean(savedInvoice)}
+                testId="purchase-supplier-search"
               />
+
+              {/* Supplier Current Balance Display (NO credit limit bar!) */}
+              {selectedSupplierObj && (
+                <div className="nsi-customer-meta" data-testid="npi-supplier-balance-box">
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 10, flexWrap: 'wrap', fontSize: 12.5 }}>
+                    <span>
+                      {t('purchasesDetail.supplierBalance')}:{' '}
+                      <strong dir="ltr" style={{ color: Number(selectedSupplierObj.balance_iqd) > 0 ? '#dc2626' : '#059669' }}>
+                        {formatDecimalString(selectedSupplierObj.balance_iqd, true)} {t('common.iqdShort')}
+                      </strong>
+                    </span>
+                    {selectedSupplierObj.phone && (
+                      <span dir="ltr" style={{ color: '#475569' }}>{selectedSupplierObj.phone}</span>
+                    )}
+                  </div>
+                </div>
+              )}
             </div>
-          ) : (
-            <div className="field">
-              <label>{t('accounting.entry.description')}</label>
+
+            {/* Branch */}
+            <div className="nsi-field">
+              <label className="nsi-label">{t('purchases.invoices.branch')}</label>
+              <select
+                className="select"
+                value={selectedBranchId || catalog?.branch.id || ''}
+                disabled={isSingleBranch || availableBranches.length <= 1 || Boolean(savedInvoice)}
+                onChange={(e) => {
+                  const nextB = e.target.value;
+                  setSelectedBranchId(nextB);
+                  void loadCatalog(nextB, undefined);
+                }}
+                data-testid="npi-branch-select"
+              >
+                {availableBranches.map((b) => (
+                  <option key={b.id} value={b.id}>
+                    {b.name}
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            {/* Warehouse */}
+            <div className="nsi-field">
+              <label className="nsi-label">{t('inventory.movements.warehouse')}</label>
+              <select
+                className="select"
+                value={selectedWarehouseId || catalog?.warehouse.id || ''}
+                disabled={Boolean(savedInvoice)}
+                onChange={(e) => {
+                  const nextW = e.target.value;
+                  setSelectedWarehouseId(nextW);
+                  void loadCatalog(selectedBranchId || catalog?.branch.id, nextW);
+                }}
+                data-testid="npi-warehouse-select"
+              >
+                {(catalog?.warehouses ?? (catalog?.warehouse ? [catalog.warehouse] : [])).map((w) => (
+                  <option key={w.id} value={w.id}>
+                    {w.name}
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            {/* Supplier Invoice Number */}
+            <div className="nsi-field">
+              <label className="nsi-label">{t('purchases.invoices.supplierInvoiceNumber')}</label>
               <input
                 className="input"
-                value={notes}
-                onChange={(e) => setNotes(e.target.value)}
+                dir="ltr"
+                value={supplierInvoiceNumber}
+                disabled={Boolean(savedInvoice)}
+                onChange={(e) => setSupplierInvoiceNumber(e.target.value)}
+                placeholder="SUP-2026-..."
+                data-testid="npi-supplier-inv-num"
               />
             </div>
-          )}
+
+            {/* Invoice Date */}
+            <div className="nsi-field">
+              <label className="nsi-label">{t('purchases.invoices.date')}</label>
+              <DateField
+                value={invoiceDate}
+                disabled={Boolean(savedInvoice)}
+                onChange={setInvoiceDate}
+                testId="npi-invoice-date"
+              />
+            </div>
+
+            {/* Due Date (Required for Credit / Partial; Disabled for full Cash) */}
+            <div className="nsi-field">
+              <label className="nsi-label">
+                {t('salesDetail.dueDateLabel')}
+                {(paymentMode === 'CREDIT' || paymentMode === 'PARTIAL') && (
+                  <span style={{ color: '#dc2626', marginInlineStart: 4 }}>*</span>
+                )}
+              </label>
+              <DateField
+                value={paymentMode === 'CASH' ? '' : dueDate}
+                disabled={paymentMode === 'CASH' || Boolean(savedInvoice)}
+                onChange={setDueDate}
+                testId="npi-due-date"
+              />
+            </div>
+
+            {/* Currency & Dated Exchange Rate */}
+            <div className="nsi-field">
+              <label className="nsi-label">{t('accounting.entry.currency')}</label>
+              <div style={{ display: 'flex', gap: 6 }}>
+                <select
+                  className="select"
+                  value={currency}
+                  disabled={Boolean(savedInvoice)}
+                  onChange={(e) => {
+                    const next = e.target.value as 'IQD' | 'USD';
+                    setCurrency(next);
+                    setExchangeRate(next === 'IQD' ? '1' : catalog?.latest_usd_rate ?? '1310');
+                  }}
+                  style={{ width: currency === 'USD' ? '45%' : '100%' }}
+                  data-testid="npi-currency-select"
+                >
+                  <option value="IQD">IQD ({t('common.iqdShort')})</option>
+                  <option value="USD">USD ($)</option>
+                </select>
+                {currency === 'USD' && (
+                  <MoneyInput
+                    className="input"
+                    currency="IQD"
+                    value={exchangeRate}
+                    disabled={Boolean(savedInvoice)}
+                    onValueChange={setExchangeRate}
+                    title={`${t('salesDetail.exchangeRateLocked')} (${catalog?.latest_usd_rate_date ?? ''})`}
+                    style={{ width: '55%' }}
+                    data-testid="npi-exchange-rate"
+                  />
+                )}
+              </div>
+            </div>
+          </div>
         </div>
       </div>
 
-      {/* Lines Table Card (Auto-appending trailing blank row, NO Add Line button) */}
-      <div className="ref-card" style={{ marginBottom: 18 }}>
-        <div className="table-wrap" style={{ marginTop: 0 }}>
+      {/* 3) Purchase Invoice Lines Card */}
+      <div className="nsi-card">
+        <div className="nsi-card-header">
+          <h2 className="nsi-card-title">
+            <Receipt size={16} color="#0b2142" />
+            <span>{t('salesDetail.linesTitle')} ({filledLines.length})</span>
+          </h2>
+          <div className="nsi-lines-toolbar">
+            <form onSubmit={handleBarcodeScan} className="nsi-barcode-box">
+              <Barcode size={16} color="#0b2142" />
+              <input
+                type="text"
+                value={barcodeInput}
+                disabled={Boolean(savedInvoice)}
+                onChange={(e) => setBarcodeInput(e.target.value)}
+                placeholder={t('salesDetail.barcodePlaceholder')}
+                dir="ltr"
+                data-testid="npi-barcode-input"
+              />
+            </form>
+            <button
+              type="button"
+              className="btn-ref-teal"
+              disabled={Boolean(savedInvoice)}
+              onClick={handleAddProductLineClick}
+              data-testid="npi-add-line-btn"
+            >
+              <Plus size={16} />
+              <span>{t('salesDetail.addProductLineBtn')}</span>
+            </button>
+          </div>
+        </div>
+
+        {/* Desktop Table */}
+        <div className="table-wrap desktop-table-only" style={{ marginTop: 0 }}>
           <table className="navy-table">
             <thead>
               <tr>
-                <th style={{ width: 42 }}>#</th>
-                <th style={{ minWidth: 260 }}>{t('inventory.name')}</th>
-                <th style={{ width: 155 }}>{t('sales.invoices.qty')}</th>
-                <th style={{ width: 145 }}>{t('purchases.invoices.unitCost')}</th>
-                <th style={{ width: 120 }}>{t('purchases.invoices.lineDiscount')}</th>
-                <th style={{ width: 140 }}>{t('purchases.invoices.lineTotal')}</th>
-                <th style={{ width: 52 }} />
+                <th style={{ minWidth: 270 }}>{t('inventory.name')}</th>
+                <th style={{ textAlign: 'center', width: 95 }}>{t('purchasesDetail.currentStock')}</th>
+                <th style={{ textAlign: 'center', width: 132 }}>{t('sales.invoices.qty')}</th>
+                <th style={{ textAlign: 'center', width: 145 }}>{t('purchases.invoices.unitCost')}</th>
+                <th style={{ textAlign: 'center', width: 145 }}>{t('purchases.invoices.lineDiscount')}</th>
+                <th style={{ textAlign: 'center', width: 130 }}>{t('purchases.invoices.lineTotal')}</th>
+                <th style={{ width: 48 }} />
               </tr>
             </thead>
             <tbody>
-              {lines.map((ln, idx) => {
-                const lTotal = Math.max(
-                  0,
-                  parseNum(ln.quantity) * parseNum(ln.unit_cost) - parseNum(ln.line_discount)
-                );
-                const isTrailingBlank = !ln.product_id && idx === lines.length - 1;
+              {lines.map((l, idx) => {
+                const p = getProd(l.product_id);
+                const qScaled = decimalToScaledBigInt(l.quantity);
+                const prScaled = decimalToScaledBigInt(l.unit_cost);
+                const dScaled = canApplyDiscount ? computeLineDiscountAmount(l) : 0n;
+                const ltStr = l.product_id
+                  ? scaledBigIntToString((qScaled * prScaled) / 100n - dScaled)
+                  : '0';
+                const isLastEmpty = idx === lines.length - 1 && !l.product_id;
+                const lp = l.product_id ? lastPrices[l.product_id] : undefined;
+
                 return (
-                  <tr key={ln.key} data-testid={`purchase-line-row-${idx}`}>
-                    <td>{idx + 1}</td>
+                  <tr key={l.key} data-testid={`purchase-line-row-${idx}`}>
                     <td>
-                      <SearchCombobox<PurchaseCatalogResponse['products'][number]>
+                      <SearchCombobox
                         items={products}
-                        selectedText={ln.product_id && productsById[ln.product_id] ? `${productsById[ln.product_id].name} (${productsById[ln.product_id].code})` : ''}
-                        onSelect={(p) => handleSelectProduct(ln.key, p.id)}
-                        onClear={() => handleSelectProduct(ln.key, '')}
-                        filterFn={(p, q) =>
-                          p.name.toLowerCase().includes(q) ||
-                          p.code.toLowerCase().includes(q) ||
-                          (p.barcode ?? '').toLowerCase().includes(q)
+                        inputId={`npi-line-input-${l.key}`}
+                        selectedText={p ? `${p.code} — ${p.name}` : ''}
+                        onSelect={(prod) => selectProduct(l.key, prod)}
+                        onClear={() => clearProduct(l.key)}
+                        filterFn={(prod, q) =>
+                          prod.name.toLowerCase().includes(q) ||
+                          prod.code.toLowerCase().includes(q) ||
+                          Boolean(prod.barcode && prod.barcode.toLowerCase().includes(q))
                         }
-                        getKey={(p) => p.id}
-                        renderOption={(p) => (
+                        getKey={(prod) => prod.id}
+                        renderOption={(prod) => (
                           <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-                            <ProductThumbnail src={p.image_url} name={p.name} size="xs" />
-                            <div className="scb-opt" style={{ flex: 1, minWidth: 0 }}>
-                              <div className="scb-opt-top">
-                                <span className="scb-opt-title">{p.name}</span>
-                                <span className="scb-opt-code" dir="ltr">{p.code}</span>
+                            <ProductThumbnail src={prod.image_url} name={prod.name} size="xs" />
+                            <div style={{ flex: 1, minWidth: 0 }}>
+                              <div className="combo-row-main">
+                                <span>{prod.name}</span>
+                                <span dir="ltr" style={{ color: '#0d9488' }}>
+                                  {formatDecimalString(prod.last_purchase_cost_iqd, true)} {t('common.iqdShort')}
+                                </span>
                               </div>
-                              <div className="scb-opt-meta">
-                                <span>{t('inventory.totalQty')}: <strong dir="ltr">{formatDecimalString(p.available_quantity, true)}</strong></span>
-                                <span dir="ltr">{t('purchases.invoices.lastCost')}: {formatDecimalString(p.last_purchase_cost_iqd, true)} {t('purchases.common.iqd')}</span>
+                              <div className="combo-row-sub">
+                                <span dir="ltr">{prod.code}</span>
+                                <span>
+                                  {t('purchasesDetail.currentStock')}:{' '}
+                                  <strong dir="ltr">{formatDecimalString(prod.available_quantity, true)}</strong>
+                                </span>
                               </div>
                             </div>
                           </div>
                         )}
                         placeholder={t('purchases.search.productPlaceholder')}
                         emptyText={t('sales.search.noResults')}
+                        disabled={Boolean(savedInvoice)}
                         testId={`purchase-line-product-${idx}`}
                       />
+                      {lp && (
+                        <div style={{ fontSize: 11.5, color: '#0f766e', marginTop: 4 }} data-testid={`npi-last-price-${idx}`}>
+                          {t('purchasesDetail.lastSupplierPrice')}:{' '}
+                          <strong dir="ltr">{formatDecimalString(lp.unit_cost, true)} {lp.currency}</strong> ({lp.invoice_number})
+                        </div>
+                      )}
+                    </td>
+                    <td dir="ltr" style={{ textAlign: 'center', fontWeight: 700, color: '#0f766e', whiteSpace: 'nowrap' }}>
+                      {p ? formatDecimalString(p.available_quantity, true) : '—'}
                     </td>
                     <td>
-                      <div style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
+                      <div className="nsi-qty-stepper">
                         <button
                           type="button"
-                          className="btn-ref-outline"
-                          style={{ padding: '4px 6px', minWidth: 28 }}
-                          onClick={() => stepQty(ln, -1)}
-                          disabled={!ln.product_id}
+                          disabled={!l.product_id || Boolean(savedInvoice)}
+                          onClick={() => stepQty(l.key, -1)}
+                          aria-label="-"
                         >
-                          <Minus size={12} />
+                          <Minus size={13} />
                         </button>
                         <input
-                          type="number"
-                          step="any"
-                          min="0"
                           className="input"
                           dir="ltr"
-                          style={{ textAlign: 'center', padding: '6px 6px' }}
-                          value={ln.quantity}
-                          disabled={!ln.product_id}
-                          onChange={(e) => updateLine(ln.key, { quantity: e.target.value })}
+                          inputMode="decimal"
+                          disabled={!l.product_id || Boolean(savedInvoice)}
+                          value={l.product_id ? l.quantity : ''}
+                          onChange={(e) =>
+                            setLines((prev) =>
+                              ensureTrailingEmpty(
+                                prev.map((it) => (it.key === l.key ? { ...it, quantity: e.target.value } : it))
+                              )
+                            )
+                          }
                           data-testid={`purchase-line-qty-${idx}`}
                         />
                         <button
                           type="button"
-                          className="btn-ref-outline"
-                          style={{ padding: '4px 6px', minWidth: 28 }}
-                          onClick={() => stepQty(ln, 1)}
-                          disabled={!ln.product_id}
+                          disabled={!l.product_id || Boolean(savedInvoice)}
+                          onClick={() => stepQty(l.key, 1)}
+                          aria-label="+"
                         >
-                          <Plus size={12} />
+                          <Plus size={13} />
                         </button>
                       </div>
                     </td>
@@ -479,33 +1362,76 @@ export const NewPurchaseInvoiceView: React.FC<NewPurchaseInvoiceViewProps> = ({
                       <MoneyInput
                         className="input"
                         currency={currency}
-                        value={ln.unit_cost}
-                        disabled={!ln.product_id}
-                        onValueChange={(raw) => updateLine(ln.key, { unit_cost: raw })}
+                        disabled={!l.product_id || !canEditPrice || Boolean(savedInvoice)}
+                        value={l.product_id ? l.unit_cost : ''}
+                        onValueChange={(raw) =>
+                          setLines((prev) =>
+                            prev.map((it) => (it.key === l.key ? { ...it, unit_cost: raw } : it))
+                          )
+                        }
                         data-testid={`purchase-line-cost-${idx}`}
                       />
                     </td>
                     <td>
-                      <MoneyInput
-                        className="input"
-                        currency={currency}
-                        value={ln.line_discount}
-                        disabled={!ln.product_id}
-                        onValueChange={(raw) => updateLine(ln.key, { line_discount: raw })}
-                      />
-                    </td>
-                    <td dir="ltr" className="num-cell" style={{ fontWeight: 700, color: '#0b2142' }}>
-                      {ln.product_id ? formatDecimalString(lTotal.toFixed(2), true) : '—'}
-                    </td>
-                    <td>
-                      {!isTrailingBlank && (
+                      <div className="nsi-disc-group">
+                        {l.discount_mode === 'AMOUNT' ? (
+                          <MoneyInput
+                            className="input"
+                            currency={currency}
+                            disabled={!l.product_id || !canApplyDiscount || Boolean(savedInvoice)}
+                            value={l.product_id ? l.line_discount : ''}
+                            onValueChange={(raw) =>
+                              setLines((prev) =>
+                                prev.map((it) => (it.key === l.key ? { ...it, line_discount: raw } : it))
+                              )
+                            }
+                            data-testid={`purchase-line-disc-${idx}`}
+                          />
+                        ) : (
+                          <input
+                            className="input"
+                            dir="ltr"
+                            inputMode="decimal"
+                            disabled={!l.product_id || !canApplyDiscount || Boolean(savedInvoice)}
+                            value={l.product_id ? l.line_discount : ''}
+                            onChange={(e) =>
+                              setLines((prev) =>
+                                prev.map((it) => (it.key === l.key ? { ...it, line_discount: e.target.value } : it))
+                              )
+                            }
+                            data-testid={`purchase-line-disc-${idx}`}
+                          />
+                        )}
                         <button
                           type="button"
-                          className="btn btn-ghost btn-sm"
-                          style={{ color: '#dc2626' }}
-                          onClick={() => removeLine(ln.key)}
+                          className={`nsi-disc-toggle ${l.discount_mode === 'PERCENT' ? 'active-pct' : ''}`}
+                          disabled={!l.product_id || !canApplyDiscount || Boolean(savedInvoice)}
+                          onClick={() =>
+                            setLines((prev) =>
+                              prev.map((it) =>
+                                it.key === l.key
+                                  ? { ...it, discount_mode: it.discount_mode === 'AMOUNT' ? 'PERCENT' : 'AMOUNT' }
+                                  : it
+                              )
+                            )
+                          }
                         >
-                          <Trash2 size={15} />
+                          {l.discount_mode === 'PERCENT' ? '%' : currency}
+                        </button>
+                      </div>
+                    </td>
+                    <td dir="ltr" style={{ textAlign: 'center', fontWeight: 800, color: '#0b2142', whiteSpace: 'nowrap' }}>
+                      {l.product_id ? formatDecimalString(ltStr, true) : '—'}
+                    </td>
+                    <td>
+                      {!isLastEmpty && !savedInvoice && (
+                        <button
+                          type="button"
+                          className="icon-btn"
+                          onClick={() => removeLine(l.key)}
+                          aria-label={t('common.delete')}
+                        >
+                          <Trash2 size={15} color="#dc2626" />
                         </button>
                       )}
                     </td>
@@ -515,95 +1441,709 @@ export const NewPurchaseInvoiceView: React.FC<NewPurchaseInvoiceViewProps> = ({
             </tbody>
           </table>
         </div>
+
+        {/* Dedicated Mobile Touch Cards for Purchase Lines (Zero Horizontal Scroll) */}
+        <div className="mobile-cards-list" style={{ padding: 12 }} data-testid="mobile-purchase-lines">
+          {lines.map((l, idx) => {
+            const p = getProd(l.product_id);
+            const qScaled = decimalToScaledBigInt(l.quantity);
+            const prScaled = decimalToScaledBigInt(l.unit_cost);
+            const dScaled = canApplyDiscount ? computeLineDiscountAmount(l) : 0n;
+            const ltStr = l.product_id ? scaledBigIntToString((qScaled * prScaled) / 100n - dScaled) : '0';
+            const isLastEmpty = idx === lines.length - 1 && !l.product_id;
+            const lp = l.product_id ? lastPrices[l.product_id] : undefined;
+
+            return (
+              <div key={`mob-${l.key}`} className="mobile-data-card" style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
+                  <span style={{ fontWeight: 800, color: '#0b2142', fontSize: 13 }}>#{idx + 1}</span>
+                  {p && (
+                    <span className="pill-badge pill-green" dir="ltr">
+                      {t('purchasesDetail.currentStock')}: {formatDecimalString(p.available_quantity, true)}
+                    </span>
+                  )}
+                  {!isLastEmpty && !savedInvoice && (
+                    <button type="button" className="icon-btn" onClick={() => removeLine(l.key)} aria-label={t('common.delete')}>
+                      <Trash2 size={16} color="#dc2626" />
+                    </button>
+                  )}
+                </div>
+
+                <SearchCombobox
+                  items={products}
+                  inputId={`npi-mob-line-input-${l.key}`}
+                  selectedText={p ? `${p.code} — ${p.name}` : ''}
+                  onSelect={(prod) => selectProduct(l.key, prod)}
+                  onClear={() => clearProduct(l.key)}
+                  filterFn={(prod, q) =>
+                    prod.name.toLowerCase().includes(q) ||
+                    prod.code.toLowerCase().includes(q) ||
+                    Boolean(prod.barcode && prod.barcode.toLowerCase().includes(q))
+                  }
+                  getKey={(prod) => prod.id}
+                  renderOption={(prod) => (
+                    <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                      <ProductThumbnail src={prod.image_url} name={prod.name} size="xs" />
+                      <div style={{ flex: 1, minWidth: 0 }}>
+                        <div className="combo-row-main">
+                          <span>{prod.name}</span>
+                          <span dir="ltr" style={{ color: '#0d9488' }}>
+                            {formatDecimalString(prod.last_purchase_cost_iqd, true)} {t('common.iqdShort')}
+                          </span>
+                        </div>
+                        <div className="combo-row-sub">
+                          <span dir="ltr">{prod.code}</span>
+                          <span>{t('purchasesDetail.currentStock')}: <strong dir="ltr">{formatDecimalString(prod.available_quantity, true)}</strong></span>
+                        </div>
+                      </div>
+                    </div>
+                  )}
+                  placeholder={t('purchases.search.productPlaceholder')}
+                  emptyText={t('sales.search.noResults')}
+                  disabled={Boolean(savedInvoice)}
+                />
+
+                {lp && (
+                  <div style={{ fontSize: 11.5, color: '#0f766e' }}>
+                    {t('purchasesDetail.lastSupplierPrice')}: <strong dir="ltr">{formatDecimalString(lp.unit_cost, true)} {lp.currency}</strong> ({lp.invoice_number})
+                  </div>
+                )}
+
+                {l.product_id && (
+                  <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8 }}>
+                    <div className="nsi-field">
+                      <label className="nsi-label">{t('sales.invoices.qty')}</label>
+                      <div className="nsi-qty-stepper">
+                        <button type="button" onClick={() => stepQty(l.key, -1)}><Minus size={14} /></button>
+                        <input
+                          className="input"
+                          dir="ltr"
+                          inputMode="decimal"
+                          value={l.quantity}
+                          onChange={(e) =>
+                            setLines((prev) =>
+                              ensureTrailingEmpty(prev.map((it) => (it.key === l.key ? { ...it, quantity: e.target.value } : it)))
+                            )
+                          }
+                        />
+                        <button type="button" onClick={() => stepQty(l.key, 1)}><Plus size={14} /></button>
+                      </div>
+                    </div>
+                    <div className="nsi-field">
+                      <label className="nsi-label">{t('purchases.invoices.unitCost')}</label>
+                      <MoneyInput
+                        className="input"
+                        currency={currency}
+                        disabled={!canEditPrice || Boolean(savedInvoice)}
+                        value={l.unit_cost}
+                        onValueChange={(raw) =>
+                          setLines((prev) => prev.map((it) => (it.key === l.key ? { ...it, unit_cost: raw } : it)))
+                        }
+                      />
+                    </div>
+                    <div className="nsi-field">
+                      <label className="nsi-label">{t('purchases.invoices.lineDiscount')}</label>
+                      <div className="nsi-disc-group">
+                        {l.discount_mode === 'AMOUNT' ? (
+                          <MoneyInput
+                            className="input"
+                            currency={currency}
+                            disabled={!canApplyDiscount || Boolean(savedInvoice)}
+                            value={l.line_discount}
+                            onValueChange={(raw) =>
+                              setLines((prev) => prev.map((it) => (it.key === l.key ? { ...it, line_discount: raw } : it)))
+                            }
+                          />
+                        ) : (
+                          <input
+                            className="input"
+                            dir="ltr"
+                            inputMode="decimal"
+                            disabled={!canApplyDiscount || Boolean(savedInvoice)}
+                            value={l.line_discount}
+                            onChange={(e) =>
+                              setLines((prev) => prev.map((it) => (it.key === l.key ? { ...it, line_discount: e.target.value } : it)))
+                            }
+                          />
+                        )}
+                        <button
+                          type="button"
+                          className={`nsi-disc-toggle ${l.discount_mode === 'PERCENT' ? 'active-pct' : ''}`}
+                          disabled={!canApplyDiscount || Boolean(savedInvoice)}
+                          onClick={() =>
+                            setLines((prev) =>
+                              prev.map((it) =>
+                                it.key === l.key ? { ...it, discount_mode: it.discount_mode === 'AMOUNT' ? 'PERCENT' : 'AMOUNT' } : it
+                              )
+                            )
+                          }
+                        >
+                          {l.discount_mode === 'PERCENT' ? '%' : currency}
+                        </button>
+                      </div>
+                    </div>
+                    <div className="nsi-field" style={{ justifyContent: 'flex-end' }}>
+                      <label className="nsi-label">{t('purchases.invoices.lineTotal')}</label>
+                      <div dir="ltr" style={{ fontWeight: 800, fontSize: 15, color: '#0b2142', padding: '7px 0' }}>
+                        {formatDecimalString(ltStr, true)} {currency}
+                      </div>
+                    </div>
+                  </div>
+                )}
+              </div>
+            );
+          })}
+        </div>
       </div>
 
-      {/* Totals & Payment Card */}
-      <div className="ref-card ref-card-pad">
-        <div className="form-grid" style={{ gridTemplateColumns: '1fr 1fr 1fr 1fr 1fr', alignItems: 'end' }}>
-          <div className="field" style={{ marginBottom: 0 }}>
-            <label>{t('purchases.invoices.subtotal')}</label>
-            <div className="input" dir="ltr" style={{ background: '#f8fafc', fontWeight: 700 }}>
-              {formatDecimalString(totals.subtotal.toFixed(2), true)} {currency}
+      {/* 4 & 5) Totals Card + Payment Card Side by Side */}
+      <div className="nsi-bottom-grid">
+        {/* 4) Totals Card */}
+        <div className="nsi-card" data-testid="npi-totals-card">
+          <div className="nsi-card-header">
+            <h2 className="nsi-card-title">{t('salesDetail.totalsTitle')}</h2>
+          </div>
+          <div className="nsi-card-body">
+            <div className="nsi-summary-row">
+              <span>{t('purchases.invoices.subtotal')}</span>
+              <strong dir="ltr">{formatDecimalString(calc.grossStr, true)} {currency}</strong>
+            </div>
+            <div className="nsi-summary-row">
+              <span>{t('salesDetail.lineDiscountsTotal')}</span>
+              <strong dir="ltr" style={{ color: '#d97706' }}>-{formatDecimalString(calc.lineDiscStr, true)} {currency}</strong>
+            </div>
+            <div className="nsi-summary-row" data-testid="npi-summary-extra-charges">
+              <span>{t('salesDetail.extraCharges')}</span>
+              <strong dir="ltr" style={{ color: '#0f766e' }}>+{formatDecimalString(calc.extraChargesStr, true)} {currency}</strong>
+            </div>
+            <div className="nsi-summary-row" style={{ alignItems: 'center' }}>
+              <span>{t('salesDetail.invoiceExtraDiscount')}</span>
+              <div className="nsi-disc-group" style={{ width: 170 }}>
+                {discountMode === 'AMOUNT' ? (
+                  <MoneyInput
+                    className="input"
+                    currency={currency}
+                    disabled={!canApplyDiscount || Boolean(savedInvoice)}
+                    value={discountInput}
+                    onValueChange={setDiscountInput}
+                    data-testid="npi-invoice-discount"
+                  />
+                ) : (
+                  <input
+                    className="input"
+                    dir="ltr"
+                    inputMode="decimal"
+                    disabled={!canApplyDiscount || Boolean(savedInvoice)}
+                    value={discountInput}
+                    onChange={(e) => setDiscountInput(e.target.value)}
+                    data-testid="npi-invoice-discount"
+                  />
+                )}
+                <button
+                  type="button"
+                  className={`nsi-disc-toggle ${discountMode === 'PERCENT' ? 'active-pct' : ''}`}
+                  disabled={!canApplyDiscount || Boolean(savedInvoice)}
+                  onClick={() => setDiscountMode((m) => (m === 'AMOUNT' ? 'PERCENT' : 'AMOUNT'))}
+                >
+                  {discountMode === 'PERCENT' ? '%' : currency}
+                </button>
+              </div>
+            </div>
+
+            <div className="nsi-summary-grand" data-testid="npi-grand-total">
+              <span style={{ fontSize: 15, fontWeight: 800 }}>{t('purchases.invoices.total')}</span>
+              <span dir="ltr" style={{ fontSize: 22, fontWeight: 900, color: '#fde68a' }}>
+                {formatDecimalString(calc.totalStr, true)} {currency}
+              </span>
             </div>
           </div>
-          <div className="field" style={{ marginBottom: 0 }}>
-            <label>{t('purchases.invoices.discount')}</label>
-            <MoneyInput
-              className="input"
-              currency={currency}
-              value={discountAmount}
-              onValueChange={setDiscountAmount}
-            />
+        </div>
+
+        {/* 5) Payment Card — Two Strictly Separate Fields: Payment Method & Cash/Bank */}
+        <div className="nsi-card" data-testid="npi-payment-card">
+          <div className="nsi-card-header">
+            <h2 className="nsi-card-title">{t('salesDetail.paymentCardTitle')}</h2>
           </div>
-          <div className="field" style={{ marginBottom: 0 }}>
-            <label>{t('purchases.invoices.total')}</label>
-            <div className="input" dir="ltr" style={{ background: '#0b2142', color: '#ffffff', fontWeight: 700 }}>
-              {formatDecimalString(totals.total.toFixed(2), true)} {currency}
+          <div className="nsi-card-body" style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
+              <div className="nsi-field">
+                <label className="nsi-label">{t('sales.invoices.paymentMode')}</label>
+                <select
+                  className="select"
+                  value={paymentMode}
+                  disabled={Boolean(savedInvoice)}
+                  onChange={(e) => setPaymentMode(e.target.value as 'CASH' | 'CREDIT' | 'PARTIAL')}
+                  data-testid="npi-payment-mode"
+                >
+                  <option value="CASH">{t('sales.invoices.modes.CASH')}</option>
+                  {canCreditPurchase && <option value="CREDIT">{t('sales.invoices.modes.CREDIT')}</option>}
+                  {canCreditPurchase && <option value="PARTIAL">{t('sales.invoices.modes.PARTIAL')}</option>}
+                </select>
+              </div>
+
+              <div className="nsi-field">
+                <label className="nsi-label">{t('salesDetail.cashOrBankLabel')}</label>
+                <select
+                  className="select"
+                  value={cashAccountId}
+                  disabled={paymentMode === 'CREDIT' || Boolean(savedInvoice)}
+                  onChange={(e) => setCashAccountId(e.target.value)}
+                  data-testid="npi-cash-account"
+                >
+                  {filteredCashAccounts.map((ca) => (
+                    <option key={ca.id} value={ca.id}>
+                      {ca.name}
+                    </option>
+                  ))}
+                </select>
+              </div>
             </div>
-          </div>
-          <div className="field" style={{ marginBottom: 0 }}>
-            <label>{t('purchases.invoices.paid')}</label>
-            <MoneyInput
-              className="input"
-              currency={currency}
-              value={paidAmount}
-              onValueChange={setPaidAmount}
-              data-testid="purchase-paid-amount"
-            />
-          </div>
-          <div className="field" style={{ marginBottom: 0 }}>
-            <label>{t('purchases.invoices.remaining')}</label>
-            <div
-              className="input"
-              dir="ltr"
-              style={{
-                background: totals.remaining > 0 ? '#fef2f2' : '#ecfdf5',
-                color: totals.remaining > 0 ? '#dc2626' : '#059669',
-                fontWeight: 700,
-              }}
-            >
-              {formatDecimalString(totals.remaining.toFixed(2), true)} {currency}
+
+            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
+              <div className="nsi-field">
+                <label className="nsi-label">{t('salesDetail.paidNowLabel')}</label>
+                <MoneyInput
+                  className="input"
+                  currency={currency}
+                  disabled={paymentMode !== 'PARTIAL' || Boolean(savedInvoice)}
+                  value={paymentMode === 'PARTIAL' ? paidInput : calc.paidStr}
+                  onValueChange={setPaidInput}
+                  data-testid="purchase-paid-amount"
+                />
+              </div>
+              <div className="nsi-field">
+                <label className="nsi-label">{t('purchases.invoices.remaining')}</label>
+                <div
+                  dir="ltr"
+                  style={{
+                    height: 38,
+                    display: 'flex',
+                    alignItems: 'center',
+                    paddingInline: 12,
+                    borderRadius: 9,
+                    background: Number(calc.remainingStr) > 0 ? '#fef2f2' : '#f0fdf4',
+                    border: `1px solid ${Number(calc.remainingStr) > 0 ? '#fecaca' : '#bbf7d0'}`,
+                    color: Number(calc.remainingStr) > 0 ? '#dc2626' : '#059669',
+                    fontWeight: 800,
+                    fontSize: 15,
+                  }}
+                  data-testid="npi-remaining-amount"
+                >
+                  {formatDecimalString(calc.remainingStr, true)} {currency}
+                </div>
+              </div>
+            </div>
+
+            <div className="nsi-field">
+              <label className="nsi-label">{t('salesDetail.printableNoteLabel')}</label>
+              <input
+                className="input"
+                value={notes}
+                disabled={Boolean(savedInvoice)}
+                onChange={(e) => setNotes(e.target.value)}
+                placeholder={t('salesDetail.printableNotePlaceholder')}
+                data-testid="npi-printable-notes"
+              />
+            </div>
+
+            <div className="nsi-field">
+              <label className="nsi-label">{t('salesDetail.internalNoteLabel')}</label>
+              <input
+                className="input"
+                value={internalNotes}
+                disabled={Boolean(savedInvoice)}
+                onChange={(e) => setInternalNotes(e.target.value)}
+                placeholder={t('salesDetail.internalNotePlaceholder')}
+                data-testid="npi-internal-notes"
+              />
             </div>
           </div>
         </div>
       </div>
 
-      {quickModal === 'supplier' && (
+      {/* 6) Full-Width '+ مصاريف إضافية' Button directly below Totals & Payment Cards */}
+      <div className="nsi-extra-charges-bar" data-testid="npi-extra-charges-section">
+        <button
+          type="button"
+          className="nsi-extra-charges-trigger"
+          disabled={Boolean(savedInvoice)}
+          onClick={() => {
+            setExtraChargesOpen(true);
+            if (extraCharges.length === 0) {
+              const defAcc = catalog?.charge_accounts?.[0]?.id ?? '';
+              setExtraCharges([makeEmptyCharge(defAcc)]);
+            }
+          }}
+          data-testid="npi-extra-charges-btn"
+        >
+          <Plus size={18} />
+          <span>{t('salesDetail.extraChargesBtn')}</span>
+          {Number(calc.extraChargesStr) > 0 && (
+            <span className="pill-badge pill-green" dir="ltr">
+              +{formatDecimalString(calc.extraChargesStr, true)} {currency}
+            </span>
+          )}
+        </button>
+
+        {extraChargesOpen && (
+          <div className="nsi-card" style={{ marginTop: 10 }}>
+            <div className="nsi-card-header">
+              <h3 className="nsi-card-title">{t('salesDetail.extraChargesPanelTitle')}</h3>
+              <button
+                type="button"
+                className="btn-ref-outline"
+                disabled={Boolean(savedInvoice)}
+                onClick={() => {
+                  const defAcc = catalog?.charge_accounts?.[0]?.id ?? '';
+                  setExtraCharges((prev) => [...prev, makeEmptyCharge(defAcc)]);
+                }}
+                data-testid="npi-add-charge-row-btn"
+              >
+                <Plus size={14} />
+                <span>{t('salesDetail.addChargeRow')}</span>
+              </button>
+            </div>
+            <div className="nsi-card-body" style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+              {extraCharges.map((ch, i) => (
+                <div
+                  key={ch.key}
+                  className="npi-charge-row-grid"
+                  data-testid={`npi-charge-row-${i}`}
+                >
+                  <div className="nsi-field">
+                    <label className="nsi-label">{t('salesDetail.chargeDescription')}</label>
+                    <input
+                      className="input"
+                      value={ch.description}
+                      disabled={Boolean(savedInvoice)}
+                      onChange={(e) =>
+                        setExtraCharges((prev) =>
+                          prev.map((it) => (it.key === ch.key ? { ...it, description: e.target.value } : it))
+                        )
+                      }
+                      placeholder={t('purchasesDetail.chargeDescPlaceholder')}
+                    />
+                  </div>
+                  <div className="nsi-field">
+                    <label className="nsi-label">{t('treasury.amount')} ({currency})</label>
+                    <MoneyInput
+                      className="input"
+                      currency={currency}
+                      value={ch.amount}
+                      disabled={Boolean(savedInvoice)}
+                      onValueChange={(raw) =>
+                        setExtraCharges((prev) =>
+                          prev.map((it) => (it.key === ch.key ? { ...it, amount: raw } : it))
+                        )
+                      }
+                      placeholder="0"
+                    />
+                  </div>
+                  <div className="nsi-field">
+                    <label className="nsi-label">{t('salesDetail.chargeAccount')}</label>
+                    <select
+                      className="select"
+                      value={ch.account_id}
+                      disabled={Boolean(savedInvoice)}
+                      onChange={(e) =>
+                        setExtraCharges((prev) =>
+                          prev.map((it) => (it.key === ch.key ? { ...it, account_id: e.target.value } : it))
+                        )
+                      }
+                    >
+                      {(catalog?.charge_accounts ?? []).map((acc) => (
+                        <option key={acc.id} value={acc.id}>
+                          {acc.code} — {acc.name}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                  {!savedInvoice && (
+                    <button
+                      type="button"
+                      className="icon-btn"
+                      style={{ height: 38 }}
+                      aria-label={t('common.delete')}
+                      onClick={() => {
+                        setExtraCharges((prev) => {
+                          const next = prev.filter((it) => it.key !== ch.key);
+                          if (next.length === 0) setExtraChargesOpen(false);
+                          return next;
+                        });
+                      }}
+                    >
+                      <Trash2 size={15} color="#dc2626" />
+                    </button>
+                  )}
+                </div>
+              ))}
+            </div>
+          </div>
+        )}
+      </div>
+
+      {/* 7) Supplier Attachments Card (Drag & Drop + Click + Image Preview + Delete) */}
+      <div className="nsi-card" data-testid="npi-attachments-card">
+        <div className="nsi-card-header">
+          <h3 className="nsi-card-title">
+            <Paperclip size={15} color="#0b2142" />
+            <span>{t('purchasesDetail.supplierAttachmentsTitle')}</span>
+          </h3>
+          <span className="pill-badge pill-slate" dir="ltr">{attachments.length} / 5</span>
+        </div>
+        <div className="nsi-card-body" style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+          {!savedInvoice && attachments.length < 5 && (
+            <label
+              onDragOver={(e) => {
+                e.preventDefault();
+                setDragActive(true);
+              }}
+              onDragLeave={() => setDragActive(false)}
+              onDrop={(e) => {
+                e.preventDefault();
+                setDragActive(false);
+                if (e.dataTransfer.files?.length) ingestFiles(e.dataTransfer.files);
+              }}
+              style={{
+                display: 'flex',
+                flexDirection: 'column',
+                alignItems: 'center',
+                justifyContent: 'center',
+                gap: 6,
+                padding: '18px 14px',
+                borderRadius: 12,
+                border: `2px dashed ${dragActive ? '#0d9488' : '#cbd5e1'}`,
+                background: dragActive ? '#f0fdfa' : '#f8fafc',
+                cursor: 'pointer',
+                textAlign: 'center',
+                transition: 'all 0.15s ease',
+              }}
+              data-testid="npi-attachments-dropzone"
+            >
+              <Upload size={22} color="#0d9488" />
+              <span style={{ fontWeight: 700, fontSize: 13.5, color: '#0b2142' }}>
+                {t('purchasesDetail.supplierAttachmentsDrop')}
+              </span>
+              <span style={{ fontSize: 12, color: '#64748b' }}>
+                {t('purchasesDetail.supplierAttachmentsHint')}
+              </span>
+              <input
+                type="file"
+                accept="image/*,.pdf"
+                multiple
+                hidden
+                onChange={handleFileAttach}
+                data-testid="npi-attachments-input"
+              />
+            </label>
+          )}
+
+          {attachments.length > 0 && (
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(175px, 1fr))', gap: 10 }}>
+              {attachments.map((att, idx) => {
+                const isImg = att.type.startsWith('image/') && att.data_url;
+                return (
+                  <div
+                    key={`${att.name}-${idx}`}
+                    style={{
+                      border: '1px solid #dbe4ef',
+                      borderRadius: 11,
+                      padding: 8,
+                      background: '#ffffff',
+                      display: 'flex',
+                      flexDirection: 'column',
+                      gap: 6,
+                      position: 'relative',
+                    }}
+                  >
+                    {isImg ? (
+                      <img
+                        src={att.data_url}
+                        alt={att.name}
+                        style={{ width: '100%', height: 96, objectFit: 'cover', borderRadius: 8 }}
+                      />
+                    ) : (
+                      <div
+                        style={{
+                          width: '100%',
+                          height: 96,
+                          borderRadius: 8,
+                          background: '#f1f5f9',
+                          display: 'flex',
+                          alignItems: 'center',
+                          justifyContent: 'center',
+                          color: '#475569',
+                        }}
+                      >
+                        <ImageIcon size={26} />
+                      </div>
+                    )}
+                    <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 6 }}>
+                      <span
+                        style={{
+                          fontSize: 12,
+                          fontWeight: 700,
+                          color: '#0b2142',
+                          overflow: 'hidden',
+                          textOverflow: 'ellipsis',
+                          whiteSpace: 'nowrap',
+                        }}
+                        title={att.name}
+                      >
+                        {att.name}
+                      </span>
+                      {!savedInvoice && (
+                        <button
+                          type="button"
+                          className="icon-btn"
+                          style={{ padding: 4, color: '#dc2626' }}
+                          aria-label={t('common.delete')}
+                          onClick={() => setAttachments((prev) => prev.filter((_, i) => i !== idx))}
+                        >
+                          <Trash2 size={14} />
+                        </button>
+                      )}
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          )}
+        </div>
+      </div>
+
+      {/* 8) Sticky Bottom Action Bar */}
+      {!savedInvoice && (
+        <div className="nsi-sticky-bar" data-testid="npi-sticky-bar">
+          <div style={{ display: 'flex', alignItems: 'center', gap: 14, flexWrap: 'wrap' }}>
+            <span style={{ fontSize: 13, color: '#475569', fontWeight: 700 }}>
+              {t('purchases.invoices.total')}:{' '}
+              <strong dir="ltr" style={{ fontSize: 16, color: '#0b2142' }}>
+                {formatDecimalString(calc.totalStr, true)} {currency}
+              </strong>
+            </span>
+            <span style={{ fontSize: 12, color: '#64748b' }}>
+              Ctrl+S • Ctrl+P • Ctrl+D
+            </span>
+          </div>
+
+          <div className="nsi-sticky-actions">
+            <button
+              type="button"
+              className="btn btn-secondary"
+              onClick={() => {
+                if (onCancel) onCancel();
+                else resetForNewInvoice();
+              }}
+              data-testid="npi-cancel-btn"
+            >
+              <span>{t('common.cancel')}</span>
+            </button>
+            <button
+              type="button"
+              className="btn-ref-outline"
+              disabled={submitting || filledLines.length === 0}
+              onClick={() => void handleSubmit(false, false)}
+              data-testid="npi-save-draft-btn"
+            >
+              <Save size={15} />
+              <span>{t('purchases.invoices.saveDraft')}</span>
+            </button>
+            <button
+              type="button"
+              className="btn-ref-outline"
+              style={{ borderColor: '#0b2142', color: '#0b2142' }}
+              disabled={submitting || dueDateRequiredMissing || filledLines.length === 0}
+              onClick={() => void handleSubmit(true, true)}
+              data-testid="npi-save-print-btn"
+            >
+              <Printer size={15} />
+              <span>{t('salesDetail.saveAndPrintBtn')}</span>
+            </button>
+            <button
+              type="button"
+              className="btn-ref-teal"
+              disabled={submitting || dueDateRequiredMissing || filledLines.length === 0}
+              onClick={() => void handleSubmit(true, false)}
+              data-testid="post-purchase-invoice-btn"
+            >
+              <CheckCircle2 size={16} />
+              <span>{t('purchases.invoices.saveAndPost')}</span>
+            </button>
+          </div>
+        </div>
+      )}
+
+      {/* Quick Add Supplier Modal */}
+      {quickSupplierOpen && (
         <QuickAddCustomerModal
           contactType="SUPPLIER"
-          onClose={() => setQuickModal(null)}
-          onCreated={(createdName) => {
-            setQuickModal(null);
+          onClose={() => setQuickSupplierOpen(false)}
+          onCreated={async (createdName) => {
+            setQuickSupplierOpen(false);
             setSupplierName(createdName);
             setQuickToast(t('salesQuick.supplierCreatedToast', { name: createdName }));
-            void loadCatalog();
+            await loadCatalog(selectedBranchId || undefined, selectedWarehouseId || undefined);
           }}
         />
       )}
 
-      {quickModal === 'product' && (
-        <QuickAddProductModal
-          warehouseId={catalog?.warehouse.id}
-          onClose={() => setQuickModal(null)}
-          onCreated={() => {
-            setQuickModal(null);
-            setQuickToast(t('salesQuick.productCreatedToast'));
-            void loadCatalog();
+      {/* Copy Previous Purchase Invoice Instant-Search Modal */}
+      {copyModalOpen && (
+        <div
+          className="modal-backdrop"
+          role="dialog"
+          aria-modal="true"
+          onClick={(e) => {
+            if (e.target === e.currentTarget) setCopyModalOpen(false);
           }}
-        />
-      )}
-
-      {quickModal === 'expense' && (
-        <QuickAddExpenseModal
-          defaultDate={invoiceDate}
-          customerName={supplierName.trim()}
-          onClose={() => setQuickModal(null)}
-          onCreated={(voucher) => {
-            setQuickModal(null);
-            setRecordedExpenses((prev) => [...prev, voucher]);
-            setQuickToast(t('salesQuick.expenseCreatedToast', { number: voucher.voucher_number }));
-          }}
-        />
+          data-testid="npi-copy-invoice-modal"
+        >
+          <div className="modal-card" style={{ maxWidth: 620, width: '94vw', maxHeight: '84dvh', display: 'flex', flexDirection: 'column', gap: 12 }}>
+            <div className="ledar-modal-header" style={{ marginBottom: 4 }}>
+              <h3 className="card-title" style={{ margin: 0 }}>{t('salesDetail.copyInvoiceBtn')}</h3>
+              <button type="button" className="ledar-modal-close-btn" onClick={() => setCopyModalOpen(false)} aria-label={t('common.close')}>
+                <X size={16} />
+              </button>
+            </div>
+            <input
+              type="text"
+              className="input"
+              autoFocus
+              value={pickerSearch}
+              onChange={(e) => setPickerSearch(e.target.value)}
+              placeholder={t('salesDetail.pickerSearchPlaceholder')}
+              data-testid="npi-picker-search"
+            />
+            <div style={{ overflowY: 'auto', display: 'flex', flexDirection: 'column', gap: 8 }}>
+              {prevInvoices
+                .filter((inv) => {
+                  const s = pickerSearch.trim().toLowerCase();
+                  if (!s) return true;
+                  return inv.invoice_number.toLowerCase().includes(s) || inv.supplier_name.toLowerCase().includes(s);
+                })
+                .map((inv) => (
+                  <button
+                    key={inv.id}
+                    type="button"
+                    className="ref-card ref-card-pad"
+                    style={{ textAlign: 'start', cursor: 'pointer', display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 10 }}
+                    onClick={() => void applyCopiedInvoice(inv)}
+                    data-testid={`npi-pick-invoice-${inv.invoice_number}`}
+                  >
+                    <div>
+                      <strong dir="ltr" style={{ color: '#0b2142' }}>{inv.invoice_number}</strong>
+                      <div style={{ fontSize: 13, color: '#334155', marginTop: 2 }}>{inv.supplier_name}</div>
+                      <div style={{ fontSize: 11.5, color: '#64748b' }} dir="ltr">{inv.invoice_date}</div>
+                    </div>
+                    <strong dir="ltr" style={{ color: '#0d9488' }}>
+                      {formatDecimalString(inv.total_amount, true)} {inv.currency}
+                    </strong>
+                  </button>
+                ))}
+            </div>
+          </div>
+        </div>
       )}
     </div>
   );

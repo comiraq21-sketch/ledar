@@ -7,6 +7,7 @@ from apps.purchases.views import (
     PurchaseInvoiceListCreateView,
     PurchaseInvoicePostView,
     PurchaseReturnListCreateView,
+    PurchaseSupplierLastPricesView,
     SupplierPaymentListCreateView,
 )
 
@@ -19,6 +20,7 @@ from apps.purchases.views import (
 
 urlpatterns = [
     path("catalog/", PurchaseCatalogView.as_view(), name="purchases-catalog"),
+    path("supplier-last-prices/", PurchaseSupplierLastPricesView.as_view(), name="purchases-supplier-last-prices"),
     path("invoices/", PurchaseInvoiceListCreateView.as_view(), name="purchases-invoices"),
     path("invoices/<uuid:invoice_id>/", PurchaseInvoiceDetailView.as_view(), name="purchases-invoice-detail"),
     path("invoices/<uuid:invoice_id>/post/", PurchaseInvoicePostView.as_view(), name="purchases-invoice-post"),

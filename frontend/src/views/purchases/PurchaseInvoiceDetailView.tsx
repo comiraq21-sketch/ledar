@@ -108,6 +108,11 @@ export const PurchaseInvoiceDetailView: React.FC<PurchaseInvoiceDetailViewProps>
       currency: currLabel,
       subtotal: formatDecimalString(invoice.subtotal, true),
       discount: formatDecimalString(invoice.discount_amount, true),
+      extra_charges:
+        Number(invoice.extra_charges_total || 0) > 0
+          ? formatDecimalString(invoice.extra_charges_total || '0', true)
+          : undefined,
+      extra_charges_label: t('salesDetail.extraCharges'),
       total: formatDecimalString(invoice.total_amount, true),
       paid: formatDecimalString(invoice.paid_amount, true),
       allowances: allowSum > 0 ? formatDecimalString(String(allowSum), true) : undefined,
@@ -314,6 +319,12 @@ export const PurchaseInvoiceDetailView: React.FC<PurchaseInvoiceDetailViewProps>
             <div className="meta-item-label"><Calendar size={13} color="#0d9488" /> {t('purchases.invoices.date')}</div>
             <div className="meta-item-value" dir="ltr">{invoice.invoice_date}</div>
           </div>
+          {invoice.due_date && (
+            <div>
+              <div className="meta-item-label"><Calendar size={13} color="#d97706" /> {t('salesDetail.dueDateLabel')}</div>
+              <div className="meta-item-value" dir="ltr">{invoice.due_date}</div>
+            </div>
+          )}
           <div>
             <div className="meta-item-label"><Coins size={13} color="#0d9488" /> {t('accounting.entry.currency')}</div>
             <div className="meta-item-value" dir="ltr">{invoice.currency}</div>
@@ -380,6 +391,12 @@ export const PurchaseInvoiceDetailView: React.FC<PurchaseInvoiceDetailViewProps>
             <span style={{ color: 'var(--ledar-muted)', marginInlineEnd: 6 }}>{t('purchases.invoices.discount')}:</span>
             <strong dir="ltr">{formatDecimalString(invoice.discount_amount, true)} {invoice.currency}</strong>
           </div>
+          {Number(invoice.extra_charges_total || 0) > 0 && (
+            <div>
+              <span style={{ color: 'var(--ledar-muted)', marginInlineEnd: 6 }}>{t('salesDetail.extraCharges')}:</span>
+              <strong dir="ltr" style={{ color: '#0b2142' }}>{formatDecimalString(invoice.extra_charges_total || '0', true)} {invoice.currency}</strong>
+            </div>
+          )}
           <div>
             <span style={{ color: 'var(--ledar-muted)', marginInlineEnd: 6 }}>{t('purchases.invoices.total')}:</span>
             <strong dir="ltr" style={{ color: '#0b2142' }}>{formatDecimalString(invoice.total_amount, true)} {invoice.currency}</strong>
@@ -396,6 +413,84 @@ export const PurchaseInvoiceDetailView: React.FC<PurchaseInvoiceDetailViewProps>
           </div>
         </div>
       </div>
+
+      {/* Extra Charges, Notes & Supplier Attachments */}
+      {((invoice.extra_charges_json && invoice.extra_charges_json.length > 0) ||
+        invoice.notes ||
+        invoice.internal_notes ||
+        (invoice.attachments_json && invoice.attachments_json.length > 0)) && (
+        <div className="ref-card ref-card-pad" style={{ marginBottom: 18, display: 'grid', gap: 14 }}>
+          {invoice.extra_charges_json && invoice.extra_charges_json.length > 0 && (
+            <div>
+              <div style={{ fontWeight: 700, color: '#0b2142', marginBottom: 8 }}>{t('salesDetail.extraCharges')}</div>
+              <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
+                {invoice.extra_charges_json.map((ch, i) => (
+                  <span key={`${ch.account_id}-${i}`} className="pill-badge pill-amber" style={{ gap: 6 }}>
+                    <span>{ch.description || ch.account_name || t('salesDetail.extraCharges')}</span>
+                    <strong dir="ltr">{formatDecimalString(ch.amount, true)} {invoice.currency}</strong>
+                  </span>
+                ))}
+              </div>
+            </div>
+          )}
+          {(invoice.notes || invoice.internal_notes) && (
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: 12 }}>
+              {invoice.notes && (
+                <div>
+                  <div style={{ fontSize: 12, color: 'var(--ledar-muted)', fontWeight: 700, marginBottom: 4 }}>
+                    {t('salesDetail.printableNoteLabel')}
+                  </div>
+                  <div style={{ fontSize: 13.5, color: '#0f172a' }}>{invoice.notes}</div>
+                </div>
+              )}
+              {invoice.internal_notes && (
+                <div>
+                  <div style={{ fontSize: 12, color: '#b45309', fontWeight: 700, marginBottom: 4 }}>
+                    {t('salesDetail.internalNoteLabel')}
+                  </div>
+                  <div style={{ fontSize: 13.5, color: '#78350f' }}>{invoice.internal_notes}</div>
+                </div>
+              )}
+            </div>
+          )}
+          {invoice.attachments_json && invoice.attachments_json.length > 0 && (
+            <div>
+              <div style={{ fontWeight: 700, color: '#0b2142', marginBottom: 8 }}>{t('purchasesDetail.supplierAttachmentsTitle')}</div>
+              <div style={{ display: 'flex', flexWrap: 'wrap', gap: 10 }}>
+                {invoice.attachments_json.map((att, i) => (
+                  <a
+                    key={`${att.name}-${i}`}
+                    href={att.data_url}
+                    download={att.name}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    style={{
+                      display: 'inline-flex',
+                      alignItems: 'center',
+                      gap: 8,
+                      padding: '6px 10px',
+                      borderRadius: 10,
+                      border: '1px solid #cbd5e1',
+                      background: '#f8fafc',
+                      color: '#0b2142',
+                      textDecoration: 'none',
+                      fontSize: 12.5,
+                      fontWeight: 600,
+                    }}
+                  >
+                    {att.data_url?.startsWith('data:image/') ? (
+                      <img src={att.data_url} alt={att.name} style={{ width: 28, height: 28, objectFit: 'cover', borderRadius: 6 }} />
+                    ) : (
+                      <FileText size={16} color="#0d9488" />
+                    )}
+                    <span>{att.name}</span>
+                  </a>
+                ))}
+              </div>
+            </div>
+          )}
+        </div>
+      )}
 
       {/* Adjustment Vouchers (Discount / Allowance impact) */}
       {Array.isArray((invoice as { adjustment_vouchers?: Array<unknown> }).adjustment_vouchers) && ((invoice as { adjustment_vouchers?: Array<unknown> }).adjustment_vouchers?.length ?? 0) > 0 && (

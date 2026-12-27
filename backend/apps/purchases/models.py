@@ -25,12 +25,26 @@ class PurchaseInvoice(TenantModel):
 
     subtotal = models.DecimalField(max_digits=18, decimal_places=2, default=Decimal("0.00"))
     discount_amount = models.DecimalField(max_digits=18, decimal_places=2, default=Decimal("0.00"))
+    extra_charges_total = models.DecimalField(max_digits=18, decimal_places=2, default=Decimal("0.00"))
+    extra_charges_json = models.JSONField(default=list, blank=True)
     total_amount = models.DecimalField(max_digits=18, decimal_places=2, default=Decimal("0.00"))
     paid_amount = models.DecimalField(max_digits=18, decimal_places=2, default=Decimal("0.00"))
     remaining_amount = models.DecimalField(max_digits=18, decimal_places=2, default=Decimal("0.00"))
 
+    due_date = models.DateField(null=True, blank=True)
+    payment_mode = models.CharField(max_length=16, default="CASH")
+    cash_account = models.ForeignKey(
+        "treasury.CashBankAccount",
+        on_delete=models.PROTECT,
+        null=True,
+        blank=True,
+        related_name="purchase_invoices",
+    )
+
     status = models.CharField(max_length=24, choices=Status.choices, default=Status.DRAFT, db_index=True)
     notes = models.CharField(max_length=500, blank=True, default="")
+    internal_notes = models.CharField(max_length=500, blank=True, default="")
+    attachments_json = models.JSONField(default=list, blank=True)
     reference_key = models.CharField(max_length=100, blank=True, default="")
 
     journal_entry = models.ForeignKey(

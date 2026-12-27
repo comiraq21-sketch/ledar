@@ -5710,6 +5710,19 @@ body.ledar-scroll-locked {
   color: #0b2142;
 }
 
+.npi-charge-row-grid {
+  display: grid;
+  grid-template-columns: 2fr 1fr 1.5fr auto;
+  gap: 10px;
+  align-items: end;
+}
+
+@media (max-width: 767px) {
+  .npi-charge-row-grid {
+    grid-template-columns: 1fr !important;
+  }
+}
+
 .topbar-controls-group {
   display: inline-flex;
   align-items: center;
@@ -5766,7 +5779,20 @@ body.ledar-scroll-locked {
     align-items: center;
   }
 
-  .topbar-controls-group {
+  .npi-charge-row-grid {
+  display: grid;
+  grid-template-columns: 2fr 1fr 1.5fr auto;
+  gap: 10px;
+  align-items: end;
+}
+
+@media (max-width: 767px) {
+  .npi-charge-row-grid {
+    grid-template-columns: 1fr !important;
+  }
+}
+
+.topbar-controls-group {
     gap: 10px !important;
   }
 

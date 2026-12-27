@@ -1751,5 +1751,20 @@
     "cancelledAt": "بەروار و کاتی هەڵوەشاندنەوە",
     "reversalEntry": "قەیدی پێچەوانە",
     "linkedReceiptsTitle": "سەنەدەکانی وەرگرتنی پەیوەست بە پسوڵە"
+  },
+  "purchasesDetail": {
+    "chargeDescPlaceholder": "ڕوونکردنەوەی خەرجی (گواستنەوە، بارکردن، گومرگ...)",
+    "createAnother": "پسوڵەی کڕینێکی تر",
+    "currentStock": "بڕی کۆگای ئێستا",
+    "draftSavedSuccess": "ڕەشنووسی پسوڵەی کڕین ژمارە {num} بە سەرکەوتوویی پاشەکەوت کرا.",
+    "lastSupplierPrice": "دوا نرخی کڕین",
+    "postedSuccess": "پسوڵەی کڕین ژمارە {num} بە سەرکەوتوویی پاشەکەوت و تۆمار کرا.",
+    "printPdfBtn": "چاپکردن / PDF",
+    "supplierAttachmentsDrop": "وێنەی پسوڵەی دابینکەر ڕابکێشە بۆ ئێرە یان کرتە بکە بۆ بارکردن",
+    "supplierAttachmentsHint": "پشتگیری PNG، JPG، PDF دەکات (تا 5 پاشکۆ)",
+    "supplierAttachmentsTitle": "پاشکۆکانی دابینکەر",
+    "supplierBalance": "باڵانسی دابینکەر",
+    "supplierRequired": "تکایە سەرەتا دابینکەر هەڵبژێرە.",
+    "supplierSearchPlaceholder": "بگەڕێ بە ناوی دابینکەر یان ژمارەی مۆبایل..."
   }
 }
