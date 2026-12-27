@@ -108,9 +108,9 @@ export const PurchaseInvoicesListView: React.FC<PurchaseInvoicesListViewProps> =
       inv.invoice_date,
       inv.supplier_name,
       inv.branch_name,
-      `${inv.total_amount} ${inv.currency}`,
-      inv.paid_amount,
-      inv.remaining_amount,
+      `${formatDecimalString(inv.total_amount, true)} ${inv.currency}`,
+      `${formatDecimalString(inv.paid_amount, true)} ${inv.currency}`,
+      `${formatDecimalString(inv.remaining_amount, true)} ${inv.currency}`,
       t(`purchases.invoices.statuses.${inv.status}`),
     ]);
     if (mode === 'excel') {
@@ -454,11 +454,12 @@ export const PurchaseInvoicesListView: React.FC<PurchaseInvoicesListViewProps> =
                             tone: 'blue',
                             onClick: () =>
                               printTableReport(
-                                `${t('purchases.invoices.title')} ${inv.invoice_number}`,
+                                `${t('purchases.print.invoiceTitle')} ${inv.invoice_number}`,
                                 session?.active_company?.name ?? t('brand.name'),
                                 [t('purchases.invoices.supplier'), t('purchases.invoices.date'), t('purchases.invoices.total'), t('purchases.invoices.paid'), t('purchases.invoices.remaining')],
-                                [[inv.supplier_name, inv.invoice_date, `${inv.total_amount} ${inv.currency}`, inv.paid_amount, inv.remaining_amount]],
-                                dir
+                                [[inv.supplier_name, inv.invoice_date, `${formatDecimalString(inv.total_amount, true)} ${inv.currency}`, `${formatDecimalString(inv.paid_amount, true)} ${inv.currency}`, `${formatDecimalString(inv.remaining_amount, true)} ${inv.currency}`]],
+                                dir,
+                                { statusBadge: t(`purchases.invoices.statuses.${inv.status}`) }
                               ),
                           },
                           {

@@ -124,7 +124,7 @@ export const PurchaseInvoiceDetailView: React.FC<PurchaseInvoiceDetailViewProps>
       })),
     };
     const labels = {
-      invoiceTitle: t('purchases.invoices.title'),
+      invoiceTitle: t('purchases.print.invoiceTitle'),
       invoiceNumber: t('purchases.invoices.number'),
       date: t('purchases.invoices.date'),
       cashier: t('printStudio.cashierLabel'),
@@ -563,7 +563,7 @@ export const PurchaseInvoiceDetailView: React.FC<PurchaseInvoiceDetailViewProps>
 
       {printMode && printDocs && (
         <PrintDocumentModal
-          title={`${t('purchases.invoices.title')} ${invoice.invoice_number}`}
+          title={`${t('purchases.print.invoiceTitle')} ${invoice.invoice_number}`}
           previewHtml={printDocs.preview}
           printHtml={printDocs.print}
           mode={printMode}

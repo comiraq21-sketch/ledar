@@ -834,7 +834,10 @@
       "invoicePlaceholder": "Search purchase invoice by number or supplier...",
       "productPlaceholder": "Search product by name, code, or barcode..."
     },
-    "invoiceDetail": "Purchase Invoice Detail"
+    "invoiceDetail": "Purchase Invoice Detail",
+    "print": {
+      "invoiceTitle": "Purchase Invoice"
+    }
   },
   "contacts": {
     "customersTitle": "Customers",

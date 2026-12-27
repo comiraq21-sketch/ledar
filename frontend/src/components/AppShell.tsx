@@ -374,24 +374,35 @@ export const AppShell: React.FC = () => {
     [hasPermission]
   );
 
+  const canonicalizeTabId = useCallback((rawId: string): string => {
+    if (rawId.startsWith('sales_invoice:')) return `invoice:${rawId.slice('sales_invoice:'.length)}`;
+    if (rawId.startsWith('purchase_invoice:')) return `pinvoice:${rawId.slice('purchase_invoice:'.length)}`;
+    if (rawId === 'sales.reports') return 'reports.sales';
+    if (rawId === 'purchases.reports') return 'reports.purchases';
+    if (rawId === 'contacts.debts') return 'reports.debts';
+    return rawId;
+  }, []);
+
   const openTab = useCallback((tab: OpenTab) => {
+    const canonId = canonicalizeTabId(tab.id);
+    const normalizedTab: OpenTab = { ...tab, id: canonId };
     setOpenTabs((prev) => {
-      if (prev.some((item) => item.id === tab.id)) return prev;
-      const MAX_TABS = 15;
-      if (prev.length < MAX_TABS) return [...prev, tab];
-      // Evict oldest non-dashboard non-active non-dirty tab to keep tab strip clean
+      if (prev.some((item) => item.id === canonId)) return prev;
+      const MAX_TABS = 10;
+      if (prev.length < MAX_TABS) return [...prev, normalizedTab];
+      // Evict oldest non-dashboard non-active non-dirty tab to prevent accumulation
       const evictIdx = prev.findIndex(
         (item) => item.id !== 'dashboard' && item.id !== activeTabId && !dirtyTabs[item.id]
       );
       if (evictIdx >= 0) {
         const trimmed = [...prev.slice(0, evictIdx), ...prev.slice(evictIdx + 1)];
-        return [...trimmed, tab];
+        return [...trimmed, normalizedTab];
       }
-      return [...prev, tab];
+      return [...prev, normalizedTab];
     });
-    setActiveTabId(tab.id);
+    setActiveTabId(canonId);
     setMobileMenuOpen(false);
-  }, [activeTabId, dirtyTabs]);
+  }, [activeTabId, canonicalizeTabId, dirtyTabs]);
 
   const openEntryDetailTab = useCallback(
     (entryId: string, label?: string) => {
@@ -1038,7 +1049,7 @@ export const AppShell: React.FC = () => {
                 {hasChildren && isExpanded && (
                   <div className="sidebar-submenu" data-testid={`submenu-${sec.key}`}>
                     {sec.children!.map((sub) => {
-                      const isSubActive = activeTabId === sub.id;
+                      const isSubActive = activeTabId === canonicalizeTabId(sub.id);
                       return (
                         <button
                           key={sub.id}

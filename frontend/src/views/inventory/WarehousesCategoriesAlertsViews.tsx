@@ -12,6 +12,7 @@ import {
 } from 'lucide-react';
 import { ApiError, apiRequest } from '../../api/client';
 import type { CategoryItem, LowStockAlertItem, WarehouseStatsItem } from '../../api/types';
+import { ConfirmActionDialog, type ConfirmActionConfig } from '../../components/ConfirmActionDialog';
 import { TableToolbarActions } from '../../components/TableToolbarActions';
 import { useAuth } from '../../context/AuthContext';
 import { useI18n } from '../../i18n/I18nContext';
@@ -56,13 +57,32 @@ export const WarehousesSubView: React.FC = () => {
     e.preventDefault();
     setErr(null);
     try {
-      await apiRequest('/api/v1/inventory/warehouses/', {
-        method: 'POST',
-        body: { branch_id: branchId || session?.active_branch?.id, code: code.trim(), name: name.trim() },
-      });
+      const created = await apiRequest<{ id: string; code: string; name: string; branch_id: string }>(
+        '/api/v1/inventory/warehouses/',
+        {
+          method: 'POST',
+          body: { branch_id: branchId || session?.active_branch?.id, code: code.trim(), name: name.trim() },
+        }
+      );
+      const bObj = (session?.available_branches ?? []).find((b) => b.id === created.branch_id);
+      setWarehouses((prev) => [
+        ...prev,
+        {
+          id: created.id,
+          code: created.code,
+          name: created.name,
+          branch_id: created.branch_id,
+          branch_name: bObj?.name ?? session?.active_branch?.name ?? '',
+          is_default: false,
+          is_active: true,
+          products_count: 0,
+          total_quantity: '0.000',
+          total_value_iqd: '0.00',
+        },
+      ]);
       setCode('');
       setName('');
-      await load();
+      void load();
     } catch (ex) {
       setErr(ex instanceof ApiError ? ex.message : t('common.error'));
     }
@@ -234,7 +254,8 @@ export const CategoriesSubView: React.FC = () => {
   const [editingId, setEditingId] = useState<string | null>(null);
   const [editCode, setEditCode] = useState('');
   const [editName, setEditName] = useState('');
-  const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
+  const [confirmCfg, setConfirmCfg] = useState<ConfirmActionConfig | null>(null);
+  const [saving, setSaving] = useState(false);
   const [err, setErr] = useState<string | null>(null);
 
   const load = useCallback(async () => {
@@ -251,44 +272,59 @@ export const CategoriesSubView: React.FC = () => {
 
   const handleAdd = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (saving) return;
     setErr(null);
+    setSaving(true);
     try {
-      await apiRequest('/api/v1/inventory/categories/', {
+      const created = await apiRequest<CategoryItem>('/api/v1/inventory/categories/', {
         method: 'POST',
         body: { code: code.trim(), name: name.trim() },
       });
+      setCats((prev) => [created, ...prev.filter((item) => item.id !== created.id)]);
       setCode('');
       setName('');
-      await load();
     } catch (ex) {
       setErr(ex instanceof ApiError ? ex.message : t('common.error'));
+    } finally {
+      setSaving(false);
     }
   };
 
   const handleSaveEdit = async (id: string) => {
+    if (saving) return;
     setErr(null);
+    setSaving(true);
     try {
-      await apiRequest(`/api/v1/inventory/categories/${id}/`, {
+      const updated = await apiRequest<CategoryItem>(`/api/v1/inventory/categories/${id}/`, {
         method: 'PATCH',
         body: { code: editCode.trim(), name: editName.trim() },
       });
+      setCats((prev) => prev.map((item) => (item.id === id ? updated : item)));
       setEditingId(null);
-      await load();
     } catch (ex) {
       setErr(ex instanceof ApiError ? ex.message : t('common.error'));
+    } finally {
+      setSaving(false);
     }
   };
 
-  const handleDelete = async (id: string) => {
-    setErr(null);
-    try {
-      await apiRequest(`/api/v1/inventory/categories/${id}/`, { method: 'DELETE' });
-      setConfirmDeleteId(null);
-      await load();
-    } catch (ex) {
-      setErr(ex instanceof ApiError ? ex.message : t('common.error'));
-      setConfirmDeleteId(null);
-    }
+  const requestDeleteCategory = (cat: CategoryItem) => {
+    setConfirmCfg({
+      title: t('tableActions.confirmDeleteTitle'),
+      targetName: `${cat.code} — ${cat.name}`,
+      impact: t('inventory.lookup.categoriesHint'),
+      confirmLabel: t('tableActions.delete'),
+      tone: 'danger',
+      onConfirm: async () => {
+        setErr(null);
+        try {
+          await apiRequest(`/api/v1/inventory/categories/${cat.id}/`, { method: 'DELETE' });
+          setCats((prev) => prev.filter((item) => item.id !== cat.id));
+        } catch (ex) {
+          setErr(ex instanceof ApiError ? ex.message : t('common.error'));
+        }
+      },
+    });
   };
 
   return (
@@ -341,7 +377,7 @@ export const CategoriesSubView: React.FC = () => {
               <input className="input" value={name} onChange={(e) => setName(e.target.value)} required />
             </div>
             <div>
-              <button type="submit" className="btn-ref-teal" style={{ width: '100%', justifyContent: 'center' }}>
+              <button type="submit" className="btn-ref-teal" disabled={saving} style={{ width: '100%', justifyContent: 'center' }}>
                 <Plus size={15} />
                 <span>{t('inventory.categories.addCategory')}</span>
               </button>
@@ -351,7 +387,7 @@ export const CategoriesSubView: React.FC = () => {
       )}
 
       <div className="ref-card">
-        <div className="table-wrap" style={{ marginTop: 0 }}>
+        <div className="table-wrap desktop-table-only" style={{ marginTop: 0 }}>
           <table className="navy-table">
             <thead>
               <tr>
@@ -364,9 +400,8 @@ export const CategoriesSubView: React.FC = () => {
             <tbody>
               {cats.map((c) => {
                 const isEditing = editingId === c.id;
-                const isConfirmDel = confirmDeleteId === c.id;
                 return (
-                  <tr key={c.id}>
+                  <tr key={c.id} data-testid={`category-row-${c.code}`}>
                     <td>
                       {isEditing ? (
                         <input className="input" dir="ltr" value={editCode} onChange={(e) => setEditCode(e.target.value)} style={{ width: 110 }} />
@@ -391,20 +426,11 @@ export const CategoriesSubView: React.FC = () => {
                         <div style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
                           {isEditing ? (
                             <>
-                              <button type="button" className="btn-ref-teal" style={{ padding: '5px 10px' }} onClick={() => void handleSaveEdit(c.id)}>
+                              <button type="button" className="btn-ref-teal" disabled={saving} style={{ padding: '5px 10px' }} onClick={() => void handleSaveEdit(c.id)}>
                                 <Check size={14} />
                               </button>
                               <button type="button" className="btn btn-secondary" style={{ padding: '5px 10px' }} onClick={() => setEditingId(null)}>
                                 <X size={14} />
-                              </button>
-                            </>
-                          ) : isConfirmDel ? (
-                            <>
-                              <button type="button" className="btn" style={{ background: '#dc2626', color: '#fff', fontSize: 12, padding: '4px 10px' }} onClick={() => void handleDelete(c.id)}>
-                                {t('inventory.lookup.confirmDelete')}
-                              </button>
-                              <button type="button" className="btn btn-secondary" style={{ fontSize: 12, padding: '4px 10px' }} onClick={() => setConfirmDeleteId(null)}>
-                                {t('common.cancel')}
                               </button>
                             </>
                           ) : (
@@ -417,7 +443,6 @@ export const CategoriesSubView: React.FC = () => {
                                   setEditingId(c.id);
                                   setEditCode(c.code);
                                   setEditName(c.name);
-                                  setConfirmDeleteId(null);
                                 }}
                                 style={{ background: '#eff6ff', color: '#2563eb', borderRadius: 8, padding: 6 }}
                               >
@@ -427,8 +452,9 @@ export const CategoriesSubView: React.FC = () => {
                                 type="button"
                                 className="icon-btn"
                                 title={t('tableActions.delete')}
-                                onClick={() => setConfirmDeleteId(c.id)}
+                                onClick={() => requestDeleteCategory(c)}
                                 style={{ background: '#fef2f2', color: '#dc2626', borderRadius: 8, padding: 6 }}
+                                data-testid={`delete-category-${c.code}`}
                               >
                                 <Trash2 size={14} />
                               </button>
@@ -443,7 +469,46 @@ export const CategoriesSubView: React.FC = () => {
             </tbody>
           </table>
         </div>
+
+        <div className="mobile-cards-list">
+          {cats.map((c) => (
+            <div key={`mob-${c.id}`} className="mobile-data-card">
+              <div className="mobile-card-top">
+                <span className="pill-doc" dir="ltr">{c.code}</span>
+                <span className={`status-pill ${c.is_active ? 'status-active' : 'status-inactive'}`}>
+                  {c.is_active ? t('settings.branchesSection.active') : t('settings.branchesSection.inactive')}
+                </span>
+              </div>
+              <div className="mobile-card-title">{c.name}</div>
+              {canManage && (
+                <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8, marginTop: 8 }}>
+                  <button
+                    type="button"
+                    className="btn btn-secondary"
+                    style={{ padding: '6px 12px', fontSize: 12.5 }}
+                    onClick={() => {
+                      setEditingId(c.id);
+                      setEditCode(c.code);
+                      setEditName(c.name);
+                    }}
+                  >
+                    <Pencil size={13} /> {t('tableActions.edit')}
+                  </button>
+                  <button
+                    type="button"
+                    className="btn"
+                    style={{ background: '#fef2f2', color: '#dc2626', border: '1px solid #fecaca', padding: '6px 12px', fontSize: 12.5 }}
+                    onClick={() => requestDeleteCategory(c)}
+                  >
+                    <Trash2 size={13} /> {t('tableActions.delete')}
+                  </button>
+                </div>
+              )}
+            </div>
+          ))}
+        </div>
       </div>
+      <ConfirmActionDialog config={confirmCfg} onClose={() => setConfirmCfg(null)} />
     </div>
   );
 };

@@ -41,12 +41,6 @@ export const InventoryLookupManagerModal: React.FC<InventoryLookupManagerModalPr
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  const refreshList = async (selectAfterId?: string) => {
-    const fresh = await apiRequest<LookupItem[]>(baseUrl);
-    setList(fresh);
-    onUpdated(fresh as CategoryItem[] | UnitOfMeasureItem[], selectAfterId);
-  };
-
   const handleCreate = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!newName.trim()) return;
@@ -62,7 +56,9 @@ export const InventoryLookupManagerModal: React.FC<InventoryLookupManagerModalPr
       });
       setNewCode('');
       setNewName('');
-      await refreshList(created.id);
+      const next = [created, ...list.filter((it) => it.id !== created.id)];
+      setList(next);
+      onUpdated(next as CategoryItem[] | UnitOfMeasureItem[], created.id);
     } catch (ex) {
       setError(ex instanceof ApiError ? ex.message : t('common.error'));
     } finally {
@@ -83,12 +79,14 @@ export const InventoryLookupManagerModal: React.FC<InventoryLookupManagerModalPr
     setError(null);
     setBusy(true);
     try {
-      await apiRequest(`${baseUrl}${id}/`, {
+      const updated = await apiRequest<LookupItem>(`${baseUrl}${id}/`, {
         method: 'PATCH',
         body: { code: editCode.trim().toUpperCase(), name: editName.trim() },
       });
       setEditingId(null);
-      await refreshList();
+      const next = list.map((it) => (it.id === id ? updated : it));
+      setList(next);
+      onUpdated(next as CategoryItem[] | UnitOfMeasureItem[]);
     } catch (ex) {
       setError(ex instanceof ApiError ? ex.message : t('common.error'));
     } finally {
@@ -103,7 +101,9 @@ export const InventoryLookupManagerModal: React.FC<InventoryLookupManagerModalPr
       await apiRequest(`${baseUrl}${id}/`, { method: 'DELETE' });
       setConfirmDeleteId(null);
       const nextSelected = selectedId === id ? '' : undefined;
-      await refreshList(nextSelected);
+      const next = list.filter((it) => it.id !== id);
+      setList(next);
+      onUpdated(next as CategoryItem[] | UnitOfMeasureItem[], nextSelected);
     } catch (ex) {
       setError(ex instanceof ApiError ? ex.message : t('common.error'));
       setConfirmDeleteId(null);

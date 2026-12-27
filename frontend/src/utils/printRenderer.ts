@@ -591,6 +591,9 @@ export function renderSalesInvoiceDocument(
         company_tax_id: cfg.show_tax_number ? formatLtrIso(company.tax_number || '') : '',
         header_note: cfg.header_note || '',
         header_text: cfg.header_note || '',
+        invoice_title: labels.invoiceTitle,
+        document_title: labels.invoiceTitle,
+        party_label: labels.customer,
         invoice_number: formatLtrIso(invoice.invoice_number),
         invoice_date: formatLtrIso(invoice.invoice_date),
         status: invoice.status_label,
@@ -617,6 +620,22 @@ export function renderSalesInvoiceDocument(
       ['items_table', 'table_html', 'company_logo', 'logo', 'brand_logo', 'company_phone', 'signatures', 'signatures_html', 'barcode_svg'],
       logoRawSrc
     );
+    // Replace hardcoded Sales Invoice title / Customer label when rendering Purchase Invoices or other docs
+    if (labels.invoiceTitle && !/مبيع|sales/i.test(labels.invoiceTitle)) {
+      const safeTitle = escapeHtmlText(labels.invoiceTitle);
+      rendered = rendered.replace(
+        /(فاتورة\s+مبيعات(\s+ضريبية)?|فاتورة\s+بيع|فواتير\s+المبيعات|Sales\s+Invoice|Tax\s+Sales\s+Invoice|پسوولەی\s+فرۆشتن)/gi,
+        safeTitle
+      );
+    }
+    if (labels.customer && !/عميل|زبون|customer/i.test(labels.customer)) {
+      const safeParty = escapeHtmlText(labels.customer);
+      rendered = rendered
+        .replace(/بيانات\s+العميل/g, `بيانات ${safeParty}`)
+        .replace(/اسم\s+العميل/g, `اسم ${safeParty}`)
+        .replace(/العميل(\s*[:：])/g, `${safeParty}$1`)
+        .replace(/Customer(\s*:)/gi, `${safeParty}$1`);
+    }
     if (!hasStatusToken && invoice.status_label) {
       const safeStatus = escapeHtmlText(invoice.status_label);
       rendered = rendered.replace(
@@ -922,6 +941,7 @@ export function renderSalesInvoiceDocument(
     <div class="hdr">
       <div class="co-block">
         <div class="co-name">${escapeHtmlText(company.name || 'LEDAR | ليدار')}</div>
+        <div style="display:inline-block;margin-top:5px;padding:2px 11px;border-radius:7px;background:${cfg.primary_color};color:#ffffff;font-size:${a4Px - 1}px;font-weight:800">${escapeHtmlText(labels.invoiceTitle)}</div>
         ${companyInfoHtml}
         ${cfg.show_tax_number && company.tax_number ? `<div class="co-tax"><span dir="ltr" style="direction:ltr;unicode-bidi:bidi-override;display:inline-block">TAX: ${escapeHtmlText(company.tax_number)}</span></div>` : ''}
       </div>
@@ -1278,6 +1298,8 @@ export function renderThermalSalesReceiptDocument(
         company_tax_id: cfg.show_tax_number ? formatLtrIso(company.tax_number || '') : '',
         header_note: cfg.header_note || '',
         header_text: cfg.header_note || '',
+        invoice_title: labels.invoiceTitle,
+        document_title: labels.invoiceTitle,
         invoice_number: formatLtrIso(invoice.invoice_number),
         invoice_date: formatLtrIso(`${invoice.invoice_date} ${nowTime}`),
         cashier_name: cfg.show_cashier ? invoice.cashier_name || '' : '',
@@ -1303,6 +1325,19 @@ export function renderThermalSalesReceiptDocument(
       ['items_list', 'items_table', 'company_logo', 'logo', 'brand_logo', 'barcode_svg', 'company_phone'],
       logoRawSrc
     );
+    if (labels.invoiceTitle && !/مبيع|sales/i.test(labels.invoiceTitle)) {
+      const safeTitle = escapeHtmlText(labels.invoiceTitle);
+      rendered = rendered.replace(
+        /(فاتورة\s+مبيعات(\s+ضريبية)?|فاتورة\s+بيع|فواتير\s+المبيعات|Sales\s+Invoice|پسوولەی\s+فرۆشتن)/gi,
+        safeTitle
+      );
+    }
+    if (labels.customer && !/عميل|زبون|customer/i.test(labels.customer)) {
+      const safeParty = escapeHtmlText(labels.customer);
+      rendered = rendered
+        .replace(/العميل(\s*[:：])/g, `${safeParty}$1`)
+        .replace(/Customer(\s*:)/gi, `${safeParty}$1`);
+    }
     if (!hasStatusToken && invoice.status_label) {
       const safeStatus = escapeHtmlText(invoice.status_label);
       rendered = rendered.replace(

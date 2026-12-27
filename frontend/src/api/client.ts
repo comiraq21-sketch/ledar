@@ -74,16 +74,16 @@ function inferSuccessToastMessage(
   const suffix = docNum ? ` (${docNum})` : '';
 
   if (method === 'DELETE') {
-    return { kind: 'warning', message: `تم الحذف بنجاح${suffix}` };
+    return { kind: 'success', message: `تم الحذف بنجاح${suffix}` };
   }
   if (path.includes('/cancel')) {
-    return { kind: 'warning', message: `تم إلغاء المستند وعكس قيده بنجاح${suffix}` };
+    return { kind: 'success', message: `تم إلغاء المستند وعكس قيده بنجاح${suffix}` };
   }
   if (path.includes('/reverse')) {
-    return { kind: 'warning', message: `تم عكس القيد المحاسبي بنجاح${suffix}` };
+    return { kind: 'success', message: `تم عكس القيد المحاسبي بنجاح${suffix}` };
   }
   if (path.includes('/rollback')) {
-    return { kind: 'warning', message: `تم التراجع عن دفعة الاستيراد بنجاح${suffix}` };
+    return { kind: 'success', message: `تم التراجع عن دفعة الاستيراد بنجاح${suffix}` };
   }
   if (path.includes('/post')) {
     return { kind: 'success', message: `تم الاعتماد والترحيل بنجاح${suffix}` };

@@ -834,7 +834,10 @@
       "invoicePlaceholder": "گەڕان بۆ پسوولەی کڕین بە ژمارە یان ناوی دابینکەر...",
       "productPlaceholder": "گەڕان بۆ بەرهەم بە ناو، کۆد، یان بارکۆد..."
     },
-    "invoiceDetail": "وردەکاری پسوڵەی کڕین"
+    "invoiceDetail": "وردەکاری پسوڵەی کڕین",
+    "print": {
+      "invoiceTitle": "پسوولەی کڕین"
+    }
   },
   "contacts": {
     "customersTitle": "کڕیاران",

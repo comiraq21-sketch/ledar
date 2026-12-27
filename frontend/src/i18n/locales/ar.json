@@ -834,7 +834,10 @@
       "invoicePlaceholder": "ابحث عن فاتورة شراء بالرقم أو اسم المورد...",
       "productPlaceholder": "ابحث عن منتج بالاسم أو الكود أو الباركود..."
     },
-    "invoiceDetail": "تفاصيل فاتورة المشتريات"
+    "invoiceDetail": "تفاصيل فاتورة المشتريات",
+    "print": {
+      "invoiceTitle": "فاتورة مشتريات"
+    }
   },
   "contacts": {
     "customersTitle": "العملاء",

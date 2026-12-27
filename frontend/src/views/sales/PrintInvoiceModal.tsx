@@ -204,10 +204,10 @@ export const PrintInvoiceModal: React.FC<PrintInvoiceModalProps> = ({
       <div
         className={`print-area-active ${mode === 'A4' ? 'print-sheet-a4' : 'print-sheet-thermal'}`}
         style={{
-          maxHeight: '92vh',
+          maxHeight: '92dvh',
           overflowY: 'auto',
-          width: mode === 'THERMAL' ? 'min(360px, 95vw)' : 'min(860px, 95vw)',
-          maxWidth: '95vw',
+          width: mode === 'THERMAL' ? 'min(420px, 95vw)' : 'min(1020px, 96vw)',
+          maxWidth: '96vw',
           padding: 16,
         }}
       >

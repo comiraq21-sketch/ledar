@@ -552,7 +552,7 @@ export const QuotationsView: React.FC<{
             </div>
           </div>
 
-          <div className="table-wrap" style={{ marginTop: 0 }}>
+          <div className="table-wrap desktop-table-only" style={{ marginTop: 0 }}>
             <table className="navy-table">
               <thead>
                 <tr>
@@ -663,6 +663,126 @@ export const QuotationsView: React.FC<{
                 })}
               </tbody>
             </table>
+          </div>
+
+          {/* Dedicated Mobile Quotation Product Line Cards (Zero Horizontal Scroll) */}
+          <div className="mobile-cards-list" style={{ padding: 0, marginTop: 8 }} data-testid="mobile-quote-lines">
+            {lines.map((l, idx) => {
+              const p = products.find((it) => it.id === l.product_id);
+              const lt = l.product_id
+                ? scaledBigIntToString((decimalToScaledBigInt(l.quantity) * decimalToScaledBigInt(l.unit_price)) / 100n)
+                : '0';
+              const isLastEmpty = idx === lines.length - 1 && !l.product_id;
+              return (
+                <div key={`mob-${l.key}`} className="mobile-data-card" style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+                  <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
+                    <span style={{ fontWeight: 800, color: '#0b2142', fontSize: 13 }}>#{idx + 1}</span>
+                    {p && (
+                      <span className="pill-badge pill-green" dir="ltr">
+                        {t('sales.invoices.available')}: {formatDecimalString(p.available_quantity, true)}
+                      </span>
+                    )}
+                    {!isLastEmpty && (
+                      <button
+                        type="button"
+                        className="icon-btn"
+                        aria-label={t('common.delete')}
+                        onClick={() => setLines((prev) => ensureTrailing(prev.filter((it) => it.key !== l.key)))}
+                      >
+                        <Trash2 size={16} color="#dc2626" />
+                      </button>
+                    )}
+                  </div>
+
+                  <SearchCombobox
+                    items={products}
+                    selectedText={p ? `${p.code} — ${p.name}` : ''}
+                    onSelect={(prod) => selectProd(l.key, prod)}
+                    onClear={() =>
+                      setLines((prev) =>
+                        prev.map((it) => (it.key === l.key ? { ...it, product_id: '', unit_price: '0' } : it))
+                      )
+                    }
+                    filterFn={(prod, q) =>
+                      prod.name.toLowerCase().includes(q) ||
+                      prod.code.toLowerCase().includes(q) ||
+                      Boolean(prod.barcode && prod.barcode.toLowerCase().includes(q))
+                    }
+                    getKey={(prod) => prod.id}
+                    renderOption={(prod) => (
+                      <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                        <ProductThumbnail src={prod.image_url} name={prod.name} size="xs" />
+                        <div style={{ flex: 1, minWidth: 0 }}>
+                          <div className="combo-row-main">
+                            <span>{prod.name}</span>
+                            <span dir="ltr" style={{ color: '#0d9488' }}>
+                              {formatDecimalString(prod.retail_price_iqd, true)} {t('common.iqdShort')}
+                            </span>
+                          </div>
+                          <div className="combo-row-sub">
+                            <span dir="ltr">{prod.code}</span>
+                            <span>
+                              {t('sales.invoices.available')}:{' '}
+                              <strong dir="ltr">{formatDecimalString(prod.available_quantity, true)}</strong>
+                            </span>
+                          </div>
+                        </div>
+                      </div>
+                    )}
+                    placeholder={t('sales.search.productPlaceholder')}
+                    emptyText={t('sales.search.noResults')}
+                    testId={`mob-quote-line-product-${idx}`}
+                  />
+
+                  {l.product_id && (
+                    <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8 }}>
+                      <div className="field" style={{ marginBottom: 0 }}>
+                        <label className="field-label">{t('sales.invoices.qty')}</label>
+                        <input
+                          className="input"
+                          dir="ltr"
+                          inputMode="decimal"
+                          value={l.quantity}
+                          onChange={(e) =>
+                            setLines((prev) =>
+                              ensureTrailing(prev.map((it) => (it.key === l.key ? { ...it, quantity: e.target.value } : it)))
+                            )
+                          }
+                        />
+                      </div>
+                      <div className="field" style={{ marginBottom: 0 }}>
+                        <label className="field-label">{t('sales.invoices.unitPrice')}</label>
+                        <MoneyInput
+                          className="input"
+                          currency="IQD"
+                          value={l.unit_price}
+                          onValueChange={(raw) =>
+                            setLines((prev) =>
+                              prev.map((it) => (it.key === l.key ? { ...it, unit_price: raw } : it))
+                            )
+                          }
+                        />
+                      </div>
+                      <div
+                        style={{
+                          gridColumn: '1 / -1',
+                          display: 'flex',
+                          justifyContent: 'space-between',
+                          alignItems: 'center',
+                          paddingTop: 6,
+                          borderTop: '1px dashed #e2e8f0',
+                        }}
+                      >
+                        <span style={{ fontSize: 12.5, color: '#64748b' }}>{t('sales.invoices.lineTotal')}</span>
+                        <strong dir="ltr" style={{ fontSize: 14.5, color: '#0b2142' }}>
+                          {formatDecimalString(lt, true)} {t('common.iqdShort')}
+                        </strong>
+                      </div>
+                    </div>
+                  )}
+                </div>
+              );
+            })}
           </div>
         </form>
       )}

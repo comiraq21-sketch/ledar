@@ -36,20 +36,25 @@ export const ToastViewport: React.FC = () => {
   const [items, setItems] = useState<ToastRecord[]>([]);
 
   useEffect(() => {
+    const timers = new Map<number, number>();
     const onToast: ToastListener = (payload) => {
       const id = nextToastSeq++;
-      const duration = payload.durationMs ?? (payload.kind === 'error' ? 6000 : 4200);
+      const duration = payload.durationMs ?? (payload.kind === 'error' ? 5000 : 3500);
       setItems((prev) => [...prev.slice(-3), { ...payload, id }]);
       if (!payload.silent) {
         void playNotificationChime(false);
       }
-      window.setTimeout(() => {
+      const tid = window.setTimeout(() => {
+        timers.delete(id);
         setItems((prev) => prev.filter((it) => it.id !== id));
       }, duration);
+      timers.set(id, tid);
     };
     toastListeners.add(onToast);
     return () => {
       toastListeners.delete(onToast);
+      timers.forEach((tid) => window.clearTimeout(tid));
+      timers.clear();
     };
   }, []);
 
