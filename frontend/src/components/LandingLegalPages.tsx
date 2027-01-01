@@ -393,11 +393,8 @@ export const SocialIconsBar: React.FC<{
 };
 
 export const FloatingLandingWidgets: React.FC<{
-  whatsappUrl: string | null;
-  whatsappLabel: string;
-  whatsappAria: string;
   backToTopLabel: string;
-}> = ({ whatsappUrl, whatsappLabel, whatsappAria, backToTopLabel }) => {
+}> = ({ backToTopLabel }) => {
   const [showBackToTop, setShowBackToTop] = useState(false);
 
   useEffect(() => {
@@ -407,67 +404,34 @@ export const FloatingLandingWidgets: React.FC<{
     return () => window.removeEventListener('scroll', onScroll);
   }, []);
 
-  return (
-    <>
-      {showBackToTop && (
-        <button
-          type="button"
-          onClick={() => window.scrollTo({ top: 0, behavior: 'smooth' })}
-          aria-label={backToTopLabel}
-          title={backToTopLabel}
-          data-testid="landing-back-to-top"
-          style={{
-            position: 'fixed',
-            bottom: 170,
-            right: 20,
-            zIndex: 901,
-            width: 44,
-            height: 44,
-            borderRadius: '50%',
-            border: '2px solid #c99a3b',
-            background: '#0b2142',
-            color: '#ffffff',
-            display: 'grid',
-            placeItems: 'center',
-            cursor: 'pointer',
-            boxShadow: '0 8px 22px rgba(11, 33, 66, 0.35)',
-          }}
-        >
-          <ArrowUp size={20} />
-        </button>
-      )}
+  if (!showBackToTop) return null;
 
-      {whatsappUrl && (
-        <a
-          href={whatsappUrl}
-          target="_blank"
-          rel="noopener noreferrer"
-          aria-label={whatsappAria}
-          title={whatsappAria}
-          data-testid="landing-floating-whatsapp"
-          style={{
-            position: 'fixed',
-            bottom: 170,
-            left: 20,
-            zIndex: 900,
-            display: 'inline-flex',
-            alignItems: 'center',
-            gap: 8,
-            padding: '10px 15px',
-            borderRadius: 999,
-            background: '#10b981',
-            color: '#ffffff',
-            fontWeight: 800,
-            fontSize: 13.5,
-            textDecoration: 'none',
-            boxShadow: '0 10px 28px rgba(16, 185, 129, 0.38)',
-          }}
-        >
-          <MessageCircle size={19} />
-          <span>{whatsappLabel}</span>
-        </a>
-      )}
-    </>
+  return (
+    <button
+      type="button"
+      onClick={() => window.scrollTo({ top: 0, behavior: 'smooth' })}
+      aria-label={backToTopLabel}
+      title={backToTopLabel}
+      data-testid="landing-back-to-top"
+      style={{
+        position: 'fixed',
+        bottom: 24,
+        right: 22,
+        zIndex: 901,
+        width: 42,
+        height: 42,
+        borderRadius: '50%',
+        border: '2px solid #c99a3b',
+        background: '#0b2142',
+        color: '#ffffff',
+        display: 'grid',
+        placeItems: 'center',
+        cursor: 'pointer',
+        boxShadow: '0 8px 22px rgba(11, 33, 66, 0.35)',
+      }}
+    >
+      <ArrowUp size={20} />
+    </button>
   );
 };
 
@@ -884,9 +848,6 @@ export const LandingLegalPages: React.FC<LandingLegalPagesProps> = ({
       </footer>
 
       <FloatingLandingWidgets
-        whatsappUrl={whatsappUrl}
-        whatsappLabel={t('landing.legal.whatsappFloatLabel')}
-        whatsappAria={t('landing.legal.whatsappDirect')}
         backToTopLabel={t('landing.legal.backToTop')}
       />
     </div>

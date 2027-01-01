@@ -21,7 +21,6 @@ import {
   FloatingLandingWidgets,
   LandingLegalPages,
   SocialIconsBar,
-  normalizeWhatsappUrl,
   type LegalPageSlug,
   type PublicLandingConfig,
 } from './LandingLegalPages';
@@ -206,8 +205,6 @@ export const LandingPage: React.FC<LandingPageProps> = ({ onOpenLogin }) => {
   const proM = proLive ? Number(proLive.price_iqd || 150000) : 150000;
   const proY = proLive ? Number(proLive.yearly_price_iqd || 1500000) : 1500000;
   const computedYearlySavePct = proM > 0 && proY < proM * 12 ? Math.round((1 - proY / (proM * 12)) * 100) : 0;
-
-  const whatsappFloatUrl = normalizeWhatsappUrl(liveCfg?.social_links?.whatsapp || liveCfg?.whatsapp_number);
 
   const handleTrialSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -667,9 +664,6 @@ export const LandingPage: React.FC<LandingPageProps> = ({ onOpenLogin }) => {
       </footer>
 
       <FloatingLandingWidgets
-        whatsappUrl={whatsappFloatUrl}
-        whatsappLabel={t('landing.legal.whatsappFloatLabel')}
-        whatsappAria={t('landing.legal.whatsappDirect')}
         backToTopLabel={t('landing.legal.backToTop')}
       />
 

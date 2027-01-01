@@ -7,7 +7,7 @@ BASE_DIR = Path(__file__).resolve().parent.parent
 load_dotenv(BASE_DIR / ".env")
 
 APP_NAME = "LEDAR | ليدار"
-APP_VERSION = "1.1.8-social-click-float-allpages-pro"
+APP_VERSION = "1.1.9-remove-float-wa-backtop-bottom-pro"
 BUILD_DATE = "2026-12-27"
 
 DEBUG = os.getenv("DJANGO_DEBUG", "False").lower() == "true"
