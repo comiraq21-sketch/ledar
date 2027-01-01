@@ -63,8 +63,8 @@ export const ReportChart: React.FC<ReportChartProps> = ({
           const barColor = it.color || (it.value < 0 ? '#dc2626' : '#0d9488');
           return (
             <div key={idx} style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, fontSize: 12.5 }}>
-                <span style={{ fontWeight: 700, color: '#0b2142', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 8, fontSize: 12.5, flexWrap: 'wrap' }}>
+                <span style={{ fontWeight: 700, color: '#0b2142', whiteSpace: 'normal', wordBreak: 'break-word', flex: '1 1 160px' }}>
                   {it.label}
                 </span>
                 <strong dir="ltr" className="ledar-num" style={{ color: '#0b2142', flexShrink: 0 }}>

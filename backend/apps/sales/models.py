@@ -2,7 +2,7 @@ from decimal import Decimal
 from django.conf import settings
 from django.db import models
 from apps.core.models import TenantModel
-from apps.inventory.models import InventoryDocument, Product, Warehouse
+from apps.inventory.models import InventoryDocument, Product, UnitOfMeasure, Warehouse
 from apps.tenants.models import Branch, Currency
 
 
@@ -46,6 +46,10 @@ class QuotationLine(TenantModel):
     quotation = models.ForeignKey(Quotation, on_delete=models.CASCADE, related_name="lines")
     line_order = models.PositiveSmallIntegerField(default=1)
     product = models.ForeignKey(Product, on_delete=models.PROTECT, related_name="quotation_lines")
+    uom = models.ForeignKey(UnitOfMeasure, on_delete=models.PROTECT, null=True, blank=True, related_name="quotation_lines")
+    uom_name = models.CharField(max_length=60, blank=True, default="")
+    conversion_factor = models.DecimalField(max_digits=14, decimal_places=4, default=Decimal("1.0000"))
+    base_quantity = models.DecimalField(max_digits=18, decimal_places=3, default=Decimal("0.000"))
     quantity = models.DecimalField(max_digits=18, decimal_places=3)
     unit_price = models.DecimalField(max_digits=18, decimal_places=2)
     line_discount = models.DecimalField(max_digits=18, decimal_places=2, default=Decimal("0.00"))
@@ -176,12 +180,23 @@ class SalesInvoiceLine(TenantModel):
     invoice = models.ForeignKey(SalesInvoice, on_delete=models.CASCADE, related_name="lines")
     line_order = models.PositiveSmallIntegerField(default=1)
     product = models.ForeignKey(Product, on_delete=models.PROTECT, related_name="sales_invoice_lines")
+    uom = models.ForeignKey(UnitOfMeasure, on_delete=models.PROTECT, null=True, blank=True, related_name="sales_invoice_lines")
+    uom_name = models.CharField(max_length=60, blank=True, default="")
+    conversion_factor = models.DecimalField(max_digits=14, decimal_places=4, default=Decimal("1.0000"))
+    base_quantity = models.DecimalField(max_digits=18, decimal_places=3, default=Decimal("0.000"))
     quantity = models.DecimalField(max_digits=18, decimal_places=3)
     unit_price = models.DecimalField(max_digits=18, decimal_places=2)
     line_discount = models.DecimalField(max_digits=18, decimal_places=2, default=Decimal("0.00"))
     line_total = models.DecimalField(max_digits=18, decimal_places=2)
     unit_cost_iqd = models.DecimalField(max_digits=18, decimal_places=2, default=Decimal("0.00"))
     total_cost_iqd = models.DecimalField(max_digits=18, decimal_places=2, default=Decimal("0.00"))
+
+    @property
+    def effective_base_qty(self) -> Decimal:
+        if self.base_quantity and self.base_quantity > Decimal("0"):
+            return self.base_quantity
+        factor = self.conversion_factor if (self.conversion_factor and self.conversion_factor > Decimal("0")) else Decimal("1")
+        return (self.quantity * factor).quantize(Decimal("0.001"))
 
     class Meta:
         ordering = ["line_order", "created_at"]
@@ -235,6 +250,10 @@ class SalesReturnLine(TenantModel):
     sales_return = models.ForeignKey(SalesReturn, on_delete=models.CASCADE, related_name="lines")
     invoice_line = models.ForeignKey(SalesInvoiceLine, on_delete=models.PROTECT, related_name="return_lines")
     product = models.ForeignKey(Product, on_delete=models.PROTECT, related_name="sales_return_lines")
+    uom = models.ForeignKey(UnitOfMeasure, on_delete=models.PROTECT, null=True, blank=True, related_name="sales_return_lines")
+    uom_name = models.CharField(max_length=60, blank=True, default="")
+    conversion_factor = models.DecimalField(max_digits=14, decimal_places=4, default=Decimal("1.0000"))
+    base_quantity = models.DecimalField(max_digits=18, decimal_places=3, default=Decimal("0.000"))
     quantity = models.DecimalField(max_digits=18, decimal_places=3)
     unit_price = models.DecimalField(max_digits=18, decimal_places=2)
     line_total = models.DecimalField(max_digits=18, decimal_places=2)

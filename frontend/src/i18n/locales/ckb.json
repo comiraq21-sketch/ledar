@@ -316,7 +316,8 @@
     "noData": "هیچ زانیارییەک نییە",
     "delete": "سڕینەوە",
     "noCancelledDocs": "هیچ بەڵگەنامەیەکی هەڵوەشاوە نییە",
-    "deletedSuccess": "بە سەرکەوتوویی سڕایەوە"
+    "deletedSuccess": "بە سەرکەوتوویی سڕایەوە",
+    "search": "گەڕان..."
   },
   "accounting": {
     "subnav": {
@@ -603,7 +604,10 @@
       "confirmDelete": "دڵنیابوون لە سڕینەوە",
       "done": "داخستن"
     },
-    "warehouse": "کۆگا"
+    "warehouse": "کۆگا",
+    "secondaryUnit": "یەکەی لاوەکی (کارتۆن / پاکەت)",
+    "noSecondaryUnit": "بێ یەکەی لاوەکی",
+    "cartonPackingQty": "پڕکردنەوەی کارتۆن: ژمارەی دانە لە یەکەدا"
   },
   "sales": {
     "toggleSidebar": "کردنەوە/داخستنی لیستی لاوەکی",

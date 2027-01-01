@@ -37,6 +37,7 @@ import { TableToolbarActions } from '../../components/TableToolbarActions';
 import { exportTableToExcel, printBarcodeLabel, printTableReport } from '../../utils/tableExport';
 import { useAuth } from '../../context/AuthContext';
 import { useI18n } from '../../i18n/I18nContext';
+import { useDataSync } from '../../utils/dataSync';
 import { formatDecimalString } from '../accounting/formatters';
 import { InventoryLookupManagerModal } from './InventoryLookupManagerModal';
 
@@ -94,6 +95,9 @@ export const ProductsMainView: React.FC<ProductsMainViewProps> = ({
   const [imageError, setImageError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const [modalError, setModalError] = useState<string | null>(null);
+  const [secondaryUnitId, setSecondaryUnitId] = useState('');
+  const [conversionFactor, setConversionFactor] = useState('');
+  const [detailProduct, setDetailProduct] = useState<ProductItem | null>(null);
 
   const openAddModal = () => {
     setEditingProduct(null);
@@ -103,6 +107,8 @@ export const ProductsMainView: React.FC<ProductsMainViewProps> = ({
     setNameCkb('');
     setCategoryId('');
     setBarcode('');
+    setSecondaryUnitId('');
+    setConversionFactor('');
     setRetailIqd('');
     setWholesaleIqd('');
     setRetailUsd('');
@@ -126,6 +132,8 @@ export const ProductsMainView: React.FC<ProductsMainViewProps> = ({
     setCategoryId(p.category_id || '');
     setBarcode(p.barcode || '');
     setBaseUnitId(p.base_unit_id);
+    setSecondaryUnitId(p.secondary_unit_id || '');
+    setConversionFactor(p.conversion_factor ? String(p.conversion_factor) : '');
     setRetailIqd(p.retail_price_iqd);
     setWholesaleIqd(p.wholesale_price_iqd);
     setRetailUsd(p.retail_price_usd || '');
@@ -174,6 +182,10 @@ export const ProductsMainView: React.FC<ProductsMainViewProps> = ({
     void loadAll();
   }, [loadAll, session?.active_company?.id, session?.active_branch?.id]);
 
+  useDataSync(() => {
+    void loadAll();
+  });
+
   const openDuplicateModal = (p: ProductItem) => {
     setEditingProduct(null);
     setCode(`${p.code}-COPY`);
@@ -183,6 +195,8 @@ export const ProductsMainView: React.FC<ProductsMainViewProps> = ({
     setCategoryId(p.category_id || '');
     setBarcode('');
     setBaseUnitId(p.base_unit_id);
+    setSecondaryUnitId(p.secondary_unit_id || '');
+    setConversionFactor(p.conversion_factor ? String(p.conversion_factor) : '');
     setRetailIqd(p.retail_price_iqd);
     setWholesaleIqd(p.wholesale_price_iqd);
     setRetailUsd(p.retail_price_usd || '');
@@ -286,6 +300,8 @@ export const ProductsMainView: React.FC<ProductsMainViewProps> = ({
             name_ckb: nameCkb.trim(),
             category_id: categoryId || null,
             base_unit_id: baseUnitId,
+            secondary_unit_id: secondaryUnitId || null,
+            conversion_factor: secondaryUnitId ? (conversionFactor.trim() || '1') : null,
             barcode: barcode.trim() || null,
             retail_price_iqd: retailIqd.trim() || '0',
             wholesale_price_iqd: wholesaleIqd.trim() || '0',
@@ -307,6 +323,8 @@ export const ProductsMainView: React.FC<ProductsMainViewProps> = ({
             category_id: categoryId || null,
             barcode: barcode.trim() || null,
             base_unit_id: baseUnitId,
+            secondary_unit_id: secondaryUnitId || null,
+            conversion_factor: secondaryUnitId ? (conversionFactor.trim() || '1') : null,
             retail_price_iqd: retailIqd.trim() || '0',
             wholesale_price_iqd: wholesaleIqd.trim() || '0',
             retail_price_usd: retailUsd.trim() || null,
@@ -744,6 +762,7 @@ export const ProductsMainView: React.FC<ProductsMainViewProps> = ({
                     <RowActions
                       rowTestId={`m-${p.code}`}
                       actions={[
+                        { key: 'view', label: t('tableActions.view'), icon: <Eye size={14} />, tone: 'navy', onClick: () => setDetailProduct(p) },
                         { key: 'edit', label: t('tableActions.edit'), icon: <Pencil size={14} />, tone: 'blue', hidden: !canManage, onClick: () => openEditModal(p) },
                         { key: 'duplicate', label: t('tableActions.duplicate'), icon: <Copy size={14} />, tone: 'teal', hidden: !canManage, onClick: () => openDuplicateModal(p) },
                         { key: 'toggle', label: p.is_active ? t('tableActions.deactivate') : t('tableActions.activate'), icon: <Power size={14} />, tone: 'amber', hidden: !canManage, onClick: () => handleToggleProduct(p) },
@@ -1008,6 +1027,49 @@ export const ProductsMainView: React.FC<ProductsMainViewProps> = ({
                       </select>
                     </div>
                   </div>
+
+                  {/* Secondary Unit & Carton Packing Factor */}
+                  <div className="form-grid" style={{ marginTop: 12 }}>
+                    <div className="field" style={{ marginBottom: 0 }}>
+                      <label className="field-label">{t('inventory.secondaryUnit')}</label>
+                      <select
+                        className="select"
+                        value={secondaryUnitId}
+                        onChange={(e) => {
+                          setSecondaryUnitId(e.target.value);
+                          if (!e.target.value) setConversionFactor('');
+                          else if (!conversionFactor) setConversionFactor('24');
+                        }}
+                        data-testid="product-secondary-unit-select"
+                      >
+                        <option value="">{t('inventory.noSecondaryUnit')}</option>
+                        {units
+                          .filter((u) => u.id !== baseUnitId)
+                          .map((u) => (
+                            <option key={u.id} value={u.id}>
+                              {u.name}
+                            </option>
+                          ))}
+                      </select>
+                    </div>
+                    {secondaryUnitId && (
+                      <div className="field" style={{ marginBottom: 0 }}>
+                        <label className="field-label">{t('inventory.cartonPackingQty')} *</label>
+                        <input
+                          className="input"
+                          dir="ltr"
+                          type="number"
+                          min="1"
+                          step="any"
+                          required
+                          placeholder="24"
+                          value={conversionFactor}
+                          onChange={(e) => setConversionFactor(e.target.value)}
+                          data-testid="product-conversion-factor-input"
+                        />
+                      </div>
+                    )}
+                  </div>
                 </div>
 
                 {/* Section 3: Pricing & Stock Controls */}
@@ -1107,6 +1169,74 @@ export const ProductsMainView: React.FC<ProductsMainViewProps> = ({
             }
           }}
         />
+      )}
+
+      {detailProduct && (
+        <div className="modal-backdrop" role="dialog" aria-modal="true" onClick={() => setDetailProduct(null)}>
+          <div className="modal-card" style={{ maxWidth: 560 }} onClick={(e) => e.stopPropagation()}>
+            <div className="ledar-modal-header">
+              <h2 className="card-title" style={{ margin: 0, display: 'flex', alignItems: 'center', gap: 10 }}>
+                <ProductThumbnail src={detailProduct.image_url} name={detailProduct.name} size="xs" />
+                <span>{detailProduct.name}</span>
+              </h2>
+              <button type="button" className="ledar-modal-close-btn" onClick={() => setDetailProduct(null)} aria-label={t('common.close')}>
+                <X size={16} />
+              </button>
+            </div>
+            <div className="modal-scroll-body" style={{ display: 'flex', flexDirection: 'column', gap: 12, paddingTop: 6 }}>
+              <div className="mobile-card-grid" style={{ background: '#f8fafc', padding: 12, borderRadius: 10, border: '1px solid #e2e8f0' }}>
+                <div><span>{t('inventory.code')}</span><strong dir="ltr">{detailProduct.code}</strong></div>
+                <div><span>{t('inventory.baseUnit')}</span><strong>{detailProduct.base_unit_name}</strong></div>
+                <div><span>{t('inventory.totalQty')}</span><strong dir="ltr">{formatDecimalString(detailProduct.total_quantity, true)} {detailProduct.base_unit_name}</strong></div>
+                <div><span>{t('inventory.retailIqd')}</span><strong dir="ltr">{formatDecimalString(detailProduct.retail_price_iqd, true)} {t('common.iqdShort')}</strong></div>
+                {detailProduct.secondary_unit_name && detailProduct.conversion_factor && (
+                  <>
+                    <div><span>{t('inventory.secondaryUnit')}</span><strong>{detailProduct.secondary_unit_name}</strong></div>
+                    <div><span>{t('inventory.cartonPackingQty')}</span><strong dir="ltr">1 {detailProduct.secondary_unit_name} = {formatDecimalString(String(detailProduct.conversion_factor), true)} {detailProduct.base_unit_name}</strong></div>
+                  </>
+                )}
+              </div>
+              {detailProduct.warehouse_stocks && detailProduct.warehouse_stocks.length > 0 && (
+                <div className="table-wrap" style={{ marginTop: 0 }}>
+                  <table className="navy-table">
+                    <thead>
+                      <tr>
+                        <th>{t('inventory.warehouse')}</th>
+                        <th>{t('inventory.totalQty')}</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {detailProduct.warehouse_stocks.map((ws) => (
+                        <tr key={ws.warehouse_id}>
+                          <td style={{ fontWeight: 700 }}>{ws.warehouse_name}</td>
+                          <td dir="ltr" className="num-cell">{formatDecimalString(ws.quantity, true)}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              )}
+              <div className="modal-actions">
+                {canManage && (
+                  <button
+                    type="button"
+                    className="btn-ref-outline"
+                    onClick={() => {
+                      const target = detailProduct;
+                      setDetailProduct(null);
+                      openEditModal(target);
+                    }}
+                  >
+                    <Pencil size={14} /> {t('tableActions.edit')}
+                  </button>
+                )}
+                <button type="button" className="btn-ref-teal" onClick={() => setDetailProduct(null)}>
+                  {t('common.close')}
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
       )}
 
       <ConfirmActionDialog config={confirmCfg} onClose={() => setConfirmCfg(null)} />

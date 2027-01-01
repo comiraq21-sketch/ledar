@@ -21,6 +21,7 @@ import { ReportChart } from '../../components/ReportChart';
 import { TableToolbarActions } from '../../components/TableToolbarActions';
 import { useAuth } from '../../context/AuthContext';
 import { useI18n } from '../../i18n/I18nContext';
+import { useDataSync } from '../../utils/dataSync';
 import { exportTableToExcel, exportTableToPdf, printTableReport } from '../../utils/tableExport';
 import { formatDecimalString } from '../accounting/formatters';
 
@@ -198,6 +199,10 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
   useEffect(() => {
     void loadReport();
   }, [loadReport, session?.active_company?.id]);
+
+  useDataSync(() => {
+    void loadReport();
+  });
 
   const openAccountMovements = async (accountId: string | null | undefined) => {
     if (!accountId) return;

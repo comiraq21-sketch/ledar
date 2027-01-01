@@ -133,6 +133,20 @@ class CategoryDetailView(APIView):
         return Response(status=status.HTTP_204_NO_CONTENT)
 
 
+class WarehouseDetailView(APIView):
+    permission_classes = [require_tenant_permission("inventory.manage")]
+
+    def delete(self, request, warehouse_id):
+        res = WarehouseService.delete_warehouse(
+            company=request.tenant_company,
+            membership=request.tenant_membership,
+            warehouse_id=warehouse_id,
+            actor=request.user,
+            request=request,
+        )
+        return Response(res)
+
+
 class WarehouseListCreateView(APIView):
     permission_classes = [require_tenant_permission("inventory.view")]
 

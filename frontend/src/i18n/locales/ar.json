@@ -316,7 +316,8 @@
     "noData": "لا توجد بيانات",
     "delete": "حذف",
     "noCancelledDocs": "لا توجد مستندات ملغاة",
-    "deletedSuccess": "تم الحذف بنجاح"
+    "deletedSuccess": "تم الحذف بنجاح",
+    "search": "بحث..."
   },
   "accounting": {
     "subnav": {
@@ -603,7 +604,10 @@
       "confirmDelete": "تأكيد الحذف",
       "done": "إغلاق"
     },
-    "warehouse": "المخزن"
+    "warehouse": "المخزن",
+    "secondaryUnit": "الوحدة الفرعية (كارتون / علبة)",
+    "noSecondaryUnit": "بدون وحدة فرعية",
+    "cartonPackingQty": "تعبئة الكارتون: عدد القطع بالوحدة"
   },
   "sales": {
     "toggleSidebar": "إظهار/إخفاء القائمة الجانبية",

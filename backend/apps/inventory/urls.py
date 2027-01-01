@@ -12,6 +12,7 @@ from apps.inventory.views import (
     TransferView,
     UnitDetailView,
     UnitListView,
+    WarehouseDetailView,
     WarehouseListCreateView,
 )
 
@@ -21,6 +22,7 @@ urlpatterns = [
     path("categories/", CategoryListCreateView.as_view(), name="inventory-categories"),
     path("categories/<uuid:category_id>/", CategoryDetailView.as_view(), name="inventory-category-detail"),
     path("warehouses/", WarehouseListCreateView.as_view(), name="inventory-warehouses"),
+    path("warehouses/<uuid:warehouse_id>/", WarehouseDetailView.as_view(), name="inventory-warehouse-detail"),
     path("products/", ProductListCreateView.as_view(), name="inventory-products"),
     path("products/<uuid:product_id>/", ProductDetailView.as_view(), name="inventory-product-detail"),
     path("products/<uuid:product_id>/image/", ProductImageView.as_view(), name="inventory-product-image"),

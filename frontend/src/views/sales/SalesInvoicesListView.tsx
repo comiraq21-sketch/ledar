@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   BookOpen,
+  CheckCircle2,
   Copy,
   Eye,
   MessageCircle,
@@ -23,6 +24,7 @@ import { RowActions } from '../../components/RowActions';
 import { TableToolbarActions } from '../../components/TableToolbarActions';
 import { useAuth } from '../../context/AuthContext';
 import { useI18n } from '../../i18n/I18nContext';
+import { useDataSync } from '../../utils/dataSync';
 import { exportTableToExcel, printTableReport } from '../../utils/tableExport';
 import { formatDecimalString } from '../accounting/formatters';
 import { PrintInvoiceModal } from './PrintInvoiceModal';
@@ -117,6 +119,10 @@ export const SalesInvoicesListView: React.FC<SalesInvoicesListViewProps> = ({
     () => invoices.filter((inv) => inv.status === 'CANCELLED').length,
     [invoices]
   );
+
+  useDataSync(() => {
+    void loadInvoices();
+  });
 
   const displayedInvoices = useMemo(() => {
     return invoices.filter((inv) => {
@@ -483,6 +489,17 @@ export const SalesInvoicesListView: React.FC<SalesInvoicesListViewProps> = ({
                               icon: <Eye size={14} />,
                               tone: 'navy',
                               onClick: () => onOpenInvoice(inv.id, inv.invoice_number),
+                            },
+                            {
+                              key: 'postDraft',
+                              label: t('accounting.entry.postEntry'),
+                              icon: <CheckCircle2 size={14} />,
+                              tone: 'green',
+                              hidden: !canManage || inv.status !== 'DRAFT',
+                              onClick: async () => {
+                                await apiRequest(`/api/v1/sales/invoices/${inv.id}/post/`, { method: 'POST' });
+                                await loadInvoices();
+                              },
                             },
                             {
                               key: 'printA4',

@@ -31,9 +31,11 @@ ZERO_QTY = Decimal("0.000")
 
 DEFAULT_UOMS = [
     ("PCS", "قطعة"),
-    ("BOX", "كرتون"),
+    ("BOX", "كارتون"),
     ("KG", "كيلو"),
     ("L", "لتر"),
+    ("M", "متر"),
+    ("PACK", "علبة"),
 ]
 
 
@@ -199,6 +201,38 @@ class WarehouseService:
         if allowed_whs is not None:
             qs = qs.filter(id__in=allowed_whs)
         return qs.order_by("branch__created_at", "name")
+
+    @staticmethod
+    @transaction.atomic
+    def delete_warehouse(
+        *, company: Company, membership: CompanyMembership, warehouse_id, actor=None, request=None
+    ) -> dict:
+        if not membership_has_permission(membership, "inventory.manage"):
+            raise PermissionDeniedError(message="ليست لديك صلاحية حذف أو تعطيل المخازن.")
+        wh = Warehouse.objects.for_company(company).filter(id=warehouse_id).first()
+        if wh is None:
+            raise NotFoundServiceError(code="WAREHOUSE_NOT_FOUND", message="المخزن غير موجود.")
+        if wh.is_default:
+            raise ValidationServiceError(code="CANNOT_DELETE_DEFAULT_WAREHOUSE", message="لا يمكن حذف المخزن الافتراضي للفرع.")
+        has_movements = StockMovement.objects.for_company(company).filter(warehouse=wh).exists()
+        has_docs = InventoryDocument.objects.for_company(company).filter(Q(warehouse=wh) | Q(destination_warehouse=wh)).exists()
+        if has_movements or has_docs:
+            raise ValidationServiceError(
+                code="WAREHOUSE_IN_USE",
+                message="لا يمكن حذف هذا المخزن لوجود حركات مخزنية أو أرصدة مسجلة عليه.",
+            )
+        wh_name = wh.name
+        wh.delete()
+        AuditService.log(
+            action=AuditLog.Action.INVENTORY_ADJUSTMENT,
+            actor=actor,
+            company=company,
+            branch=wh.branch,
+            target_type="Warehouse",
+            metadata={"deleted_warehouse": wh_name},
+            request=request,
+        )
+        return {"deleted": True, "name": wh_name}
 
     @staticmethod
     def list_warehouses_with_stats(
@@ -397,11 +431,8 @@ class InventoryAnalyticsService:
         """Single source of truth for product stock status across Dashboard, Products, Alerts & Reports."""
         if total_qty <= ZERO_QTY:
             return "OUT_OF_STOCK"
-        if reorder_level > ZERO_QTY:
-            if total_qty <= reorder_level:
-                return "LOW_STOCK"
-            if warehouse_qtys and any(q <= reorder_level for q in warehouse_qtys):
-                return "LOW_STOCK"
+        if reorder_level > ZERO_QTY and total_qty <= reorder_level:
+            return "LOW_STOCK"
         return "IN_STOCK"
 
     @staticmethod
@@ -434,13 +465,11 @@ class InventoryAnalyticsService:
 
         alerts = []
         for prod in products:
-            wh_qtys = [qty_map.get((wh.id, prod.id), ZERO_QTY) for wh in warehouses]
+            assigned_whs = [wh for wh in warehouses if (wh.id, prod.id) in qty_map]
+            wh_qtys = [qty_map.get((wh.id, prod.id), ZERO_QTY) for wh in assigned_whs]
             total_qty = sum(wh_qtys, ZERO_QTY)
-            overall = InventoryAnalyticsService.evaluate_stock_status(total_qty, prod.reorder_level, wh_qtys)
-            if overall not in ("OUT_OF_STOCK", "LOW_STOCK"):
-                continue
             emitted_any = False
-            for wh, qty in zip(warehouses, wh_qtys):
+            for wh, qty in zip(assigned_whs, wh_qtys):
                 if (prod.reorder_level > ZERO_QTY and qty <= prod.reorder_level) or (total_qty <= ZERO_QTY and qty <= ZERO_QTY):
                     emitted_any = True
                     alerts.append(
@@ -458,23 +487,24 @@ class InventoryAnalyticsService:
                             "severity": "OUT_OF_STOCK" if qty <= ZERO_QTY else "LOW_STOCK",
                         }
                     )
-            if not emitted_any and warehouses:
-                wh = warehouses[0]
-                alerts.append(
-                    {
-                        "product_id": str(prod.id),
-                        "product_code": prod.code,
-                        "product_name": prod.name,
-                        "category_name": prod.category.name if prod.category else None,
-                        "unit_name": prod.base_unit.name,
-                        "warehouse_id": str(wh.id),
-                        "warehouse_name": wh.name,
-                        "branch_name": wh.branch.name,
-                        "quantity": str(total_qty.quantize(THREE_PLACES)),
-                        "reorder_level": str(prod.reorder_level.quantize(THREE_PLACES)),
-                        "severity": overall,
-                    }
-                )
+            if not emitted_any and total_qty <= ZERO_QTY and warehouses and not assigned_whs:
+                if prod.reorder_level > ZERO_QTY:
+                    wh = warehouses[0]
+                    alerts.append(
+                        {
+                            "product_id": str(prod.id),
+                            "product_code": prod.code,
+                            "product_name": prod.name,
+                            "category_name": prod.category.name if prod.category else None,
+                            "unit_name": prod.base_unit.name,
+                            "warehouse_id": str(wh.id),
+                            "warehouse_name": wh.name,
+                            "branch_name": wh.branch.name,
+                            "quantity": "0.000",
+                            "reorder_level": str(prod.reorder_level.quantize(THREE_PLACES)),
+                            "severity": "OUT_OF_STOCK",
+                        }
+                    )
         return alerts
 
 

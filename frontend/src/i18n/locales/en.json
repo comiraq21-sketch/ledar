@@ -316,7 +316,8 @@
     "noData": "No data available",
     "delete": "Delete",
     "noCancelledDocs": "No cancelled documents",
-    "deletedSuccess": "Deleted successfully"
+    "deletedSuccess": "Deleted successfully",
+    "search": "Search..."
   },
   "accounting": {
     "subnav": {
@@ -603,7 +604,10 @@
       "confirmDelete": "Confirm Delete",
       "done": "Done"
     },
-    "warehouse": "Warehouse"
+    "warehouse": "Warehouse",
+    "secondaryUnit": "Secondary Unit (Carton / Pack)",
+    "noSecondaryUnit": "No Secondary Unit",
+    "cartonPackingQty": "Carton Packing: Base Units per Pack"
   },
   "sales": {
     "toggleSidebar": "Toggle Sidebar",

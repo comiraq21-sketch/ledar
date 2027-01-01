@@ -698,7 +698,17 @@ class PurchaseInvoiceService:
             l_total = (gross - l_disc).quantize(TWO_PLACES, rounding=ROUND_HALF_UP)
             subtotal += l_total
             total_line_discounts += l_disc
-            prepared_lines.append((idx, prod, qty, unit_cost, l_disc, l_total))
+            # Resolve UOM & conversion factor strictly from product's configured units
+            raw_uom_id = str(raw.get("uom_id") or "").strip()
+            uom_obj = prod.base_unit
+            conv_factor = Decimal("1.0000")
+            if raw_uom_id and prod.secondary_unit_id and str(prod.secondary_unit_id) == raw_uom_id:
+                if not prod.conversion_factor or prod.conversion_factor <= ZERO:
+                    raise ValidationServiceError(code="INVALID_CONVERSION", message="معامل التحويل للوحدة الفرعية غير صالح.")
+                uom_obj = prod.secondary_unit
+                conv_factor = prod.conversion_factor
+            base_qty = (qty * conv_factor).quantize(THREE_PLACES, rounding=ROUND_HALF_UP)
+            prepared_lines.append((idx, prod, qty, unit_cost, l_disc, l_total, uom_obj, conv_factor, base_qty))
 
         if (inv_discount > ZERO or total_line_discounts > ZERO) and not can_edit_price:
             raise PermissionDeniedError(message="ليست لديك صلاحية تطبيق خصم على فاتورة المشتريات.")
@@ -853,7 +863,7 @@ class PurchaseInvoiceService:
         goods_iqd_target = (net_goods_amount * rate).quantize(TWO_PLACES, rounding=ROUND_HALF_UP)
         accumulated_iqd = ZERO
         line_objs = []
-        for i, (idx, prod, qty, unit_cost, l_disc, l_total) in enumerate(prepared_lines):
+        for i, (idx, prod, qty, unit_cost, l_disc, l_total, uom_obj, conv_factor, base_qty) in enumerate(prepared_lines):
             if i == len(prepared_lines) - 1:
                 line_total_iqd = (goods_iqd_target - accumulated_iqd).quantize(TWO_PLACES, rounding=ROUND_HALF_UP)
             else:
@@ -861,13 +871,17 @@ class PurchaseInvoiceService:
                 net_line_curr = l_total - (inv_discount * share)
                 line_total_iqd = (net_line_curr * rate).quantize(TWO_PLACES, rounding=ROUND_HALF_UP)
                 accumulated_iqd += line_total_iqd
-            u_cost_iqd = (line_total_iqd / qty).quantize(TWO_PLACES, rounding=ROUND_HALF_UP)
+            u_cost_iqd = (line_total_iqd / base_qty).quantize(TWO_PLACES, rounding=ROUND_HALF_UP)
             line_objs.append(
                 PurchaseInvoiceLine(
                     company=company,
                     invoice=inv,
                     line_order=idx,
                     product=prod,
+                    uom=uom_obj,
+                    uom_name=uom_obj.name if uom_obj else "",
+                    conversion_factor=conv_factor,
+                    base_quantity=base_qty,
                     quantity=qty,
                     unit_cost=unit_cost,
                     line_discount=l_disc,
@@ -943,7 +957,7 @@ class PurchaseInvoiceService:
                     product=ln.product,
                     movement_type=StockMovement.MovementType.PURCHASE_IN,
                     movement_date=inv.invoice_date,
-                    quantity_in=ln.quantity,
+                    quantity_in=ln.effective_base_qty,
                     quantity_out=ZERO_QTY,
                     unit_cost_iqd=ln.unit_cost_iqd,
                     total_cost_iqd=ln.total_cost_iqd,

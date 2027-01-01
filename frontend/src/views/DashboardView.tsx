@@ -24,6 +24,7 @@ import {
 import { apiRequest } from '../api/client';
 import { useAuth } from '../context/AuthContext';
 import { useI18n } from '../i18n/I18nContext';
+import { useDataSync } from '../utils/dataSync';
 import { formatDecimalString } from './accounting/formatters';
 
 interface DashboardViewProps {
@@ -143,6 +144,9 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
     return () => window.clearInterval(timer);
   }, []);
 
+  const [refreshTick, setRefreshTick] = useState(0);
+  useDataSync(() => setRefreshTick((n) => n + 1));
+
   // Load real company & branch dashboard summary — respects active branch / explicit All Branches mode
   useEffect(() => {
     let active = true;
@@ -156,7 +160,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
     return () => {
       active = false;
     };
-  }, [session?.active_company?.id, session?.branch_scope, session?.branch_view_mode, session?.active_branch?.id]);
+  }, [session?.active_company?.id, session?.branch_scope, session?.branch_view_mode, session?.active_branch?.id, refreshTick]);
 
   const userName = session?.user?.full_name ?? '';
   const companyName = session?.active_company?.name ?? '';

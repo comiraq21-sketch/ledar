@@ -1962,7 +1962,10 @@ export const NewSalesInvoiceView: React.FC<NewSalesInvoiceViewProps> = ({
           onClick={() => {
             setExtraChargesOpen(true);
             if (extraCharges.length === 0) {
-              const defAcc = catalog?.charge_accounts?.[0]?.id ?? '';
+              const defAcc =
+                catalog?.charge_accounts?.find((a) => a.code.startsWith('4') || a.code.startsWith('5'))?.id ??
+                catalog?.charge_accounts?.[0]?.id ??
+                '';
               setExtraCharges([makeEmptyCharge(defAcc)]);
             }
           }}
@@ -1986,7 +1989,10 @@ export const NewSalesInvoiceView: React.FC<NewSalesInvoiceViewProps> = ({
                 className="btn-ref-outline"
                 disabled={Boolean(savedInvoice)}
                 onClick={() => {
-                  const defAcc = catalog?.charge_accounts?.[0]?.id ?? '';
+                  const defAcc =
+                    catalog?.charge_accounts?.find((a) => a.code.startsWith('4') || a.code.startsWith('5'))?.id ??
+                    catalog?.charge_accounts?.[0]?.id ??
+                    '';
                   setExtraCharges((prev) => [...prev, makeEmptyCharge(defAcc)]);
                 }}
                 data-testid="nsi-add-charge-row-btn"

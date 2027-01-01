@@ -16,6 +16,7 @@ import { ConfirmActionDialog, type ConfirmActionConfig } from '../../components/
 import { TableToolbarActions } from '../../components/TableToolbarActions';
 import { useAuth } from '../../context/AuthContext';
 import { useI18n } from '../../i18n/I18nContext';
+import { useDataSync } from '../../utils/dataSync';
 import { exportTableToExcel, printTableReport } from '../../utils/tableExport';
 import { formatDecimalString } from '../accounting/formatters';
 
@@ -28,6 +29,7 @@ export const WarehousesSubView: React.FC = () => {
   const [name, setName] = useState('');
   const [branchId, setBranchId] = useState(() => session?.active_branch?.id ?? '');
   const [err, setErr] = useState<string | null>(null);
+  const [confirmWh, setConfirmWh] = useState<WarehouseStatsItem | null>(null);
 
   const load = useCallback(async () => {
     try {
@@ -40,6 +42,22 @@ export const WarehousesSubView: React.FC = () => {
   useEffect(() => {
     void load();
   }, [load, session?.active_company?.id, session?.active_branch?.id, session?.branch_view_mode]);
+
+  useDataSync(() => {
+    void load();
+  });
+
+  const handleDeleteWarehouse = async (w: WarehouseStatsItem) => {
+    setErr(null);
+    try {
+      await apiRequest(`/api/v1/inventory/warehouses/${w.id}/`, { method: 'DELETE' });
+      setConfirmWh(null);
+      await load();
+    } catch (ex) {
+      setConfirmWh(null);
+      setErr(ex instanceof ApiError ? ex.message : t('common.error'));
+    }
+  };
 
   const totals = useMemo(() => {
     let skus = 0;
@@ -205,6 +223,7 @@ export const WarehousesSubView: React.FC = () => {
                 <th style={{ textAlign: 'center' }}>{t('inventory.warehouses.productsCount')}</th>
                 <th style={{ textAlign: 'center' }}>{t('inventory.warehouses.totalQty')}</th>
                 <th style={{ textAlign: 'center' }}>{t('inventory.warehouses.totalValue')}</th>
+                {canManage && <th style={{ width: 70 }}>{t('common.actions')}</th>}
               </tr>
             </thead>
             <tbody>
@@ -218,6 +237,21 @@ export const WarehousesSubView: React.FC = () => {
                   <td dir="ltr" style={{ textAlign: 'center', fontWeight: 700, color: '#0b2142' }}>
                     {formatDecimalString(w.total_value_iqd, true)} {t('common.iqdShort')}
                   </td>
+                  {canManage && (
+                    <td>
+                      {!w.is_default && (
+                        <button
+                          type="button"
+                          className="icon-btn"
+                          title={t('common.delete')}
+                          onClick={() => setConfirmWh(w)}
+                          data-testid={`delete-warehouse-${w.code}`}
+                        >
+                          <Trash2 size={15} color="#dc2626" />
+                        </button>
+                      )}
+                    </td>
+                  )}
                 </tr>
               ))}
             </tbody>
@@ -229,7 +263,14 @@ export const WarehousesSubView: React.FC = () => {
             <div key={w.id} className="mobile-data-card">
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 }}>
                 <strong style={{ color: '#0b2142', fontSize: 14.5 }}>{w.name}</strong>
-                <span className="pill-doc" dir="ltr">{w.code}</span>
+                <div style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
+                  <span className="pill-doc" dir="ltr">{w.code}</span>
+                  {canManage && !w.is_default && (
+                    <button type="button" className="icon-btn" onClick={() => setConfirmWh(w)}>
+                      <Trash2 size={15} color="#dc2626" />
+                    </button>
+                  )}
+                </div>
               </div>
               <div className="mobile-card-grid">
                 <div><span>{t('inventory.warehouses.branch')}</span><strong>{w.branch_name}</strong></div>
@@ -240,6 +281,20 @@ export const WarehousesSubView: React.FC = () => {
           ))}
         </div>
       </div>
+
+      {confirmWh && (
+        <ConfirmActionDialog
+          config={{
+            title: t('common.delete'),
+            targetName: confirmWh.name,
+            impact: `${t('inventory.warehouses.name')}: ${confirmWh.name} (${confirmWh.code})`,
+            confirmLabel: t('common.delete'),
+            tone: 'danger',
+            onConfirm: () => handleDeleteWarehouse(confirmWh),
+          }}
+          onClose={() => setConfirmWh(null)}
+        />
+      )}
     </div>
   );
 };

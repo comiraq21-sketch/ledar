@@ -307,7 +307,8 @@ class AIAssistantService:
         today_sales_iqd = today_sales_agg["total"] or ZERO
         today_sales_cnt = today_sales_agg["cnt"] or 0
 
-        today_receipts_iqd = (
+        from apps.sales.models import CustomerReceipt
+        today_tv_receipts = (
             TreasuryVoucher.objects.for_company(company)
             .filter(
                 voucher_type=TreasuryVoucher.VoucherType.RECEIPT,
@@ -317,6 +318,13 @@ class AIAssistantService:
             .aggregate(total=Sum("amount_iqd"))["total"]
             or ZERO
         )
+        today_cust_receipts = (
+            CustomerReceipt.objects.for_company(company)
+            .filter(receipt_date=today)
+            .aggregate(total=Sum("amount_iqd"))["total"]
+            or ZERO
+        )
+        today_receipts_iqd = today_tv_receipts + today_cust_receipts
         debts_ov = ContactService.get_debts_overview(company=company, membership=membership)
         overdue_debts = [d for d in debts_ov.get("debts", []) if d["contact_type"] == "CUSTOMER" and d.get("is_overdue")]
         overdue_total = sum((Decimal(str(d["balance_iqd"])) for d in overdue_debts), ZERO)

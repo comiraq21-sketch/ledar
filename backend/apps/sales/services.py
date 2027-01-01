@@ -482,7 +482,7 @@ class SalesInvoiceService:
         gross_before_line_disc = ZERO
         total_line_disc = ZERO
         for idx, raw in enumerate(lines, start=1):
-            prod = Product.objects.for_company(company).filter(id=raw["product_id"], is_active=True).first()
+            prod = Product.objects.for_company(company).select_related("base_unit", "secondary_unit").filter(id=raw["product_id"], is_active=True).first()
             if prod is None:
                 raise ValidationServiceError(code="PRODUCT_NOT_FOUND", message="Active product not found.")
             try:
@@ -494,6 +494,18 @@ class SalesInvoiceService:
 
             if unit_price < ZERO or line_disc < ZERO:
                 raise ValidationServiceError(code="NEGATIVE_AMOUNT", message="Price and discount cannot be negative.")
+
+            # Resolve UOM & conversion factor strictly from product's configured units
+            raw_uom_id = str(raw.get("uom_id") or "").strip()
+            uom_obj = prod.base_unit
+            conv_factor = Decimal("1.0000")
+            if raw_uom_id and prod.secondary_unit_id and str(prod.secondary_unit_id) == raw_uom_id:
+                if not prod.conversion_factor or prod.conversion_factor <= ZERO:
+                    raise ValidationServiceError(code="INVALID_CONVERSION", message="معامل التحويل للوحدة الفرعية غير صالح.")
+                uom_obj = prod.secondary_unit
+                conv_factor = prod.conversion_factor
+            base_qty = (qty * conv_factor).quantize(THREE_PLACES, rounding=ROUND_HALF_UP)
+
             gross_line = (qty * unit_price).quantize(TWO_PLACES, rounding=ROUND_HALF_UP)
             line_total = (gross_line - line_disc).quantize(TWO_PLACES, rounding=ROUND_HALF_UP)
             if line_total < ZERO:
@@ -505,6 +517,10 @@ class SalesInvoiceService:
                 {
                     "line_order": idx,
                     "product": prod,
+                    "uom": uom_obj,
+                    "uom_name": uom_obj.name if uom_obj else "",
+                    "conversion_factor": conv_factor,
+                    "base_quantity": base_qty,
                     "quantity": qty,
                     "unit_price": unit_price,
                     "line_discount": line_disc,
@@ -696,17 +712,18 @@ class SalesInvoiceService:
         avg_costs = InventoryAnalyticsService.compute_weighted_average_costs(company=company)
         total_cogs_iqd = ZERO
         for line in db_lines:
+            req_base = line.effective_base_qty
             avail = InventoryAnalyticsService.get_warehouse_product_qty(
                 company=company, warehouse_id=invoice.warehouse_id, product_id=line.product_id
             )
-            if line.quantity > avail:
+            if req_base > avail:
                 raise ValidationServiceError(
                     code="INSUFFICIENT_STOCK",
-                    message=f"Insufficient stock for {line.product.code} in {invoice.warehouse.name}: available {avail}, requested {line.quantity}.",
+                    message=f"الرصيد غير كافٍ للصنف {line.product.code} في {invoice.warehouse.name}: المتاح {avail}، المطلوب {req_base}.",
                 )
             unit_cost = avg_costs.get(line.product_id, ZERO)
             line.unit_cost_iqd = unit_cost
-            line.total_cost_iqd = (line.quantity * unit_cost).quantize(TWO_PLACES, rounding=ROUND_HALF_UP)
+            line.total_cost_iqd = (req_base * unit_cost).quantize(TWO_PLACES, rounding=ROUND_HALF_UP)
             total_cogs_iqd += line.total_cost_iqd
 
         SalesInvoiceLine.objects.bulk_update(db_lines, ["unit_cost_iqd", "total_cost_iqd"])
@@ -740,7 +757,7 @@ class SalesInvoiceService:
                     movement_type=StockMovement.MovementType.SALE_OUT,
                     movement_date=invoice.invoice_date,
                     quantity_in=ZERO_QTY,
-                    quantity_out=line.quantity,
+                    quantity_out=line.effective_base_qty,
                     unit_cost_iqd=line.unit_cost_iqd,
                     total_cost_iqd=line.total_cost_iqd,
                     created_by=actor,

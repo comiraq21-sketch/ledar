@@ -166,9 +166,9 @@ class LedarInventoryPhase03TestSuite(TestCase):
         self.assertEqual(accounts["EXPENSES"], Decimal("0.00"))
         self.assertEqual(accounts["SALES"], Decimal("0.00"))
 
-        # AC #5: Low stock alert for TV in Basra (0 <= 10)
+        # AC #5: Empty warehouse without assigned product movements does NOT generate false low-stock alerts
         alerts = self.client.get("/api/v1/inventory/alerts/?branch_id=ALL").data
-        self.assertTrue(any(a["product_code"] == "TV-43" and a["warehouse_id"] == str(self.wh_bsr.id) for a in alerts))
+        self.assertFalse(any(a["product_code"] == "TV-43" and a["warehouse_id"] == str(self.wh_bsr.id) for a in alerts))
 
         # 1.0.52: Transfer history, Stocktake history, and Daily Journal auto-default date
         trf_list = self.client.get("/api/v1/inventory/transfers/?branch_id=ALL")

@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import { ArrowRightLeft, BookOpen, CheckCircle2, Eye, MessageCircle, Plus, Printer, Trash2 } from 'lucide-react';
+import { ArrowRightLeft, BookOpen, CheckCircle2, Eye, MessageCircle, Plus, Printer, Trash2, X } from 'lucide-react';
 import { ApiError, apiRequest } from '../../api/client';
 import type {
   CustomerReceiptItem,
@@ -19,6 +19,7 @@ import { TableToolbarActions } from '../../components/TableToolbarActions';
 import { useAuth } from '../../context/AuthContext';
 import { emitToast } from '../../context/ToastContext';
 import { useI18n } from '../../i18n/I18nContext';
+import { useDataSync } from '../../utils/dataSync';
 import { buildVoucherPrintDocs } from '../../utils/voucherPrintRenderer';
 import { exportTableToExcel, printTableReport } from '../../utils/tableExport';
 import {
@@ -43,6 +44,8 @@ export const SalesReturnsView: React.FC<SalesSubViewNavProps> = ({
   const [returns, setReturns] = useState<SalesReturnItem[]>([]);
   const [loading, setLoading] = useState(true);
   const [returnStatusFilter, setReturnStatusFilter] = useState('ACTIVE');
+  const [returnSearch, setReturnSearch] = useState('');
+  const [detailReturn, setDetailReturn] = useState<SalesReturnItem | null>(null);
   const [invoices, setInvoices] = useState<SalesInvoiceItem[]>([]);
   const [selectedInv, setSelectedInv] = useState<SalesInvoiceItem | null>(null);
   const [settlement, setSettlement] = useState<'CASH' | 'AR_CREDIT'>('CASH');
@@ -68,6 +71,24 @@ export const SalesReturnsView: React.FC<SalesSubViewNavProps> = ({
   useEffect(() => {
     void load();
   }, [load]);
+
+  useDataSync(() => {
+    void load();
+  });
+
+  const handleSelectReturnInvoice = async (inv: SalesInvoiceItem) => {
+    setQtyMap({});
+    if (Array.isArray(inv.lines) && inv.lines.length > 0) {
+      setSelectedInv(inv);
+      return;
+    }
+    try {
+      const full = await apiRequest<SalesInvoiceItem>(`/api/v1/sales/invoices/${inv.id}/`);
+      setSelectedInv(full);
+    } catch {
+      setSelectedInv(inv);
+    }
+  };
 
   const handleCreateReturn = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -126,8 +147,7 @@ export const SalesReturnsView: React.FC<SalesSubViewNavProps> = ({
                 items={invoices}
                 selectedText={selectedInv ? `${selectedInv.invoice_number} — ${selectedInv.customer_name}` : ''}
                 onSelect={(inv) => {
-                  setSelectedInv(inv);
-                  setQtyMap({});
+                  void handleSelectReturnInvoice(inv);
                 }}
                 onClear={() => {
                   setSelectedInv(null);
@@ -210,13 +230,23 @@ export const SalesReturnsView: React.FC<SalesSubViewNavProps> = ({
 
       <div className="ref-card">
         <div style={{ padding: '12px 16px', display: 'flex', flexWrap: 'wrap', gap: 10, justifyContent: 'space-between', alignItems: 'center', borderBottom: '1px solid #eef2f6' }}>
-          <DocumentStatusFilter
-            value={returnStatusFilter}
-            onChange={setReturnStatusFilter}
-            cancelledCount={returns.filter((r) => ((r as { status?: string }).status || 'POSTED') === 'CANCELLED').length}
-            testIdPrefix="sales-returns"
-            extraOptions={[{ value: 'POSTED', label: t('sales.invoices.statuses.POSTED') }]}
-          />
+          <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, alignItems: 'center' }}>
+            <input
+              className="input"
+              style={{ minWidth: 200, maxWidth: 260 }}
+              placeholder={t('common.search')}
+              value={returnSearch}
+              onChange={(e) => setReturnSearch(e.target.value)}
+              data-testid="sales-returns-search"
+            />
+            <DocumentStatusFilter
+              value={returnStatusFilter}
+              onChange={setReturnStatusFilter}
+              cancelledCount={returns.filter((r) => ((r as { status?: string }).status || 'POSTED') === 'CANCELLED').length}
+              testIdPrefix="sales-returns"
+              extraOptions={[{ value: 'POSTED', label: t('sales.invoices.statuses.POSTED') }]}
+            />
+          </div>
           <TableToolbarActions
             disabled={loading}
             onExportExcel={() => {
@@ -267,9 +297,15 @@ export const SalesReturnsView: React.FC<SalesSubViewNavProps> = ({
                   </td>
                 </tr>
               ) : (() => {
-                const filtered = returns.filter((r) =>
-                  matchesDocumentStatusFilter((r as { status?: string }).status, returnStatusFilter)
-                );
+                const q = returnSearch.trim().toLowerCase();
+                const filtered = returns.filter((r) => {
+                  if (!matchesDocumentStatusFilter((r as { status?: string }).status, returnStatusFilter)) return false;
+                  if (q) {
+                    const hay = `${r.return_number} ${r.invoice_number} ${r.customer_name}`.toLowerCase();
+                    if (!hay.includes(q)) return false;
+                  }
+                  return true;
+                });
                 if (filtered.length === 0) {
                   return (
                     <tr>
@@ -313,7 +349,7 @@ export const SalesReturnsView: React.FC<SalesSubViewNavProps> = ({
                           label: t('tableActions.view'),
                           icon: <Eye size={14} />,
                           tone: 'navy',
-                          onClick: () => onOpenInvoice?.(r.invoice_id, r.invoice_number),
+                          onClick: () => setDetailReturn(r),
                         },
                         {
                           key: 'je',
@@ -389,7 +425,7 @@ export const SalesReturnsView: React.FC<SalesSubViewNavProps> = ({
                   <RowActions
                     rowTestId={`mob-${r.return_number}`}
                     actions={[
-                      { key: 'view', label: t('tableActions.view'), icon: <Eye size={14} />, tone: 'navy', onClick: () => onOpenInvoice?.(r.invoice_id, r.invoice_number) },
+                      { key: 'view', label: t('tableActions.view'), icon: <Eye size={14} />, tone: 'navy', onClick: () => setDetailReturn(r) },
                       { key: 'je', label: t('tableActions.openJournal'), icon: <BookOpen size={14} />, tone: 'teal', hidden: !r.journal_entry_id, onClick: () => r.journal_entry_id && onOpenJournalEntry?.(r.journal_entry_id, r.journal_entry_number ?? undefined) },
                       { key: 'print', label: t('tableActions.printPdf'), icon: <Printer size={14} />, tone: 'blue', onClick: () => printTableReport(`${t('sales.returns.title')} ${r.return_number}`, session?.active_company?.name ?? t('brand.name'), [t('sales.returns.number'), t('sales.invoices.date'), t('sales.returns.invoice'), t('sales.invoices.customer'), t('sales.returns.settlement'), t('sales.invoices.total')], [[r.return_number, r.return_date, r.invoice_number, r.customer_name, t(`sales.returns.settlements.${r.settlement_type}`), `${formatDecimalString(r.total_amount, true)} ${t('common.iqdShort')}`]], dir) },
                     ]}
@@ -400,6 +436,67 @@ export const SalesReturnsView: React.FC<SalesSubViewNavProps> = ({
           })()}
         </div>
       </div>
+
+      {/* Dedicated Return Document Detail Modal (opens the return itself + link to original invoice) */}
+      {detailReturn && (
+        <div className="modal-backdrop" role="dialog" aria-modal="true" onClick={() => setDetailReturn(null)}>
+          <div className="modal-card" style={{ maxWidth: 560 }} onClick={(e) => e.stopPropagation()}>
+            <div className="ledar-modal-header">
+              <h2 className="card-title" style={{ margin: 0, display: 'flex', alignItems: 'center', gap: 8 }}>
+                <ArrowRightLeft size={18} color="#d97706" /> {t('sales.returns.title')} — <span dir="ltr">{detailReturn.return_number}</span>
+              </h2>
+              <button type="button" className="ledar-modal-close-btn" onClick={() => setDetailReturn(null)} aria-label={t('common.close')}>
+                <X size={16} />
+              </button>
+            </div>
+            <div className="modal-scroll-body" style={{ display: 'flex', flexDirection: 'column', gap: 12, paddingTop: 6 }}>
+              <div className="mobile-card-grid" style={{ background: '#f8fafc', padding: 12, borderRadius: 10, border: '1px solid #e2e8f0' }}>
+                <div><span>{t('sales.returns.number')}</span><strong dir="ltr">{detailReturn.return_number}</strong></div>
+                <div><span>{t('sales.invoices.date')}</span><strong dir="ltr">{detailReturn.return_date}</strong></div>
+                <div><span>{t('sales.invoices.customer')}</span><strong>{detailReturn.customer_name}</strong></div>
+                <div><span>{t('sales.returns.settlement')}</span><strong>{t(`sales.returns.settlements.${detailReturn.settlement_type}`)}</strong></div>
+                <div><span>{t('sales.invoices.total')}</span><strong dir="ltr" style={{ color: '#dc2626' }}>{formatDecimalString(detailReturn.total_amount, true)} {t('common.iqdShort')}</strong></div>
+                <div>
+                  <span>{t('sales.returns.invoice')}</span>
+                  <button
+                    type="button"
+                    className="pill-doc"
+                    style={{ border: 'none', cursor: 'pointer' }}
+                    dir="ltr"
+                    onClick={() => {
+                      const invId = detailReturn.invoice_id;
+                      const invNum = detailReturn.invoice_number;
+                      setDetailReturn(null);
+                      onOpenInvoice?.(invId, invNum);
+                    }}
+                  >
+                    {detailReturn.invoice_number}
+                  </button>
+                </div>
+              </div>
+              <div className="modal-actions">
+                {detailReturn.journal_entry_id && (
+                  <button
+                    type="button"
+                    className="btn-ref-outline"
+                    onClick={() => {
+                      const jeId = detailReturn.journal_entry_id!;
+                      const jeNum = detailReturn.journal_entry_number ?? undefined;
+                      setDetailReturn(null);
+                      onOpenJournalEntry?.(jeId, jeNum);
+                    }}
+                  >
+                    <BookOpen size={14} /> {t('tableActions.openJournal')}
+                  </button>
+                )}
+                <button type="button" className="btn-ref-teal" onClick={() => setDetailReturn(null)}>
+                  {t('common.close')}
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 };

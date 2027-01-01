@@ -397,10 +397,27 @@ class ExtraReportsService:
             rc_qs = rc_qs.filter(receipt_date__lte=date_to)
             sp_qs = sp_qs.filter(payment_date__lte=date_to)
 
+        # Include manual cash operating expenses (GL 5103/5106 not already covered by TreasuryVoucher)
+        from apps.accounting.models import JournalEntry, JournalLine
+        tv_je_ids = set(v_qs.exclude(journal_entry_id__isnull=True).values_list("journal_entry_id", flat=True))
+        manual_exp_qs = JournalLine.objects.filter(
+            entry__company=company,
+            entry__status=JournalEntry.Status.POSTED,
+            account__system_code__in=["EXPENSES", "INVENTORY_VARIANCE"],
+        ).exclude(entry_id__in=tv_je_ids)
+        if branch_ids is not None:
+            manual_exp_qs = manual_exp_qs.filter(entry__branch_id__in=branch_ids)
+        if date_from:
+            manual_exp_qs = manual_exp_qs.filter(entry__entry_date__gte=date_from)
+        if date_to:
+            manual_exp_qs = manual_exp_qs.filter(entry__entry_date__lte=date_to)
+        manual_exp_agg = manual_exp_qs.aggregate(dr=Sum("debit_iqd"), cr=Sum("credit_iqd"))
+        manual_exp_out = max(ZERO, (manual_exp_agg["dr"] or ZERO) - (manual_exp_agg["cr"] or ZERO))
+
         cust_in = rc_qs.aggregate(t=Sum("amount_iqd"))["t"] or ZERO
         other_in = v_qs.filter(voucher_type=TreasuryVoucher.VoucherType.RECEIPT).aggregate(t=Sum("amount_iqd"))["t"] or ZERO
         sup_out = sp_qs.aggregate(t=Sum("amount_iqd"))["t"] or ZERO
-        exp_out = v_qs.filter(voucher_type=TreasuryVoucher.VoucherType.EXPENSE).aggregate(t=Sum("amount_iqd"))["t"] or ZERO
+        exp_out = (v_qs.filter(voucher_type=TreasuryVoucher.VoucherType.EXPENSE).aggregate(t=Sum("amount_iqd"))["t"] or ZERO) + manual_exp_out
         other_out = v_qs.filter(voucher_type=TreasuryVoucher.VoucherType.PAYMENT).aggregate(t=Sum("amount_iqd"))["t"] or ZERO
 
         closing = opening + inflows - outflows

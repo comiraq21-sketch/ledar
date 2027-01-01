@@ -6495,3 +6495,34 @@ body.ledar-scroll-locked {
     border: none !important;
   }
 }
+
+
+/* ==========================================================================
+   LEDAR Mobile Saved Invoice Detail Stacked Cards (1.0.70)
+   ========================================================================== */
+@media (max-width: 768px) {
+  [data-testid="sales-invoice-detail-view"] .navy-table thead,
+  [data-testid="purchase-invoice-detail-view"] .navy-table thead {
+    display: none !important;
+  }
+  [data-testid="sales-invoice-detail-view"] .navy-table tbody tr,
+  [data-testid="purchase-invoice-detail-view"] .navy-table tbody tr {
+    display: grid !important;
+    grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+    gap: 6px 10px !important;
+    padding: 12px !important;
+    margin-bottom: 10px !important;
+    border: 1px solid #dbe4ef !important;
+    border-radius: 12px !important;
+    background: #ffffff !important;
+  }
+  [data-testid="sales-invoice-detail-view"] .navy-table tbody td,
+  [data-testid="purchase-invoice-detail-view"] .navy-table tbody td {
+    display: block !important;
+    padding: 2px 0 !important;
+    border: none !important;
+    text-align: start !important;
+    white-space: normal !important;
+    word-break: break-word !important;
+  }
+}

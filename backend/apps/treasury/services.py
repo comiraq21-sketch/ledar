@@ -541,6 +541,112 @@ class TreasuryVoucherService:
                     }
                 )
 
+        # Unified Receipt / Payment lists: include CustomerReceipts (RCV) in RECEIPT and SupplierPayments (PAY) in PAYMENT
+        if voucher_type == TreasuryVoucher.VoucherType.RECEIPT:
+            from apps.sales.models import CustomerReceipt
+            rc_qs = CustomerReceipt.objects.for_company(company).select_related("branch", "invoice", "journal_entry").order_by("-receipt_date", "-created_at")
+            if branch_ids is not None:
+                rc_qs = rc_qs.filter(branch_id__in=branch_ids)
+            elif membership.branch_scope == CompanyMembership.BranchScope.SINGLE_BRANCH:
+                rc_qs = rc_qs.filter(branch_id=membership.assigned_branch_id)
+            if date_from:
+                rc_qs = rc_qs.filter(receipt_date__gte=date_from)
+            if date_to:
+                rc_qs = rc_qs.filter(receipt_date__lte=date_to)
+            if search:
+                term = search.strip()
+                rc_qs = rc_qs.filter(Q(receipt_number__icontains=term) | Q(customer_name__icontains=term) | Q(notes__icontains=term))
+            existing_nums = {x.get("voucher_number") for x in serialized}
+            for r in rc_qs[:200]:
+                if r.receipt_number in existing_nums:
+                    continue
+                if r.currency == Currency.USD:
+                    total_usd += r.amount
+                else:
+                    total_iqd += r.amount
+                serialized.append({
+                    "id": str(r.id),
+                    "voucher_number": r.receipt_number,
+                    "voucher_type": TreasuryVoucher.VoucherType.RECEIPT,
+                    "voucher_date": r.receipt_date.isoformat(),
+                    "branch_id": str(r.branch_id),
+                    "branch_name": r.branch.name,
+                    "cash_account_id": "",
+                    "cash_account_name": "مقبوضات العملاء",
+                    "destination_cash_account_id": None,
+                    "destination_cash_account_name": None,
+                    "contact_id": None,
+                    "contact_name": r.customer_name,
+                    "sales_invoice_id": str(r.invoice_id) if r.invoice_id else None,
+                    "sales_invoice_number": r.invoice.invoice_number if r.invoice_id else None,
+                    "purchase_invoice_id": None,
+                    "purchase_invoice_number": None,
+                    "expense_category_id": None,
+                    "expense_category_name": None,
+                    "currency": r.currency,
+                    "exchange_rate": str(r.exchange_rate),
+                    "amount": str(r.amount.quantize(TWO_PLACES)),
+                    "amount_iqd": str(r.amount_iqd.quantize(TWO_PLACES)),
+                    "description": r.notes or (f"قبض عن فاتورة {r.invoice.invoice_number}" if r.invoice_id else "سند قبض عميل"),
+                    "status": TreasuryVoucher.Status.POSTED,
+                    "journal_entry_id": str(r.journal_entry_id) if r.journal_entry_id else None,
+                    "journal_entry_number": r.journal_entry.entry_number if r.journal_entry_id else None,
+                    "reversal_journal_entry_id": None,
+                    "source_kind": "CUSTOMER_RECEIPT",
+                })
+        elif voucher_type == TreasuryVoucher.VoucherType.PAYMENT:
+            from apps.purchases.models import SupplierPayment
+            sp_qs = SupplierPayment.objects.for_company(company).select_related("branch", "invoice", "journal_entry").order_by("-payment_date", "-created_at")
+            if branch_ids is not None:
+                sp_qs = sp_qs.filter(branch_id__in=branch_ids)
+            elif membership.branch_scope == CompanyMembership.BranchScope.SINGLE_BRANCH:
+                sp_qs = sp_qs.filter(branch_id=membership.assigned_branch_id)
+            if date_from:
+                sp_qs = sp_qs.filter(payment_date__gte=date_from)
+            if date_to:
+                sp_qs = sp_qs.filter(payment_date__lte=date_to)
+            if search:
+                term = search.strip()
+                sp_qs = sp_qs.filter(Q(payment_number__icontains=term) | Q(supplier_name__icontains=term) | Q(notes__icontains=term))
+            existing_nums = {x.get("voucher_number") for x in serialized}
+            for p in sp_qs[:200]:
+                if p.payment_number in existing_nums:
+                    continue
+                if p.currency == Currency.USD:
+                    total_usd += p.amount
+                else:
+                    total_iqd += p.amount
+                serialized.append({
+                    "id": str(p.id),
+                    "voucher_number": p.payment_number,
+                    "voucher_type": TreasuryVoucher.VoucherType.PAYMENT,
+                    "voucher_date": p.payment_date.isoformat(),
+                    "branch_id": str(p.branch_id),
+                    "branch_name": p.branch.name,
+                    "cash_account_id": "",
+                    "cash_account_name": "مدفوعات الموردين",
+                    "destination_cash_account_id": None,
+                    "destination_cash_account_name": None,
+                    "contact_id": None,
+                    "contact_name": p.supplier_name,
+                    "sales_invoice_id": None,
+                    "sales_invoice_number": None,
+                    "purchase_invoice_id": str(p.invoice_id) if p.invoice_id else None,
+                    "purchase_invoice_number": p.invoice.invoice_number if p.invoice_id else None,
+                    "expense_category_id": None,
+                    "expense_category_name": None,
+                    "currency": p.currency,
+                    "exchange_rate": str(p.exchange_rate),
+                    "amount": str(p.amount.quantize(TWO_PLACES)),
+                    "amount_iqd": str(p.amount_iqd.quantize(TWO_PLACES)),
+                    "description": p.notes or (f"دفع عن فاتورة {p.invoice.invoice_number}" if p.invoice_id else "سند صرف مورد"),
+                    "status": TreasuryVoucher.Status.POSTED,
+                    "journal_entry_id": str(p.journal_entry_id) if p.journal_entry_id else None,
+                    "journal_entry_number": p.journal_entry.entry_number if p.journal_entry_id else None,
+                    "reversal_journal_entry_id": None,
+                    "source_kind": "SUPPLIER_PAYMENT",
+                })
+
         TreasurySetupService.ensure_defaults(company=company)
         cats = list(
             ExpenseCategory.objects.for_company(company)

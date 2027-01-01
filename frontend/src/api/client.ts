@@ -1,4 +1,5 @@
 import { emitToast, type ToastKind } from '../context/ToastContext';
+import { emitDataChanged } from '../utils/dataSync';
 
 export class ApiError extends Error {
   status: number;
@@ -254,10 +255,15 @@ export async function apiRequest<T>(
     throw new ApiError(response.status, code, message, details);
   }
 
-  if (method !== 'GET' && !options.silentToast) {
-    const toastInfo = inferSuccessToastMessage(path, method, data);
-    if (toastInfo) {
-      emitToast(toastInfo);
+  if (method !== 'GET') {
+    if (!path.includes('/auth/') && !path.includes('/ai/ask') && !path.includes('/preview')) {
+      emitDataChanged(path);
+    }
+    if (!options.silentToast) {
+      const toastInfo = inferSuccessToastMessage(path, method, data);
+      if (toastInfo) {
+        emitToast(toastInfo);
+      }
     }
   }
 
