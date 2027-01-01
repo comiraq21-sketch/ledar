@@ -1588,6 +1588,7 @@ export const NewSalesInvoiceView: React.FC<NewSalesInvoiceViewProps> = ({
                     <td>
                       <SearchCombobox
                         items={products}
+                        minChars={2}
                         inputId={`nsi-line-input-${l.key}`}
                         selectedText={p ? `${p.code} — ${p.name}` : ''}
                         onSelect={(prod) => selectProduct(l.key, prod)}
@@ -1803,6 +1804,7 @@ export const NewSalesInvoiceView: React.FC<NewSalesInvoiceViewProps> = ({
 
                 <SearchCombobox
                   items={products}
+                  minChars={2}
                   selectedText={p ? `${p.code} — ${p.name}` : ''}
                   onSelect={(prod) => selectProduct(l.key, prod)}
                   onClear={() => clearProduct(l.key)}

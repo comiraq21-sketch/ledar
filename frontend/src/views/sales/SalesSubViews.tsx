@@ -729,6 +729,7 @@ export const QuotationsView: React.FC<{
                       <td>
                         <SearchCombobox
                           items={products}
+                          minChars={2}
                           selectedText={p ? `${p.code} — ${p.name}` : ''}
                           onSelect={(prod) => selectProd(l.key, prod)}
                           onClear={() =>
@@ -837,6 +838,7 @@ export const QuotationsView: React.FC<{
 
                   <SearchCombobox
                     items={products}
+                    minChars={2}
                     selectedText={p ? `${p.code} — ${p.name}` : ''}
                     onSelect={(prod) => selectProd(l.key, prod)}
                     onClear={() =>

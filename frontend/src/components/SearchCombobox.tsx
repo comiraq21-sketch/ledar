@@ -15,6 +15,7 @@ interface SearchComboboxProps<T> {
   disabled?: boolean;
   testId?: string;
   inputId?: string;
+  minChars?: number;
 }
 
 export function SearchCombobox<T>({
@@ -31,6 +32,7 @@ export function SearchCombobox<T>({
   disabled = false,
   testId,
   inputId,
+  minChars = 0,
 }: SearchComboboxProps<T>) {
   const [query, setQuery] = useState(selectedText);
   const [open, setOpen] = useState(false);
@@ -110,9 +112,15 @@ export function SearchCombobox<T>({
     setOpen(false);
   };
 
+  const meetsMinChars = (val: string) => minChars <= 0 || val.trim().length >= minChars;
+  const showDropdown = open && !disabled && meetsMinChars(query);
+
   const handleKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
     if (!open && (e.key === 'ArrowDown' || e.key === 'ArrowUp')) {
-      setOpen(true);
+      if (meetsMinChars(query)) {
+        updatePosition();
+        setOpen(true);
+      }
       return;
     }
     if (e.key === 'ArrowDown') {
@@ -123,9 +131,9 @@ export function SearchCombobox<T>({
       setHighlightIdx((prev) =>
         filtered.length > 0 ? (prev - 1 + filtered.length) % filtered.length : 0
       );
-    } else if (e.key === 'Enter' && open && filtered[highlightIdx]) {
+    } else if (e.key === 'Enter' && (showDropdown || (minChars > 0 && query.trim().length > 0)) && filtered.length > 0) {
       e.preventDefault();
-      choose(filtered[highlightIdx]);
+      choose(filtered[highlightIdx] || filtered[0]);
     } else if (e.key === 'Escape') {
       setOpen(false);
     }
@@ -171,8 +179,13 @@ export function SearchCombobox<T>({
                 onClear?.();
                 onFreeTextChange?.('');
                 focusInputOnOpenRef.current = true;
-                updatePosition();
-                setOpen(true);
+                if (minChars <= 0) {
+                  updatePosition();
+                  setOpen(true);
+                } else {
+                  setOpen(false);
+                  requestAnimationFrame(() => inputRef.current?.focus());
+                }
               }}
             >
               <X size={13} />
@@ -191,13 +204,20 @@ export function SearchCombobox<T>({
             disabled={disabled}
             placeholder={placeholder}
             onFocus={() => {
-              updatePosition();
-              setOpen(true);
+              if (meetsMinChars(query)) {
+                updatePosition();
+                setOpen(true);
+              }
             }}
             onChange={(e) => {
               const val = e.target.value;
               setQuery(val);
-              setOpen(true);
+              if (meetsMinChars(val)) {
+                updatePosition();
+                setOpen(true);
+              } else {
+                setOpen(false);
+              }
               if (val === '' && onClear) {
                 onClear();
               }
@@ -216,7 +236,7 @@ export function SearchCombobox<T>({
                 setQuery('');
                 onClear?.();
                 onFreeTextChange?.('');
-                setOpen(true);
+                setOpen(minChars <= 0);
                 inputRef.current?.focus();
               }}
             >
@@ -226,7 +246,7 @@ export function SearchCombobox<T>({
         </div>
       )}
 
-      {open && !disabled && (
+      {showDropdown && (
         <div
           className="search-combo-popover"
           style={dropdownStyle}

@@ -297,6 +297,7 @@ export const TransferStockView: React.FC = () => {
                       <td>
                         <SearchCombobox
                           items={products}
+                        minChars={2}
                           selectedText={selectedProd ? `${selectedProd.code} — ${selectedProd.name}` : ''}
                           onSelect={(p) => handleSelectProduct(line.key, p)}
                           onClear={() =>
@@ -367,6 +368,7 @@ export const TransferStockView: React.FC = () => {
                     <label className="field-label">{t('inventory.transfer.product')}</label>
                     <SearchCombobox
                       items={products}
+                  minChars={2}
                       selectedText={selectedProd ? `${selectedProd.code} — ${selectedProd.name}` : ''}
                       onSelect={(p) => handleSelectProduct(line.key, p)}
                       onClear={() =>
