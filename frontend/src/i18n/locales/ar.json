@@ -133,7 +133,8 @@
       "reports_item_movement": "تقرير حركة صنف",
       "reports_sales_breakdown": "المبيعات حسب المنتج والعميل",
       "reports_purchases_by_supplier": "المشتريات حسب المورد",
-      "reports_cash_flow": "تقرير التدفقات النقدية"
+      "reports_cash_flow": "تقرير التدفقات النقدية",
+      "reports_balance_sheet": "قائمة المركز المالي (الميزانية العمومية)"
     }
   },
   "topbar": {
@@ -696,7 +697,8 @@
       },
       "walkIn": "عميل نقدي",
       "filterActive": "غير الملغاة (الافتراضي)",
-      "unit": "الوحدة"
+      "unit": "الوحدة",
+      "returned": "المرتجعات"
     },
     "pos": {
       "title": "الكاشير POS — بيع نقدي سريع",
@@ -1099,7 +1101,21 @@
       "d90Plus": "متأخر +90 يوم"
     },
     "discountsAllowances": "تخفيضات وسماحات",
-    "cashBanksInOutChart": "وارد/صادر الصناديق والبنوك"
+    "cashBanksInOutChart": "وارد/صادر الصناديق والبنوك",
+    "purchaseAllowances": "سماحات وخصومات المشتريات (5105)",
+    "balanceSheetTitle": "قائمة المركز المالي (الميزانية العمومية)",
+    "balanceSheetSection": "القسم",
+    "bsAssets": "الأصول (الموجودات)",
+    "bsLiabilities": "الالتزامات (المطلوبات)",
+    "bsEquity": "حقوق الملكية",
+    "bsLiabilitiesAndEquity": "الالتزامات وحقوق الملكية",
+    "bsTotalAssets": "إجمالي الأصول",
+    "bsTotalLiabilities": "إجمالي الالتزامات",
+    "bsTotalEquity": "إجمالي حقوق الملكية",
+    "bsCurrentNetProfit": "صافي الربح / الخسارة للفترة",
+    "bsTotalLiabEquity": "إجمالي الالتزامات وحقوق الملكية",
+    "bsBalancedMsg": "قائمة المركز المالي متوازنة ومطابقة لدليل الحسابات وميزان المراجعة",
+    "bsUnbalancedMsg": "تنبيه: يوجد فرق في توازن قائمة المركز المالي"
   },
   "mobile": {
     "home": "الرئيسية",
@@ -2232,7 +2248,11 @@
       "whatsappDirect": "تواصل مباشر عبر واتساب",
       "whatsappFloatLabel": "واتساب",
       "followUs": "تابعنا على",
-      "backToTop": "الرجوع للأعلى"
+      "backToTop": "الرجوع للأعلى",
+      "valNameRequired": "يرجى إدخال الاسم الكامل (حرفان على الأقل).",
+      "valContactRequired": "يرجى إدخال رقم الهاتف أو البريد الإلكتروني للتواصل معك.",
+      "valEmailInvalid": "يرجى إدخال بريد إلكتروني صحيح.",
+      "valMessageRequired": "يرجى كتابة رسالتك أو استفسارك (5 أحرف على الأقل)."
     }
   },
   "platform": {
@@ -2271,7 +2291,9 @@
       "recentCustomers": "آخر العملاء المسجلين",
       "viewAll": "عرض الكل",
       "noExpiring": "لا توجد اشتراكات تنتهي خلال 14 يوماً.",
-      "noOps": "لا توجد عمليات مسجلة بعد."
+      "noOps": "لا توجد عمليات مسجلة بعد.",
+      "complimentaryNote": "{{paid}} مدفوعة • {{free}} مجانية/تجريبية بلا تحصيل",
+      "collectedOnlyHint": "المبالغ المحصّلة فعلياً فقط (لا تشمل التفعيلات المجانية)"
     },
     "status": {
       "ACTIVE": "فعال",

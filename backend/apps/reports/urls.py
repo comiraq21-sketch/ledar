@@ -1,6 +1,7 @@
 from django.urls import path
 from apps.reports.views import (
     AccountMovementsReportView,
+    BalanceSheetReportView,
     CashBanksReportView,
     CashFlowReportView,
     DashboardSummaryView,
@@ -21,6 +22,7 @@ urlpatterns = [
     path("trial-balance/", TrialBalanceReportView.as_view(), name="report-trial-balance"),
     path("account-movements/<uuid:account_id>/", AccountMovementsReportView.as_view(), name="report-account-movements"),
     path("profit-loss/", ProfitLossReportView.as_view(), name="report-profit-loss"),
+    path("balance-sheet/", BalanceSheetReportView.as_view(), name="report-balance-sheet"),
     path("sales/", SalesReportView.as_view(), name="report-sales"),
     path("purchases/", PurchasesReportView.as_view(), name="report-purchases"),
     path("inventory/", InventoryReportView.as_view(), name="report-inventory"),

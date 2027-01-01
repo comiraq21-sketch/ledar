@@ -182,6 +182,8 @@ class SalesInvoiceOutputSerializer(serializers.ModelSerializer):
     quotation_number = serializers.CharField(source="quotation.quotation_number", read_only=True, allow_null=True)
     created_by_name = serializers.CharField(source="created_by.full_name", read_only=True)
     lines = SalesInvoiceLineOutputSerializer(many=True, read_only=True)
+    returned_amount = serializers.SerializerMethodField()
+    allowance_amount = serializers.SerializerMethodField()
     adjustment_vouchers = serializers.SerializerMethodField()
     linked_receipts = serializers.SerializerMethodField()
     cancellation_info = serializers.SerializerMethodField()
@@ -274,6 +276,23 @@ class SalesInvoiceOutputSerializer(serializers.ModelSerializer):
             "reversal_entry_number": reversal_num,
         }
 
+    def get_returned_amount(self, obj):
+        from decimal import Decimal
+        total = obj.returns.filter(status=SalesReturn.Status.POSTED).aggregate(
+            s=models.Sum("total_amount")
+        )["s"]
+        return str((total or Decimal("0.00")).quantize(Decimal("0.01")))
+
+    def get_allowance_amount(self, obj):
+        from decimal import Decimal
+        from apps.contacts.models import AdjustmentVoucher
+        total = AdjustmentVoucher.objects.filter(
+            sales_invoice=obj,
+            status=AdjustmentVoucher.Status.POSTED,
+            voucher_kind=AdjustmentVoucher.VoucherKind.SALES_ALLOWANCE,
+        ).aggregate(s=models.Sum("amount"))["s"]
+        return str((total or Decimal("0.00")).quantize(Decimal("0.01")))
+
     def get_adjustment_vouchers(self, obj):
         from apps.contacts.models import AdjustmentVoucher
         qs = (
@@ -324,6 +343,8 @@ class SalesInvoiceOutputSerializer(serializers.ModelSerializer):
             "extra_charges_total",
             "extra_charges_json",
             "total_amount",
+            "returned_amount",
+            "allowance_amount",
             "paid_amount",
             "remaining_amount",
             "sales_rep_name",
@@ -354,7 +375,7 @@ class SalesInvoiceOutputSerializer(serializers.ModelSerializer):
     def to_representation(self, instance):
         rep = super().to_representation(instance)
         if not self.context.get("can_view_prices", True):
-            for field in ("subtotal", "discount_amount", "total_amount", "paid_amount", "remaining_amount"):
+            for field in ("subtotal", "discount_amount", "total_amount", "returned_amount", "allowance_amount", "paid_amount", "remaining_amount"):
                 rep.pop(field, None)
         return rep
 

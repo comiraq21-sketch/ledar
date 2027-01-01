@@ -29,6 +29,7 @@ import { currencySymbol } from '../../utils/currency';
 export type ReportKind =
   | 'trial_balance'
   | 'pnl'
+  | 'balance_sheet'
   | 'sales'
   | 'purchases'
   | 'inventory'
@@ -107,6 +108,7 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
   const endpointMap: Record<ReportKind, string> = {
     trial_balance: '/api/v1/reports/trial-balance/',
     pnl: '/api/v1/reports/profit-loss/',
+    balance_sheet: '/api/v1/reports/balance-sheet/',
     sales: '/api/v1/reports/sales/',
     purchases: '/api/v1/reports/purchases/',
     inventory: '/api/v1/reports/inventory/',
@@ -122,6 +124,7 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
   const titleMap: Record<ReportKind, string> = {
     trial_balance: t('reports.trialBalanceTitle'),
     pnl: t('reports.pnlTitle'),
+    balance_sheet: t('reports.balanceSheetTitle'),
     sales: t('reports.salesTitle'),
     purchases: t('reports.purchasesTitle'),
     inventory: t('reports.inventoryTitle'),
@@ -259,6 +262,7 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
         ...(Number(data.sales_allowances ?? 0) !== 0 ? [[t('reports.salesAllowances'), `-${formatDecimalString(data.sales_allowances, true)} ${currLbl}`]] : []),
         [t('reports.netSales'), `${formatDecimalString(data.net_sales, true)} ${currLbl}`],
         [t('reports.cogs'), `-${formatDecimalString(data.cogs, true)} ${currLbl}`],
+        ...(Number(data.purchase_allowances ?? 0) !== 0 ? [[t('reports.purchaseAllowances'), `+${formatDecimalString(data.purchase_allowances, true)} ${currLbl}`]] : []),
         [t('reports.grossProfit'), `${formatDecimalString(data.gross_profit, true)} ${currLbl}`],
         // eslint-disable-next-line @typescript-eslint/no-explicit-any
         ...(data.expense_breakdown ?? []).map((e: any) => [`• ${e.category_name}`, `-${formatDecimalString(e.amount, true)} ${currLbl}`]),
@@ -270,6 +274,27 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
         { label: t('reports.grossProfit'), value: `${formatDecimalString(data.gross_profit, true)} ${currLbl}`, tone: 'blue' },
         { label: t('reports.operatingExpenses'), value: `${formatDecimalString(data.total_expenses, true)} ${currLbl}`, tone: 'amber' },
         { label: t('reports.netProfit'), value: `${formatDecimalString(data.net_profit, true)} ${currLbl}`, tone: Number(data.net_profit) >= 0 ? 'green' : 'red' },
+      ];
+    } else if (kind === 'balance_sheet') {
+      headers = [t('accounting.chart.code'), t('accounting.chart.name'), t('reports.balanceSheetSection'), t('treasury.amount')];
+      const currLbl = data.currency === 'USD' ? '$' : t('common.iqdShort');
+      rows = [
+        // eslint-disable-next-line @typescript-eslint/no-explicit-any
+        ...(data.assets ?? []).map((a: any) => [a.code, a.name, t('reports.bsAssets'), `${formatDecimalString(a.balance, true)} ${currLbl}`]),
+        ['', t('reports.bsTotalAssets'), t('reports.bsAssets'), `${formatDecimalString(data.totals?.total_assets ?? '0', true)} ${currLbl}`],
+        // eslint-disable-next-line @typescript-eslint/no-explicit-any
+        ...(data.liabilities ?? []).map((l: any) => [l.code, l.name, t('reports.bsLiabilities'), `${formatDecimalString(l.balance, true)} ${currLbl}`]),
+        ['', t('reports.bsTotalLiabilities'), t('reports.bsLiabilities'), `${formatDecimalString(data.totals?.total_liabilities ?? '0', true)} ${currLbl}`],
+        // eslint-disable-next-line @typescript-eslint/no-explicit-any
+        ...(data.equity ?? []).map((e: any) => [e.code, e.name, t('reports.bsEquity'), `${formatDecimalString(e.balance, true)} ${currLbl}`]),
+        ['', t('reports.bsCurrentNetProfit'), t('reports.bsEquity'), `${formatDecimalString(data.current_net_profit ?? '0', true)} ${currLbl}`],
+        ['', t('reports.bsTotalLiabEquity'), t('reports.bsEquity'), `${formatDecimalString(data.totals?.total_liabilities_and_equity ?? '0', true)} ${currLbl}`],
+      ];
+      summaryCards = [
+        { label: t('reports.bsTotalAssets'), value: `${formatDecimalString(data.totals?.total_assets ?? '0', true)} ${currLbl}`, tone: 'blue' },
+        { label: t('reports.bsTotalLiabilities'), value: `${formatDecimalString(data.totals?.total_liabilities ?? '0', true)} ${currLbl}`, tone: 'amber' },
+        { label: t('reports.bsTotalEquity'), value: `${formatDecimalString(data.totals?.total_equity ?? '0', true)} ${currLbl}`, tone: 'green' },
+        { label: t('reports.difference'), value: `${formatDecimalString(data.totals?.difference ?? '0', true)} (${data.totals?.is_balanced ? t('reports.balanced') : t('reports.unbalanced')})`, tone: data.totals?.is_balanced ? 'green' : 'red' },
       ];
     } else if (kind === 'sales') {
       headers = [t('reports.col.invoiceNumber'), t('accounting.entry.date'), t('accounting.entry.branch'), t('reports.col.customer'), t('reports.col.invoiceTotal'), t('reports.col.paid'), t('sales.remaining')];
@@ -729,6 +754,12 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
                     <td>{t('reports.cogs')}</td>
                     <td dir="ltr" className="num-cell" style={{ color: '#dc2626' }}>({formatDecimalString(data.cogs, true)})</td>
                   </tr>
+                  {Number(data.purchase_allowances ?? 0) !== 0 && (
+                    <tr style={{ cursor: 'pointer' }} onClick={() => void openAccountMovements(data.purchase_allowances_account_id)}>
+                      <td>{t('reports.purchaseAllowances')}</td>
+                      <td dir="ltr" className="num-cell" style={{ color: '#059669' }}>+{formatDecimalString(data.purchase_allowances, true)}</td>
+                    </tr>
+                  )}
                   <tr style={{ background: '#ecfdf5', fontWeight: 800 }}>
                     <td>{t('reports.grossProfit')}</td>
                     <td dir="ltr" className="num-cell" style={{ color: '#059669' }}>{formatDecimalString(data.gross_profit, true)}</td>
@@ -769,6 +800,185 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
             />
           </div>
         </>
+      )}
+
+      {/* 2B) BALANCE SHEET (Statement of Financial Position / قائمة المركز المالي) */}
+      {kind === 'balance_sheet' && data && data.totals && (
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }} data-testid="balance-sheet-report">
+          <div
+            className="alert"
+            style={{
+              margin: 0,
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'space-between',
+              flexWrap: 'wrap',
+              gap: 10,
+              background: data.totals.is_balanced ? '#ecfdf5' : '#fef2f2',
+              borderColor: data.totals.is_balanced ? '#6ee7b7' : '#fca5a5',
+              color: data.totals.is_balanced ? '#065f46' : '#991b1b',
+            }}
+          >
+            <div style={{ display: 'flex', alignItems: 'center', gap: 8, fontWeight: 800 }}>
+              {data.totals.is_balanced ? <CheckCircle2 size={18} /> : <AlertTriangle size={18} />}
+              <span>
+                {data.totals.is_balanced ? t('reports.bsBalancedMsg') : t('reports.bsUnbalancedMsg')}
+              </span>
+            </div>
+            <span dir="ltr" style={{ fontWeight: 800, fontSize: 13 }}>
+              {formatDecimalString(data.totals.total_assets, true)} = {formatDecimalString(data.totals.total_liabilities, true)} + {formatDecimalString(data.totals.total_equity, true)} {currencySymbol(data.currency)}
+            </span>
+          </div>
+
+          <div className="kpi-grid">
+            <div className="kpi-card">
+              <div className="kpi-icon" style={{ background: '#0b2142' }}><Landmark size={20} color="#fff" /></div>
+              <div className="kpi-body">
+                <div className="kpi-label">{t('reports.bsTotalAssets')}</div>
+                <div className="kpi-value" dir="ltr" data-testid="bs-total-assets">{formatDecimalString(data.totals.total_assets, true)} {currencySymbol(data.currency)}</div>
+              </div>
+            </div>
+            <div className="kpi-card">
+              <div className="kpi-icon" style={{ background: '#d97706' }}><ArrowUpRight size={20} color="#fff" /></div>
+              <div className="kpi-body">
+                <div className="kpi-label">{t('reports.bsTotalLiabilities')}</div>
+                <div className="kpi-value" dir="ltr" data-testid="bs-total-liabilities">{formatDecimalString(data.totals.total_liabilities, true)} {currencySymbol(data.currency)}</div>
+              </div>
+            </div>
+            <div className="kpi-card">
+              <div className="kpi-icon" style={{ background: '#059669' }}><Scale size={20} color="#fff" /></div>
+              <div className="kpi-body">
+                <div className="kpi-label">{t('reports.bsTotalEquity')}</div>
+                <div className="kpi-value" dir="ltr" data-testid="bs-total-equity">{formatDecimalString(data.totals.total_equity, true)} {currencySymbol(data.currency)}</div>
+              </div>
+            </div>
+            <div className="kpi-card">
+              <div className="kpi-icon" style={{ background: data.totals.is_balanced ? '#0d9488' : '#dc2626' }}><CheckCircle2 size={20} color="#fff" /></div>
+              <div className="kpi-body">
+                <div className="kpi-label">{t('reports.difference')}</div>
+                <div className="kpi-value" dir="ltr" style={{ color: data.totals.is_balanced ? '#059669' : '#dc2626' }}>
+                  {formatDecimalString(data.totals.difference, true)} {currencySymbol(data.currency)}
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <ReportChart
+            title={t('reports.balanceSheetTitle')}
+            unit={data.currency === 'USD' ? '$' : t('common.iqdShort')}
+            items={[
+              { label: t('reports.bsAssets'), value: Number(data.totals.total_assets || 0), color: '#0b2142' },
+              { label: t('reports.bsLiabilities'), value: Number(data.totals.total_liabilities || 0), color: '#d97706' },
+              { label: t('reports.bsEquity'), value: Number(data.totals.total_equity || 0), color: '#059669' },
+            ]}
+          />
+
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(320px, 1fr))', gap: 16, alignItems: 'start' }}>
+            {/* Assets Table */}
+            <div className="ref-card">
+              <div className="ref-card-pad" style={{ borderBottom: '1px solid var(--ledar-border)' }}>
+                <h3 className="card-title" style={{ margin: 0 }}>{t('reports.bsAssets')}</h3>
+              </div>
+              <div className="table-wrap" style={{ marginTop: 0 }}>
+                <table className="navy-table">
+                  <thead>
+                    <tr>
+                      <th>{t('accounting.chart.code')}</th>
+                      <th>{t('accounting.chart.name')}</th>
+                      <th>{t('treasury.amount')} ({currencySymbol(data.currency)})</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {(data.assets ?? []).length === 0 ? (
+                      <tr><td colSpan={3} style={{ textAlign: 'center', padding: 20, color: '#64748b' }}>{t('reports.emptyPeriod')}</td></tr>
+                    ) : (
+                      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+                      (data.assets ?? []).map((a: any) => (
+                        <tr key={a.account_id} style={{ cursor: 'pointer' }} onClick={() => void openAccountMovements(a.account_id)}>
+                          <td dir="ltr"><span className="pill-doc">{a.code}</span></td>
+                          <td style={{ fontWeight: 700, color: '#0b2142' }}>{a.name}</td>
+                          <td dir="ltr" className="num-cell" style={{ fontWeight: 700 }}>{formatDecimalString(a.balance, true)}</td>
+                        </tr>
+                      ))
+                    )}
+                  </tbody>
+                  <tfoot>
+                    <tr style={{ background: '#0b2142', color: '#fff', fontWeight: 800 }}>
+                      <td colSpan={2}>{t('reports.bsTotalAssets')}</td>
+                      <td dir="ltr" className="num-cell">{formatDecimalString(data.totals.total_assets, true)} {currencySymbol(data.currency)}</td>
+                    </tr>
+                  </tfoot>
+                </table>
+              </div>
+            </div>
+
+            {/* Liabilities & Equity Table */}
+            <div className="ref-card">
+              <div className="ref-card-pad" style={{ borderBottom: '1px solid var(--ledar-border)' }}>
+                <h3 className="card-title" style={{ margin: 0 }}>{t('reports.bsLiabilitiesAndEquity')}</h3>
+              </div>
+              <div className="table-wrap" style={{ marginTop: 0 }}>
+                <table className="navy-table">
+                  <thead>
+                    <tr>
+                      <th>{t('accounting.chart.code')}</th>
+                      <th>{t('accounting.chart.name')}</th>
+                      <th>{t('treasury.amount')} ({currencySymbol(data.currency)})</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    <tr style={{ background: '#fef3c7', fontWeight: 800 }}>
+                      <td colSpan={3} style={{ color: '#92400e' }}>{t('reports.bsLiabilities')}</td>
+                    </tr>
+                    {/* eslint-disable-next-line @typescript-eslint/no-explicit-any */}
+                    {(data.liabilities ?? []).map((l: any) => (
+                      <tr key={l.account_id} style={{ cursor: 'pointer' }} onClick={() => void openAccountMovements(l.account_id)}>
+                        <td dir="ltr"><span className="pill-doc">{l.code}</span></td>
+                        <td style={{ fontWeight: 700, color: '#0b2142' }}>{l.name}</td>
+                        <td dir="ltr" className="num-cell" style={{ fontWeight: 700 }}>{formatDecimalString(l.balance, true)}</td>
+                      </tr>
+                    ))}
+                    <tr style={{ background: '#f8fafc', fontWeight: 800 }}>
+                      <td colSpan={2}>{t('reports.bsTotalLiabilities')}</td>
+                      <td dir="ltr" className="num-cell">{formatDecimalString(data.totals.total_liabilities, true)}</td>
+                    </tr>
+
+                    <tr style={{ background: '#d1fae5', fontWeight: 800 }}>
+                      <td colSpan={3} style={{ color: '#065f46' }}>{t('reports.bsEquity')}</td>
+                    </tr>
+                    {/* eslint-disable-next-line @typescript-eslint/no-explicit-any */}
+                    {(data.equity ?? []).map((e: any) => (
+                      <tr key={e.account_id} style={{ cursor: 'pointer' }} onClick={() => void openAccountMovements(e.account_id)}>
+                        <td dir="ltr"><span className="pill-doc">{e.code}</span></td>
+                        <td style={{ fontWeight: 700, color: '#0b2142' }}>{e.name}</td>
+                        <td dir="ltr" className="num-cell" style={{ fontWeight: 700 }}>{formatDecimalString(e.balance, true)}</td>
+                      </tr>
+                    ))}
+                    <tr>
+                      <td dir="ltr"><span className="pill-doc">P&amp;L</span></td>
+                      <td style={{ fontWeight: 700, color: Number(data.current_net_profit) >= 0 ? '#059669' : '#dc2626' }}>
+                        {t('reports.bsCurrentNetProfit')}
+                      </td>
+                      <td dir="ltr" className="num-cell" style={{ fontWeight: 700, color: Number(data.current_net_profit) >= 0 ? '#059669' : '#dc2626' }}>
+                        {formatDecimalString(data.current_net_profit, true)}
+                      </td>
+                    </tr>
+                    <tr style={{ background: '#f8fafc', fontWeight: 800 }}>
+                      <td colSpan={2}>{t('reports.bsTotalEquity')}</td>
+                      <td dir="ltr" className="num-cell">{formatDecimalString(data.totals.total_equity, true)}</td>
+                    </tr>
+                  </tbody>
+                  <tfoot>
+                    <tr style={{ background: '#0b2142', color: '#fff', fontWeight: 800 }}>
+                      <td colSpan={2}>{t('reports.bsTotalLiabEquity')}</td>
+                      <td dir="ltr" className="num-cell">{formatDecimalString(data.totals.total_liabilities_and_equity, true)} {currencySymbol(data.currency)}</td>
+                    </tr>
+                  </tfoot>
+                </table>
+              </div>
+            </div>
+          </div>
+        </div>
       )}
 
       {/* 3) SALES REPORT & 4) PURCHASES REPORT */}

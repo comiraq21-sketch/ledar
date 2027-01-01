@@ -211,6 +211,7 @@ const NAV_SECTIONS: NavSection[] = [
     children: [
       { id: 'reports.trial_balance', labelKey: 'nav.sub.reports_trial_balance', permission: 'reports.view' },
       { id: 'reports.pnl', labelKey: 'nav.sub.reports_pnl', permission: 'reports.view' },
+      { id: 'reports.balance_sheet', labelKey: 'nav.sub.reports_balance_sheet', permission: 'reports.view' },
       { id: 'reports.sales', labelKey: 'nav.sub.reports_sales', permission: 'reports.view' },
       { id: 'reports.purchases', labelKey: 'nav.sub.reports_purchases', permission: 'reports.view' },
       { id: 'reports.inventory', labelKey: 'nav.sub.reports_inventory', permission: 'reports.view' },
@@ -898,6 +899,7 @@ export const AppShell: React.FC = () => {
       string,
       | 'trial_balance'
       | 'pnl'
+      | 'balance_sheet'
       | 'sales'
       | 'purchases'
       | 'inventory'
@@ -911,6 +913,7 @@ export const AppShell: React.FC = () => {
     > = {
       'reports.trial_balance': 'trial_balance',
       'reports.pnl': 'pnl',
+      'reports.balance_sheet': 'balance_sheet',
       'reports.sales': 'sales',
       'sales.reports': 'sales',
       'reports.purchases': 'purchases',

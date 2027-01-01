@@ -544,18 +544,40 @@ export const LandingLegalPages: React.FC<LandingLegalPagesProps> = ({
   const handleContactSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setErrMsg(null);
+    const cleanName = name.trim();
+    const cleanPhone = phone.trim();
+    const cleanEmail = email.trim();
+    const cleanMsg = message.trim();
+
+    if (cleanName.length < 2) {
+      setErrMsg(t('landing.legal.valNameRequired'));
+      return;
+    }
+    if (!cleanPhone && !cleanEmail) {
+      setErrMsg(t('landing.legal.valContactRequired'));
+      return;
+    }
+    if (cleanEmail && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail)) {
+      setErrMsg(t('landing.legal.valEmailInvalid'));
+      return;
+    }
+    if (cleanMsg.length < 5) {
+      setErrMsg(t('landing.legal.valMessageRequired'));
+      return;
+    }
+
     setSending(true);
     try {
       await apiRequest('/api/v1/tenants/public/contact/', {
         method: 'POST',
         silentToast: true,
         body: {
-          name: name.trim(),
+          name: cleanName,
           company_name: companyName.trim(),
-          phone: phone.trim(),
-          email: email.trim(),
+          phone: cleanPhone,
+          email: cleanEmail,
           subject: subject.trim(),
-          message: message.trim(),
+          message: cleanMsg,
         },
       });
       setSentOk(true);
@@ -566,7 +588,14 @@ export const LandingLegalPages: React.FC<LandingLegalPagesProps> = ({
       setSubject('');
       setMessage('');
     } catch (err) {
-      setErrMsg(err instanceof ApiError ? err.message : t('common.error'));
+      if (err instanceof ApiError) {
+        if (err.code === 'INVALID_NAME') setErrMsg(t('landing.legal.valNameRequired'));
+        else if (err.code === 'CONTACT_REQUIRED') setErrMsg(t('landing.legal.valContactRequired'));
+        else if (err.code === 'INVALID_MESSAGE') setErrMsg(t('landing.legal.valMessageRequired'));
+        else setErrMsg(err.message);
+      } else {
+        setErrMsg(t('common.error'));
+      }
     } finally {
       setSending(false);
     }
@@ -665,8 +694,8 @@ export const LandingLegalPages: React.FC<LandingLegalPagesProps> = ({
                     </button>
                   </div>
                 ) : (
-                  <form onSubmit={handleContactSubmit} style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
-                    {errMsg && <div className="alert alert-error" style={{ margin: 0 }}>{errMsg}</div>}
+                  <form onSubmit={handleContactSubmit} noValidate style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+                    {errMsg && <div className="alert alert-error" style={{ margin: 0 }} data-testid="contact-form-error">{errMsg}</div>}
                     <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))', gap: 10 }}>
                       <div className="field" style={{ marginBottom: 0 }}>
                         <label className="field-label">{t('landing.legal.fieldName')} *</label>

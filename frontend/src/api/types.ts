@@ -458,6 +458,8 @@ export interface SalesInvoiceItem {
   extra_charges_total?: string;
   extra_charges_json?: Array<{ description: string; amount: string; account_id?: string | null; account_name?: string | null }>;
   total_amount?: string;
+  returned_amount?: string;
+  allowance_amount?: string;
   paid_amount?: string;
   remaining_amount?: string;
   sales_rep_name?: string;

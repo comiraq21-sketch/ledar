@@ -75,6 +75,23 @@ class ProfitLossReportView(APIView):
         )
 
 
+class BalanceSheetReportView(APIView):
+    permission_classes = [require_tenant_permission("reports.view")]
+
+    def get(self, request):
+        return Response(
+            ReportsService.balance_sheet(
+                company=request.tenant_company,
+                membership=request.tenant_membership,
+                date_from=_parse_date(request.query_params.get("date_from")),
+                date_to=_parse_date(request.query_params.get("date_to")),
+                branch_id=request.query_params.get("branch_id"),
+                currency=request.query_params.get("currency"),
+                **_branch_ctx(request),
+            )
+        )
+
+
 class SalesReportView(APIView):
     permission_classes = [require_tenant_permission("reports.view")]
 

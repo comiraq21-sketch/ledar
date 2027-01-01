@@ -311,11 +311,13 @@ class ReportsService:
         sales_allowances = ZERO
         other_revenue = ZERO
         cogs = ZERO
+        purchase_allowances = ZERO
         total_opex_gl = ZERO
         inventory_variance_gl = ZERO
 
         sales_acc_id = None
         cogs_acc_id = None
+        purchase_allowances_acc_id = None
         expenses_acc_id = None
         inv_var_acc_id = None
 
@@ -342,7 +344,8 @@ class ReportsService:
                     cogs_acc_id = str(ln.account_id)
                     cogs += dr - cr
                 elif sys_code == "PURCHASE_ALLOWANCES":
-                    cogs += dr - cr
+                    purchase_allowances_acc_id = str(ln.account_id)
+                    purchase_allowances += cr - dr
                 elif sys_code == "PURCHASES":
                     continue
                 elif sys_code == "INVENTORY_VARIANCE":
@@ -409,7 +412,8 @@ class ReportsService:
             )
 
         net_sales = gross_sales - sales_returns - sales_allowances
-        gross_profit = net_sales + other_revenue - cogs
+        net_cogs = cogs - purchase_allowances
+        gross_profit = net_sales + other_revenue - net_cogs
         net_profit = gross_profit - total_opex_gl
 
         return {
@@ -424,13 +428,150 @@ class ReportsService:
             "net_sales": _q2(net_sales),
             "other_revenue": _q2(other_revenue),
             "cogs": _q2(cogs),
+            "purchase_allowances": _q2(purchase_allowances),
+            "net_cogs": _q2(net_cogs),
             "gross_profit": _q2(gross_profit),
             "total_expenses": _q2(total_opex_gl),
             "net_profit": _q2(net_profit),
             "sales_account_id": sales_acc_id,
             "cogs_account_id": cogs_acc_id,
+            "purchase_allowances_account_id": purchase_allowances_acc_id,
             "expenses_account_id": expenses_acc_id,
             "expense_breakdown": expense_breakdown,
+        }
+
+    # ------------------------------------------------------------------
+    # 2b) Balance Sheet (Statement of Financial Position / قائمة المركز المالي)
+    # ------------------------------------------------------------------
+    @staticmethod
+    def balance_sheet(
+        *,
+        company: Company,
+        membership: CompanyMembership,
+        date_from: date | None = None,
+        date_to: date | None = None,
+        branch_id=None,
+        currency: str | None = None,
+        active_branch=None,
+        branch_view_mode: str = "ALL",
+    ) -> dict:
+        _assert_reports_permission(membership)
+        eff_branch_ids = _resolve_branch_ids(
+            company=company,
+            membership=membership,
+            branch_id=branch_id,
+            active_branch=active_branch,
+            branch_view_mode=branch_view_mode,
+        )
+        curr_filter = currency if currency in (Currency.IQD, Currency.USD) else "ALL"
+        display_currency = Currency.USD if curr_filter == Currency.USD else Currency.IQD
+
+        accounts = list(
+            Account.objects.for_company(company)
+            .filter(is_active=True)
+            .order_by("code")
+        )
+        lines_qs = (
+            JournalLine.objects.filter(
+                entry__company=company,
+                entry__status__in=POSTED_STATUSES,
+            )
+            .select_related("account", "entry")
+        )
+        if eff_branch_ids is not None:
+            lines_qs = lines_qs.filter(entry__branch_id__in=eff_branch_ids)
+        if date_from:
+            lines_qs = lines_qs.filter(entry__entry_date__gte=date_from)
+        if date_to:
+            lines_qs = lines_qs.filter(entry__entry_date__lte=date_to)
+        if curr_filter in (Currency.IQD, Currency.USD):
+            lines_qs = lines_qs.filter(entry__currency=curr_filter)
+
+        totals_by_acc: dict = {}
+        for ln in lines_qs:
+            acc_id = ln.account_id
+            if acc_id not in totals_by_acc:
+                totals_by_acc[acc_id] = [ZERO, ZERO]
+            if curr_filter == Currency.USD:
+                totals_by_acc[acc_id][0] += ln.debit
+                totals_by_acc[acc_id][1] += ln.credit
+            else:
+                totals_by_acc[acc_id][0] += ln.debit_iqd
+                totals_by_acc[acc_id][1] += ln.credit_iqd
+
+        assets = []
+        liabilities = []
+        equity = []
+        total_assets = ZERO
+        total_liabilities = ZERO
+        base_equity = ZERO
+        total_revenue_net = ZERO
+        total_expense_net = ZERO
+
+        for acc in accounts:
+            dr, cr = totals_by_acc.get(acc.id, [ZERO, ZERO])
+            if dr == ZERO and cr == ZERO:
+                continue
+            if acc.account_type == Account.AccountType.ASSET:
+                bal = dr - cr
+                if bal != ZERO:
+                    total_assets += bal
+                    assets.append({
+                        "account_id": str(acc.id),
+                        "code": acc.code,
+                        "name": acc.name,
+                        "balance": _q2(bal),
+                    })
+            elif acc.account_type == Account.AccountType.LIABILITY:
+                bal = cr - dr
+                if bal != ZERO:
+                    total_liabilities += bal
+                    liabilities.append({
+                        "account_id": str(acc.id),
+                        "code": acc.code,
+                        "name": acc.name,
+                        "balance": _q2(bal),
+                    })
+            elif acc.account_type == Account.AccountType.EQUITY:
+                bal = cr - dr
+                if bal != ZERO:
+                    base_equity += bal
+                    equity.append({
+                        "account_id": str(acc.id),
+                        "code": acc.code,
+                        "name": acc.name,
+                        "balance": _q2(bal),
+                    })
+            elif acc.account_type == Account.AccountType.REVENUE:
+                total_revenue_net += cr - dr
+            elif acc.account_type == Account.AccountType.EXPENSE:
+                total_expense_net += dr - cr
+
+        current_net_profit = (total_revenue_net - total_expense_net).quantize(TWO_PLACES, rounding=ROUND_HALF_UP)
+        total_equity = (base_equity + current_net_profit).quantize(TWO_PLACES, rounding=ROUND_HALF_UP)
+        total_liabilities_and_equity = (total_liabilities + total_equity).quantize(TWO_PLACES, rounding=ROUND_HALF_UP)
+        difference = (total_assets - total_liabilities_and_equity).quantize(TWO_PLACES, rounding=ROUND_HALF_UP)
+
+        return {
+            "currency": display_currency,
+            "currency_filter": curr_filter,
+            "date_from": date_from.isoformat() if date_from else None,
+            "date_to": date_to.isoformat() if date_to else None,
+            "branch_id": _branch_id_display(eff_branch_ids),
+            "assets": assets,
+            "liabilities": liabilities,
+            "equity": equity,
+            "current_net_profit": _q2(current_net_profit),
+            "totals": {
+                "total_assets": _q2(total_assets),
+                "total_liabilities": _q2(total_liabilities),
+                "base_equity": _q2(base_equity),
+                "current_net_profit": _q2(current_net_profit),
+                "total_equity": _q2(total_equity),
+                "total_liabilities_and_equity": _q2(total_liabilities_and_equity),
+                "difference": _q2(difference),
+                "is_balanced": difference == ZERO,
+            },
         }
 
     # ------------------------------------------------------------------

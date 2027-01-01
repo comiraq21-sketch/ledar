@@ -1173,9 +1173,23 @@ class PlatformSubscriptionService:
         recent_audits = PlatformSubscriptionService.list_audit_entries(limit=12)
         pending_reqs = PlatformSubscriptionService.list_requests(status_filter="PENDING")
 
+        paid_company_ids = set(
+            SubscriptionAuditEntry.objects.filter(
+                company_id__isnull=False,
+                amount_received__gt=0,
+            ).values_list("company_id", flat=True)
+        )
+        paid_active_count = sum(
+            1 for c in companies
+            if c["status"] == CompanySubscription.Status.ACTIVE and str(c["id"]) in {str(x) for x in paid_company_ids}
+        )
+        complimentary_active_count = max(0, summary["active_count"] - paid_active_count)
+
         return {
             "summary": {
                 **summary,
+                "paid_active_count": paid_active_count,
+                "complimentary_active_count": complimentary_active_count,
                 "monthly_recurring_iqd": rev["monthly_collected_iqd"],
                 "yearly_recurring_iqd": rev["yearly_collected_iqd"],
                 "collected_total_iqd": rev["total_collected_iqd"],
@@ -1643,6 +1657,19 @@ class PlatformSubscriptionService:
         rev_by_plan = rev["rev_by_plan"]
 
         companies_data = PlatformSubscriptionService.list_companies()["companies"]
+        paid_company_ids = {
+            str(x)
+            for x in SubscriptionAuditEntry.objects.filter(
+                company_id__isnull=False,
+                amount_received__gt=0,
+            ).values_list("company_id", flat=True)
+        }
+        active_count = sum(1 for c in companies_data if c["status"] == CompanySubscription.Status.ACTIVE)
+        paid_active_count = sum(
+            1 for c in companies_data
+            if c["status"] == CompanySubscription.Status.ACTIVE and str(c["id"]) in paid_company_ids
+        )
+        complimentary_active_count = max(0, active_count - paid_active_count)
         new_by_month: dict[str, int] = {}
         expired_count = 0
         for c in companies_data:
@@ -1672,6 +1699,9 @@ class PlatformSubscriptionService:
             ],
             "totals": {
                 "total_companies": len(companies_data),
+                "active_companies": active_count,
+                "paid_active_count": paid_active_count,
+                "complimentary_active_count": complimentary_active_count,
                 "expired_or_suspended": expired_count,
                 "monthly_collected_iqd": rev["monthly_collected_iqd"],
                 "yearly_collected_iqd": rev["yearly_collected_iqd"],

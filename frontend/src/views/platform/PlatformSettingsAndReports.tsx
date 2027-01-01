@@ -1463,6 +1463,14 @@ export const PlatformReportsSection: React.FC = () => {
             <div className="sales-pro-kpi-meta">
               <span className="sales-pro-kpi-label">{t('platform.dash.totalCompanies')}</span>
               <span className="sales-pro-kpi-value">{data.totals.total_companies}</span>
+              {(data.totals.complimentary_active_count ?? 0) > 0 && (
+                <span style={{ fontSize: 11, color: '#64748b', fontWeight: 700 }} data-testid="reports-complimentary-note">
+                  {t('platform.dash.complimentaryNote', {
+                    paid: data.totals.paid_active_count ?? 0,
+                    free: data.totals.complimentary_active_count ?? 0,
+                  })}
+                </span>
+              )}
             </div>
           </div>
         </div>

@@ -133,7 +133,8 @@
       "reports_item_movement": "Item Movement Report",
       "reports_sales_breakdown": "Sales by Product / Customer / Rep",
       "reports_purchases_by_supplier": "Purchases by Supplier",
-      "reports_cash_flow": "Cash Flow Report"
+      "reports_cash_flow": "Cash Flow Report",
+      "reports_balance_sheet": "Balance Sheet (Financial Position)"
     }
   },
   "topbar": {
@@ -696,7 +697,8 @@
       },
       "walkIn": "Walk-in Customer",
       "filterActive": "Active (Non-Cancelled)",
-      "unit": "Unit"
+      "unit": "Unit",
+      "returned": "Returns"
     },
     "pos": {
       "title": "POS Cashier — Fast Cash Sale",
@@ -1099,7 +1101,21 @@
       "d90Plus": "Overdue 90+d"
     },
     "discountsAllowances": "Discounts & Allowances",
-    "cashBanksInOutChart": "Cash & Banks Inflows / Outflows"
+    "cashBanksInOutChart": "Cash & Banks Inflows / Outflows",
+    "purchaseAllowances": "Purchase Discounts & Allowances (5105)",
+    "balanceSheetTitle": "Balance Sheet (Statement of Financial Position)",
+    "balanceSheetSection": "Section",
+    "bsAssets": "Assets",
+    "bsLiabilities": "Liabilities",
+    "bsEquity": "Equity",
+    "bsLiabilitiesAndEquity": "Liabilities & Equity",
+    "bsTotalAssets": "Total Assets",
+    "bsTotalLiabilities": "Total Liabilities",
+    "bsTotalEquity": "Total Equity",
+    "bsCurrentNetProfit": "Current Period Net Profit / Loss",
+    "bsTotalLiabEquity": "Total Liabilities & Equity",
+    "bsBalancedMsg": "Balance Sheet is balanced and reconciles with Chart of Accounts & Trial Balance",
+    "bsUnbalancedMsg": "Warning: Balance Sheet is currently out of balance"
   },
   "mobile": {
     "home": "Home",
@@ -2232,7 +2248,11 @@
       "whatsappDirect": "Chat directly on WhatsApp",
       "whatsappFloatLabel": "WhatsApp",
       "followUs": "Follow Us",
-      "backToTop": "Back to top"
+      "backToTop": "Back to top",
+      "valNameRequired": "Please enter your full name (at least 2 characters).",
+      "valContactRequired": "Please provide a phone number or email address so we can reach you.",
+      "valEmailInvalid": "Please enter a valid email address.",
+      "valMessageRequired": "Please write your message (at least 5 characters)."
     }
   },
   "platform": {
@@ -2271,7 +2291,9 @@
       "recentCustomers": "Newest Customers",
       "viewAll": "View All",
       "noExpiring": "No subscriptions expiring within 14 days.",
-      "noOps": "No operations recorded yet."
+      "noOps": "No operations recorded yet.",
+      "complimentaryNote": "{{paid}} paid • {{free}} complimentary/unbilled",
+      "collectedOnlyHint": "Actual collected revenue only (excludes complimentary activations)"
     },
     "status": {
       "ACTIVE": "Active",

@@ -151,7 +151,7 @@ export const SalesInvoicesListView: React.FC<SalesInvoicesListViewProps> = ({
       t('sales.invoices.date'),
       t('sales.invoices.customer'),
       t('sales.invoices.branch'),
-      ...(canViewPrices ? [t('sales.invoices.total'), t('sales.invoices.paid'), t('sales.invoices.remaining')] : []),
+      ...(canViewPrices ? [t('sales.invoices.total'), t('sales.invoices.returned'), t('sales.invoices.paid'), t('sales.invoices.remaining')] : []),
       t('accounting.entry.status'),
     ];
     const rows = displayedInvoices.map((inv) => [
@@ -159,7 +159,14 @@ export const SalesInvoicesListView: React.FC<SalesInvoicesListViewProps> = ({
       inv.invoice_date,
       inv.customer_name,
       inv.branch_name,
-      ...(canViewPrices ? [`${inv.total_amount ?? '0'} ${currencySymbol(inv.currency)}`, `${inv.paid_amount ?? '0'} ${currencySymbol(inv.currency)}`, `${inv.remaining_amount ?? '0'} ${currencySymbol(inv.currency)}`] : []),
+      ...(canViewPrices
+        ? [
+            `${inv.total_amount ?? '0'} ${currencySymbol(inv.currency)}`,
+            `${inv.returned_amount ?? '0'} ${currencySymbol(inv.currency)}`,
+            `${inv.paid_amount ?? '0'} ${currencySymbol(inv.currency)}`,
+            `${inv.remaining_amount ?? '0'} ${currencySymbol(inv.currency)}`,
+          ]
+        : []),
       t(`sales.invoices.statuses.${inv.status}`),
     ]);
     if (mode === 'excel') {
@@ -480,6 +487,7 @@ export const SalesInvoicesListView: React.FC<SalesInvoicesListViewProps> = ({
                 {canViewPrices && (
                   <>
                     <th>{t('sales.invoices.total')}</th>
+                    <th className="col-hide-sm">{t('sales.invoices.returned')}</th>
                     <th className="col-hide-sm">{t('sales.invoices.paid')}</th>
                     <th className="col-hide-sm">{t('sales.invoices.remaining')}</th>
                   </>
@@ -491,13 +499,13 @@ export const SalesInvoicesListView: React.FC<SalesInvoicesListViewProps> = ({
             <tbody>
               {loading ? (
                 <tr>
-                  <td colSpan={canViewPrices ? 9 : 6} style={{ textAlign: 'center', padding: 28 }}>
+                  <td colSpan={canViewPrices ? 10 : 6} style={{ textAlign: 'center', padding: 28 }}>
                     {t('common.loading')}
                   </td>
                 </tr>
               ) : displayedInvoices.length === 0 ? (
                 <tr>
-                  <td colSpan={canViewPrices ? 9 : 6} style={{ textAlign: 'center', padding: 28, color: '#64748b' }}>
+                  <td colSpan={canViewPrices ? 10 : 6} style={{ textAlign: 'center', padding: 28, color: '#64748b' }}>
                     {t('sales.invoices.empty')}
                   </td>
                 </tr>
@@ -525,6 +533,14 @@ export const SalesInvoicesListView: React.FC<SalesInvoicesListViewProps> = ({
                       {canViewPrices && (
                         <>
                           <td dir="ltr" className="num-cell">{formatDecimalString(inv.total_amount, true)} {inv.currency === 'USD' ? '$' : t('common.iqdShort')}</td>
+                          <td dir="ltr" className="num-cell col-hide-sm" style={{ color: Number(inv.returned_amount ?? 0) > 0 ? '#d97706' : '#94a3b8', fontWeight: Number(inv.returned_amount ?? 0) > 0 ? 700 : 400 }}>
+                            {Number(inv.returned_amount ?? 0) > 0 ? formatDecimalString(inv.returned_amount, true) : '—'}
+                            {Number(inv.allowance_amount ?? 0) > 0 && (
+                              <div style={{ fontSize: 10.5, color: '#7c3aed', fontWeight: 700 }}>
+                                {t('reports.salesAllowances')}: {formatDecimalString(inv.allowance_amount, true)}
+                              </div>
+                            )}
+                          </td>
                           <td dir="ltr" className="num-cell col-hide-sm" style={{ color: '#059669' }}>{formatDecimalString(inv.paid_amount, true)}</td>
                           <td dir="ltr" className="num-cell col-hide-sm" style={{ color: '#dc2626' }}>{formatDecimalString(inv.remaining_amount, true)}</td>
                         </>

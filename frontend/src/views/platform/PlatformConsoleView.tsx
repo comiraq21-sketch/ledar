@@ -179,6 +179,8 @@ interface PlatformDashboardPayload {
     expired_count: number;
     suspended_count: number;
     deleted_count?: number;
+    paid_active_count?: number;
+    complimentary_active_count?: number;
     pending_requests_count: number;
     pending_contacts_count?: number;
     monthly_recurring_iqd: string;
@@ -995,6 +997,14 @@ export const PlatformConsoleView: React.FC = () => {
                   <div className="sales-pro-kpi-meta">
                     <span className="sales-pro-kpi-label">{t('platform.dash.activeCompanies')}</span>
                     <span className="sales-pro-kpi-value">{dash.summary.active_count}</span>
+                    {(dash.summary.complimentary_active_count ?? 0) > 0 && (
+                      <span style={{ fontSize: 11, color: '#64748b', fontWeight: 700 }} data-testid="kpi-complimentary-note">
+                        {t('platform.dash.complimentaryNote', {
+                          paid: dash.summary.paid_active_count ?? 0,
+                          free: dash.summary.complimentary_active_count ?? 0,
+                        })}
+                      </span>
+                    )}
                   </div>
                 </div>
                 <div className="platform-kpi-card" style={{ borderTopColor: '#2563eb' }}>
@@ -1026,6 +1036,9 @@ export const PlatformConsoleView: React.FC = () => {
                     <span className="sales-pro-kpi-label">{t('platform.dash.yearlyRevenue')}</span>
                     <span className="sales-pro-kpi-value" dir="ltr" style={{ fontSize: 16 }}>
                       {formatDecimalString(dash.summary.collected_total_iqd, true)} {currencySymbol('IQD')}
+                    </span>
+                    <span style={{ fontSize: 11, color: '#64748b', fontWeight: 600 }}>
+                      {t('platform.dash.collectedOnlyHint')}
                     </span>
                   </div>
                 </div>

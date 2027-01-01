@@ -133,7 +133,8 @@
       "reports_item_movement": "ڕاپۆرتی جووڵەی کاڵا",
       "reports_sales_breakdown": "فرۆشتن بەپێی کاڵا و کڕیار",
       "reports_purchases_by_supplier": "کڕین بەپێی دابینکەر",
-      "reports_cash_flow": "ڕاپۆرتی ڕەوتی نەقدینە"
+      "reports_cash_flow": "ڕاپۆرتی ڕەوتی نەقدینە",
+      "reports_balance_sheet": "لیستی دۆخی دارایی (میزانییەی گشتی)"
     }
   },
   "topbar": {
@@ -696,7 +697,8 @@
       },
       "walkIn": "کڕیاری کاش",
       "filterActive": "چالاکەکان (هەڵنەوەشاوە)",
-      "unit": "یەکە"
+      "unit": "یەکە",
+      "returned": "گەڕاوەکان"
     },
     "pos": {
       "title": "کاشێر POS — فرۆشتنی خێرای کاش",
@@ -1099,7 +1101,21 @@
       "d90Plus": "دواکەوتوو +90 ڕۆژ"
     },
     "discountsAllowances": "داشکاندن و لێخۆشبوون",
-    "cashBanksInOutChart": "هاتوو/دەرچووی سندوق و بانکەکان"
+    "cashBanksInOutChart": "هاتوو/دەرچووی سندوق و بانکەکان",
+    "purchaseAllowances": "داشکاندن و لێخۆشبوونی کڕین (5105)",
+    "balanceSheetTitle": "لیستی دۆخی دارایی (میزانییەی گشتی)",
+    "balanceSheetSection": "بەش",
+    "bsAssets": "سەروەت و سامان (الأصول)",
+    "bsLiabilities": "پابەندبوونەکان (الالتزامات)",
+    "bsEquity": "مافی خاوەندارێتی",
+    "bsLiabilitiesAndEquity": "پابەندبوونەکان و مافی خاوەندارێتی",
+    "bsTotalAssets": "کۆی سەروەت و سامان",
+    "bsTotalLiabilities": "کۆی پابەندبوونەکان",
+    "bsTotalEquity": "کۆی مافی خاوەندارێتی",
+    "bsCurrentNetProfit": "قازانج / زیانی پوختی ماوەکە",
+    "bsTotalLiabEquity": "کۆی پابەندبوونەکان و مافی خاوەندارێتی",
+    "bsBalancedMsg": "لیستی دۆخی دارایی هاوسەنگە و هاوتایە لەگەڵ تەرازووی پێداچوونەوە",
+    "bsUnbalancedMsg": "ئاگاداری: جیاوازی هەیە لە هاوسەنگی لیستی دۆخی داراییدا"
   },
   "mobile": {
     "home": "سەرەکی",
@@ -2232,7 +2248,11 @@
       "whatsappDirect": "پەیوەندی ڕاستەوخۆ لە واتساپ",
       "whatsappFloatLabel": "واتساپ",
       "followUs": "شوێنمان بکەوە",
-      "backToTop": "گەڕانەوە بۆ سەرەوە"
+      "backToTop": "گەڕانەوە بۆ سەرەوە",
+      "valNameRequired": "تکایە ناوی تەواوت بنووسە (بە لایەنی کەم ٢ پیت).",
+      "valContactRequired": "تکایە ژمارەی مۆبایل یان ئیمەیڵ بنووسە بۆ پەیوەندیکردن پێتەوە.",
+      "valEmailInvalid": "تکایە ئیمەیڵێکی دروست بنووسە.",
+      "valMessageRequired": "تکایە نامە یان پرسیارەکەت بنووسە (بە لایەنی کەم ٥ پیت)."
     }
   },
   "platform": {
@@ -2271,7 +2291,9 @@
       "recentCustomers": "نوێترین کڕیاران",
       "viewAll": "بینینی هەمووی",
       "noExpiring": "هیچ بەشداربوونێک لە ١٤ ڕۆژدا بەسەر ناچێت.",
-      "noOps": "هێشتا هیچ کارێک تۆمار نەکراوە."
+      "noOps": "هێشتا هیچ کارێک تۆمار نەکراوە.",
+      "complimentaryNote": "{{paid}} بەپارە • {{free}} بێبەرامبەر/بێ پارەدان",
+      "collectedOnlyHint": "تەنها داهاتی کۆکراوەی ڕاستەقینە (چالاککردنی بێبەرامبەر ناگرێتەوە)"
     },
     "status": {
       "ACTIVE": "چالاک",
