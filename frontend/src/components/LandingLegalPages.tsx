@@ -19,7 +19,13 @@ import { useI18n } from '../i18n/I18nContext';
 import { BrandLogo } from './BrandLogo';
 import { LanguageSwitcher } from './LanguageSwitcher';
 
-export type LegalPageSlug = 'privacy' | 'terms' | 'refund' | 'contact' | 'about';
+export type LegalPageSlug = 'about' | 'contact' | 'privacy' | 'terms' | 'refund';
+
+export interface LegalPageCmsEntry {
+  title: string;
+  subtitle: string;
+  body: string;
+}
 
 export interface PublicLandingConfig {
   platform_name?: string;
@@ -39,411 +45,222 @@ interface LandingLegalPagesProps {
   page: LegalPageSlug;
   liveCfg: PublicLandingConfig | null;
   onNavigate: (page: LegalPageSlug | null) => void;
-  onOpenLogin: () => void;
   onStartTrial: () => void;
 }
 
-interface DocSection {
-  heading: string;
-  paragraphs: string[];
-  bullets?: string[];
-}
+export const DEFAULT_LEGAL_PAGES_CMS: Record<LegalPageSlug, Record<'ar' | 'en' | 'ckb', LegalPageCmsEntry>> = {
+  about: {
+    ar: {
+      title: 'من نحن — LEDAR | ليدار',
+      subtitle: 'نظام محاسبة وإدارة أعمال عراقي متكامل، صُمم ليكون دقيقاً وسريعاً وسهل الاستخدام لكل شركة ومتجر.',
+      body: `## لماذا أنشأنا ليدار؟
+جاءت فكرة LEDAR | ليدار لحل مشكلة حقيقية تواجه الشركات والمتاجر في العراق والمنطقة: التشتت بين برامج مبيعات منفصلة وملفات إكسل ودفاتر ورقية تسبب فروقاً في الذمم والمخزون.
 
-interface DocContent {
-  title: string;
-  subtitle: string;
-  updatedLabel: string;
-  sections: DocSection[];
-}
+## ما الذي يميزنا؟
+نبني نظاماً يجمع بين الدقة المحاسبية المزدوجة (Double-Entry) والواجهة العربية البسيطة والسريعة التي تعمل على الحاسوب والهاتف بسلاسة.
+- دعم كامل للدينار العراقي والدولار الأمريكي مع سعر صرف موثق لكل معاملة.
+- دعم ثلاث لغات أصيلة: العربية، الإنجليزية، والكردية السورانية.
+- فروع ومخازن متعددة، كاشير POS، وحدات بالكارتون والقطعة، رواتب وصلاحيات، ومساعد ذكي مدمج.
+- إعداد وتدريب ودعم فني مباشر باللغة العربية.
 
-const LEGAL_DOCS: Record<'privacy' | 'terms' | 'refund' | 'about', Record<'ar' | 'en' | 'ckb', DocContent>> = {
+## التزامنا تجاه عملائنا
+نطور النظام باستمرار بناءً على احتياجات المحاسبين وأصحاب الشركات الفعليين، مع ضمان استقرار الخدمة، أمان البيانات، وشفافية الأسعار.`,
+    },
+    en: {
+      title: 'About Us — LEDAR',
+      subtitle: 'An integrated cloud accounting and business ERP built for precision, speed, and simplicity.',
+      body: `## Why We Built LEDAR
+LEDAR was created to solve a real everyday challenge for growing businesses: fragmented sales apps, error-prone spreadsheets, and mismatched balances across branches and warehouses.
+
+## What Sets Us Apart
+We combine strict double-entry accounting accuracy with an effortless modern interface that works seamlessly on desktop and mobile.
+- Full multi-currency support (IQD & USD) with documented exchange rates.
+- Native trilingual experience: Arabic, English, and Sorani Kurdish.
+- Multi-branch inventory, fast POS, carton/piece units, HR & permissions, and built-in AI assistant.
+- Dedicated onboarding, training, and responsive local support.
+
+## Our Commitment
+We continuously evolve LEDAR alongside real accountants and business owners—delivering reliability, security, and transparent pricing.`,
+    },
+    ckb: {
+      title: 'دەربارەی ئێمە — LEDAR | لیدار',
+      subtitle: 'سیستەمێکی تەواوی ژمێریاری و بەڕێوەبردنی کارەکان، دروستکراوە بۆ وردی، خێرایی و ئاسانی بەکارهێنان.',
+      body: `## بۆچی لیدارمان دروست کرد؟
+LEDAR | لیدار دروست کرا بۆ چارەسەرکردنی کێشەی پەرشوبڵاوی نێوان بەرنامەی جیاواز و فایلەکانی ئێکسل کە دەبێتە هۆی جیاوازی لە قەرز و کۆگادا.
+
+## چی ئێمە جیا دەکاتەوە؟
+وردی ژمێریاری دوولایەنەمان لەگەڵ ڕووکارێکی ئاسان و خێرا کۆکردووەتەوە کە لەسەر کۆمپیوتەر و مۆبایل بە تەواوی کار دەکات.
+- پشتگیری تەواوی دیناری عێراقی و دۆلاری ئەمریکی بە نرخی گۆڕینەوەی تۆمارکراو.
+- سێ زمانی تەواو: کوردی سۆرانی، عەرەبی و ئینگلیزی.
+- لق و کۆگای فرە، کاشێری POS، یەکەی کارتۆن و دانە، مووچە و دەسەڵاتەکان، و یاریدەدەری زیرەک.
+- ڕاهێنان و پشتیوانی تەکنیکی ڕاستەوخۆ.
+
+## پابەندبوونمان
+بە بەردەوامی سیستەمەکە پەرە پێدەدەین بەپێی پێداویستی ژمێریاران و خاوەن کۆمپانیاکان، لەگەڵ گەرەنتی سەقامگیری و ئاسایشی داتا.`,
+    },
+  },
+  contact: {
+    ar: {
+      title: 'اتصل بنا',
+      subtitle: 'فريق LEDAR جاهز للإجابة على استفساراتك ومساعدتك في اختيار الباقة المناسبة وتفعيل شركتك.',
+      body: 'تصل رسالتك مباشرة إلى إدارة المنصة وسيتواصل معك فريقنا بأسرع وقت خلال ساعات العمل الرسمية.',
+    },
+    en: {
+      title: 'Contact Us',
+      subtitle: 'The LEDAR team is ready to answer your questions and help onboard your company.',
+      body: 'Your inquiry goes directly to the LEDAR Platform Console and our team will respond promptly during business hours.',
+    },
+    ckb: {
+      title: 'پەیوەندیمان پێوە بکە',
+      subtitle: 'تیمی LEDAR ئامادەیە بۆ وەڵامدانەوەی پرسیارەکانت و یارمەتیدانت لە چالاککردنی کۆمپانیاکەت.',
+      body: 'نامەکەت ڕاستەوخۆ دەگاتە بەڕێوەبەرایەتی پلاتفۆرم و تیمەکەمان بە زووترین کات وەڵامت دەداتەوە.',
+    },
+  },
   privacy: {
     ar: {
       title: 'سياسة الخصوصية',
       subtitle: 'نلتزم في LEDAR | ليدار بحماية بيانات شركتك ومعاملاتك المالية بأعلى معايير الأمان والعزل التام.',
-      updatedLabel: 'آخر تحديث: 2026',
-      sections: [
-        {
-          heading: '1. البيانات التي نجمعها',
-          paragraphs: [
-            'عند إنشاء حساب تجريبي أو تفعيل اشتراك لشركتك في نظام LEDAR، نقوم بجمع بيانات التعريف الأساسية فقط: اسم الشركة، اسم المالك، البريد الإلكتروني، رقم الهاتف، وبيانات التشغيل المحاسبية التي تدخلها داخل حسابك.',
-          ],
-        },
-        {
-          heading: '2. عزل البيانات وحمايتها',
-          paragraphs: [
-            'بيانات كل شركة معزولة منطقياً بالكامل عن باقي الشركات المشتركة على المنصة (Multi-Tenant Isolation). لا يمكن لأي شركة أخرى الاطلاع على فواتيرك أو عملائك أو تقاريرك المالية.',
-          ],
-          bullets: [
-            'تشفير الاتصال بالكامل عبر بروتوكول HTTPS/TLS.',
-            'نسخ احتياطي دوري تلقائي مع إمكانية تحميل نسختك الاحتياطية في أي وقت.',
-            'سجل تدقيق شامل يسجل كل عملية مالية وإدارية مع المستخدم والوقت.',
-          ],
-        },
-        {
-          heading: '3. استخدام البيانات وعدم مشاركتها',
-          paragraphs: [
-            'نستخدم بياناتك فقط لتشغيل النظام وتقديم الدعم الفني وتنبيهات الاشتراك. لا نبيع أو نؤجّر أو نشارك بياناتك المحاسبية مع أي طرف ثالث لأغراض تسويقية أو تجارية إطلاقاً.',
-          ],
-        },
-        {
-          heading: '4. حقوقك في بياناتك',
-          paragraphs: [
-            'تبقى المالك الحصري لجميع بياناتك. يمكنك تصدير تقاريرك ونسخك الاحتياطية في أي وقت، كما يمكنك طلب حذف حساب شركتك بشكل كامل عند الرغبة.',
-          ],
-        },
-      ],
+      body: `## 1. البيانات التي نجمعها
+عند إنشاء حساب تجريبي أو تفعيل اشتراك لشركتك في نظام LEDAR، نقوم بجمع بيانات التعريف الأساسية فقط: اسم الشركة، اسم المالك، البريد الإلكتروني، رقم الهاتف، وبيانات التشغيل المحاسبية التي تدخلها داخل حسابك.
+
+## 2. عزل البيانات وحمايتها
+بيانات كل شركة معزولة منطقياً بالكامل عن باقي الشركات المشتركة على المنصة (Multi-Tenant Isolation). لا يمكن لأي شركة أخرى الاطلاع على فواتيرك أو عملائك أو تقاريرك المالية.
+- تشفير الاتصال بالكامل عبر بروتوكول HTTPS/TLS.
+- نسخ احتياطي دوري تلقائي مع إمكانية تحميل نسختك الاحتياطية في أي وقت.
+- سجل تدقيق شامل يسجل كل عملية مالية وإدارية مع المستخدم والوقت.
+
+## 3. استخدام البيانات وعدم مشاركتها
+نستخدم بياناتك فقط لتشغيل النظام وتقديم الدعم الفني وتنبيهات الاشتراك. لا نبيع أو نؤجّر أو نشارك بياناتك المحاسبية مع أي طرف ثالث لأغراض تسويقية أو تجارية إطلاقاً.
+
+## 4. حقوقك في بياناتك
+تبقى المالك الحصري لجميع بياناتك. يمكنك تصدير تقاريرك ونسخك الاحتياطية في أي وقت، كما يمكنك طلب حذف حساب شركتك بشكل كامل عند الرغبة.`,
     },
     en: {
       title: 'Privacy Policy',
       subtitle: 'At LEDAR, we protect your company data and financial records with strict multi-tenant isolation and security.',
-      updatedLabel: 'Last updated: 2026',
-      sections: [
-        {
-          heading: '1. Information We Collect',
-          paragraphs: [
-            'When you start a free trial or activate a subscription on LEDAR, we collect essential account details including company name, owner name, email address, phone number, and the business records you enter in your workspace.',
-          ],
-        },
-        {
-          heading: '2. Data Isolation & Security',
-          paragraphs: [
-            'Every company workspace is strictly isolated from all other tenants on the platform. No other customer can access your invoices, contacts, inventory, or financial reports.',
-          ],
-          bullets: [
-            'End-to-end encrypted HTTPS/TLS connections.',
-            'Automated scheduled backups with on-demand export capability.',
-            'Comprehensive audit logs tracking every financial and administrative action.',
-          ],
-        },
-        {
-          heading: '3. How We Use Your Data',
-          paragraphs: [
-            'Your data is used solely to operate the ERP service, provide technical support, and deliver subscription notices. We never sell, rent, or share your financial data with third parties.',
-          ],
-        },
-        {
-          heading: '4. Your Data Ownership',
-          paragraphs: [
-            'You retain 100% ownership of your business records. You may export reports and backups at any time or request full account deletion.',
-          ],
-        },
-      ],
+      body: `## 1. Information We Collect
+When you start a free trial or activate a subscription on LEDAR, we collect essential account details including company name, owner name, email address, phone number, and the business records you enter in your workspace.
+
+## 2. Data Isolation & Security
+Every company workspace is strictly isolated from all other tenants on the platform. No other customer can access your invoices, contacts, inventory, or financial reports.
+- End-to-end encrypted HTTPS/TLS connections.
+- Automated scheduled backups with on-demand export capability.
+- Comprehensive audit logs tracking every financial and administrative action.
+
+## 3. How We Use Your Data
+Your data is used solely to operate the ERP service, provide technical support, and deliver subscription notices. We never sell, rent, or share your financial data with third parties.
+
+## 4. Your Data Ownership
+You retain 100% ownership of your business records. You may export reports and backups at any time or request full account deletion.`,
     },
     ckb: {
       title: 'سیاسەتی تایبەتمەندی',
       subtitle: 'لە LEDAR | لیدار پابەندین بە پاراستنی داتای کۆمپانیا و مامەڵە داراییەکانت بە بەرزترین ئاستی ئاسایش.',
-      updatedLabel: 'دوایین نوێکردنەوە: 2026',
-      sections: [
-        {
-          heading: '1. ئەو زانیارییانەی کۆی دەکەینەوە',
-          paragraphs: [
-            'لە کاتی دروستکردنی هەژماری تاقیکردنەوە یان چالاککردنی بەشداری لە LEDAR، تەنها زانیاری سەرەکی کۆدەکەینەوە: ناوی کۆمپانیا، ناوی خاوەنکار، ئیمەیڵ، ژمارەی مۆبایل، و تۆمارە ژمێریارییەکانی ناو هەژمارەکەت.',
-          ],
-        },
-        {
-          heading: '2. جیاکردنەوە و پاراستنی داتا',
-          paragraphs: [
-            'داتای هەر کۆمپانیایەک بە تەواوی لە کۆمپانیاکانی تر جیاکراوەتەوە. هیچ کۆمپانیایەکی تر ناتوانێت پسوولە و کڕیار و ڕاپۆرتەکانت ببینێت.',
-          ],
-          bullets: [
-            'کۆدکردنی تەواوی پەیوەندی بە HTTPS/TLS.',
-            'کۆپی یەدەگی خۆکارانە بە بەردەوامی لەگەڵ توانای داگرتن لە هەر کاتێکدا.',
-            'تۆماری وردبینی تەواو بۆ هەموو کردارە دارایی و کارگێڕییەکان.',
-          ],
-        },
-        {
-          heading: '3. بەکارهێنانی زانیاری',
-          paragraphs: [
-            'داتاکانت تەنها بۆ کارپێکردنی سیستەم و پشتیوانی تەکنیکی بەکاردێن. هەرگیز داتای دارایی کۆمپانیاکەت نافرۆشین و لەگەڵ لایەنی سێیەم هاوبەشی ناکەین.',
-          ],
-        },
-        {
-          heading: '4. مافی خاوەندارێتی داتا',
-          paragraphs: [
-            'تۆ خاوەنی سەدا سەدی داتاکانتیت و دەتوانیت لە هەر کاتێکدا ڕاپۆرت و کۆپی یەدەگ دەربکەیت یان داوای سڕینەوەی هەژمارەکەت بکەیت.',
-          ],
-        },
-      ],
+      body: `## 1. ئەو زانیارییانەی کۆی دەکەینەوە
+لە کاتی دروستکردنی هەژماری تاقیکردنەوە یان چالاککردنی بەشداری لە LEDAR، تەنها زانیاری سەرەکی کۆدەکەینەوە: ناوی کۆمپانیا، ناوی خاوەنکار، ئیمەیڵ، ژمارەی مۆبایل، و تۆمارە ژمێریارییەکانی ناو هەژمارەکەت.
+
+## 2. جیاکردنەوە و پاراستنی داتا
+داتای هەر کۆمپانیایەک بە تەواوی لە کۆمپانیاکانی تر جیاکراوەتەوە. هیچ کۆمپانیایەکی تر ناتوانێت پسوولە و کڕیار و ڕاپۆرتەکانت ببینێت.
+- کۆدکردنی تەواوی پەیوەندی بە HTTPS/TLS.
+- کۆپی یەدەگی خۆکارانە بە بەردەوامی لەگەڵ توانای داگرتن لە هەر کاتێکدا.
+- تۆماری وردبینی تەواو بۆ هەموو کردارە دارایی و کارگێڕییەکان.
+
+## 3. بەکارهێنانی زانیاری
+داتاکانت تەنها بۆ کارپێکردنی سیستەم و پشتیوانی تەکنیکی بەکاردێن. هەرگیز داتای دارایی کۆمپانیاکەت نافرۆشین و لەگەڵ لایەنی سێیەم هاوبەشی ناکەین.
+
+## 4. مافی خاوەندارێتی داتا
+تۆ خاوەنی سەدا سەدی داتاکانتیت و دەتوانیت لە هەر کاتێکدا ڕاپۆرت و کۆپی یەدەگ دەربکەیت یان داوای سڕینەوەی هەژمارەکەت بکەیت.`,
     },
   },
   terms: {
     ar: {
       title: 'شروط الاستخدام',
       subtitle: 'القواعد المنظمة لاستخدام منصة LEDAR | ليدار المحاسبية السحابية واشتراكات الشركات.',
-      updatedLabel: 'آخر تحديث: 2026',
-      sections: [
-        {
-          heading: '1. نطاق الخدمة والترخيص',
-          paragraphs: [
-            'تمنحك منصة LEDAR ترخيصاً غير حصري لاستخدام النظام السحابي لإدارة المبيعات والمشتريات والمخزون والمحاسبة وفق حدود الباقة المختارة (عدد الفروع والمستخدمين ومزايا الذكاء الاصطناعي).',
-          ],
-        },
-        {
-          heading: '2. التجربة المجانية والاشتراكات',
-          paragraphs: [
-            'يحصل كل عميل جديد على تجربة مجانية لمدة 14 يوماً على الباقة الاحترافية دون الحاجة لبطاقة دفع. بعد انتهاء التجربة أو الاشتراك، تتوفر فترة سماح لمدة 7 أيام ثم ينتقل الحساب إلى وضع «القراءة فقط» حتى التجديد.',
-          ],
-        },
-        {
-          heading: '3. مسؤولية الحساب والصلاحيات',
-          paragraphs: [
-            'يتحمل مالك الشركة مسؤولية حفظ سرية كلمات المرور وتحديد صلاحيات المستخدمين داخل شركته، والتأكد من دقة القيود والمستندات المرحلة وفق القوانين المحلية المعمول بها.',
-          ],
-        },
-        {
-          heading: '4. الاستخدام المشروع والتوقف المؤقت',
-          paragraphs: [
-            'يُحظر إساءة استخدام المنصة أو محاولة الوصول غير المصرح به إلى بيانات شركات أخرى. تحتفظ إدارة المنصة بحق إيقاف أي حساب يخالف شروط الاستخدام مع إشعار مالك الشركة.',
-          ],
-        },
-      ],
+      body: `## 1. نطاق الخدمة والترخيص
+تمنحك منصة LEDAR ترخيصاً غير حصري لاستخدام النظام السحابي لإدارة المبيعات والمشتريات والمخزون والمحاسبة وفق حدود الباقة المختارة (عدد الفروع والمستخدمين ومزايا الذكاء الاصطناعي).
+
+## 2. التجربة المجانية والاشتراكات
+يحصل كل عميل جديد على تجربة مجانية لمدة 14 يوماً على الباقة الاحترافية دون الحاجة لبطاقة دفع. بعد انتهاء التجربة أو الاشتراك، تتوفر فترة سماح لمدة 7 أيام ثم ينتقل الحساب إلى وضع «القراءة فقط» حتى التجديد.
+
+## 3. مسؤولية الحساب والصلاحيات
+يتحمل مالك الشركة مسؤولية حفظ سرية كلمات المرور وتحديد صلاحيات المستخدمين داخل شركته، والتأكد من دقة القيود والمستندات المرحلة وفق القوانين المحلية المعمول بها.
+
+## 4. الاستخدام المشروع والتوقف المؤقت
+يُحظر إساءة استخدام المنصة أو محاولة الوصول غير المصرح به إلى بيانات شركات أخرى. تحتفظ إدارة المنصة بحق إيقاف أي حساب يخالف شروط الاستخدام مع إشعار مالك الشركة.`,
     },
     en: {
       title: 'Terms of Service',
       subtitle: 'Terms governing your use of the LEDAR cloud accounting ERP platform and company subscriptions.',
-      updatedLabel: 'Last updated: 2026',
-      sections: [
-        {
-          heading: '1. Service Scope & License',
-          paragraphs: [
-            'LEDAR grants your organization a non-exclusive license to use our cloud ERP for sales, purchasing, inventory, and double-entry accounting within your selected plan limits (branches, users, and AI features).',
-          ],
-        },
-        {
-          heading: '2. Free Trial & Subscriptions',
-          paragraphs: [
-            'New companies receive a 14-day free trial on the Pro plan with no credit card required. Upon expiration, a 7-day grace period applies, after which the account enters Read-Only mode until renewed—your data remains intact and exportable.',
-          ],
-        },
-        {
-          heading: '3. Account & Permissions Responsibility',
-          paragraphs: [
-            'The company owner is responsible for safeguarding credentials, assigning staff roles/permissions, and ensuring compliance of posted financial documents with local accounting regulations.',
-          ],
-        },
-        {
-          heading: '4. Acceptable Use',
-          paragraphs: [
-            'Any attempt to abuse the service or gain unauthorized access to other tenants is strictly prohibited and may result in account suspension.',
-          ],
-        },
-      ],
+      body: `## 1. Service Scope & License
+LEDAR grants your organization a non-exclusive license to use our cloud ERP for sales, purchasing, inventory, and double-entry accounting within your selected plan limits (branches, users, and AI features).
+
+## 2. Free Trial & Subscriptions
+New companies receive a 14-day free trial on the Pro plan with no credit card required. Upon expiration, a 7-day grace period applies, after which the account enters Read-Only mode until renewed—your data remains intact and exportable.
+
+## 3. Account & Permissions Responsibility
+The company owner is responsible for safeguarding credentials, assigning staff roles/permissions, and ensuring compliance of posted financial documents with local accounting regulations.
+
+## 4. Acceptable Use
+Any attempt to abuse the service or gain unauthorized access to other tenants is strictly prohibited and may result in account suspension.`,
     },
     ckb: {
       title: 'مەرجەکانی بەکارهێنان',
       subtitle: 'یاسا و مەرجەکانی بەکارهێنانی پلاتفۆرمی ژمێریاری LEDAR | لیدار و بەشداریکردنی کۆمپانیاکان.',
-      updatedLabel: 'دوایین نوێکردنەوە: 2026',
-      sections: [
-        {
-          heading: '1. مەودای خزمەتگوزاری',
-          paragraphs: [
-            'پلاتفۆرمی LEDAR مۆڵەتی بەکارهێنانی سیستەمەکەت پێ دەدات بۆ بەڕێوەبردنی فرۆشتن، کڕین، کۆگا و ژمێریاری بەپێی سنووری پاکێجە هەڵبژێردراوەکەت.',
-          ],
-        },
-        {
-          heading: '2. تاقیکردنەوەی بێبەرامبەر و بەشداریکردن',
-          paragraphs: [
-            'هەر کۆمپانیایەکی نوێ 14 ڕۆژ تاقیکردنەوەی بێبەرامبەری هەیە بەبێ کارتی پارەدان. دوای تەواوبوونی ماوەکە، 7 ڕۆژ ماوەی لێخۆشبوون هەیە و پاشان هەژمار دەچێتە دۆخی تەنها خوێندنەوە تا نوێ دەکرێتەوە.',
-          ],
-        },
-        {
-          heading: '3. بەرپرسیارێتی هەژمار و دەسەڵاتەکان',
-          paragraphs: [
-            'خاوەنی کۆمپانیا بەرپرسیارە لە پاراستنی وشەی نهێنی و دیاریکردنی دەسەڵاتی بەکارهێنەرانی ناو کۆمپانیاکەی و دروستی بەڵگەنامە تۆمارکراوەکان.',
-          ],
-        },
-        {
-          heading: '4. بەکارهێنانی یاسایی',
-          paragraphs: [
-            'هەر هەوڵێک بۆ خراپ بەکارهێنانی سیستەم یان دەستگەیشتنی نایاسایی بە داتای کۆمپانیاکانی تر قەدەغەیە و دەبێتە هۆی ڕاگرتنی هەژمار.',
-          ],
-        },
-      ],
+      body: `## 1. مەودای خزمەتگوزاری
+پلاتفۆرمی LEDAR مۆڵەتی بەکارهێنانی سیستەمەکەت پێ دەدات بۆ بەڕێوەبردنی فرۆشتن، کڕین، کۆگا و ژمێریاری بەپێی سنووری پاکێجە هەڵبژێردراوەکەت.
+
+## 2. تاقیکردنەوەی بێبەرامبەر و بەشداریکردن
+هەر کۆمپانیایەکی نوێ 14 ڕۆژ تاقیکردنەوەی بێبەرامبەری هەیە بەبێ کارتی پارەدان. دوای تەواوبوونی ماوەکە، 7 ڕۆژ ماوەی لێخۆشبوون هەیە و پاشان هەژمار دەچێتە دۆخی تەنها خوێندنەوە تا نوێ دەکرێتەوە.
+
+## 3. بەرپرسیارێتی هەژمار و دەسەڵاتەکان
+خاوەنی کۆمپانیا بەرپرسیارە لە پاراستنی وشەی نهێنی و دیاریکردنی دەسەڵاتی بەکارهێنەرانی ناو کۆمپانیاکەی و دروستی بەڵگەنامە تۆمارکراوەکان.
+
+## 4. بەکارهێنانی یاسایی
+هەر هەوڵێک بۆ خراپ بەکارهێنانی سیستەم یان دەستگەیشتنی نایاسایی بە داتای کۆمپانیاکانی تر قەدەغەیە و دەبێتە هۆی ڕاگرتنی هەژمار.`,
     },
   },
   refund: {
     ar: {
       title: 'سياسة الاسترجاع وإلغاء الاشتراك',
       subtitle: 'شفافية كاملة في التفعيل والتجديد والاسترجاع وحماية بياناتك بعد الإلغاء.',
-      updatedLabel: 'آخر تحديث: 2026',
-      sections: [
-        {
-          heading: '1. التجربة المجانية قبل الدفع',
-          paragraphs: [
-            'نمنحك 14 يوماً مجانياً كاملاً لتجربة جميع مزايا الباقة الاحترافية والتأكد من ملاءمة النظام لعملك قبل سداد أي مبلغ.',
-          ],
-        },
-        {
-          heading: '2. شروط الاسترجاع',
-          paragraphs: [
-            'يمكن طلب استرجاع كامل قيمة الاشتراك خلال 7 أيام من تاريخ أول تفعيل مدفوع في حال وجود عيب تقني جوهري يمنع استخدام النظام ولم يتم حله من فريق الدعم خلال 72 ساعة.',
-          ],
-          bullets: [
-            'يتم فحص طلب الاسترجاع وإتمامه عبر نفس وسيلة الدفع المتفق عليها خلال 5 إلى 7 أيام عمل.',
-            'عمليات الترقية والتجديد اليدوية لا تُخصم تلقائياً ولا توجد أي رسوم مخفية.',
-          ],
-        },
-        {
-          heading: '3. إلغاء الاشتراك ومصير بياناتك',
-          paragraphs: [
-            'يمكنك عدم تجديد اشتراكك في أي وقت دون أي غرامات. عند انتهاء المدة لا تُحذف بياناتك؛ يبقى حسابك متاحاً للقراءة والطباعة وتصدير التقارير والنسخ الاحتياطية.',
-          ],
-        },
-      ],
+      body: `## 1. التجربة المجانية قبل الدفع
+نمنحك 14 يوماً مجانياً كاملاً لتجربة جميع مزايا الباقة الاحترافية والتأكد من ملاءمة النظام لعملك قبل سداد أي مبلغ.
+
+## 2. شروط الاسترجاع
+يمكن طلب استرجاع كامل قيمة الاشتراك خلال 7 أيام من تاريخ أول تفعيل مدفوع في حال وجود عيب تقني جوهري يمنع استخدام النظام ولم يتم حله من فريق الدعم خلال 72 ساعة.
+- يتم فحص طلب الاسترجاع وإتمامه عبر نفس وسيلة الدفع المتفق عليها خلال 5 إلى 7 أيام عمل.
+- عمليات الترقية والتجديد اليدوية لا تُخصم تلقائياً ولا توجد أي رسوم مخفية.
+
+## 3. إلغاء الاشتراك ومصير بياناتك
+يمكنك عدم تجديد اشتراكك في أي وقت دون أي غرامات. عند انتهاء المدة لا تُحذف بياناتك؛ يبقى حسابك متاحاً للقراءة والطباعة وتصدير التقارير والنسخ الاحتياطية.`,
     },
     en: {
       title: 'Refund & Cancellation Policy',
       subtitle: 'Full transparency for activation, renewals, refunds, and keeping your data safe after cancellation.',
-      updatedLabel: 'Last updated: 2026',
-      sections: [
-        {
-          heading: '1. Try Free Before You Pay',
-          paragraphs: [
-            'Every new company gets a full 14-day free trial on the Pro plan so you can verify LEDAR fits your workflow before making any payment.',
-          ],
-        },
-        {
-          heading: '2. Refund Eligibility',
-          paragraphs: [
-            'A full refund may be requested within 7 days of your first paid activation if a critical technical issue prevents normal use and remains unresolved by our support team within 72 hours.',
-          ],
-          bullets: [
-            'Approved refunds are processed via your original payment method within 5–7 business days.',
-            'Manual renewals never auto-charge your card and carry zero hidden fees.',
-          ],
-        },
-        {
-          heading: '3. Cancellation & Your Data',
-          paragraphs: [
-            'You may choose not to renew at any time with zero penalties. Your accounting data is never locked away—your account stays accessible in Read-Only mode for viewing, printing, and downloading backups.',
-          ],
-        },
-      ],
+      body: `## 1. Try Free Before You Pay
+Every new company gets a full 14-day free trial on the Pro plan so you can verify LEDAR fits your workflow before making any payment.
+
+## 2. Refund Eligibility
+A full refund may be requested within 7 days of your first paid activation if a critical technical issue prevents normal use and remains unresolved by our support team within 72 hours.
+- Approved refunds are processed via your original payment method within 5–7 business days.
+- Manual renewals never auto-charge your card and carry zero hidden fees.
+
+## 3. Cancellation & Your Data
+You may choose not to renew at any time with zero penalties. Your accounting data is never locked away—your account stays accessible in Read-Only mode for viewing, printing, and downloading backups.`,
     },
     ckb: {
       title: 'سیاسەتی گەڕاندنەوەی پارە و هەڵوەشاندنەوە',
       subtitle: 'ڕوونی تەواو لە چالاککردن، نوێکردنەوە، گەڕاندنەوەی پارە و پاراستنی داتاکانت.',
-      updatedLabel: 'دوایین نوێکردنەوە: 2026',
-      sections: [
-        {
-          heading: '1. تاقیکردنەوەی بێبەرامبەر پێش پارەدان',
-          paragraphs: [
-            'پێش هەر پارەدانێک، 14 ڕۆژ تاقیکردنەوەی تەواوت هەیە لەسەر پاکێجی پڕۆفیشناڵ بۆ دڵنیابوون لە گونجانی سیستەمەکە بۆ کارەکەت.',
-          ],
-        },
-        {
-          heading: '2. مەرجەکانی گەڕاندنەوەی پارە',
-          paragraphs: [
-            'دەتوانیت داوای گەڕاندنەوەی تەواوی پارە بکەیت لە ماوەی 7 ڕۆژدا لە یەکەم چالاککردنی بەپارە ئەگەر کێشەیەکی تەکنیکی گەورە هەبێت و تیمی پشتیوانی لە ماوەی 72 کاتژمێردا چارەسەری نەکات.',
-          ],
-          bullets: [
-            'پارەکە لە ماوەی 5 تا 7 ڕۆژی کاردا بە هەمان ڕێگەی پارەدان دەگەڕێنرێتەوە.',
-            'هیچ پارەیەک بەبێ ئاگاداری خۆت و خۆکارانە نابڕدرێت.',
-          ],
-        },
-        {
-          heading: '3. هەڵوەشاندنەوە و داتاکانت',
-          paragraphs: [
-            'لە هەر کاتێکدا دەتوانیت بەشداریکردن نوێ نەکەیتەوە بەبێ هیچ سزایەک. داتاکانت ناسڕێنەوە و دەتوانیت بیخوێنیتەوە و چاپی بکەیت و کۆپی یەدەگ وەربگریت.',
-          ],
-        },
-      ],
-    },
-  },
-  about: {
-    ar: {
-      title: 'من نحن — LEDAR | ليدار',
-      subtitle: 'نظام محاسبة وإدارة أعمال عراقي متكامل، صُمم ليكون دقيقاً وسريعاً وسهل الاستخدام لكل شركة ومتجر.',
-      updatedLabel: 'رؤيتنا ورسالتنا',
-      sections: [
-        {
-          heading: 'لماذا أنشأنا ليدار؟',
-          paragraphs: [
-            'جاءت فكرة LEDAR | ليدار لحل مشكلة حقيقية تواجه الشركات والمتاجر في العراق والمنطقة: التشتت بين برامج مبيعات منفصلة وملفات إكسل ودفاتر ورقية تسبب فروقاً في الذمم والمخزون.',
-          ],
-        },
-        {
-          heading: 'ما الذي يميزنا؟',
-          paragraphs: [
-            'نبني نظاماً يجمع بين الدقة المحاسبية المزدوجة (Double-Entry) والواجهة العربية البسيطة والسريعة التي تعمل على الحاسوب والهاتف بسلاسة.',
-          ],
-          bullets: [
-            'دعم كامل للدينار العراقي والدولار الأمريكي مع سعر صرف موثق لكل معاملة.',
-            'دعم ثلاث لغات أصيلة: العربية، الإنجليزية، والكردية السورانية.',
-            'فروع ومخازن متعددة، كاشير POS، وحدات بالكارتون والقطعة، رواتب وصلاحيات، ومساعد ذكي مدمج.',
-            'إعداد وتدريب ودعم فني مباشر باللغة العربية.',
-          ],
-        },
-        {
-          heading: 'التزامنا تجاه عملائنا',
-          paragraphs: [
-            'نطور النظام باستمرار بناءً على احتياجات المحاسبين وأصحاب الشركات الفعليين، مع ضمان استقرار الخدمة، أمان البيانات، وشفافية الأسعار.',
-          ],
-        },
-      ],
-    },
-    en: {
-      title: 'About Us — LEDAR',
-      subtitle: 'An integrated cloud accounting and business ERP built for precision, speed, and simplicity.',
-      updatedLabel: 'Our Vision & Mission',
-      sections: [
-        {
-          heading: 'Why We Built LEDAR',
-          paragraphs: [
-            'LEDAR was created to solve a real everyday challenge for growing businesses: fragmented sales apps, error-prone spreadsheets, and mismatched balances across branches and warehouses.',
-          ],
-        },
-        {
-          heading: 'What Sets Us Apart',
-          paragraphs: [
-            'We combine strict double-entry accounting accuracy with an effortless modern interface that works seamlessly on desktop and mobile.',
-          ],
-          bullets: [
-            'Full multi-currency support (IQD & USD) with documented exchange rates.',
-            'Native trilingual experience: Arabic, English, and Sorani Kurdish.',
-            'Multi-branch inventory, fast POS, carton/piece units, HR & permissions, and built-in AI assistant.',
-            'Dedicated onboarding, training, and responsive local support.',
-          ],
-        },
-        {
-          heading: 'Our Commitment',
-          paragraphs: [
-            'We continuously evolve LEDAR alongside real accountants and business owners—delivering reliability, security, and transparent pricing.',
-          ],
-        },
-      ],
-    },
-    ckb: {
-      title: 'دەربارەی ئێمە — LEDAR | لیدار',
-      subtitle: 'سیستەمێکی تەواوی ژمێریاری و بەڕێوەبردنی کارەکان، دروستکراوە بۆ وردی، خێرایی و ئاسانی بەکارهێنان.',
-      updatedLabel: 'دیدگا و ئامانجمان',
-      sections: [
-        {
-          heading: 'بۆچی لیدارمان دروست کرد؟',
-          paragraphs: [
-            'LEDAR | لیدار دروست کرا بۆ چارەسەرکردنی کێشەی پەرشوبڵاوی نێوان بەرنامەی جیاواز و فایلەکانی ئێکسل کە دەبێتە هۆی جیاوازی لە قەرز و کۆگادا.',
-          ],
-        },
-        {
-          heading: 'چی ئێمە جیا دەکاتەوە؟',
-          paragraphs: [
-            'وردی ژمێریاری دوولایەنەمان لەگەڵ ڕووکارێکی ئاسان و خێرا کۆکردووەتەوە کە لەسەر کۆمپیوتەر و مۆبایل بە تەواوی کار دەکات.',
-          ],
-          bullets: [
-            'پشتگیری تەواوی دیناری عێراقی و دۆلاری ئەمریکی بە نرخی گۆڕینەوەی تۆمارکراو.',
-            'سێ زمانی تەواو: کوردی سۆرانی، عەرەبی و ئینگلیزی.',
-            'لق و کۆگای فرە، کاشێری POS، یەکەی کارتۆن و دانە، مووچە و دەسەڵاتەکان، و یاریدەدەری زیرەک.',
-            'ڕاهێنان و پشتیوانی تەکنیکی ڕاستەوخۆ.',
-          ],
-        },
-        {
-          heading: 'پابەندبوونمان',
-          paragraphs: [
-            'بە بەردەوامی سیستەمەکە پەرە پێدەدەین بەپێی پێداویستی ژمێریاران و خاوەن کۆمپانیاکان، لەگەڵ گەرەنتی سەقامگیری و ئاسایشی داتا.',
-          ],
-        },
-      ],
+      body: `## 1. تاقیکردنەوەی بێبەرامبەر پێش پارەدان
+پێش هەر پارەدانێک، 14 ڕۆژ تاقیکردنەوەی تەواوت هەیە لەسەر پاکێجی پڕۆفیشناڵ بۆ دڵنیابوون لە گونجانی سیستەمەکە بۆ کارەکەت.
+
+## 2. مەرجەکانی گەڕاندنەوەی پارە
+دەتوانیت داوای گەڕاندنەوەی تەواوی پارە بکەیت لە ماوەی 7 ڕۆژدا لە یەکەم چالاککردنی بەپارە ئەگەر کێشەیەکی تەکنیکی گەورە هەبێت و تیمی پشتیوانی لە ماوەی 72 کاتژمێردا چارەسەری نەکات.
+- پارەکە لە ماوەی 5 تا 7 ڕۆژی کاردا بە هەمان ڕێگەی پارەدان دەگەڕێنرێتەوە.
+- هیچ پارەیەک بەبێ ئاگاداری خۆت و خۆکارانە نابڕدرێت.
+
+## 3. هەڵوەشاندنەوە و داتاکانت
+لە هەر کاتێکدا دەتوانیت بەشداریکردن نوێ نەکەیتەوە بەبێ هیچ سزایەک. داتاکانت ناسڕێنەوە و دەتوانیت بیخوێنیتەوە و چاپی بکەیت و کۆپی یەدەگ وەربگریت.`,
     },
   },
 };
@@ -451,18 +268,87 @@ const LEGAL_DOCS: Record<'privacy' | 'terms' | 'refund' | 'about', Record<'ar' |
 export function normalizeWhatsappUrl(raw?: string): string | null {
   if (!raw) return null;
   const trimmed = raw.trim();
-  if (!trimmed) return null;
-  if (trimmed.startsWith('http://') || trimmed.startsWith('https://')) return trimmed;
+  if (!trimmed || trimmed === '#') return null;
+  if (trimmed.startsWith('https://') || trimmed.startsWith('http://')) return trimmed;
   const digits = trimmed.replace(/[^\d]/g, '');
   if (!digits) return null;
   return `https://wa.me/${digits}`;
+}
+
+export function normalizeSocialUrl(raw?: string): string | null {
+  if (!raw) return null;
+  const trimmed = raw.trim();
+  if (!trimmed || trimmed === '#' || trimmed.toLowerCase().startsWith('javascript:')) return null;
+  if (trimmed.startsWith('https://') || trimmed.startsWith('http://')) return trimmed;
+  if (trimmed.includes('.')) return `https://${trimmed}`;
+  return null;
+}
+
+function renderFormattedBody(body: string): React.ReactNode {
+  const blocks = body.split(/\n\s*\n/).map((b) => b.trim()).filter(Boolean);
+  return blocks.map((block, bi) => {
+    const lines = block.split('\n').map((l) => l.trim()).filter(Boolean);
+    const elements: React.ReactNode[] = [];
+    let bullets: string[] = [];
+
+    const flushBullets = (keyPrefix: string) => {
+      if (bullets.length > 0) {
+        elements.push(
+          <ul
+            key={`${keyPrefix}-ul`}
+            style={{
+              margin: '4px 0 0',
+              paddingInlineStart: 20,
+              display: 'flex',
+              flexDirection: 'column',
+              gap: 6,
+              color: '#334155',
+              fontSize: 14,
+              lineHeight: 1.75,
+            }}
+          >
+            {bullets.map((b, idx) => (
+              <li key={idx}>{b}</li>
+            ))}
+          </ul>
+        );
+        bullets = [];
+      }
+    };
+
+    lines.forEach((line, li) => {
+      if (line.startsWith('## ')) {
+        flushBullets(`${bi}-${li}`);
+        elements.push(
+          <h2 key={`${bi}-${li}-h`} style={{ margin: '4px 0 2px', fontSize: 17.5, fontWeight: 900, color: '#0b2142' }}>
+            {line.slice(3).trim()}
+          </h2>
+        );
+      } else if (line.startsWith('- ') || line.startsWith('• ')) {
+        bullets.push(line.slice(2).trim());
+      } else {
+        flushBullets(`${bi}-${li}`);
+        elements.push(
+          <p key={`${bi}-${li}-p`} style={{ margin: 0, fontSize: 14.5, color: '#334155', lineHeight: 1.85 }}>
+            {line}
+          </p>
+        );
+      }
+    });
+    flushBullets(`${bi}-end`);
+
+    return (
+      <section key={bi} style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+        {elements}
+      </section>
+    );
+  });
 }
 
 export const LandingLegalPages: React.FC<LandingLegalPagesProps> = ({
   page,
   liveCfg,
   onNavigate,
-  onOpenLogin,
   onStartTrial,
 }) => {
   const { t, dir, language } = useI18n();
@@ -485,13 +371,20 @@ export const LandingLegalPages: React.FC<LandingLegalPagesProps> = ({
   const socialLinks = liveCfg?.social_links || {};
 
   const activeSocials = [
-    { key: 'facebook', label: 'Facebook', url: socialLinks.facebook },
-    { key: 'instagram', label: 'Instagram', url: socialLinks.instagram },
-    { key: 'telegram', label: 'Telegram', url: socialLinks.telegram },
-    { key: 'whatsapp', label: 'WhatsApp', url: normalizeWhatsappUrl(socialLinks.whatsapp) || '' },
-    { key: 'x', label: 'X', url: socialLinks.x },
-    { key: 'linkedin', label: 'LinkedIn', url: socialLinks.linkedin },
-  ].filter((s) => Boolean(s.url && s.url.trim()));
+    { key: 'facebook', label: 'Facebook', url: normalizeSocialUrl(socialLinks.facebook) },
+    { key: 'instagram', label: 'Instagram', url: normalizeSocialUrl(socialLinks.instagram) },
+    { key: 'telegram', label: 'Telegram', url: normalizeSocialUrl(socialLinks.telegram) },
+    { key: 'whatsapp', label: 'WhatsApp', url: normalizeWhatsappUrl(socialLinks.whatsapp) },
+    { key: 'x', label: 'X', url: normalizeSocialUrl(socialLinks.x) },
+    { key: 'linkedin', label: 'LinkedIn', url: normalizeSocialUrl(socialLinks.linkedin) },
+  ].filter((s): s is { key: string; label: string; url: string } => Boolean(s.url));
+
+  // Merge live CMS legal page text with defaults (Single Source of Truth)
+  const savedPageCms = liveCfg?.landing_content?.legal_pages?.[page]?.[langKey] as Partial<LegalPageCmsEntry> | undefined;
+  const defPageCms = DEFAULT_LEGAL_PAGES_CMS[page][langKey];
+  const resolvedTitle = savedPageCms?.title?.trim() || defPageCms.title;
+  const resolvedSubtitle = savedPageCms?.subtitle?.trim() || defPageCms.subtitle;
+  const resolvedBody = savedPageCms?.body?.trim() || defPageCms.body;
 
   const handleContactSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -531,8 +424,6 @@ export const LandingLegalPages: React.FC<LandingLegalPagesProps> = ({
     page === 'about' ? <Info size={24} /> :
     <Mail size={24} />;
 
-  const doc = page === 'contact' ? null : LEGAL_DOCS[page][langKey];
-
   return (
     <div className="lp-root" dir={dir} lang={language} data-testid={`landing-legal-page-${page}`}>
       {/* Sticky Navbar */}
@@ -567,11 +458,17 @@ export const LandingLegalPages: React.FC<LandingLegalPagesProps> = ({
             {pageIcon}
             <span>{liveCfg?.platform_name || 'LEDAR | ليدار'}</span>
           </div>
-          <h1 style={{ margin: '0 0 10px', fontSize: 'clamp(1.6rem, 3vw, 2.3rem)', fontWeight: 900, color: '#ffffff' }}>
-            {page === 'contact' ? t('landing.legal.contactTitle') : doc?.title}
+          <h1
+            data-testid="legal-page-title"
+            style={{ margin: '0 0 10px', fontSize: 'clamp(1.6rem, 3vw, 2.3rem)', fontWeight: 900, color: '#ffffff' }}
+          >
+            {resolvedTitle}
           </h1>
-          <p style={{ margin: 0, fontSize: 15.5, color: '#cbd5e1', maxWidth: 680, lineHeight: 1.75 }}>
-            {page === 'contact' ? t('landing.legal.contactSubtitle') : doc?.subtitle}
+          <p
+            data-testid="legal-page-subtitle"
+            style={{ margin: 0, fontSize: 15.5, color: '#cbd5e1', maxWidth: 680, lineHeight: 1.75 }}
+          >
+            {resolvedSubtitle}
           </p>
         </div>
       </section>
@@ -586,8 +483,8 @@ export const LandingLegalPages: React.FC<LandingLegalPagesProps> = ({
                 <h2 style={{ margin: '0 0 6px', fontSize: 19, fontWeight: 900, color: '#0b2142' }}>
                   {t('landing.legal.sendMessageTitle')}
                 </h2>
-                <p style={{ margin: '0 0 18px', fontSize: 13.5, color: '#64748b' }}>
-                  {t('landing.legal.sendMessageSub')}
+                <p style={{ margin: '0 0 18px', fontSize: 13.5, color: '#64748b', lineHeight: 1.7 }} data-testid="legal-page-body">
+                  {resolvedBody}
                 </p>
 
                 {sentOk ? (
@@ -740,11 +637,10 @@ export const LandingLegalPages: React.FC<LandingLegalPagesProps> = ({
               </div>
             </div>
           ) : (
-            <article className="ref-card ref-card-pad" style={{ padding: '28px 30px', display: 'flex', flexDirection: 'column', gap: 22 }}>
+            <article className="ref-card ref-card-pad" style={{ padding: '28px 30px', display: 'flex', flexDirection: 'column', gap: 22 }} data-testid="legal-page-body">
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 8, paddingBottom: 14, borderBottom: '1px solid #e2e8f0' }}>
-                <span className="pill-badge pill-blue">{doc?.updatedLabel}</span>
                 <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-                  {(['about', 'privacy', 'terms', 'refund', 'contact'] as LegalPageSlug[]).map((slug) => (
+                  {(['about', 'contact', 'privacy', 'terms', 'refund'] as LegalPageSlug[]).map((slug) => (
                     <button
                       key={slug}
                       type="button"
@@ -758,29 +654,13 @@ export const LandingLegalPages: React.FC<LandingLegalPagesProps> = ({
                 </div>
               </div>
 
-              {doc?.sections.map((sec, idx) => (
-                <section key={idx} style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-                  <h2 style={{ margin: 0, fontSize: 17.5, fontWeight: 900, color: '#0b2142' }}>{sec.heading}</h2>
-                  {sec.paragraphs.map((p, pi) => (
-                    <p key={pi} style={{ margin: 0, fontSize: 14.5, color: '#334155', lineHeight: 1.85 }}>
-                      {p}
-                    </p>
-                  ))}
-                  {sec.bullets && (
-                    <ul style={{ margin: '4px 0 0', paddingInlineStart: 20, display: 'flex', flexDirection: 'column', gap: 6, color: '#334155', fontSize: 14, lineHeight: 1.75 }}>
-                      {sec.bullets.map((b, bi) => (
-                        <li key={bi}>{b}</li>
-                      ))}
-                    </ul>
-                  )}
-                </section>
-              ))}
+              {renderFormattedBody(resolvedBody)}
             </article>
           )}
         </div>
       </main>
 
-      {/* Footer */}
+      {/* Clean Footer (only legal & contact links — no duplicated top nav links) */}
       <footer className="lp-footer">
         <div className="lp-container lp-footer-inner">
           <div className="lp-footer-brand">
@@ -805,9 +685,6 @@ export const LandingLegalPages: React.FC<LandingLegalPagesProps> = ({
                 {t(`landing.legal.nav_${slug}`)}
               </button>
             ))}
-            <button type="button" className="lp-footer-login-link" onClick={onOpenLogin}>
-              {t('landing.nav.login')}
-            </button>
           </div>
         </div>
       </footer>

@@ -2231,7 +2231,8 @@
       "supportPhone": "Phone Number",
       "whatsappDirect": "Chat directly on WhatsApp",
       "whatsappFloatLabel": "WhatsApp",
-      "followUs": "Follow Us"
+      "followUs": "Follow Us",
+      "backToTop": "Back to top"
     }
   },
   "platform": {
@@ -2369,7 +2370,13 @@
       "tabAdmins": "Platform Admins & System Health",
       "previewLanding": "Preview Landing Page",
       "saveSettings": "Save Settings",
-      "resetChanges": "Cancel / Reset"
+      "resetChanges": "Cancel / Reset",
+      "tabLegalPages": "Legal & Contact Pages",
+      "previewPage": "Preview Page",
+      "legalPageTitle": "Page Title",
+      "legalPageSubtitle": "Short Subtitle",
+      "legalPageBody": "Page Content",
+      "legalBodyHint": "Use '## ' for section headings and '- ' for bullet points. Saved edits reflect live immediately."
     },
     "audit": {
       "title": "Platform Audit Log (Immutable)",

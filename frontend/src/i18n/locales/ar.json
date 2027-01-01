@@ -2231,7 +2231,8 @@
       "supportPhone": "رقم الهاتف",
       "whatsappDirect": "تواصل مباشر عبر واتساب",
       "whatsappFloatLabel": "واتساب",
-      "followUs": "تابعنا على"
+      "followUs": "تابعنا على",
+      "backToTop": "الرجوع للأعلى"
     }
   },
   "platform": {
@@ -2369,7 +2370,13 @@
       "tabAdmins": "حسابات مالك المنصة وحالة النظام",
       "previewLanding": "معاينة صفحة الهبوط",
       "saveSettings": "حفظ الإعدادات",
-      "resetChanges": "إلغاء / تراجع"
+      "resetChanges": "إلغاء / تراجع",
+      "tabLegalPages": "الصفحات القانونية والتواصل",
+      "previewPage": "معاينة الصفحة",
+      "legalPageTitle": "عنوان الصفحة",
+      "legalPageSubtitle": "الوصف المختصر أسفل العنوان",
+      "legalPageBody": "محتوى الصفحة",
+      "legalBodyHint": "استخدم «## » لعنوان فقرة و«- » للنقاط، وأي تعديل يُحفظ وينعكس فوراً على صفحة الهبوط."
     },
     "audit": {
       "title": "سجل تدقيق المنصة (غير قابل للتعديل)",

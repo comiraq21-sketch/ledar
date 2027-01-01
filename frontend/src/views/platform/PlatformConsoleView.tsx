@@ -308,6 +308,7 @@ export const PlatformConsoleView: React.FC = () => {
   const [actCurrency, setActCurrency] = useState<'IQD' | 'USD'>('IQD');
   const [actMethod, setActMethod] = useState('CASH');
   const [actNote, setActNote] = useState('');
+  const [actConfirmFree, setActConfirmFree] = useState(false);
 
   // Modal: Add Customer
   const [addCustOpen, setAddCustOpen] = useState(false);
@@ -485,6 +486,7 @@ export const PlatformConsoleView: React.FC = () => {
     setActCurrency('IQD');
     setActMethod('CASH');
     setActNote('');
+    setActConfirmFree(false);
   };
 
   const activeCompanyForModal = useMemo(() => {
@@ -501,6 +503,10 @@ export const PlatformConsoleView: React.FC = () => {
     e.preventDefault();
     const targetId = activateTarget?.company?.id || actSelectedCompanyId;
     if (!targetId) return;
+    if (Number(actAmount || 0) === 0 && !actConfirmFree) {
+      emitToast({ kind: 'warning', title: t('platform.customers.freeWarningTitle'), message: t('platform.customers.freeWarningDesc') });
+      return;
+    }
     setBusy(true);
     try {
       await apiRequest(`/api/v1/platform/companies/${targetId}/activate/`, {
@@ -2096,7 +2102,15 @@ export const PlatformConsoleView: React.FC = () => {
               <div style={{ display: 'grid', gridTemplateColumns: '1fr 90px 1fr', gap: 10 }}>
                 <div className="field" style={{ marginBottom: 0 }}>
                   <label className="field-label">المبلغ المستلم</label>
-                  <MoneyInput className="input" currency={actCurrency} value={actAmount} onValueChange={setActAmount} />
+                  <MoneyInput
+                    className="input"
+                    currency={actCurrency}
+                    value={actAmount}
+                    onValueChange={(raw) => {
+                      setActAmount(raw);
+                      if (Number(raw || 0) > 0) setActConfirmFree(false);
+                    }}
+                  />
                 </div>
                 <div className="field" style={{ marginBottom: 0 }}>
                   <label className="field-label">العملة</label>
@@ -2116,6 +2130,36 @@ export const PlatformConsoleView: React.FC = () => {
                   </select>
                 </div>
               </div>
+              {Number(actAmount || 0) === 0 && (
+                <div
+                  data-testid="act-free-activation-warning"
+                  style={{
+                    padding: '10px 12px',
+                    borderRadius: 10,
+                    background: '#fffbeb',
+                    border: '1px solid #fcd34d',
+                    color: '#92400e',
+                    fontSize: 12.5,
+                    display: 'flex',
+                    flexDirection: 'column',
+                    gap: 6,
+                  }}
+                >
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 6, fontWeight: 800 }}>
+                    <AlertTriangle size={15} color="#d97706" />
+                    <span>{t('platform.customers.freeWarningTitle')}</span>
+                  </div>
+                  <label style={{ display: 'flex', alignItems: 'center', gap: 8, cursor: 'pointer', fontWeight: 700 }}>
+                    <input
+                      type="checkbox"
+                      checked={actConfirmFree}
+                      onChange={(e) => setActConfirmFree(e.target.checked)}
+                      data-testid="act-confirm-free-checkbox"
+                    />
+                    <span>{t('platform.customers.freeWarningConfirm')}</span>
+                  </label>
+                </div>
+              )}
               <div className="field" style={{ marginBottom: 0 }}>
                 <label className="field-label">ملاحظة التدقيق</label>
                 <textarea className="input" rows={2} value={actNote} onChange={(e) => setActNote(e.target.value)} />

@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
 import {
+  ArrowUp,
   BarChart3,
   Box,
   Check,
@@ -21,6 +22,7 @@ import { useI18n } from '../i18n/I18nContext';
 import { BrandLogo } from './BrandLogo';
 import {
   LandingLegalPages,
+  normalizeSocialUrl,
   normalizeWhatsappUrl,
   type LegalPageSlug,
   type PublicLandingConfig,
@@ -80,6 +82,14 @@ export const LandingPage: React.FC<LandingPageProps> = ({ onOpenLogin }) => {
   const [acceptedLegal, setAcceptedLegal] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [trialError, setTrialError] = useState<string | null>(null);
+  const [showBackToTop, setShowBackToTop] = useState(false);
+
+  useEffect(() => {
+    const onScroll = () => setShowBackToTop(window.scrollY > 320);
+    window.addEventListener('scroll', onScroll, { passive: true });
+    onScroll();
+    return () => window.removeEventListener('scroll', onScroll);
+  }, []);
 
   const navigateLegal = (slug: LegalPageSlug | null) => {
     setActiveLegalPage(slug);
@@ -209,13 +219,13 @@ export const LandingPage: React.FC<LandingPageProps> = ({ onOpenLogin }) => {
 
   const whatsappFloatUrl = normalizeWhatsappUrl(liveCfg?.social_links?.whatsapp || liveCfg?.whatsapp_number);
   const footerSocials = [
-    { key: 'facebook', label: 'Facebook', url: liveCfg?.social_links?.facebook },
-    { key: 'instagram', label: 'Instagram', url: liveCfg?.social_links?.instagram },
-    { key: 'telegram', label: 'Telegram', url: liveCfg?.social_links?.telegram },
-    { key: 'whatsapp', label: 'WhatsApp', url: normalizeWhatsappUrl(liveCfg?.social_links?.whatsapp) || '' },
-    { key: 'x', label: 'X', url: liveCfg?.social_links?.x },
-    { key: 'linkedin', label: 'LinkedIn', url: liveCfg?.social_links?.linkedin },
-  ].filter((s) => Boolean(s.url && s.url.trim()));
+    { key: 'facebook', label: 'Facebook', url: normalizeSocialUrl(liveCfg?.social_links?.facebook) },
+    { key: 'instagram', label: 'Instagram', url: normalizeSocialUrl(liveCfg?.social_links?.instagram) },
+    { key: 'telegram', label: 'Telegram', url: normalizeSocialUrl(liveCfg?.social_links?.telegram) },
+    { key: 'whatsapp', label: 'WhatsApp', url: normalizeWhatsappUrl(liveCfg?.social_links?.whatsapp) },
+    { key: 'x', label: 'X', url: normalizeSocialUrl(liveCfg?.social_links?.x) },
+    { key: 'linkedin', label: 'LinkedIn', url: normalizeSocialUrl(liveCfg?.social_links?.linkedin) },
+  ].filter((s): s is { key: string; label: string; url: string } => Boolean(s.url));
 
   const handleTrialSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -252,7 +262,6 @@ export const LandingPage: React.FC<LandingPageProps> = ({ onOpenLogin }) => {
         page={activeLegalPage}
         liveCfg={liveCfg}
         onNavigate={navigateLegal}
-        onOpenLogin={onOpenLogin}
         onStartTrial={() => {
           navigateLegal(null);
           openTrialWithPlan('PRO');
@@ -642,16 +651,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({ onOpenLogin }) => {
             </div>
           </div>
 
-          <div className="lp-footer-links" style={{ flexWrap: 'wrap', gap: '10px 18px' }}>
-            <a href="#features" onClick={(e) => { e.preventDefault(); scrollToSection('features'); }}>
-              {t('landing.nav.features')}
-            </a>
-            <a href="#pricing" onClick={(e) => { e.preventDefault(); scrollToSection('pricing'); }}>
-              {t('landing.nav.pricing')}
-            </a>
-            <a href="#faq" onClick={(e) => { e.preventDefault(); scrollToSection('faq'); }}>
-              {t('landing.nav.faq')}
-            </a>
+          <div className="lp-footer-links" style={{ flexWrap: 'wrap', gap: '10px 18px' }} data-testid="landing-footer-links">
             <button type="button" className="lp-footer-login-link" onClick={() => navigateLegal('about')} data-testid="footer-link-about">
               {t('landing.legal.nav_about')}
             </button>
@@ -667,18 +667,15 @@ export const LandingPage: React.FC<LandingPageProps> = ({ onOpenLogin }) => {
             <button type="button" className="lp-footer-login-link" onClick={() => navigateLegal('refund')} data-testid="footer-link-refund">
               {t('landing.legal.nav_refund')}
             </button>
-            <button type="button" className="lp-footer-login-link" onClick={onOpenLogin}>
-              {t('landing.nav.login')}
-            </button>
           </div>
         </div>
 
-        {footerSocials.length > 0 && (
-          <div className="lp-container" style={{ marginTop: 18, paddingTop: 16, borderTop: '1px solid rgba(255,255,255,0.1)', display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 12 }}>
-            <div style={{ fontSize: 12.5, color: '#94a3b8' }}>
-              {liveCfg?.contact_email || 'sales@ledar.iq'} • <span dir="ltr">{liveCfg?.contact_phone || '+964 770 000 0000'}</span>
-            </div>
-            <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+        <div className="lp-container" style={{ marginTop: 18, paddingTop: 16, borderTop: '1px solid rgba(255,255,255,0.1)', display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 12 }}>
+          <div style={{ fontSize: 12.5, color: '#94a3b8' }}>
+            {liveCfg?.contact_email || 'sales@ledar.iq'} • <span dir="ltr">{liveCfg?.contact_phone || '+964 770 000 0000'}</span>
+          </div>
+          {footerSocials.length > 0 && (
+            <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }} data-testid="landing-footer-socials">
               {footerSocials.map((s) => (
                 <a
                   key={s.key}
@@ -703,11 +700,40 @@ export const LandingPage: React.FC<LandingPageProps> = ({ onOpenLogin }) => {
                 </a>
               ))}
             </div>
-          </div>
-        )}
+          )}
+        </div>
       </footer>
 
-      {/* Floating WhatsApp Support Button */}
+      {/* Back to Top Button (Bottom-Left, appears smoothly on scroll) */}
+      {showBackToTop && (
+        <button
+          type="button"
+          onClick={() => window.scrollTo({ top: 0, behavior: 'smooth' })}
+          aria-label={t('landing.legal.backToTop')}
+          title={t('landing.legal.backToTop')}
+          data-testid="landing-back-to-top"
+          style={{
+            position: 'fixed',
+            bottom: 22,
+            left: 22,
+            zIndex: 901,
+            width: 44,
+            height: 44,
+            borderRadius: '50%',
+            border: '2px solid #c99a3b',
+            background: '#0b2142',
+            color: '#ffffff',
+            display: 'grid',
+            placeItems: 'center',
+            cursor: 'pointer',
+            boxShadow: '0 8px 22px rgba(11, 33, 66, 0.35)',
+          }}
+        >
+          <ArrowUp size={20} />
+        </button>
+      )}
+
+      {/* Floating WhatsApp Support Button (Bottom-Right, never overlaps Back-to-Top) */}
       {whatsappFloatUrl && (
         <a
           href={whatsappFloatUrl}
@@ -719,7 +745,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({ onOpenLogin }) => {
           style={{
             position: 'fixed',
             bottom: 22,
-            insetInlineEnd: 22,
+            right: 22,
             zIndex: 900,
             display: 'inline-flex',
             alignItems: 'center',

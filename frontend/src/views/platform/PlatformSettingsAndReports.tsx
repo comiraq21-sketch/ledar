@@ -9,6 +9,7 @@ import {
   ExternalLink,
   Eye,
   EyeOff,
+  FileText,
   Globe,
   PauseCircle,
   PlayCircle,
@@ -25,6 +26,11 @@ import {
 } from 'lucide-react';
 import { ApiError, apiRequest } from '../../api/client';
 import { DateField } from '../../components/DateField';
+import {
+  DEFAULT_LEGAL_PAGES_CMS,
+  type LegalPageCmsEntry,
+  type LegalPageSlug,
+} from '../../components/LandingLegalPages';
 import { MoneyInput } from '../../components/MoneyInput';
 import { emitToast } from '../../context/ToastContext';
 import { useI18n } from '../../i18n/I18nContext';
@@ -548,9 +554,38 @@ const DEFAULT_LANDING_CMS: Record<'ar' | 'en' | 'ckb', Record<string, string>> =
   },
 };
 
+const LEGAL_PAGE_SLUGS: LegalPageSlug[] = ['about', 'contact', 'privacy', 'terms', 'refund'];
+
+function mergeLegalPages(
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  saved?: Record<string, any>
+): Record<LegalPageSlug, Record<'ar' | 'en' | 'ckb', LegalPageCmsEntry>> {
+  const out = {} as Record<LegalPageSlug, Record<'ar' | 'en' | 'ckb', LegalPageCmsEntry>>;
+  for (const slug of LEGAL_PAGE_SLUGS) {
+    out[slug] = {
+      ar: mergeNonEmpty(DEFAULT_LEGAL_PAGES_CMS[slug].ar as unknown as Record<string, string>, saved?.[slug]?.ar) as unknown as LegalPageCmsEntry,
+      en: mergeNonEmpty(DEFAULT_LEGAL_PAGES_CMS[slug].en as unknown as Record<string, string>, saved?.[slug]?.en) as unknown as LegalPageCmsEntry,
+      ckb: mergeNonEmpty(DEFAULT_LEGAL_PAGES_CMS[slug].ckb as unknown as Record<string, string>, saved?.[slug]?.ckb) as unknown as LegalPageCmsEntry,
+    };
+  }
+  return out;
+}
+
+function getAdminPasswordStrength(pw: string): { score: number; color: string; labelKey: string } {
+  if (!pw) return { score: 0, color: '#cbd5e1', labelKey: '' };
+  let score = 0;
+  if (pw.length >= 8) score += 1;
+  if (/[A-Z]/.test(pw) && /[a-z]/.test(pw)) score += 1;
+  if (/\d/.test(pw)) score += 1;
+  if (/[^A-Za-z0-9]/.test(pw) || pw.length >= 12) score += 1;
+  if (score <= 1) return { score: 1, color: '#dc2626', labelKey: 'platform.password.weak' };
+  if (score <= 2) return { score: 2, color: '#d97706', labelKey: 'platform.password.medium' };
+  return { score: 4, color: '#059669', labelKey: 'platform.password.strong' };
+}
+
 export const PlatformSettingsSection: React.FC = () => {
   const { t } = useI18n();
-  const [subTab, setSubTab] = useState<'general' | 'landing' | 'admins'>('general');
+  const [subTab, setSubTab] = useState<'general' | 'landing' | 'legal' | 'admins'>('general');
   const [saving, setSaving] = useState(false);
 
   const [platformName, setPlatformName] = useState('LEDAR | ليدار');
@@ -575,6 +610,8 @@ export const PlatformSettingsSection: React.FC = () => {
   const [systemHealth, setSystemHealth] = useState<any>(null);
 
   const [cmsLang, setCmsLang] = useState<'ar' | 'en' | 'ckb'>('ar');
+  const [legalSlug, setLegalSlug] = useState<LegalPageSlug>('about');
+  const [legalLang, setLegalLang] = useState<'ar' | 'en' | 'ckb'>('ar');
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const [landingContent, setLandingContent] = useState<Record<string, any>>({});
 
@@ -582,6 +619,7 @@ export const PlatformSettingsSection: React.FC = () => {
   const [newAdminName, setNewAdminName] = useState('');
   const [newAdminEmail, setNewAdminEmail] = useState('');
   const [newAdminPass, setNewAdminPass] = useState('');
+  const [newAdminConfirmPass, setNewAdminConfirmPass] = useState('');
   const [newAdminRole, setNewAdminRole] = useState<'SUPER_OWNER' | 'PLATFORM_MANAGER' | 'PLATFORM_SUPPORT'>('SUPER_OWNER');
   const [showPass, setShowPass] = useState(false);
   const [creatingAdmin, setCreatingAdmin] = useState(false);
@@ -591,6 +629,7 @@ export const PlatformSettingsSection: React.FC = () => {
   const [eaName, setEaName] = useState('');
   const [eaRole, setEaRole] = useState<'SUPER_OWNER' | 'PLATFORM_MANAGER' | 'PLATFORM_SUPPORT'>('SUPER_OWNER');
   const [eaPass, setEaPass] = useState('');
+  const [eaConfirmPass, setEaConfirmPass] = useState('');
   const [eaShowPass, setEaShowPass] = useState(false);
   const [eaActive, setEaActive] = useState(true);
   const [savingAdmin, setSavingAdmin] = useState(false);
@@ -623,6 +662,7 @@ export const PlatformSettingsSection: React.FC = () => {
       ar: mergeNonEmpty(DEFAULT_LANDING_CMS.ar, rawLc.ar),
       en: mergeNonEmpty(DEFAULT_LANDING_CMS.en, rawLc.en),
       ckb: mergeNonEmpty(DEFAULT_LANDING_CMS.ckb, rawLc.ckb),
+      legal_pages: mergeLegalPages(rawLc.legal_pages),
     });
     setSystemHealth(res.system_health || null);
   }, []);
@@ -643,6 +683,30 @@ export const PlatformSettingsSection: React.FC = () => {
       ...prev,
       [cmsLang]: { ...(prev[cmsLang] || DEFAULT_LANDING_CMS[cmsLang]), ...patch },
     }));
+  };
+
+  const currentLegalPages = (landingContent.legal_pages || mergeLegalPages()) as Record<
+    LegalPageSlug,
+    Record<'ar' | 'en' | 'ckb', LegalPageCmsEntry>
+  >;
+  const currentLegalEntry = currentLegalPages[legalSlug]?.[legalLang] || DEFAULT_LEGAL_PAGES_CMS[legalSlug][legalLang];
+  const patchLegalEntry = (patch: Partial<LegalPageCmsEntry>) => {
+    setLandingContent((prev) => {
+      const lp = prev.legal_pages || mergeLegalPages();
+      return {
+        ...prev,
+        legal_pages: {
+          ...lp,
+          [legalSlug]: {
+            ...(lp[legalSlug] || DEFAULT_LEGAL_PAGES_CMS[legalSlug]),
+            [legalLang]: {
+              ...(lp[legalSlug]?.[legalLang] || DEFAULT_LEGAL_PAGES_CMS[legalSlug][legalLang]),
+              ...patch,
+            },
+          },
+        },
+      };
+    });
   };
 
   const handleSaveSettings = async (e: React.FormEvent) => {
@@ -693,6 +757,10 @@ export const PlatformSettingsSection: React.FC = () => {
 
   const handleCreateAdmin = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (newAdminPass !== newAdminConfirmPass) {
+      emitToast({ kind: 'error', title: t('common.error'), message: t('platform.password.mismatch') });
+      return;
+    }
     setCreatingAdmin(true);
     try {
       await apiRequest('/api/v1/platform/admins/', {
@@ -709,6 +777,7 @@ export const PlatformSettingsSection: React.FC = () => {
       setNewAdminName('');
       setNewAdminEmail('');
       setNewAdminPass('');
+      setNewAdminConfirmPass('');
       setNewAdminRole('SUPER_OWNER');
       await loadAdmins();
     } catch (err) {
@@ -721,6 +790,10 @@ export const PlatformSettingsSection: React.FC = () => {
   const handleSaveEditAdmin = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!editAdmin) return;
+    if (eaPass.trim() && eaPass !== eaConfirmPass) {
+      emitToast({ kind: 'error', title: t('common.error'), message: t('platform.password.mismatch') });
+      return;
+    }
     setSavingAdmin(true);
     try {
       await apiRequest(`/api/v1/platform/admins/${editAdmin.id}/`, {
@@ -736,6 +809,7 @@ export const PlatformSettingsSection: React.FC = () => {
       emitToast({ kind: 'success', title: 'تم تحديث حساب مالك المنصة', message: editAdmin.email });
       setEditAdmin(null);
       setEaPass('');
+      setEaConfirmPass('');
       await loadAdmins();
     } catch (err) {
       emitToast({ kind: 'error', title: t('common.error'), message: err instanceof ApiError ? err.message : t('common.error') });
@@ -776,6 +850,9 @@ export const PlatformSettingsSection: React.FC = () => {
         </button>
         <button type="button" className={`platform-tab-btn ${subTab === 'landing' ? 'active' : ''}`} onClick={() => setSubTab('landing')} data-testid="platform-settings-landing-tab">
           <Globe size={15} /> {t('platform.settings.tabLanding')}
+        </button>
+        <button type="button" className={`platform-tab-btn ${subTab === 'legal' ? 'active' : ''}`} onClick={() => setSubTab('legal')} data-testid="platform-settings-legal-tab">
+          <FileText size={15} /> {t('platform.settings.tabLegalPages')}
         </button>
         <button type="button" className={`platform-tab-btn ${subTab === 'admins' ? 'active' : ''}`} onClick={() => setSubTab('admins')}>
           <Users size={15} /> {t('platform.settings.tabAdmins')}
@@ -957,6 +1034,94 @@ export const PlatformSettingsSection: React.FC = () => {
         </form>
       )}
 
+      {subTab === 'legal' && (
+        <form onSubmit={handleSaveSettings} className="ref-card ref-card-pad" style={{ display: 'flex', flexDirection: 'column', gap: 14 }} data-testid="platform-legal-cms-form">
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 10 }}>
+            <h3 className="card-title" style={{ margin: 0 }}>{t('platform.settings.tabLegalPages')}</h3>
+            <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
+              {(['ar', 'en', 'ckb'] as const).map((lc) => (
+                <button key={lc} type="button" className={legalLang === lc ? 'btn-ref-teal' : 'btn-ref-outline'} onClick={() => setLegalLang(lc)} data-testid={`legal-cms-lang-${lc}`}>
+                  {lc === 'ar' ? 'العربية' : lc === 'en' ? 'English' : 'کوردی سۆرانی'}
+                </button>
+              ))}
+              <a
+                href={`/?preview-landing=1#/${legalSlug}`}
+                target="_blank"
+                rel="noreferrer"
+                className="btn-ref-outline"
+                style={{ textDecoration: 'none' }}
+                data-testid="preview-legal-page-link"
+              >
+                <ExternalLink size={14} /> {t('platform.settings.previewPage')}
+              </a>
+            </div>
+          </div>
+
+          {/* 5 Legal & Contact Page Sub-Tabs */}
+          <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', paddingBottom: 10, borderBottom: '1px solid var(--ledar-border)' }}>
+            {LEGAL_PAGE_SLUGS.map((slug) => (
+              <button
+                key={slug}
+                type="button"
+                className={legalSlug === slug ? 'btn-ref-teal' : 'btn-ref-outline'}
+                style={{ padding: '6px 12px', fontSize: 13 }}
+                onClick={() => setLegalSlug(slug)}
+                data-testid={`legal-cms-tab-${slug}`}
+              >
+                {t(`landing.legal.nav_${slug}`)}
+              </button>
+            ))}
+          </div>
+
+          <div className="field" style={{ marginBottom: 0 }}>
+            <label className="field-label">{t('platform.settings.legalPageTitle')} ({legalLang.toUpperCase()})</label>
+            <input
+              className="input"
+              dir={legalLang === 'en' ? 'ltr' : 'rtl'}
+              value={currentLegalEntry.title || ''}
+              onChange={(e) => patchLegalEntry({ title: e.target.value })}
+              data-testid="legal-cms-title-input"
+            />
+          </div>
+
+          <div className="field" style={{ marginBottom: 0 }}>
+            <label className="field-label">{t('platform.settings.legalPageSubtitle')} ({legalLang.toUpperCase()})</label>
+            <input
+              className="input"
+              dir={legalLang === 'en' ? 'ltr' : 'rtl'}
+              value={currentLegalEntry.subtitle || ''}
+              onChange={(e) => patchLegalEntry({ subtitle: e.target.value })}
+              data-testid="legal-cms-subtitle-input"
+            />
+          </div>
+
+          <div className="field" style={{ marginBottom: 0 }}>
+            <label className="field-label">{t('platform.settings.legalPageBody')} ({legalLang.toUpperCase()})</label>
+            <textarea
+              className="input"
+              dir={legalLang === 'en' ? 'ltr' : 'rtl'}
+              rows={11}
+              value={currentLegalEntry.body || ''}
+              onChange={(e) => patchLegalEntry({ body: e.target.value })}
+              data-testid="legal-cms-body-input"
+              style={{ lineHeight: 1.75 }}
+            />
+            <div style={{ fontSize: 11.5, color: '#64748b', marginTop: 4 }}>
+              {t('platform.settings.legalBodyHint')}
+            </div>
+          </div>
+
+          <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 10 }}>
+            <button type="button" className="btn-ref-outline" onClick={() => void loadSettings()}>
+              <RotateCcw size={14} /> {t('platform.common.cancel')}
+            </button>
+            <button type="submit" className="btn-ref-teal" disabled={saving} data-testid="save-legal-cms-btn">
+              <Save size={15} /> {t('platform.settings.saveSettings')}
+            </button>
+          </div>
+        </form>
+      )}
+
       {subTab === 'admins' && (
         <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
           {systemHealth && (
@@ -1007,6 +1172,7 @@ export const PlatformSettingsSection: React.FC = () => {
                   onChange={(e) => setNewAdminPass(e.target.value)}
                   required
                   minLength={8}
+                  data-testid="new-admin-password-input"
                 />
                 <button
                   type="button"
@@ -1017,6 +1183,35 @@ export const PlatformSettingsSection: React.FC = () => {
                   {showPass ? <EyeOff size={16} /> : <Eye size={16} />}
                 </button>
               </div>
+              {newAdminPass && (() => {
+                const st = getAdminPasswordStrength(newAdminPass);
+                return (
+                  <div style={{ marginTop: 4, display: 'flex', alignItems: 'center', gap: 6 }}>
+                    <div style={{ flex: 1, height: 4, borderRadius: 99, background: '#e2e8f0', overflow: 'hidden' }}>
+                      <div style={{ width: `${(st.score / 4) * 100}%`, height: '100%', background: st.color }} />
+                    </div>
+                    <span style={{ fontSize: 10.5, fontWeight: 800, color: st.color }}>{t(st.labelKey)}</span>
+                  </div>
+                );
+              })()}
+            </div>
+            <div className="field" style={{ marginBottom: 0 }}>
+              <label className="field-label">{t('platform.password.confirmLabel')} *</label>
+              <input
+                type={showPass ? 'text' : 'password'}
+                className="input"
+                dir="ltr"
+                value={newAdminConfirmPass}
+                onChange={(e) => setNewAdminConfirmPass(e.target.value)}
+                required
+                minLength={8}
+                data-testid="new-admin-confirm-password-input"
+              />
+              {newAdminConfirmPass && newAdminPass !== newAdminConfirmPass && (
+                <div style={{ fontSize: 11, color: '#dc2626', fontWeight: 700, marginTop: 3 }}>
+                  {t('platform.password.mismatch')}
+                </div>
+              )}
             </div>
             <div className="field" style={{ marginBottom: 0 }}>
               <label className="field-label">الدور *</label>
@@ -1122,6 +1317,24 @@ export const PlatformSettingsSection: React.FC = () => {
                       </button>
                     </div>
                   </div>
+                  {eaPass.trim() !== '' && (
+                    <div className="field" style={{ marginBottom: 0 }}>
+                      <label className="field-label">{t('platform.password.confirmLabel')} *</label>
+                      <input
+                        type={eaShowPass ? 'text' : 'password'}
+                        className="input"
+                        dir="ltr"
+                        value={eaConfirmPass}
+                        onChange={(e) => setEaConfirmPass(e.target.value)}
+                        required
+                      />
+                      {eaConfirmPass && eaPass !== eaConfirmPass && (
+                        <div style={{ fontSize: 11, color: '#dc2626', fontWeight: 700, marginTop: 3 }}>
+                          {t('platform.password.mismatch')}
+                        </div>
+                      )}
+                    </div>
+                  )}
                   <label style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 13.5, fontWeight: 700 }}>
                     <input type="checkbox" checked={eaActive} onChange={(e) => setEaActive(e.target.checked)} />
                     <span>الحساب نشط</span>
