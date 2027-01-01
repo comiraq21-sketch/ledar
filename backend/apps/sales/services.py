@@ -139,7 +139,7 @@ class SalesCatalogService:
             warehouse_id=warehouse_id,
             fallback_branch=active_branch,
         )
-        qs = Product.objects.for_company(company).filter(is_active=True).select_related("category", "base_unit")
+        qs = Product.objects.for_company(company).filter(is_active=True).select_related("category", "base_unit", "secondary_unit")
         if search:
             term = search.strip()
             qs = qs.filter(
@@ -243,8 +243,13 @@ class SalesCatalogService:
                     "barcode": p.barcode,
                     "category_name": p.category.name if p.category else None,
                     "unit_name": p.base_unit.name,
+                    "base_unit_id": str(p.base_unit_id),
+                    "secondary_unit_id": str(p.secondary_unit_id) if p.secondary_unit_id else None,
+                    "secondary_unit_name": p.secondary_unit.name if p.secondary_unit else None,
+                    "conversion_factor": str(p.conversion_factor) if p.conversion_factor is not None else None,
                     "retail_price_iqd": str(p.retail_price_iqd),
                     "wholesale_price_iqd": str(p.wholesale_price_iqd),
+                    "secondary_retail_price_iqd": str(p.secondary_retail_price_iqd) if p.secondary_retail_price_iqd is not None else None,
                     "retail_price_usd": str(p.retail_price_usd) if p.retail_price_usd is not None else None,
                     "wholesale_price_usd": str(p.wholesale_price_usd) if p.wholesale_price_usd is not None else None,
                     "available_quantity": str(qty_map.get(p.id, ZERO_QTY).quantize(THREE_PLACES)),

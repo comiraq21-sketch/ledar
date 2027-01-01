@@ -271,6 +271,8 @@ export interface ProductItem {
   conversion_factor: string | null;
   retail_price_iqd: string;
   wholesale_price_iqd: string;
+  secondary_retail_price_iqd?: string | null;
+  secondary_purchase_price_iqd?: string | null;
   retail_price_usd: string | null;
   wholesale_price_usd: string | null;
   reorder_level: string;
@@ -334,8 +336,13 @@ export interface SellableProductItem {
   barcode: string | null;
   category_name: string | null;
   unit_name: string;
+  base_unit_id?: string;
+  secondary_unit_id?: string | null;
+  secondary_unit_name?: string | null;
+  conversion_factor?: string | null;
   retail_price_iqd: string;
   wholesale_price_iqd: string;
+  secondary_retail_price_iqd?: string | null;
   retail_price_usd: string | null;
   wholesale_price_usd: string | null;
   available_quantity: string;
@@ -682,9 +689,14 @@ export interface PurchaseCatalogProduct {
   barcode: string | null;
   category_name: string | null;
   unit_name: string;
+  base_unit_id?: string;
+  secondary_unit_id?: string | null;
+  secondary_unit_name?: string | null;
+  conversion_factor?: string | null;
   available_quantity: string;
   average_cost_iqd: string;
   last_purchase_cost_iqd: string;
+  secondary_purchase_price_iqd?: string | null;
   image_url?: string | null;
 }
 

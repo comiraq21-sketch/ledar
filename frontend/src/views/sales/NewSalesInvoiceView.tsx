@@ -53,6 +53,7 @@ import {
 interface DraftLine {
   key: string;
   product_id: string;
+  uom_id?: string;
   quantity: string;
   unit_price: string;
   line_discount: string;
@@ -90,6 +91,7 @@ function makeEmptyLine(): DraftLine {
   return {
     key: `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
     product_id: '',
+    uom_id: '',
     quantity: '1',
     unit_price: '0',
     line_discount: '0',
@@ -406,19 +408,49 @@ export const NewSalesInvoiceView: React.FC<NewSalesInvoiceViewProps> = ({
     [lastPrices, currency, priceTier]
   );
 
+  const getSuggestedPriceForUom = useCallback(
+    (prod: SellableProductItem, uomId?: string): string => {
+      if (uomId && prod.secondary_unit_id && uomId === prod.secondary_unit_id) {
+        const factor = Number(prod.conversion_factor || 1) || 1;
+        const baseIqd = Number(priceTier === 'WHOLESALE' ? prod.wholesale_price_iqd : prod.retail_price_iqd) || 0;
+        const secIqd =
+          prod.secondary_retail_price_iqd !== null &&
+          prod.secondary_retail_price_iqd !== undefined &&
+          Number(prod.secondary_retail_price_iqd) > 0
+            ? Number(prod.secondary_retail_price_iqd)
+            : Math.round(baseIqd * factor * 100) / 100;
+        if (currency === 'USD') {
+          const rate = Number(exchangeRate) || Number(catalog?.latest_usd_rate) || 1310;
+          return (secIqd / rate).toFixed(2);
+        }
+        return String(secIqd);
+      }
+      return getSuggestedPrice(prod);
+    },
+    [getSuggestedPrice, priceTier, currency, exchangeRate, catalog?.latest_usd_rate]
+  );
+
   const selectProduct = (key: string, prod: SellableProductItem) => {
-    const suggested = getSuggestedPrice(prod);
+    const baseUomId = prod.base_unit_id || '';
+    const suggested = getSuggestedPriceForUom(prod, baseUomId);
     setLines((prev) => {
       const updated = prev.map((l) =>
-        l.key === key ? { ...l, product_id: prod.id, unit_price: suggested } : l
+        l.key === key ? { ...l, product_id: prod.id, uom_id: baseUomId, unit_price: suggested } : l
       );
       return ensureTrailingEmpty(updated);
     });
   };
 
+  const changeLineUom = (key: string, prod: SellableProductItem, nextUomId: string) => {
+    const suggested = getSuggestedPriceForUom(prod, nextUomId);
+    setLines((prev) =>
+      prev.map((l) => (l.key === key ? { ...l, uom_id: nextUomId, unit_price: suggested } : l))
+    );
+  };
+
   const clearProduct = (key: string) => {
     setLines((prev) =>
-      prev.map((l) => (l.key === key ? { ...l, product_id: '', unit_price: '0', line_discount: '0' } : l))
+      prev.map((l) => (l.key === key ? { ...l, product_id: '', uom_id: '', unit_price: '0', line_discount: '0' } : l))
     );
   };
 
@@ -458,16 +490,17 @@ export const NewSalesInvoiceView: React.FC<NewSalesInvoiceViewProps> = ({
         );
       }
       const emptyIdx = prev.findIndex((l) => !l.product_id);
-      const suggested = getSuggestedPrice(matched);
+      const baseUomId = matched.base_unit_id || '';
+      const suggested = getSuggestedPriceForUom(matched, baseUomId);
       if (emptyIdx >= 0) {
         const updated = prev.map((l, i) =>
-          i === emptyIdx ? { ...l, product_id: matched.id, quantity: '1', unit_price: suggested } : l
+          i === emptyIdx ? { ...l, product_id: matched.id, uom_id: baseUomId, quantity: '1', unit_price: suggested } : l
         );
         return ensureTrailingEmpty(updated);
       }
       return ensureTrailingEmpty([
         ...prev,
-        { ...makeEmptyLine(), product_id: matched.id, quantity: '1', unit_price: suggested },
+        { ...makeEmptyLine(), product_id: matched.id, uom_id: baseUomId, quantity: '1', unit_price: suggested },
       ]);
     });
     setBarcodeInput('');
@@ -490,8 +523,13 @@ export const NewSalesInvoiceView: React.FC<NewSalesInvoiceViewProps> = ({
       grossScaled += g;
       lineDiscScaled += d;
       subScaled += lt;
-      if (p && qScaled > decimalToScaledBigInt(p.available_quantity)) {
-        overStock = true;
+      if (p) {
+        const isSec = Boolean(l.uom_id && p.secondary_unit_id && l.uom_id === p.secondary_unit_id);
+        const factorScaled = isSec ? decimalToScaledBigInt(p.conversion_factor || '1') : 100n;
+        const effectiveBaseQtyScaled = (qScaled * factorScaled) / 100n;
+        if (effectiveBaseQtyScaled > decimalToScaledBigInt(p.available_quantity)) {
+          overStock = true;
+        }
       }
     }
 
@@ -745,6 +783,7 @@ export const NewSalesInvoiceView: React.FC<NewSalesInvoiceViewProps> = ({
             reference_key: referenceKeyRef.current,
             lines: filledLines.map((l) => ({
               product_id: l.product_id,
+              uom_id: l.uom_id || null,
               quantity: l.quantity.trim() || '0',
               unit_price: l.unit_price.trim() || '0',
               line_discount: scaledBigIntToString(computeLineDiscountAmount(l)),
@@ -1424,7 +1463,8 @@ export const NewSalesInvoiceView: React.FC<NewSalesInvoiceViewProps> = ({
           <table className="navy-table">
             <thead>
               <tr>
-                <th style={{ minWidth: 270 }}>{t('inventory.name')}</th>
+                <th style={{ minWidth: 250 }}>{t('inventory.name')}</th>
+                <th style={{ textAlign: 'center', width: 130 }}>{t('sales.invoices.unit')}</th>
                 <th style={{ textAlign: 'center', width: 95 }}>{t('sales.invoices.available')}</th>
                 <th style={{ textAlign: 'center', width: 132 }}>{t('sales.invoices.qty')}</th>
                 <th style={{ textAlign: 'center', width: 140 }}>{t('sales.invoices.unitPrice')}</th>
@@ -1442,7 +1482,11 @@ export const NewSalesInvoiceView: React.FC<NewSalesInvoiceViewProps> = ({
                 const ltStr = l.product_id
                   ? scaledBigIntToString((qScaled * prScaled) / 100n - dScaled)
                   : '0';
-                const isOver = Boolean(p && qScaled > decimalToScaledBigInt(p.available_quantity));
+                const isSecUom = Boolean(p && l.uom_id && p.secondary_unit_id && l.uom_id === p.secondary_unit_id);
+                const effQtyScaled = isSecUom && p
+                  ? (qScaled * decimalToScaledBigInt(p.conversion_factor || '1')) / 100n
+                  : qScaled;
+                const isOver = Boolean(p && effQtyScaled > decimalToScaledBigInt(p.available_quantity));
                 const isLastEmpty = idx === lines.length - 1 && !l.product_id;
                 const lp = l.product_id ? lastPrices[l.product_id] : undefined;
 
@@ -1495,6 +1539,29 @@ export const NewSalesInvoiceView: React.FC<NewSalesInvoiceViewProps> = ({
                           {t('salesDetail.lastCustomerPrice')}:{' '}
                           <strong dir="ltr">{formatDecimalString(lp.unit_price, true)} {lp.currency}</strong> ({lp.invoice_number})
                         </div>
+                      )}
+                    </td>
+                    <td style={{ textAlign: 'center' }}>
+                      {p ? (
+                        p.secondary_unit_id && p.conversion_factor ? (
+                          <select
+                            className="select"
+                            disabled={Boolean(savedInvoice)}
+                            value={l.uom_id || p.base_unit_id || ''}
+                            onChange={(e) => changeLineUom(l.key, p, e.target.value)}
+                            style={{ minWidth: 115, padding: '6px 8px', fontSize: 12.5 }}
+                            data-testid={`inv-line-uom-${idx}`}
+                          >
+                            <option value={p.base_unit_id || ''}>{p.unit_name}</option>
+                            <option value={p.secondary_unit_id}>
+                              {p.secondary_unit_name} (×{formatDecimalString(p.conversion_factor, true)})
+                            </option>
+                          </select>
+                        ) : (
+                          <span style={{ fontWeight: 600, color: '#475569', fontSize: 12.5 }}>{p.unit_name}</span>
+                        )
+                      ) : (
+                        '—'
                       )}
                     </td>
                     <td
@@ -1679,6 +1746,23 @@ export const NewSalesInvoiceView: React.FC<NewSalesInvoiceViewProps> = ({
                   emptyText={t('sales.search.noResults')}
                   disabled={Boolean(savedInvoice)}
                 />
+
+                {l.product_id && p && p.secondary_unit_id && p.conversion_factor && (
+                  <div className="nsi-field">
+                    <label className="nsi-label">{t('sales.invoices.unit')}</label>
+                    <select
+                      className="select"
+                      disabled={Boolean(savedInvoice)}
+                      value={l.uom_id || p.base_unit_id || ''}
+                      onChange={(e) => changeLineUom(l.key, p, e.target.value)}
+                    >
+                      <option value={p.base_unit_id || ''}>{p.unit_name}</option>
+                      <option value={p.secondary_unit_id}>
+                        {p.secondary_unit_name} (×{formatDecimalString(p.conversion_factor, true)})
+                      </option>
+                    </select>
+                  </div>
+                )}
 
                 {l.product_id && (
                   <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8 }}>

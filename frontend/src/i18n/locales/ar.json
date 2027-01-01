@@ -607,7 +607,11 @@
     "warehouse": "المخزن",
     "secondaryUnit": "الوحدة الفرعية (كارتون / علبة)",
     "noSecondaryUnit": "بدون وحدة فرعية",
-    "cartonPackingQty": "تعبئة الكارتون: عدد القطع بالوحدة"
+    "cartonPackingQty": "تعبئة الكارتون: عدد الوحدات الأساسية بالكارتون",
+    "enableSecondaryPacking": "تفعيل التعبئة الثانوية (كارتون)",
+    "cartonPackingRequired": "يرجى اختيار الوحدة الثانوية وإدخال عدد الوحدات بالكارتون (أكبر من صفر).",
+    "cartonRetailPrice": "سعر بيع الكارتون (د.ع)",
+    "cartonPurchasePrice": "سعر تكلفة الكارتون (د.ع)"
   },
   "sales": {
     "toggleSidebar": "إظهار/إخفاء القائمة الجانبية",
@@ -660,7 +664,8 @@
         "CANCELLED": "ملغاة"
       },
       "walkIn": "عميل نقدي",
-      "filterActive": "غير الملغاة (الافتراضي)"
+      "filterActive": "غير الملغاة (الافتراضي)",
+      "unit": "الوحدة"
     },
     "pos": {
       "title": "الكاشير POS — بيع نقدي سريع",

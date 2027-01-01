@@ -607,7 +607,11 @@
     "warehouse": "Warehouse",
     "secondaryUnit": "Secondary Unit (Carton / Pack)",
     "noSecondaryUnit": "No Secondary Unit",
-    "cartonPackingQty": "Carton Packing: Base Units per Pack"
+    "cartonPackingQty": "Carton Packing: Base Units per Carton",
+    "enableSecondaryPacking": "Enable Secondary Packing (Carton)",
+    "cartonPackingRequired": "Please select a secondary unit and enter a valid units-per-carton count (> 0).",
+    "cartonRetailPrice": "Carton Sale Price (IQD)",
+    "cartonPurchasePrice": "Carton Cost Price (IQD)"
   },
   "sales": {
     "toggleSidebar": "Toggle Sidebar",
@@ -660,7 +664,8 @@
         "CANCELLED": "Cancelled"
       },
       "walkIn": "Walk-in Customer",
-      "filterActive": "Active (Non-Cancelled)"
+      "filterActive": "Active (Non-Cancelled)",
+      "unit": "Unit"
     },
     "pos": {
       "title": "POS Cashier — Fast Cash Sale",

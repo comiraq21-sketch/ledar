@@ -54,6 +54,8 @@ class ProductCreateSerializer(serializers.Serializer):
     conversion_factor = serializers.CharField(max_length=32, required=False, allow_blank=True, allow_null=True)
     retail_price_iqd = serializers.CharField(max_length=32, required=False, default="0")
     wholesale_price_iqd = serializers.CharField(max_length=32, required=False, default="0")
+    secondary_retail_price_iqd = serializers.CharField(max_length=32, required=False, allow_blank=True, allow_null=True)
+    secondary_purchase_price_iqd = serializers.CharField(max_length=32, required=False, allow_blank=True, allow_null=True)
     retail_price_usd = serializers.CharField(max_length=32, required=False, allow_blank=True, allow_null=True)
     wholesale_price_usd = serializers.CharField(max_length=32, required=False, allow_blank=True, allow_null=True)
     reorder_level = serializers.CharField(max_length=32, required=False, default="0")
@@ -62,7 +64,16 @@ class ProductCreateSerializer(serializers.Serializer):
 
     def to_internal_value(self, data):
         if isinstance(data, dict):
-            for f in ("retail_price_iqd", "wholesale_price_iqd", "retail_price_usd", "wholesale_price_usd", "reorder_level", "conversion_factor"):
+            for f in (
+                "retail_price_iqd",
+                "wholesale_price_iqd",
+                "secondary_retail_price_iqd",
+                "secondary_purchase_price_iqd",
+                "retail_price_usd",
+                "wholesale_price_usd",
+                "reorder_level",
+                "conversion_factor",
+            ):
                 if isinstance(data.get(f), float):
                     raise serializers.ValidationError({f: ["Float values are forbidden; send a decimal string."]})
         return super().to_internal_value(data)
@@ -74,9 +85,13 @@ class ProductUpdateSerializer(serializers.Serializer):
     name_ckb = serializers.CharField(max_length=200, required=False, allow_blank=True)
     category_id = serializers.UUIDField(required=False, allow_null=True)
     base_unit_id = serializers.UUIDField(required=False)
+    secondary_unit_id = serializers.UUIDField(required=False, allow_null=True)
+    conversion_factor = serializers.CharField(max_length=32, required=False, allow_blank=True, allow_null=True)
     barcode = serializers.CharField(max_length=100, required=False, allow_blank=True, allow_null=True)
     retail_price_iqd = serializers.CharField(max_length=32, required=False)
     wholesale_price_iqd = serializers.CharField(max_length=32, required=False)
+    secondary_retail_price_iqd = serializers.CharField(max_length=32, required=False, allow_blank=True, allow_null=True)
+    secondary_purchase_price_iqd = serializers.CharField(max_length=32, required=False, allow_blank=True, allow_null=True)
     retail_price_usd = serializers.CharField(max_length=32, required=False, allow_blank=True, allow_null=True)
     reorder_level = serializers.CharField(max_length=32, required=False)
     track_expiry = serializers.BooleanField(required=False)

@@ -145,7 +145,7 @@ class PurchaseCatalogService:
             warehouse_id=warehouse_id,
             fallback_branch=active_branch,
         )
-        qs = Product.objects.for_company(company).filter(is_active=True).select_related("category", "base_unit")
+        qs = Product.objects.for_company(company).filter(is_active=True).select_related("category", "base_unit", "secondary_unit")
         if search:
             term = search.strip()
             qs = qs.filter(
@@ -269,9 +269,14 @@ class PurchaseCatalogService:
                     "barcode": p.barcode,
                     "category_name": p.category.name if p.category else None,
                     "unit_name": p.base_unit.name,
+                    "base_unit_id": str(p.base_unit_id),
+                    "secondary_unit_id": str(p.secondary_unit_id) if p.secondary_unit_id else None,
+                    "secondary_unit_name": p.secondary_unit.name if p.secondary_unit else None,
+                    "conversion_factor": str(p.conversion_factor) if p.conversion_factor is not None else None,
                     "available_quantity": str(qty_map.get(p.id, ZERO_QTY).quantize(THREE_PLACES)),
                     "average_cost_iqd": str(avg_costs.get(p.id, ZERO)),
                     "last_purchase_cost_iqd": str(last_costs.get(p.id, avg_costs.get(p.id, ZERO))),
+                    "secondary_purchase_price_iqd": str(p.secondary_purchase_price_iqd) if p.secondary_purchase_price_iqd is not None else None,
                     "image_url": p.image_url,
                 }
                 for p in products

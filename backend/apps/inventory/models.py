@@ -68,6 +68,8 @@ class Product(TenantModel):
     )
     retail_price_iqd = models.DecimalField(max_digits=18, decimal_places=2, default=Decimal("0.00"))
     wholesale_price_iqd = models.DecimalField(max_digits=18, decimal_places=2, default=Decimal("0.00"))
+    secondary_retail_price_iqd = models.DecimalField(max_digits=18, decimal_places=2, null=True, blank=True)
+    secondary_purchase_price_iqd = models.DecimalField(max_digits=18, decimal_places=2, null=True, blank=True)
     retail_price_usd = models.DecimalField(max_digits=18, decimal_places=2, null=True, blank=True)
     wholesale_price_usd = models.DecimalField(max_digits=18, decimal_places=2, null=True, blank=True)
     reorder_level = models.DecimalField(max_digits=18, decimal_places=3, default=Decimal("0.000"))

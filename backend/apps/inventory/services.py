@@ -632,6 +632,8 @@ class ProductService:
                     "conversion_factor": str(p.conversion_factor) if p.conversion_factor is not None else None,
                     "retail_price_iqd": str(p.retail_price_iqd),
                     "wholesale_price_iqd": str(p.wholesale_price_iqd),
+                    "secondary_retail_price_iqd": str(p.secondary_retail_price_iqd) if p.secondary_retail_price_iqd is not None else None,
+                    "secondary_purchase_price_iqd": str(p.secondary_purchase_price_iqd) if p.secondary_purchase_price_iqd is not None else None,
                     "retail_price_usd": str(p.retail_price_usd) if p.retail_price_usd is not None else None,
                     "wholesale_price_usd": str(p.wholesale_price_usd) if p.wholesale_price_usd is not None else None,
                     "reorder_level": str(p.reorder_level),
@@ -698,6 +700,16 @@ class ProductService:
         try:
             retail_iqd = to_decimal(data.get("retail_price_iqd", "0")).quantize(TWO_PLACES)
             wholesale_iqd = to_decimal(data.get("wholesale_price_iqd", "0")).quantize(TWO_PLACES)
+            sec_retail_iqd = (
+                to_decimal(data["secondary_retail_price_iqd"]).quantize(TWO_PLACES)
+                if secondary_unit and data.get("secondary_retail_price_iqd") not in (None, "")
+                else None
+            )
+            sec_purch_iqd = (
+                to_decimal(data["secondary_purchase_price_iqd"]).quantize(TWO_PLACES)
+                if secondary_unit and data.get("secondary_purchase_price_iqd") not in (None, "")
+                else None
+            )
             reorder = to_decimal(data.get("reorder_level", "0")).quantize(THREE_PLACES)
             retail_usd = to_decimal(data["retail_price_usd"]).quantize(TWO_PLACES) if data.get("retail_price_usd") not in (None, "") else None
             wholesale_usd = to_decimal(data["wholesale_price_usd"]).quantize(TWO_PLACES) if data.get("wholesale_price_usd") not in (None, "") else None
@@ -722,6 +734,8 @@ class ProductService:
                 conversion_factor=conversion_factor,
                 retail_price_iqd=retail_iqd,
                 wholesale_price_iqd=wholesale_iqd,
+                secondary_retail_price_iqd=sec_retail_iqd,
+                secondary_purchase_price_iqd=sec_purch_iqd,
                 retail_price_usd=retail_usd,
                 wholesale_price_usd=wholesale_usd,
                 reorder_level=reorder,
@@ -789,6 +803,26 @@ class ProductService:
             product.retail_price_iqd = to_decimal(data["retail_price_iqd"]).quantize(TWO_PLACES)
         if "wholesale_price_iqd" in data:
             product.wholesale_price_iqd = to_decimal(data["wholesale_price_iqd"]).quantize(TWO_PLACES)
+        if "secondary_unit_id" in data:
+            if data["secondary_unit_id"]:
+                su = UnitOfMeasure.objects.for_company(company).filter(id=data["secondary_unit_id"]).first()
+                if su is None:
+                    raise ValidationServiceError(code="INVALID_UOM", message="Secondary unit not found.")
+                product.secondary_unit = su
+            else:
+                product.secondary_unit = None
+                product.conversion_factor = None
+                product.secondary_retail_price_iqd = None
+                product.secondary_purchase_price_iqd = None
+        if "conversion_factor" in data and product.secondary_unit_id:
+            raw_cf = str(data["conversion_factor"] or "").strip()
+            product.conversion_factor = validate_positive_decimal(raw_cf).quantize(Decimal("0.0001")) if raw_cf else None
+        if "secondary_retail_price_iqd" in data and product.secondary_unit_id:
+            raw_sr = str(data["secondary_retail_price_iqd"] or "").strip()
+            product.secondary_retail_price_iqd = to_decimal(raw_sr).quantize(TWO_PLACES) if raw_sr else None
+        if "secondary_purchase_price_iqd" in data and product.secondary_unit_id:
+            raw_sp = str(data["secondary_purchase_price_iqd"] or "").strip()
+            product.secondary_purchase_price_iqd = to_decimal(raw_sp).quantize(TWO_PLACES) if raw_sp else None
         if "retail_price_usd" in data:
             raw_usd = (data["retail_price_usd"] or "").strip()
             product.retail_price_usd = to_decimal(raw_usd).quantize(TWO_PLACES) if raw_usd else None
