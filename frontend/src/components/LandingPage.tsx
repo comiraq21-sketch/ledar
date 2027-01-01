@@ -704,7 +704,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({ onOpenLogin }) => {
         </div>
       </footer>
 
-      {/* Back to Top Button (Bottom-Left, appears smoothly on scroll) */}
+      {/* Back to Top Button (Bottom-Right across all languages & viewports) */}
       {showBackToTop && (
         <button
           type="button"
@@ -715,7 +715,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({ onOpenLogin }) => {
           style={{
             position: 'fixed',
             bottom: 22,
-            left: 22,
+            right: 22,
             zIndex: 901,
             width: 44,
             height: 44,
@@ -733,7 +733,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({ onOpenLogin }) => {
         </button>
       )}
 
-      {/* Floating WhatsApp Support Button (Bottom-Right, never overlaps Back-to-Top) */}
+      {/* Floating WhatsApp Support Button (Bottom-Left across all languages & viewports) */}
       {whatsappFloatUrl && (
         <a
           href={whatsappFloatUrl}
@@ -745,7 +745,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({ onOpenLogin }) => {
           style={{
             position: 'fixed',
             bottom: 22,
-            right: 22,
+            left: 22,
             zIndex: 900,
             display: 'inline-flex',
             alignItems: 'center',
