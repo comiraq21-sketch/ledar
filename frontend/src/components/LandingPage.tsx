@@ -5,7 +5,9 @@ import {
   Box,
   Check,
   FileText,
+  Globe,
   Menu,
+  MessageCircle,
   Scale,
   ShieldCheck,
   Sparkles,
@@ -17,6 +19,12 @@ import type { SessionPayload } from '../api/types';
 import { useAuth } from '../context/AuthContext';
 import { useI18n } from '../i18n/I18nContext';
 import { BrandLogo } from './BrandLogo';
+import {
+  LandingLegalPages,
+  normalizeWhatsappUrl,
+  type LegalPageSlug,
+  type PublicLandingConfig,
+} from './LandingLegalPages';
 import { LanguageSwitcher } from './LanguageSwitcher';
 
 interface LandingPageProps {
@@ -50,10 +58,17 @@ export const LandingPage: React.FC<LandingPageProps> = ({ onOpenLogin }) => {
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [trialOpen, setTrialOpen] = useState(false);
   const [selectedPlanCode, setSelectedPlanCode] = useState<'BASIC' | 'PRO' | 'ENTERPRISE'>('PRO');
+  const [activeLegalPage, setActiveLegalPage] = useState<LegalPageSlug | null>(() => {
+    if (typeof window === 'undefined') return null;
+    const h = window.location.hash.replace(/^#\/?/, '').toLowerCase();
+    if (h === 'privacy' || h === 'terms' || h === 'refund' || h === 'contact' || h === 'about') {
+      return h as LegalPageSlug;
+    }
+    return null;
+  });
 
   // Live DB config from Platform Console
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  const [liveCfg, setLiveCfg] = useState<any>(null);
+  const [liveCfg, setLiveCfg] = useState<PublicLandingConfig | null>(null);
 
   // Trial registration form
   const [companyName, setCompanyName] = useState('');
@@ -62,11 +77,25 @@ export const LandingPage: React.FC<LandingPageProps> = ({ onOpenLogin }) => {
   const [phone, setPhone] = useState('');
   const [password, setPassword] = useState('');
   const [branchName, setBranchName] = useState('');
+  const [acceptedLegal, setAcceptedLegal] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [trialError, setTrialError] = useState<string | null>(null);
 
+  const navigateLegal = (slug: LegalPageSlug | null) => {
+    setActiveLegalPage(slug);
+    setMobileMenuOpen(false);
+    if (typeof window !== 'undefined') {
+      if (slug) {
+        window.history.replaceState(null, '', `#/${slug}`);
+      } else if (window.location.hash.startsWith('#/')) {
+        window.history.replaceState(null, '', window.location.pathname + window.location.search);
+      }
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    }
+  };
+
   useEffect(() => {
-    void apiRequest('/api/v1/tenants/public/landing-config/')
+    void apiRequest<PublicLandingConfig>('/api/v1/tenants/public/landing-config/')
       .then((res) => setLiveCfg(res))
       .catch(() => {});
   }, []);
@@ -165,9 +194,36 @@ export const LandingPage: React.FC<LandingPageProps> = ({ onOpenLogin }) => {
   const selectedPlanName =
     pricingPlans.find((p) => p.code === selectedPlanCode)?.name || t('landing.pricing.proName');
 
+  // Live CMS overlay from Platform Console Settings (3 languages)
+  const cmsLangBlock = (liveCfg?.landing_content?.[language] || {}) as Record<string, string>;
+  const cms = (field: string, fallbackKey: string): string => {
+    const v = cmsLangBlock[field];
+    return typeof v === 'string' && v.trim() !== '' ? v.trim() : t(fallbackKey);
+  };
+
+  // Compute exact dynamic yearly discount % from live plans
+  const proLive = livePlansByCode.PRO;
+  const proM = proLive ? Number(proLive.price_iqd || 150000) : 150000;
+  const proY = proLive ? Number(proLive.yearly_price_iqd || 1500000) : 1500000;
+  const computedYearlySavePct = proM > 0 && proY < proM * 12 ? Math.round((1 - proY / (proM * 12)) * 100) : 0;
+
+  const whatsappFloatUrl = normalizeWhatsappUrl(liveCfg?.social_links?.whatsapp || liveCfg?.whatsapp_number);
+  const footerSocials = [
+    { key: 'facebook', label: 'Facebook', url: liveCfg?.social_links?.facebook },
+    { key: 'instagram', label: 'Instagram', url: liveCfg?.social_links?.instagram },
+    { key: 'telegram', label: 'Telegram', url: liveCfg?.social_links?.telegram },
+    { key: 'whatsapp', label: 'WhatsApp', url: normalizeWhatsappUrl(liveCfg?.social_links?.whatsapp) || '' },
+    { key: 'x', label: 'X', url: liveCfg?.social_links?.x },
+    { key: 'linkedin', label: 'LinkedIn', url: liveCfg?.social_links?.linkedin },
+  ].filter((s) => Boolean(s.url && s.url.trim()));
+
   const handleTrialSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setTrialError(null);
+    if (!acceptedLegal) {
+      setTrialError(t('landing.trial.mustAcceptLegal'));
+      return;
+    }
     setSubmitting(true);
     try {
       await apiRequest<SessionPayload>('/api/v1/auth/register-trial/', {
@@ -189,6 +245,21 @@ export const LandingPage: React.FC<LandingPageProps> = ({ onOpenLogin }) => {
       setSubmitting(false);
     }
   };
+
+  if (activeLegalPage) {
+    return (
+      <LandingLegalPages
+        page={activeLegalPage}
+        liveCfg={liveCfg}
+        onNavigate={navigateLegal}
+        onOpenLogin={onOpenLogin}
+        onStartTrial={() => {
+          navigateLegal(null);
+          openTrialWithPlan('PRO');
+        }}
+      />
+    );
+  }
 
   return (
     <div className="lp-root" dir={dir} lang={language} data-testid="public-landing-page">
@@ -281,20 +352,20 @@ export const LandingPage: React.FC<LandingPageProps> = ({ onOpenLogin }) => {
         <div className="lp-container lp-hero-grid">
           {/* Hero Copy Column */}
           <div className="lp-hero-copy">
-            <div className="lp-hero-pill">
+            <div className="lp-hero-pill" data-testid="landing-hero-eyebrow">
               <span className="lp-hero-pill-dot" />
-              <span>{t('landing.hero.eyebrow')}</span>
+              <span>{cms('eyebrow', 'landing.hero.eyebrow')}</span>
             </div>
 
-            <h1 className="lp-hero-h1">
-              {t('landing.hero.titleLine1')}{' '}
-              <span className="lp-text-gold">{t('landing.hero.titleGold')}</span>
+            <h1 className="lp-hero-h1" data-testid="landing-hero-title">
+              {cms('title_line1', 'landing.hero.titleLine1')}{' '}
+              <span className="lp-text-gold">{cms('title_gold', 'landing.hero.titleGold')}</span>
               <br />
-              {t('landing.hero.titleLine2')}{' '}
-              <span className="lp-text-teal">{t('landing.hero.titleTeal')}</span>
+              {cms('title_line2', 'landing.hero.titleLine2')}{' '}
+              <span className="lp-text-teal">{cms('title_teal', 'landing.hero.titleTeal')}</span>
             </h1>
 
-            <p className="lp-hero-desc">{t('landing.hero.subtitle')}</p>
+            <p className="lp-hero-desc" data-testid="landing-hero-subtitle">{cms('subtitle', 'landing.hero.subtitle')}</p>
 
             <div className="lp-hero-btns">
               <button
@@ -303,7 +374,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({ onOpenLogin }) => {
                 onClick={() => openTrialWithPlan('PRO')}
                 data-testid="landing-hero-trial-btn"
               >
-                {t('landing.hero.startTrial')}
+                {cms('cta_primary', 'landing.hero.startTrial')}
               </button>
               <button
                 type="button"
@@ -311,7 +382,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({ onOpenLogin }) => {
                 onClick={() => scrollToSection('pricing')}
                 data-testid="landing-hero-pricing-btn"
               >
-                {t('landing.hero.seePricing')}
+                {cms('cta_secondary', 'landing.hero.seePricing')}
               </button>
             </div>
 
@@ -461,7 +532,11 @@ export const LandingPage: React.FC<LandingPageProps> = ({ onOpenLogin }) => {
                 onClick={() => setBillingCycle('YEARLY')}
               >
                 {t('landing.pricing.yearly')}{' '}
-                <span className="lp-save-badge">{t('landing.pricing.savePill')}</span>
+                {computedYearlySavePct > 0 && (
+                  <span className="lp-save-badge">
+                    {t('landing.pricing.saveDynamic', { pct: computedYearlySavePct })}
+                  </span>
+                )}
               </button>
             </div>
           </div>
@@ -528,8 +603,8 @@ export const LandingPage: React.FC<LandingPageProps> = ({ onOpenLogin }) => {
           <div className="lp-faq-grid">
             {[1, 2, 3, 4].map((n) => (
               <div key={n} className="lp-faq-card">
-                <h3>{t(`landing.faq.q${n}`)}</h3>
-                <p>{t(`landing.faq.a${n}`)}</p>
+                <h3>{cms(`faq${n}_q`, `landing.faq.q${n}`)}</h3>
+                <p>{cms(`faq${n}_a`, `landing.faq.a${n}`)}</p>
               </div>
             ))}
           </div>
@@ -567,7 +642,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({ onOpenLogin }) => {
             </div>
           </div>
 
-          <div className="lp-footer-links">
+          <div className="lp-footer-links" style={{ flexWrap: 'wrap', gap: '10px 18px' }}>
             <a href="#features" onClick={(e) => { e.preventDefault(); scrollToSection('features'); }}>
               {t('landing.nav.features')}
             </a>
@@ -577,12 +652,92 @@ export const LandingPage: React.FC<LandingPageProps> = ({ onOpenLogin }) => {
             <a href="#faq" onClick={(e) => { e.preventDefault(); scrollToSection('faq'); }}>
               {t('landing.nav.faq')}
             </a>
+            <button type="button" className="lp-footer-login-link" onClick={() => navigateLegal('about')} data-testid="footer-link-about">
+              {t('landing.legal.nav_about')}
+            </button>
+            <button type="button" className="lp-footer-login-link" onClick={() => navigateLegal('contact')} data-testid="footer-link-contact">
+              {t('landing.legal.nav_contact')}
+            </button>
+            <button type="button" className="lp-footer-login-link" onClick={() => navigateLegal('privacy')} data-testid="footer-link-privacy">
+              {t('landing.legal.nav_privacy')}
+            </button>
+            <button type="button" className="lp-footer-login-link" onClick={() => navigateLegal('terms')} data-testid="footer-link-terms">
+              {t('landing.legal.nav_terms')}
+            </button>
+            <button type="button" className="lp-footer-login-link" onClick={() => navigateLegal('refund')} data-testid="footer-link-refund">
+              {t('landing.legal.nav_refund')}
+            </button>
             <button type="button" className="lp-footer-login-link" onClick={onOpenLogin}>
               {t('landing.nav.login')}
             </button>
           </div>
         </div>
+
+        {footerSocials.length > 0 && (
+          <div className="lp-container" style={{ marginTop: 18, paddingTop: 16, borderTop: '1px solid rgba(255,255,255,0.1)', display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 12 }}>
+            <div style={{ fontSize: 12.5, color: '#94a3b8' }}>
+              {liveCfg?.contact_email || 'sales@ledar.iq'} • <span dir="ltr">{liveCfg?.contact_phone || '+964 770 000 0000'}</span>
+            </div>
+            <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+              {footerSocials.map((s) => (
+                <a
+                  key={s.key}
+                  href={s.url}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  style={{
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    gap: 6,
+                    padding: '5px 11px',
+                    borderRadius: 999,
+                    background: 'rgba(255,255,255,0.08)',
+                    color: '#e2e8f0',
+                    fontSize: 12,
+                    fontWeight: 700,
+                    textDecoration: 'none',
+                  }}
+                >
+                  <Globe size={13} />
+                  <span>{s.label}</span>
+                </a>
+              ))}
+            </div>
+          </div>
+        )}
       </footer>
+
+      {/* Floating WhatsApp Support Button */}
+      {whatsappFloatUrl && (
+        <a
+          href={whatsappFloatUrl}
+          target="_blank"
+          rel="noopener noreferrer"
+          aria-label={t('landing.legal.whatsappDirect')}
+          title={t('landing.legal.whatsappDirect')}
+          data-testid="landing-floating-whatsapp"
+          style={{
+            position: 'fixed',
+            bottom: 22,
+            insetInlineEnd: 22,
+            zIndex: 900,
+            display: 'inline-flex',
+            alignItems: 'center',
+            gap: 8,
+            padding: '11px 16px',
+            borderRadius: 999,
+            background: '#10b981',
+            color: '#ffffff',
+            fontWeight: 800,
+            fontSize: 13.5,
+            textDecoration: 'none',
+            boxShadow: '0 10px 28px rgba(16, 185, 129, 0.38)',
+          }}
+        >
+          <MessageCircle size={19} />
+          <span>{t('landing.legal.whatsappFloatLabel')}</span>
+        </a>
+      )}
 
       {/* 14-DAY TRIAL SIGNUP MODAL (Centered via Portal, never clipped) */}
       {trialOpen &&
@@ -722,6 +877,51 @@ export const LandingPage: React.FC<LandingPageProps> = ({ onOpenLogin }) => {
                       />
                     </div>
                   </div>
+
+                  <label
+                    style={{
+                      display: 'flex',
+                      alignItems: 'flex-start',
+                      gap: 9,
+                      fontSize: 12.5,
+                      color: '#334155',
+                      lineHeight: 1.6,
+                      cursor: 'pointer',
+                    }}
+                  >
+                    <input
+                      type="checkbox"
+                      checked={acceptedLegal}
+                      onChange={(e) => setAcceptedLegal(e.target.checked)}
+                      required
+                      style={{ marginTop: 3 }}
+                      data-testid="trial-legal-checkbox"
+                    />
+                    <span>
+                      {t('landing.trial.agreePrefix')}{' '}
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setTrialOpen(false);
+                          navigateLegal('privacy');
+                        }}
+                        style={{ background: 'none', border: 'none', padding: 0, color: '#0f9d8a', fontWeight: 800, textDecoration: 'underline', cursor: 'pointer', font: 'inherit' }}
+                      >
+                        {t('landing.legal.nav_privacy')}
+                      </button>{' '}
+                      {t('landing.trial.agreeAnd')}{' '}
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setTrialOpen(false);
+                          navigateLegal('terms');
+                        }}
+                        style={{ background: 'none', border: 'none', padding: 0, color: '#0f9d8a', fontWeight: 800, textDecoration: 'underline', cursor: 'pointer', font: 'inherit' }}
+                      >
+                        {t('landing.legal.nav_terms')}
+                      </button>
+                    </span>
+                  </label>
 
                   <div className="trial-modal-guarantee">
                     <ShieldCheck size={15} color="#0f9d8a" />

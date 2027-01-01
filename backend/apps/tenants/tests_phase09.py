@@ -396,3 +396,88 @@ class Phase09SettingsSubscriptionBackupTests(TestCase):
         self.assertEqual(r_susp.json()["detail"]["company"]["status"], "SUSPENDED")
         self.assertTrue(r_susp.json()["detail"]["company"]["is_read_only"])
 
+    def test_public_contact_social_cms_and_soft_delete_restore(self):
+        pub_client = APIClient()
+        plat_client = APIClient()
+        r_login = plat_client.post(
+            "/api/v1/auth/login/",
+            {"email": "platform.test@ledar.iq", "password": "Password123456!"},
+            format="json",
+        )
+        self.assertEqual(r_login.status_code, 200)
+
+        # 1) Public contact message arrives in Platform Console & resolves with audit log
+        r_contact = pub_client.post(
+            "/api/v1/tenants/public/contact/",
+            {
+                "name": "سالم العراقي",
+                "company_name": "شركة دجلة للتجارة",
+                "phone": "07709998877",
+                "email": "salim@dijla.iq",
+                "subject": "استفسار عن باقة الشركات",
+                "message": "نرغب بمعرفة تفاصيل الفروع المتعددة.",
+            },
+            format="json",
+        )
+        self.assertEqual(r_contact.status_code, 201)
+        msg_id = r_contact.json()["id"]
+
+        r_msgs = plat_client.get("/api/v1/platform/contacts/")
+        self.assertEqual(r_msgs.status_code, 200)
+        self.assertEqual(r_msgs.json()["pending_count"], 1)
+
+        r_res = plat_client.post(
+            f"/api/v1/platform/contacts/{msg_id}/handle/",
+            {"action": "RESOLVE", "admin_note": "تم التواصل عبر الهاتف"},
+            format="json",
+        )
+        self.assertEqual(r_res.status_code, 200)
+        self.assertEqual(r_res.json()["status"], "RESOLVED")
+        self.assertTrue(
+            SubscriptionAuditEntry.objects.filter(action=SubscriptionAuditEntry.Action.CONTACT_HANDLED).exists()
+        )
+
+        # 2) Social links & Landing CMS live sync
+        r_set = plat_client.patch(
+            "/api/v1/platform/settings/",
+            {
+                "social_links": {
+                    "facebook": "https://facebook.com/ledar.erp",
+                    "instagram": "https://instagram.com/ledar.erp",
+                    "whatsapp": "+9647701112233",
+                },
+                "landing_content": {
+                    "ar": {"eyebrow": "عنوان اختبار حي مباشر"},
+                },
+            },
+            format="json",
+        )
+        self.assertEqual(r_set.status_code, 200)
+        r_pub = pub_client.get("/api/v1/tenants/public/landing-config/")
+        self.assertEqual(r_pub.status_code, 200)
+        self.assertEqual(r_pub.json()["social_links"]["facebook"], "https://facebook.com/ledar.erp")
+        self.assertEqual(r_pub.json()["landing_content"]["ar"]["eyebrow"], "عنوان اختبار حي مباشر")
+
+        # 3) Soft-deleted company excluded from totals & reports, visible in DELETED filter, and restorable
+        self.company.is_active = False
+        self.company.name = f"[محذوفة] {self.company.name}"
+        self.company.save(update_fields=["is_active", "name", "updated_at"])
+
+        r_active = plat_client.get("/api/v1/platform/companies/")
+        self.assertEqual(r_active.json()["summary"]["total_companies"], 0)
+        self.assertEqual(r_active.json()["summary"]["deleted_count"], 1)
+
+        r_del = plat_client.get("/api/v1/platform/companies/?status=DELETED")
+        self.assertEqual(len(r_del.json()["companies"]), 1)
+        self.assertTrue(r_del.json()["companies"][0]["is_deleted"])
+
+        r_restore = plat_client.post(f"/api/v1/platform/companies/{self.company.id}/restore/")
+        self.assertEqual(r_restore.status_code, 200)
+        self.company.refresh_from_db()
+        self.assertTrue(self.company.is_active)
+        self.assertFalse(self.company.name.startswith("[محذوفة]"))
+        self.assertTrue(
+            SubscriptionAuditEntry.objects.filter(action=SubscriptionAuditEntry.Action.CUSTOMER_RESTORED).exists()
+        )
+
+

@@ -17,6 +17,7 @@ from apps.tenants.models import (
     CompanyMembership,
     CompanySubscription,
     Currency,
+    PlatformContactMessage,
     PlatformPlan,
     PlatformSettings,
     SubscriptionAuditEntry,
@@ -143,6 +144,8 @@ class PlatformSubscriptionService:
             "name": company.name,
             "code": company.code,
             "phone": company.phone,
+            "is_active": company.is_active,
+            "is_deleted": not company.is_active,
             "owner_name": owner_membership.user.full_name if owner_membership else "",
             "owner_email": owner_membership.user.email if owner_membership else "",
             "plan_code": sub.plan_code,
@@ -200,35 +203,61 @@ class PlatformSubscriptionService:
         plan_filter: str = "",
         expiry_filter: str = "",
     ) -> dict:
-        qs = Company.objects.all().order_by("-created_at")
+        sf = (status_filter or "").strip().upper()
         q = (search or "").strip()
-        if q:
-            qs = qs.filter(Q(name__icontains=q) | Q(code__icontains=q) | Q(phone__icontains=q))
+
+        active_qs = Company.objects.filter(is_active=True).order_by("-created_at")
+        deleted_qs = Company.objects.filter(is_active=False).order_by("-updated_at")
+        deleted_count = deleted_qs.count()
 
         last_login_map = PlatformSubscriptionService._last_login_by_company()
         pending_req_map = PlatformSubscriptionService._pending_requests_by_company()
 
-        all_rows = [
+        # Summary ALWAYS excludes soft-deleted companies
+        active_rows = [
             PlatformSubscriptionService._build_company_row(c, last_login_map, pending_req_map)
-            for c in qs
+            for c in active_qs
         ]
 
         summary = {
-            "total_companies": len(all_rows),
-            "active_count": sum(1 for r in all_rows if r["status"] == CompanySubscription.Status.ACTIVE),
-            "trial_count": sum(1 for r in all_rows if r["status"] == CompanySubscription.Status.TRIAL),
-            "grace_count": sum(1 for r in all_rows if r["status"] == CompanySubscription.Status.GRACE),
-            "expired_count": sum(1 for r in all_rows if r["status"] == CompanySubscription.Status.EXPIRED),
-            "suspended_count": sum(1 for r in all_rows if r["status"] == CompanySubscription.Status.SUSPENDED),
+            "total_companies": len(active_rows),
+            "active_count": sum(1 for r in active_rows if r["status"] == CompanySubscription.Status.ACTIVE),
+            "trial_count": sum(1 for r in active_rows if r["status"] == CompanySubscription.Status.TRIAL),
+            "grace_count": sum(1 for r in active_rows if r["status"] == CompanySubscription.Status.GRACE),
+            "expired_count": sum(1 for r in active_rows if r["status"] == CompanySubscription.Status.EXPIRED),
+            "suspended_count": sum(1 for r in active_rows if r["status"] == CompanySubscription.Status.SUSPENDED),
+            "deleted_count": deleted_count,
             "pending_requests_count": SubscriptionRequest.objects.filter(
                 status=SubscriptionRequest.RequestStatus.PENDING
             ).count(),
+            "pending_contacts_count": PlatformContactMessage.objects.filter(
+                status=PlatformContactMessage.Status.PENDING
+            ).count(),
         }
 
-        filtered = all_rows
-        sf = (status_filter or "").strip().upper()
-        if sf and sf != "ALL":
-            filtered = [r for r in filtered if r["status"] == sf]
+        if sf == "DELETED":
+            base_qs = deleted_qs
+            if q:
+                base_qs = base_qs.filter(Q(name__icontains=q) | Q(code__icontains=q) | Q(phone__icontains=q))
+            filtered = [
+                PlatformSubscriptionService._build_company_row(c, last_login_map, pending_req_map)
+                for c in base_qs
+            ]
+        else:
+            filtered = active_rows
+            if q:
+                ql = q.lower()
+                filtered = [
+                    r
+                    for r in filtered
+                    if ql in (r["name"] or "").lower()
+                    or ql in (r["code"] or "").lower()
+                    or ql in (r["phone"] or "").lower()
+                    or ql in (r["owner_name"] or "").lower()
+                    or ql in (r["owner_email"] or "").lower()
+                ]
+            if sf and sf != "ALL":
+                filtered = [r for r in filtered if r["status"] == sf]
 
         pf = (plan_filter or "").strip().upper()
         if pf and pf != "ALL":
@@ -895,6 +924,156 @@ class PlatformSubscriptionService:
         return {"deleted": True, "company_code": ccode}
 
     @staticmethod
+    @transaction.atomic
+    def restore_customer(*, company_id, actor, http_request=None) -> dict:
+        company = Company.objects.filter(id=company_id, is_active=False).first()
+        if company is None:
+            raise NotFoundServiceError(code="COMPANY_NOT_FOUND", message="الشركة المحذوفة غير موجودة.")
+
+        clean_name = company.name
+        while clean_name.startswith("[محذوفة] "):
+            clean_name = clean_name[len("[محذوفة] ") :].strip()
+        company.name = clean_name or company.code
+        company.is_active = True
+        company.save(update_fields=["name", "is_active", "updated_at"])
+
+        sub = CompanySubscription.objects.filter(company=company).first()
+        if sub:
+            today = timezone.localdate()
+            sub.suspended_at = None
+            sub.suspended_reason = ""
+            if sub.expires_at >= today:
+                sub.status = CompanySubscription.Status.TRIAL if sub.is_trial else CompanySubscription.Status.ACTIVE
+            elif today <= sub.expires_at + timedelta(days=sub.grace_days):
+                sub.status = CompanySubscription.Status.GRACE
+            else:
+                sub.status = CompanySubscription.Status.EXPIRED
+            sub.save(update_fields=["status", "suspended_at", "suspended_reason", "updated_at"])
+
+        SubscriptionAuditEntry.objects.create(
+            company=company,
+            company_name_snapshot=company.name,
+            subscription=sub,
+            action=SubscriptionAuditEntry.Action.CUSTOMER_RESTORED,
+            actor=actor,
+            new_plan=sub.plan_code if sub else "",
+            new_status=sub.status if sub else "",
+            ip_address=_extract_ip(http_request),
+            note=f"استرجاع شركة العميل ({company.name} — {company.code})",
+        )
+        return PlatformSubscriptionService.get_company_detail(company_id=company.id)
+
+    @staticmethod
+    def _serialize_contact(msg: PlatformContactMessage) -> dict:
+        return {
+            "id": str(msg.id),
+            "name": msg.name,
+            "company_name": msg.company_name,
+            "email": msg.email,
+            "phone": msg.phone,
+            "subject": msg.subject,
+            "message": msg.message,
+            "status": msg.status,
+            "handled_by_email": msg.handled_by.email if msg.handled_by else None,
+            "handled_at": msg.handled_at.isoformat() if msg.handled_at else None,
+            "admin_note": msg.admin_note,
+            "ip_address": msg.ip_address,
+            "created_at": msg.created_at.isoformat(),
+        }
+
+    @staticmethod
+    @transaction.atomic
+    def create_public_contact_message(
+        *,
+        name: str,
+        company_name: str = "",
+        email: str = "",
+        phone: str = "",
+        subject: str = "",
+        message: str = "",
+        http_request=None,
+    ) -> dict:
+        clean_name = (name or "").strip()
+        clean_msg = (message or "").strip()
+        clean_email = (email or "").strip().lower()
+        clean_phone = (phone or "").strip()
+        if len(clean_name) < 2:
+            raise ValidationServiceError(code="INVALID_NAME", message="يرجى إدخال الاسم الكامل.")
+        if not clean_email and not clean_phone:
+            raise ValidationServiceError(code="CONTACT_REQUIRED", message="يرجى إدخال رقم الهاتف أو البريد الإلكتروني للتواصل معك.")
+        if len(clean_msg) < 5:
+            raise ValidationServiceError(code="INVALID_MESSAGE", message="يرجى كتابة رسالتك أو استفسارك.")
+
+        obj = PlatformContactMessage.objects.create(
+            name=clean_name[:150],
+            company_name=(company_name or "").strip()[:200],
+            email=clean_email[:254],
+            phone=clean_phone[:60],
+            subject=(subject or "").strip()[:200],
+            message=clean_msg[:3000],
+            ip_address=_extract_ip(http_request),
+        )
+        return PlatformSubscriptionService._serialize_contact(obj)
+
+    @staticmethod
+    def list_contact_messages(*, status_filter: str = "") -> dict:
+        qs = PlatformContactMessage.objects.select_related("handled_by").order_by("-created_at")
+        sf = (status_filter or "").strip().upper()
+        if sf and sf != "ALL":
+            qs = qs.filter(status=sf)
+        pending_count = PlatformContactMessage.objects.filter(
+            status=PlatformContactMessage.Status.PENDING
+        ).count()
+        return {
+            "pending_count": pending_count,
+            "messages": [PlatformSubscriptionService._serialize_contact(m) for m in qs[:150]],
+        }
+
+    @staticmethod
+    @transaction.atomic
+    def handle_contact_message(
+        *,
+        message_id,
+        action: str,
+        admin_note: str = "",
+        actor,
+        http_request=None,
+    ) -> dict:
+        msg = PlatformContactMessage.objects.filter(id=message_id).first()
+        if msg is None:
+            raise NotFoundServiceError(code="CONTACT_NOT_FOUND", message="رسالة التواصل غير موجودة.")
+        act = (action or "").strip().upper()
+        if act == "RESOLVE":
+            msg.status = PlatformContactMessage.Status.RESOLVED
+        elif act == "REJECT":
+            msg.status = PlatformContactMessage.Status.REJECTED
+        else:
+            raise ValidationServiceError(code="INVALID_ACTION", message="الإجراء غير صالح.")
+        msg.handled_by = actor
+        msg.handled_at = timezone.now()
+        msg.admin_note = (admin_note or "").strip()
+        msg.save(update_fields=["status", "handled_by", "handled_at", "admin_note", "updated_at"])
+
+        SubscriptionAuditEntry.objects.create(
+            company=None,
+            company_name_snapshot=msg.company_name or msg.name,
+            action=SubscriptionAuditEntry.Action.CONTACT_HANDLED,
+            actor=actor,
+            ip_address=_extract_ip(http_request),
+            note=f"{'معالجة' if act == 'RESOLVE' else 'رفض/أرشفة'} رسالة تواصل من {msg.name} ({msg.phone or msg.email})"
+            + (f" — {msg.admin_note}" if msg.admin_note else ""),
+        )
+        return PlatformSubscriptionService._serialize_contact(msg)
+
+    @staticmethod
+    @transaction.atomic
+    def delete_contact_message(*, message_id) -> None:
+        msg = PlatformContactMessage.objects.filter(id=message_id).first()
+        if msg is None:
+            raise NotFoundServiceError(code="CONTACT_NOT_FOUND", message="رسالة التواصل غير موجودة.")
+        msg.delete()
+
+    @staticmethod
     def list_audit_entries(*, search: str = "", action_filter: str = "", limit: int = 150) -> list[dict]:
         qs = SubscriptionAuditEntry.objects.select_related("company", "actor").order_by("-created_at")
         af = (action_filter or "").strip().upper()
@@ -1228,10 +1407,11 @@ class PlatformSubscriptionService:
             "expiry_alert_days": obj.expiry_alert_days or [7, 3, 1],
             "enabled_languages": obj.enabled_languages or ["ar", "en", "ckb"],
             "landing_content": obj.landing_content or {},
+            "social_links": obj.social_links or {},
             "system_health": {
                 "app_version": getattr(settings, "APP_VERSION", ""),
                 "build_date": getattr(settings, "BUILD_DATE", ""),
-                "total_companies": Company.objects.count(),
+                "total_companies": Company.objects.filter(is_active=True).count(),
                 "total_users": User.objects.count(),
                 "total_backups": CompanyBackup.objects.count(),
                 "status": "HEALTHY",
@@ -1272,6 +1452,12 @@ class PlatformSubscriptionService:
                 obj.enabled_languages = valid_langs
         if "landing_content" in payload and isinstance(payload["landing_content"], dict):
             obj.landing_content = payload["landing_content"]
+        if "social_links" in payload and isinstance(payload["social_links"], dict):
+            allowed_social = ("facebook", "instagram", "telegram", "whatsapp", "x", "linkedin")
+            obj.social_links = {
+                k: str(payload["social_links"].get(k) or "").strip()[:300]
+                for k in allowed_social
+            }
 
         obj.save()
         SubscriptionAuditEntry.objects.create(
@@ -1304,6 +1490,7 @@ class PlatformSubscriptionService:
             "grace_days": obj.grace_days,
             "enabled_languages": obj.enabled_languages or ["ar", "en", "ckb"],
             "landing_content": obj.landing_content or {},
+            "social_links": obj.social_links or {},
             "plans": get_live_plans_catalog(),
         }
 

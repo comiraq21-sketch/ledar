@@ -493,25 +493,58 @@ function mergeNonEmpty(defaults: Record<string, string>, saved?: Record<string, 
 
 const DEFAULT_LANDING_CMS: Record<'ar' | 'en' | 'ckb', Record<string, string>> = {
   ar: {
-    eyebrow: 'نظام المحاسبة وإدارة الأعمال المتكامل — LEDAR | ليدار',
-    hero_title: 'أدِر شركتك، فواتيرك، مخزونك، ومحاسبتك بدقة متكاملة من مكان واحد',
-    hero_subtitle: 'نظام سحابي عربي احترافي مصمم للشركات والمتاجر: محاسبة مزدوجة القيد، مبيعات وكاشير POS، مشتريات ومخزون بالكارتون، صناديق وبنوك، تقارير فورية، وذكاء اصطناعي مدمج.',
-    contact_title: 'هل لديك استفسار أو تحتاج عرضاً مخصصاً لشركتك؟',
-    contact_subtitle: 'فريق LEDAR جاهز لمساعدتك في اختيار الباقة المناسبة وتهيئة شركتك بسرعة وأمان.',
+    eyebrow: 'نظام محاسبة عراقي متكامل بالاشتراك',
+    title_line1: 'حسابات شركتك',
+    title_gold: 'مضبوطة',
+    title_line2: 'من أول فاتورة',
+    title_teal: 'لآخر تقرير',
+    subtitle: 'ليدار يجمع المبيعات والمشتريات والمخزون والقيود والتقارير بمكان واحد، بالدينار والدولار، وبواجهة عربية سهلة تشتغل على الحاسبة والهاتف.',
+    cta_primary: 'ابدأ تجربة 14 يوماً مجاناً',
+    cta_secondary: 'شوف الباقات والأسعار',
+    faq1_q: 'شلون أدفع قيمة الاشتراك؟',
+    faq1_a: 'تطلب الترقية أو التجديد من داخل حسابك، تدفع بالطريقة المتفق عليها، ويُفعّل اشتراكك من إدارة ليدار وتظهر باقتك وتاريخ انتهائها بحسابك.',
+    faq2_q: 'شنو يصير من ينتهي اشتراكي؟',
+    faq2_a: 'ما ينقفل النظام بوجهك: تكدر تشوف بياناتك وتطبع وتصدّر وتأخذ نسخة احتياطية، بس إضافة عمليات جديدة تتوقف لحد ما تجدد.',
+    faq3_q: 'بياناتي بأمان؟',
+    faq3_a: 'بيانات كل شركة معزولة تماماً عن باقي الشركات، مع نسخ احتياطي دوري وصلاحيات تحدد منو يشوف شنو.',
+    faq4_q: 'أكدر أشتغل من الهاتف؟',
+    faq4_a: 'إي، ليدار يشتغل على الحاسبة والهاتف بتصميم خاص لكل واحد، وتكدر تثبته كتطبيق على سطح المكتب.',
   },
   en: {
-    eyebrow: 'All-in-One Accounting & Business ERP — LEDAR',
-    hero_title: 'Manage your company, invoices, inventory, and accounting with total precision',
-    hero_subtitle: 'A modern cloud ERP built for businesses and retail: double-entry accounting, sales & fast POS, purchases & carton inventory, cashboxes & banks, instant reports, and built-in AI.',
-    contact_title: 'Have questions or need a tailored offer for your business?',
-    contact_subtitle: 'The LEDAR team is ready to help you choose the right plan and onboard your company smoothly.',
+    eyebrow: 'Integrated Cloud Accounting ERP by Subscription',
+    title_line1: 'Your company accounts',
+    title_gold: 'accurate',
+    title_line2: 'from first invoice',
+    title_teal: 'to final report',
+    subtitle: 'LEDAR brings sales, purchases, inventory, journal entries, and reports into one workspace, in IQD & USD, on desktop and mobile.',
+    cta_primary: 'Start 14-Day Free Trial',
+    cta_secondary: 'View Plans & Pricing',
+    faq1_q: 'How do I pay for my subscription?',
+    faq1_a: 'Submit an upgrade or renewal request inside your account, pay via the agreed manual method, and our team activates your plan immediately.',
+    faq2_q: 'What happens when my subscription expires?',
+    faq2_a: 'Your data is never locked: you can still view records, print, export reports, and download backups—only creating new transactions pauses until renewal.',
+    faq3_q: 'Is my company data secure?',
+    faq3_a: 'Every company is strictly isolated from others, protected by automated backups and granular role-based permissions.',
+    faq4_q: 'Can I work from my phone?',
+    faq4_a: 'Yes, LEDAR is tailored for both desktop and mobile screens, and can be installed as a standalone desktop app.',
   },
   ckb: {
-    eyebrow: 'سیستەمی ژمێریاری و بەڕێوەبردنی کارەکان — LEDAR | لیدار',
-    hero_title: 'کۆمپانیا، پسوولە، کۆگا و ژمێریارییەکەت بە وردی تەواو لە یەک شوێنەوە بەڕێوە ببە',
-    hero_subtitle: 'سیستەمێکی هەوری پێشکەوتوو بۆ کۆمپانیا و فرۆشگاکان: ژمێریاری تەواو، فرۆشتن و کاشێری POS، کڕین و کۆگا بە کارتۆن، سندووق و بانک، ڕاپۆرتی خێرا و زیرەکی دەستکرد.',
-    contact_title: 'پرسیارت هەیە یان پێویستت بە ئۆفەرێکی تایبەتە بۆ کۆمپانیاکەت؟',
-    contact_subtitle: 'تیمی LEDAR ئامادەیە یارمەتیت بدات لە هەڵبژاردنی پاکێجی گونجاو و ئامادەکردنی کۆمپانیاکەت.',
+    eyebrow: 'سیستەمی ژمێریاری عێراقی تەواو بە بەشداریکردن',
+    title_line1: 'ژمێریاری کۆمپانیاکەت',
+    title_gold: 'ڕێکوپێکە',
+    title_line2: 'لە یەکەم پسوولەوە',
+    title_teal: 'تا دوایین ڕاپۆرت',
+    subtitle: 'لیدار فرۆشتن، کڕین، کۆگا، تۆمارەکان و ڕاپۆرتەکان لە یەک شوێندا کۆدەکاتەوە، بە دینار و دۆلار، لەسەر کۆمپیوتەر و مۆبایل.',
+    cta_primary: 'تاقیکردنەوەی ١٤ ڕۆژ بەخۆڕایی دەستپێبکە',
+    cta_secondary: 'پاکێج و نرخەکان ببینە',
+    faq1_q: 'چۆن نرخی بەشداریکردن بدەم؟',
+    faq1_a: 'لەناو هەژمارەکەتەوە داوای بەرزکردنەوە یان نوێکردنەوە دەکەیت، بە شێوازی ڕێککەوتوو پارە دەدەیت و بەشداریکردنەکەت ڕاستەوخۆ چالاک دەکرێت.',
+    faq2_q: 'چی ڕوودەدات کاتێک بەشداریکردنم تەواو دەبێت؟',
+    faq2_a: 'سیستەمەکە داناخرێت: دەتوانیت داتاکانت ببینیت و چاپ بکەیت و کۆپی یەدەگ وەربگریت، تەنها زیادکردنی کرداری نوێ دەوەستێت تا نوێی دەکەیتەوە.',
+    faq3_q: 'ئایا داتاکانم پارێزراون؟',
+    faq3_a: 'داتای هەر کۆمپانیایەک بە تەواوی جیاکراوەتەوە لەگەڵ کۆپی یەدەگی بەردەوام و دەسەڵاتی ورد بۆ هەر بەکارهێنەرێک.',
+    faq4_q: 'دەتوانم لەسەر مۆبایل کار بکەم؟',
+    faq4_a: 'بەڵێ، لیدار بە دیزاینی تایبەت لەسەر کۆمپیوتەر و مۆبایل کار دەکات و دەتوانیت وەک ئەپ دایبمەزرێنیت.',
   },
 };
 
@@ -532,6 +565,12 @@ export const PlatformSettingsSection: React.FC = () => {
   const [payMastercard, setPayMastercard] = useState('');
   const [payBank, setPayBank] = useState('');
   const [payCash, setPayCash] = useState('');
+  const [socFacebook, setSocFacebook] = useState('');
+  const [socInstagram, setSocInstagram] = useState('');
+  const [socTelegram, setSocTelegram] = useState('');
+  const [socWhatsapp, setSocWhatsapp] = useState('');
+  const [socX, setSocX] = useState('');
+  const [socLinkedin, setSocLinkedin] = useState('');
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const [systemHealth, setSystemHealth] = useState<any>(null);
 
@@ -572,6 +611,13 @@ export const PlatformSettingsSection: React.FC = () => {
     setPayMastercard(pm.mastercard || '');
     setPayBank(pm.bank_transfer || '');
     setPayCash(pm.cash || '');
+    const sl = res.social_links || {};
+    setSocFacebook(sl.facebook || '');
+    setSocInstagram(sl.instagram || '');
+    setSocTelegram(sl.telegram || '');
+    setSocWhatsapp(sl.whatsapp || '');
+    setSocX(sl.x || '');
+    setSocLinkedin(sl.linkedin || '');
     const rawLc = res.landing_content || {};
     setLandingContent({
       ar: mergeNonEmpty(DEFAULT_LANDING_CMS.ar, rawLc.ar),
@@ -624,6 +670,14 @@ export const PlatformSettingsSection: React.FC = () => {
             mastercard: payMastercard.trim(),
             bank_transfer: payBank.trim(),
             cash: payCash.trim(),
+          },
+          social_links: {
+            facebook: socFacebook.trim(),
+            instagram: socInstagram.trim(),
+            telegram: socTelegram.trim(),
+            whatsapp: socWhatsapp.trim(),
+            x: socX.trim(),
+            linkedin: socLinkedin.trim(),
           },
           landing_content: landingContent,
         },
@@ -782,6 +836,34 @@ export const PlatformSettingsSection: React.FC = () => {
             </div>
           </div>
 
+          <h4 style={{ margin: '4px 0 0', fontSize: 14, fontWeight: 800, color: '#0b2142' }}>روابط التواصل الاجتماعي (تظهر في تذييل صفحة الهبوط وصفحة اتصل بنا)</h4>
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: 12 }}>
+            <div className="field" style={{ marginBottom: 0 }}>
+              <label className="field-label">Facebook</label>
+              <input className="input" dir="ltr" value={socFacebook} onChange={(e) => setSocFacebook(e.target.value)} placeholder="https://facebook.com/ledar" />
+            </div>
+            <div className="field" style={{ marginBottom: 0 }}>
+              <label className="field-label">Instagram</label>
+              <input className="input" dir="ltr" value={socInstagram} onChange={(e) => setSocInstagram(e.target.value)} placeholder="https://instagram.com/ledar" />
+            </div>
+            <div className="field" style={{ marginBottom: 0 }}>
+              <label className="field-label">Telegram</label>
+              <input className="input" dir="ltr" value={socTelegram} onChange={(e) => setSocTelegram(e.target.value)} placeholder="https://t.me/ledar" />
+            </div>
+            <div className="field" style={{ marginBottom: 0 }}>
+              <label className="field-label">WhatsApp (رابط أو رقم)</label>
+              <input className="input" dir="ltr" value={socWhatsapp} onChange={(e) => setSocWhatsapp(e.target.value)} placeholder="+9647700000000" />
+            </div>
+            <div className="field" style={{ marginBottom: 0 }}>
+              <label className="field-label">X (Twitter)</label>
+              <input className="input" dir="ltr" value={socX} onChange={(e) => setSocX(e.target.value)} placeholder="https://x.com/ledar" />
+            </div>
+            <div className="field" style={{ marginBottom: 0 }}>
+              <label className="field-label">LinkedIn</label>
+              <input className="input" dir="ltr" value={socLinkedin} onChange={(e) => setSocLinkedin(e.target.value)} placeholder="https://linkedin.com/company/ledar" />
+            </div>
+          </div>
+
           <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 10 }}>
             <button type="button" className="btn-ref-outline" onClick={() => void loadSettings()}>
               <RotateCcw size={14} /> {t('platform.settings.resetChanges')}
@@ -811,25 +893,57 @@ export const PlatformSettingsSection: React.FC = () => {
 
           <div className="field" style={{ marginBottom: 0 }}>
             <label className="field-label">الشريط التمهيدي ({cmsLang.toUpperCase()})</label>
-            <input className="input" dir={cmsLang === 'en' ? 'ltr' : 'rtl'} value={currentCms.eyebrow || ''} onChange={(e) => patchCms({ eyebrow: e.target.value })} />
+            <input className="input" dir={cmsLang === 'en' ? 'ltr' : 'rtl'} value={currentCms.eyebrow || ''} onChange={(e) => patchCms({ eyebrow: e.target.value })} data-testid="cms-eyebrow-input" />
           </div>
-          <div className="field" style={{ marginBottom: 0 }}>
-            <label className="field-label">العنوان الرئيسي ({cmsLang.toUpperCase()})</label>
-            <input className="input" dir={cmsLang === 'en' ? 'ltr' : 'rtl'} value={currentCms.hero_title || ''} onChange={(e) => patchCms({ hero_title: e.target.value })} />
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(210px, 1fr))', gap: 10 }}>
+            <div className="field" style={{ marginBottom: 0 }}>
+              <label className="field-label">العنوان الرئيسي — السطر الأول ({cmsLang.toUpperCase()})</label>
+              <input className="input" dir={cmsLang === 'en' ? 'ltr' : 'rtl'} value={currentCms.title_line1 || ''} onChange={(e) => patchCms({ title_line1: e.target.value })} data-testid="cms-title-line1-input" />
+            </div>
+            <div className="field" style={{ marginBottom: 0 }}>
+              <label className="field-label">الكلمة الذهبية ({cmsLang.toUpperCase()})</label>
+              <input className="input" dir={cmsLang === 'en' ? 'ltr' : 'rtl'} value={currentCms.title_gold || ''} onChange={(e) => patchCms({ title_gold: e.target.value })} />
+            </div>
+            <div className="field" style={{ marginBottom: 0 }}>
+              <label className="field-label">العنوان الرئيسي — السطر الثاني ({cmsLang.toUpperCase()})</label>
+              <input className="input" dir={cmsLang === 'en' ? 'ltr' : 'rtl'} value={currentCms.title_line2 || ''} onChange={(e) => patchCms({ title_line2: e.target.value })} />
+            </div>
+            <div className="field" style={{ marginBottom: 0 }}>
+              <label className="field-label">الكلمة التركوازية ({cmsLang.toUpperCase()})</label>
+              <input className="input" dir={cmsLang === 'en' ? 'ltr' : 'rtl'} value={currentCms.title_teal || ''} onChange={(e) => patchCms({ title_teal: e.target.value })} />
+            </div>
           </div>
           <div className="field" style={{ marginBottom: 0 }}>
             <label className="field-label">الوصف التعريفي ({cmsLang.toUpperCase()})</label>
-            <textarea className="input" dir={cmsLang === 'en' ? 'ltr' : 'rtl'} rows={3} value={currentCms.hero_subtitle || ''} onChange={(e) => patchCms({ hero_subtitle: e.target.value })} />
+            <textarea className="input" dir={cmsLang === 'en' ? 'ltr' : 'rtl'} rows={3} value={currentCms.subtitle || ''} onChange={(e) => patchCms({ subtitle: e.target.value })} data-testid="cms-subtitle-input" />
           </div>
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(240px, 1fr))', gap: 12 }}>
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: 10 }}>
             <div className="field" style={{ marginBottom: 0 }}>
-              <label className="field-label">عنوان قسم التواصل ({cmsLang.toUpperCase()})</label>
-              <input className="input" dir={cmsLang === 'en' ? 'ltr' : 'rtl'} value={currentCms.contact_title || ''} onChange={(e) => patchCms({ contact_title: e.target.value })} />
+              <label className="field-label">زر البدء الرئيسي CTA ({cmsLang.toUpperCase()})</label>
+              <input className="input" dir={cmsLang === 'en' ? 'ltr' : 'rtl'} value={currentCms.cta_primary || ''} onChange={(e) => patchCms({ cta_primary: e.target.value })} />
             </div>
             <div className="field" style={{ marginBottom: 0 }}>
-              <label className="field-label">وصف قسم التواصل ({cmsLang.toUpperCase()})</label>
-              <input className="input" dir={cmsLang === 'en' ? 'ltr' : 'rtl'} value={currentCms.contact_subtitle || ''} onChange={(e) => patchCms({ contact_subtitle: e.target.value })} />
+              <label className="field-label">زر الباقات الثانوي CTA ({cmsLang.toUpperCase()})</label>
+              <input className="input" dir={cmsLang === 'en' ? 'ltr' : 'rtl'} value={currentCms.cta_secondary || ''} onChange={(e) => patchCms({ cta_secondary: e.target.value })} />
             </div>
+          </div>
+
+          <h4 style={{ margin: '6px 0 0', fontSize: 14, fontWeight: 800, color: '#0b2142' }}>
+            الأسئلة الشائعة ({cmsLang.toUpperCase()})
+          </h4>
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(280px, 1fr))', gap: 12 }}>
+            {[1, 2, 3, 4].map((n) => (
+              <div key={`cms-faq-${n}`} style={{ padding: 12, borderRadius: 10, background: '#f8fafc', border: '1px solid #e2e8f0', display: 'flex', flexDirection: 'column', gap: 8 }}>
+                <div className="field" style={{ marginBottom: 0 }}>
+                  <label className="field-label">سؤال {n}</label>
+                  <input className="input" dir={cmsLang === 'en' ? 'ltr' : 'rtl'} value={currentCms[`faq${n}_q`] || ''} onChange={(e) => patchCms({ [`faq${n}_q`]: e.target.value })} />
+                </div>
+                <div className="field" style={{ marginBottom: 0 }}>
+                  <label className="field-label">إجابة {n}</label>
+                  <textarea className="input" dir={cmsLang === 'en' ? 'ltr' : 'rtl'} rows={2} value={currentCms[`faq${n}_a`] || ''} onChange={(e) => patchCms({ [`faq${n}_a`]: e.target.value })} />
+                </div>
+              </div>
+            ))}
           </div>
 
           <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 10 }}>

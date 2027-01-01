@@ -23,6 +23,23 @@ class PublicLandingConfigView(APIView):
         return Response(PlatformSubscriptionService.get_public_landing_config())
 
 
+class PublicContactSubmitView(APIView):
+    permission_classes = [AllowAny]
+
+    def post(self, request):
+        body = request.data or {}
+        res = PlatformSubscriptionService.create_public_contact_message(
+            name=body.get("name", ""),
+            company_name=body.get("company_name", ""),
+            email=body.get("email", ""),
+            phone=body.get("phone", ""),
+            subject=body.get("subject", ""),
+            message=body.get("message", ""),
+            http_request=request,
+        )
+        return Response(res, status=status.HTTP_201_CREATED)
+
+
 class PlatformDashboardView(APIView):
     permission_classes = [IsPlatformOwner]
 
@@ -147,6 +164,52 @@ class PlatformCompanySuspendView(APIView):
             http_request=request,
         )
         return Response(res, status=status.HTTP_200_OK)
+
+
+class PlatformCompanyRestoreView(APIView):
+    permission_classes = [IsPlatformOwner]
+
+    def post(self, request, company_id):
+        res = PlatformSubscriptionService.restore_customer(
+            company_id=company_id,
+            actor=request.user,
+            http_request=request,
+        )
+        return Response(res, status=status.HTTP_200_OK)
+
+
+class PlatformContactsListView(APIView):
+    permission_classes = [IsPlatformOwner]
+
+    def get(self, request):
+        return Response(
+            PlatformSubscriptionService.list_contact_messages(
+                status_filter=request.query_params.get("status", "")
+            )
+        )
+
+
+class PlatformContactHandleView(APIView):
+    permission_classes = [IsPlatformOwner]
+
+    def post(self, request, message_id):
+        body = request.data or {}
+        res = PlatformSubscriptionService.handle_contact_message(
+            message_id=message_id,
+            action=body.get("action", "RESOLVE"),
+            admin_note=body.get("admin_note", ""),
+            actor=request.user,
+            http_request=request,
+        )
+        return Response(res, status=status.HTTP_200_OK)
+
+
+class PlatformContactDeleteView(APIView):
+    permission_classes = [IsPlatformOwner]
+
+    def delete(self, request, message_id):
+        PlatformSubscriptionService.delete_contact_message(message_id=message_id)
+        return Response(status=status.HTTP_204_NO_CONTENT)
 
 
 class PlatformRequestsListView(APIView):

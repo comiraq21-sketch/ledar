@@ -2157,7 +2157,8 @@
       "entL1": "Everything in Professional",
       "entL2": "Advanced AI assistant",
       "entL3": "Expanded roles & reports (50 branches / 200 users)",
-      "entL4": "Priority support"
+      "entL4": "Priority support",
+      "saveDynamic": "Save {{pct}}%"
     },
     "faq": {
       "tag": "FAQ",
@@ -2199,7 +2200,38 @@
       "cancel": "Cancel",
       "submit": "Create Company & Start Trial",
       "submitting": "Creating company...",
-      "errorFallback": "Could not create trial account. Please verify your details."
+      "errorFallback": "Could not create trial account. Please verify your details.",
+      "agreePrefix": "I agree to the",
+      "agreeAnd": "and",
+      "mustAcceptLegal": "Please agree to the Privacy Policy and Terms of Service to continue."
+    },
+    "legal": {
+      "backHome": "Back to Home",
+      "nav_about": "About Us",
+      "nav_contact": "Contact Us",
+      "nav_privacy": "Privacy Policy",
+      "nav_terms": "Terms of Service",
+      "nav_refund": "Refund & Cancellation",
+      "contactTitle": "Contact Us",
+      "contactSubtitle": "The LEDAR team is ready to answer your questions and help onboard your company.",
+      "sendMessageTitle": "Send Us a Message",
+      "sendMessageSub": "Your inquiry goes directly to the LEDAR Platform Console and our team will respond promptly.",
+      "fieldName": "Full Name",
+      "fieldCompany": "Company Name",
+      "fieldPhone": "Phone / WhatsApp",
+      "fieldEmail": "Email Address",
+      "fieldSubject": "Subject",
+      "fieldMessage": "Your Message",
+      "sendBtn": "Send Message",
+      "contactSuccessTitle": "Message Sent Successfully!",
+      "contactSuccessDesc": "Thank you for reaching out. Your message has been delivered to LEDAR management.",
+      "sendAnother": "Send Another Message",
+      "directChannels": "Direct Support Channels",
+      "supportEmail": "Support & Sales Email",
+      "supportPhone": "Phone Number",
+      "whatsappDirect": "Chat directly on WhatsApp",
+      "whatsappFloatLabel": "WhatsApp",
+      "followUs": "Follow Us"
     }
   },
   "platform": {
@@ -2248,7 +2280,9 @@
       "SUSPENDED": "Suspended",
       "PENDING": "Pending",
       "APPROVED": "Approved",
-      "REJECTED": "Rejected"
+      "REJECTED": "Rejected",
+      "DELETED": "Deleted",
+      "RESOLVED": "Resolved"
     },
     "actions": {
       "TRIAL_START": "14-Day Trial Started",
@@ -2265,7 +2299,9 @@
       "PLAN_UPDATED": "Plan Updated",
       "PLAN_DELETED": "Plan Deleted",
       "SETTINGS_UPDATED": "Settings Updated",
-      "REQUEST_REJECTED": "Request Rejected"
+      "REQUEST_REJECTED": "Request Rejected",
+      "CUSTOMER_RESTORED": "Customer Restored",
+      "CONTACT_HANDLED": "Contact Handled"
     },
     "paymentMethods": {
       "NONE": "No Payment",
@@ -2291,7 +2327,11 @@
       "editBtn": "Edit",
       "deleteBtn": "Delete",
       "suspendBtn": "Suspend",
-      "reactivateBtn": "Activate"
+      "reactivateBtn": "Activate",
+      "restoreBtn": "Restore",
+      "freeWarningTitle": "Warning: Received amount is 0 IQD for a paid plan",
+      "freeWarningDesc": "Please confirm you intend a free activation or enter the received amount.",
+      "freeWarningConfirm": "Do you intend a free activation? Yes, confirm 0 IQD activation"
     },
     "subscriptions": {
       "addSubscription": "Add / Activate Subscription",
@@ -2373,6 +2413,22 @@
       "of": "of",
       "prev": "Prev",
       "next": "Next"
+    },
+    "password": {
+      "confirmLabel": "Confirm Password",
+      "mismatch": "Passwords do not match.",
+      "weak": "Weak",
+      "medium": "Medium",
+      "strong": "Strong"
+    },
+    "contacts": {
+      "tabTitle": "Contact Messages",
+      "colSender": "Sender / Company",
+      "colMessage": "Message",
+      "empty": "No contact messages yet.",
+      "resolveBtn": "Mark Resolved",
+      "resolvedToast": "Contact message marked resolved",
+      "rejectedToast": "Contact message archived"
     }
   }
 }

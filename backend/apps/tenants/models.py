@@ -285,11 +285,13 @@ class SubscriptionAuditEntry(TimeStampedModel):
         CUSTOMER_CREATED = "CUSTOMER_CREATED", "إضافة عميل"
         CUSTOMER_UPDATED = "CUSTOMER_UPDATED", "تعديل عميل"
         CUSTOMER_DELETED = "CUSTOMER_DELETED", "حذف عميل"
+        CUSTOMER_RESTORED = "CUSTOMER_RESTORED", "استرجاع عميل"
         PLAN_CREATED = "PLAN_CREATED", "إضافة باقة"
         PLAN_UPDATED = "PLAN_UPDATED", "تعديل باقة"
         PLAN_DELETED = "PLAN_DELETED", "حذف باقة"
         SETTINGS_UPDATED = "SETTINGS_UPDATED", "تحديث إعدادات المنصة"
         REQUEST_REJECTED = "REQUEST_REJECTED", "رفض طلب"
+        CONTACT_HANDLED = "CONTACT_HANDLED", "معالجة رسالة تواصل"
 
     class PaymentMethod(models.TextChoices):
         NONE = "NONE", "بدون دفع"
@@ -442,9 +444,43 @@ class PlatformSettings(TimeStampedModel):
     expiry_alert_days = models.JSONField(default=list, blank=True)
     enabled_languages = models.JSONField(default=list, blank=True)
     landing_content = models.JSONField(default=dict, blank=True)
+    social_links = models.JSONField(default=dict, blank=True)
 
     def __str__(self):
         return self.platform_name
+
+
+class PlatformContactMessage(TimeStampedModel):
+    """Public contact / inquiry messages submitted from the Landing / Contact Us page."""
+
+    class Status(models.TextChoices):
+        PENDING = "PENDING", "قيد المراجعة"
+        RESOLVED = "RESOLVED", "تمت المعالجة"
+        REJECTED = "REJECTED", "مرفوض / مؤرشف"
+
+    name = models.CharField(max_length=150)
+    company_name = models.CharField(max_length=200, blank=True, default="")
+    email = models.EmailField(blank=True, default="")
+    phone = models.CharField(max_length=60, blank=True, default="")
+    subject = models.CharField(max_length=200, blank=True, default="")
+    message = models.TextField()
+    status = models.CharField(max_length=20, choices=Status.choices, default=Status.PENDING)
+    handled_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="handled_platform_contacts",
+    )
+    handled_at = models.DateTimeField(null=True, blank=True)
+    admin_note = models.TextField(blank=True, default="")
+    ip_address = models.CharField(max_length=64, blank=True, default="")
+
+    class Meta:
+        ordering = ["-created_at"]
+
+    def __str__(self):
+        return f"{self.name} ({self.status})"
 
 
 class CompanyBackup(TenantModel):

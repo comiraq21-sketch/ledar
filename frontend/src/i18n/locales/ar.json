@@ -2157,7 +2157,8 @@
       "entL1": "كل مميزات الاحترافية",
       "entL2": "مساعد ذكي متقدم",
       "entL3": "صلاحيات وتقارير موسعة (50 فرعاً / 200 مستخدم)",
-      "entL4": "دعم ذو أولوية"
+      "entL4": "دعم ذو أولوية",
+      "saveDynamic": "وفّر {{pct}}%"
     },
     "faq": {
       "tag": "الأسئلة الشائعة",
@@ -2199,7 +2200,38 @@
       "cancel": "إلغاء",
       "submit": "إنشاء الشركة وبدء التجربة",
       "submitting": "جارٍ إنشاء الشركة...",
-      "errorFallback": "تعذّر إنشاء الحساب التجريبي. يرجى التحقق من البيانات."
+      "errorFallback": "تعذّر إنشاء الحساب التجريبي. يرجى التحقق من البيانات.",
+      "agreePrefix": "أوافق على",
+      "agreeAnd": "و",
+      "mustAcceptLegal": "يرجى الموافقة على سياسة الخصوصية وشروط الاستخدام للمتابعة."
+    },
+    "legal": {
+      "backHome": "العودة للرئيسية",
+      "nav_about": "من نحن",
+      "nav_contact": "اتصل بنا",
+      "nav_privacy": "سياسة الخصوصية",
+      "nav_terms": "شروط الاستخدام",
+      "nav_refund": "سياسة الاسترجاع والإلغاء",
+      "contactTitle": "اتصل بنا",
+      "contactSubtitle": "فريق LEDAR جاهز للإجابة على استفساراتك ومساعدتك في اختيار الباقة المناسبة وتفعيل شركتك.",
+      "sendMessageTitle": "أرسل لنا رسالة",
+      "sendMessageSub": "تصل رسالتك مباشرة إلى إدارة المنصة وسيتواصل معك فريقنا بأسرع وقت.",
+      "fieldName": "الاسم الكامل",
+      "fieldCompany": "اسم الشركة",
+      "fieldPhone": "رقم الهاتف / واتساب",
+      "fieldEmail": "البريد الإلكتروني",
+      "fieldSubject": "الموضوع",
+      "fieldMessage": "رسالتك أو استفسارك",
+      "sendBtn": "إرسال الرسالة",
+      "contactSuccessTitle": "تم إرسال رسالتك بنجاح!",
+      "contactSuccessDesc": "شكراً لتواصلك معنا. وصلت رسالتك إلى إدارة منصة LEDAR وسنرد عليك قريباً.",
+      "sendAnother": "إرسال رسالة أخرى",
+      "directChannels": "قنوات التواصل المباشر",
+      "supportEmail": "بريد الدعم والمبيعات",
+      "supportPhone": "رقم الهاتف",
+      "whatsappDirect": "تواصل مباشر عبر واتساب",
+      "whatsappFloatLabel": "واتساب",
+      "followUs": "تابعنا على"
     }
   },
   "platform": {
@@ -2248,7 +2280,9 @@
       "SUSPENDED": "موقوف",
       "PENDING": "قيد المراجعة",
       "APPROVED": "تم التفعيل",
-      "REJECTED": "مرفوض"
+      "REJECTED": "مرفوض",
+      "DELETED": "المحذوفة",
+      "RESOLVED": "تمت المعالجة"
     },
     "actions": {
       "TRIAL_START": "بدء تجربة 14 يوماً",
@@ -2265,7 +2299,9 @@
       "PLAN_UPDATED": "تعديل باقة",
       "PLAN_DELETED": "حذف باقة",
       "SETTINGS_UPDATED": "تحديث إعدادات المنصة",
-      "REQUEST_REJECTED": "رفض طلب"
+      "REQUEST_REJECTED": "رفض طلب",
+      "CUSTOMER_RESTORED": "استرجاع عميل",
+      "CONTACT_HANDLED": "معالجة رسالة تواصل"
     },
     "paymentMethods": {
       "NONE": "بدون دفع",
@@ -2291,7 +2327,11 @@
       "editBtn": "تعديل",
       "deleteBtn": "حذف",
       "suspendBtn": "إيقاف",
-      "reactivateBtn": "تفعيل"
+      "reactivateBtn": "تفعيل",
+      "restoreBtn": "استرجاع",
+      "freeWarningTitle": "تنبيه: المبلغ المستلم 0 د.ع لباقة مدفوعة",
+      "freeWarningDesc": "يرجى تأكيد أنك تقصد التفعيل المجاني أو إدخال المبلغ المستلم.",
+      "freeWarningConfirm": "هل تقصد التفعيل المجاني؟ نعم، أؤكد التفعيل بمبلغ 0 د.ع"
     },
     "subscriptions": {
       "addSubscription": "إضافة / تفعيل اشتراك",
@@ -2373,6 +2413,22 @@
       "of": "من",
       "prev": "السابق",
       "next": "التالي"
+    },
+    "password": {
+      "confirmLabel": "تأكيد كلمة المرور",
+      "mismatch": "كلمتا المرور غير متطابقتين.",
+      "weak": "ضعيفة",
+      "medium": "متوسطة",
+      "strong": "قوية"
+    },
+    "contacts": {
+      "tabTitle": "رسائل التواصل",
+      "colSender": "المرسل / الشركة",
+      "colMessage": "الرسالة",
+      "empty": "لا توجد رسائل تواصل حالياً.",
+      "resolveBtn": "تمت المعالجة",
+      "resolvedToast": "تمت معالجة رسالة التواصل",
+      "rejectedToast": "تمت أرشفة رسالة التواصل"
     }
   }
 }

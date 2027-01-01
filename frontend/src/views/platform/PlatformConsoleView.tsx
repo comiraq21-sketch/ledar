@@ -18,12 +18,14 @@ import {
   Layers,
   LayoutDashboard,
   LogOut,
+  Mail,
   Menu,
   PauseCircle,
   PlayCircle,
   Plus,
   PlusCircle,
   RefreshCw,
+  RotateCcw,
   Search,
   Settings,
   ShieldAlert,
@@ -81,6 +83,8 @@ interface PlatformCompanyRow {
     ai_level: string;
   };
   status: 'TRIAL' | 'ACTIVE' | 'GRACE' | 'EXPIRED' | 'SUSPENDED';
+  is_active?: boolean;
+  is_deleted?: boolean;
   billing_cycle: string;
   is_trial: boolean;
   is_read_only: boolean;
@@ -123,6 +127,22 @@ interface PlatformRequestItem {
   created_at: string;
 }
 
+interface PlatformContactItem {
+  id: string;
+  name: string;
+  company_name: string;
+  email: string;
+  phone: string;
+  subject: string;
+  message: string;
+  status: 'PENDING' | 'RESOLVED' | 'REJECTED';
+  handled_by_email: string | null;
+  handled_at: string | null;
+  admin_note: string;
+  ip_address: string;
+  created_at: string;
+}
+
 interface PlatformAuditItem {
   id: string;
   company_id: string | null;
@@ -158,7 +178,9 @@ interface PlatformDashboardPayload {
     grace_count: number;
     expired_count: number;
     suspended_count: number;
+    deleted_count?: number;
     pending_requests_count: number;
+    pending_contacts_count?: number;
     monthly_recurring_iqd: string;
     yearly_recurring_iqd: string;
     collected_total_iqd: string;
@@ -187,10 +209,24 @@ const STATUS_CLS: Record<string, string> = {
   GRACE: 'pill-gold',
   EXPIRED: 'pill-red',
   SUSPENDED: 'pill-red',
+  DELETED: 'pill-gray',
   PENDING: 'pill-gold',
   APPROVED: 'pill-green',
+  RESOLVED: 'pill-green',
   REJECTED: 'pill-red',
 };
+
+function getPasswordStrength(pw: string): { score: number; color: string; labelKey: string } {
+  if (!pw) return { score: 0, color: '#cbd5e1', labelKey: '' };
+  let score = 0;
+  if (pw.length >= 8) score += 1;
+  if (/[A-Z]/.test(pw) && /[a-z]/.test(pw)) score += 1;
+  if (/\d/.test(pw)) score += 1;
+  if (/[^A-Za-z0-9]/.test(pw) || pw.length >= 12) score += 1;
+  if (score <= 1) return { score: 1, color: '#dc2626', labelKey: 'platform.password.weak' };
+  if (score <= 2) return { score: 2, color: '#d97706', labelKey: 'platform.password.medium' };
+  return { score: 4, color: '#059669', labelKey: 'platform.password.strong' };
+}
 
 function formatDateTimeShort(iso: string | null): string {
   if (!iso) return '—';
@@ -234,8 +270,13 @@ export const PlatformConsoleView: React.FC = () => {
 
   const [dash, setDash] = useState<PlatformDashboardPayload | null>(null);
   const [allCompanies, setAllCompanies] = useState<PlatformCompanyRow[]>([]);
+  const [deletedCompanies, setDeletedCompanies] = useState<PlatformCompanyRow[]>([]);
   const [requests, setRequests] = useState<PlatformRequestItem[]>([]);
   const [pendingCount, setPendingCount] = useState(0);
+  const [contactMessages, setContactMessages] = useState<PlatformContactItem[]>([]);
+  const [pendingContactsCount, setPendingContactsCount] = useState(0);
+  const [requestsSubTab, setRequestsSubTab] = useState<'subscriptions' | 'contacts'>('subscriptions');
+  const [contactStatusFilter, setContactStatusFilter] = useState('ALL');
   const [auditEntries, setAuditEntries] = useState<PlatformAuditItem[]>([]);
 
   // Independent search & filter state per section!
@@ -275,7 +316,9 @@ export const PlatformConsoleView: React.FC = () => {
   const [ncEmail, setNcEmail] = useState('');
   const [ncPhone, setNcPhone] = useState('');
   const [ncPassword, setNcPassword] = useState('');
+  const [ncConfirmPassword, setNcConfirmPassword] = useState('');
   const [ncShowPass, setNcShowPass] = useState(false);
+  const [ncConfirmFree, setNcConfirmFree] = useState(false);
   const [ncPlan, setNcPlan] = useState('PRO');
   const [ncCycle, setNcCycle] = useState<'TRIAL' | 'MONTHLY' | 'YEARLY'>('MONTHLY');
   const [ncAmount, setNcAmount] = useState('150000');
@@ -342,23 +385,32 @@ export const PlatformConsoleView: React.FC = () => {
 
   const loadRequests = useCallback(async () => {
     const q = reqStatusFilter !== 'ALL' ? `?status=${reqStatusFilter}` : '';
-    const rRes = await apiRequest<{ pending_count: number; requests: PlatformRequestItem[] }>(`/api/v1/platform/requests/${q}`);
+    const cq = contactStatusFilter !== 'ALL' ? `?status=${contactStatusFilter}` : '';
+    const [rRes, mRes] = await Promise.all([
+      apiRequest<{ pending_count: number; requests: PlatformRequestItem[] }>(`/api/v1/platform/requests/${q}`),
+      apiRequest<{ pending_count: number; messages: PlatformContactItem[] }>(`/api/v1/platform/contacts/${cq}`),
+    ]);
     setPendingCount(rRes.pending_count);
     setRequests(rRes.requests);
-  }, [reqStatusFilter]);
+    setPendingContactsCount(mRes.pending_count);
+    setContactMessages(mRes.messages);
+  }, [reqStatusFilter, contactStatusFilter]);
 
   const refreshAll = useCallback(async () => {
     setLoading(true);
     try {
-      const [dRes, cRes] = await Promise.all([
+      const [dRes, cRes, delRes] = await Promise.all([
         apiRequest<PlatformDashboardPayload>('/api/v1/platform/dashboard/'),
         apiRequest<{ companies: PlatformCompanyRow[] }>('/api/v1/platform/companies/'),
+        apiRequest<{ companies: PlatformCompanyRow[] }>('/api/v1/platform/companies/?status=DELETED'),
         loadRequests(),
         loadAudit(),
       ]);
       setDash(dRes);
       setAllCompanies(cRes.companies);
+      setDeletedCompanies(delRes.companies);
       setPendingCount(dRes.summary.pending_requests_count);
+      setPendingContactsCount(dRes.summary.pending_contacts_count || 0);
     } catch (err) {
       emitToast({
         kind: 'error',
@@ -377,8 +429,9 @@ export const PlatformConsoleView: React.FC = () => {
   // Filtered Customers + Pagination (10 per page)
   const filteredCustomers = useMemo(() => {
     const q = custSearch.trim().toLowerCase();
-    return allCompanies.filter((c) => {
-      if (custStatus !== 'ALL' && c.status !== custStatus) return false;
+    const source = custStatus === 'DELETED' ? deletedCompanies : allCompanies;
+    return source.filter((c) => {
+      if (custStatus !== 'ALL' && custStatus !== 'DELETED' && c.status !== custStatus) return false;
       if (custPlan !== 'ALL' && c.plan_code !== custPlan) return false;
       if (!q) return true;
       return (
@@ -389,7 +442,7 @@ export const PlatformConsoleView: React.FC = () => {
         (c.phone || '').toLowerCase().includes(q)
       );
     });
-  }, [allCompanies, custSearch, custStatus, custPlan]);
+  }, [allCompanies, deletedCompanies, custSearch, custStatus, custPlan]);
 
   const PAGE_SIZE = 10;
   const totalCustPages = Math.max(1, Math.ceil(filteredCustomers.length / PAGE_SIZE));
@@ -480,6 +533,15 @@ export const PlatformConsoleView: React.FC = () => {
 
   const handleCreateCustomer = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (ncPassword !== ncConfirmPassword) {
+      emitToast({ kind: 'error', title: t('common.error'), message: t('platform.password.mismatch') });
+      return;
+    }
+    const isZeroPaid = ncCycle !== 'TRIAL' && Number(ncAmount || 0) === 0;
+    if (isZeroPaid && !ncConfirmFree) {
+      emitToast({ kind: 'warning', title: t('platform.customers.freeWarningTitle'), message: t('platform.customers.freeWarningDesc') });
+      return;
+    }
     setBusy(true);
     try {
       await apiRequest('/api/v1/platform/customers/', {
@@ -507,12 +569,61 @@ export const PlatformConsoleView: React.FC = () => {
       setNcEmail('');
       setNcPhone('');
       setNcPassword('');
+      setNcConfirmPassword('');
+      setNcConfirmFree(false);
       setNcNote('');
       await refreshAll();
     } catch (err) {
       emitToast({ kind: 'error', title: t('common.error'), message: err instanceof ApiError ? err.message : t('common.error') });
     } finally {
       setBusy(false);
+    }
+  };
+
+  const handleRestoreCustomer = async (c: PlatformCompanyRow) => {
+    setBusy(true);
+    try {
+      await apiRequest(`/api/v1/platform/companies/${c.id}/restore/`, {
+        method: 'POST',
+        silentToast: true,
+      });
+      emitToast({ kind: 'success', title: t('platform.actions.CUSTOMER_RESTORED'), message: c.name.replace('[محذوفة] ', '') });
+      await refreshAll();
+    } catch (err) {
+      emitToast({ kind: 'error', title: t('common.error'), message: err instanceof ApiError ? err.message : t('common.error') });
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleContactAction = async (msg: PlatformContactItem, action: 'RESOLVE' | 'REJECT') => {
+    setBusy(true);
+    try {
+      await apiRequest(`/api/v1/platform/contacts/${msg.id}/handle/`, {
+        method: 'POST',
+        silentToast: true,
+        body: { action },
+      });
+      emitToast({
+        kind: 'success',
+        title: action === 'RESOLVE' ? t('platform.contacts.resolvedToast') : t('platform.contacts.rejectedToast'),
+        message: msg.name,
+      });
+      await refreshAll();
+    } catch (err) {
+      emitToast({ kind: 'error', title: t('common.error'), message: err instanceof ApiError ? err.message : t('common.error') });
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleDeleteContact = async (msgId: string) => {
+    try {
+      await apiRequest(`/api/v1/platform/contacts/${msgId}/`, { method: 'DELETE', silentToast: true });
+      emitToast({ kind: 'delete', title: t('platform.requests.delete'), message: '' });
+      await refreshAll();
+    } catch (err) {
+      emitToast({ kind: 'error', title: t('common.error'), message: err instanceof ApiError ? err.message : t('common.error') });
     }
   };
 
@@ -746,8 +857,8 @@ export const PlatformConsoleView: React.FC = () => {
                   {item.icon}
                 </span>
                 <span className="platform-nav-label">{t(`platform.nav.${item.id}`)}</span>
-                {item.id === 'requests' && pendingCount > 0 && (
-                  <span className="platform-tab-badge" style={{ marginInlineStart: 'auto' }}>{pendingCount}</span>
+                {item.id === 'requests' && (pendingCount + pendingContactsCount) > 0 && (
+                  <span className="platform-tab-badge" style={{ marginInlineStart: 'auto' }}>{pendingCount + pendingContactsCount}</span>
                 )}
               </button>
             );
@@ -831,14 +942,14 @@ export const PlatformConsoleView: React.FC = () => {
 
         {/* Main Content */}
         <main className="platform-content-body">
-          {pendingCount > 0 && activeSection !== 'requests' && (
+          {(pendingCount + pendingContactsCount) > 0 && activeSection !== 'requests' && (
             <div className="platform-pending-alert" data-testid="platform-pending-requests-alert">
               <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
                 <BellRing size={19} color="#b45309" />
-                <strong>{t('platform.pendingBanner', { count: pendingCount })}</strong>
+                <strong>{t('platform.pendingBanner', { count: pendingCount + pendingContactsCount })}</strong>
               </div>
               <button type="button" className="btn-ref-teal" onClick={() => navigateSection('requests')}>
-                {t('platform.reviewRequests')} ({pendingCount})
+                {t('platform.reviewRequests')} ({pendingCount + pendingContactsCount})
               </button>
             </div>
           )}
@@ -1047,13 +1158,14 @@ export const PlatformConsoleView: React.FC = () => {
                       data-testid="customers-search-input"
                     />
                   </div>
-                  <select className="select" style={{ width: 140 }} value={custStatus} onChange={(e) => { setCustStatus(e.target.value); setCustPage(1); }}>
+                  <select className="select" style={{ width: 165 }} value={custStatus} onChange={(e) => { setCustStatus(e.target.value); setCustPage(1); }} data-testid="customers-status-filter">
                     <option value="ALL">{t('platform.common.allStatuses')}</option>
                     <option value="ACTIVE">{t('platform.status.ACTIVE')}</option>
                     <option value="TRIAL">{t('platform.status.TRIAL')}</option>
                     <option value="GRACE">{t('platform.status.GRACE')}</option>
                     <option value="EXPIRED">{t('platform.status.EXPIRED')}</option>
                     <option value="SUSPENDED">{t('platform.status.SUSPENDED')}</option>
+                    <option value="DELETED">{t('platform.status.DELETED')} ({deletedCompanies.length})</option>
                   </select>
                   <select className="select" style={{ width: 145 }} value={custPlan} onChange={(e) => { setCustPlan(e.target.value); setCustPage(1); }}>
                     <option value="ALL">{t('platform.common.allPlans')}</option>
@@ -1114,44 +1226,57 @@ export const PlatformConsoleView: React.FC = () => {
                         </td>
                         <td dir="ltr" style={{ fontSize: 11.5, color: '#475569' }}>{formatDateTimeShort(c.last_login_at)}</td>
                         <td>
-                          <div style={{ display: 'flex', gap: 5, flexWrap: 'wrap' }}>
-                            <button type="button" className="btn-ref-outline" style={{ padding: '4px 8px', fontSize: 12 }} onClick={() => void openCompanyDetail(c.id)} title={t('platform.customers.cardBtn')}>
-                              <Eye size={13} />
-                            </button>
+                          {c.is_deleted ? (
                             <button
                               type="button"
-                              className="btn-ref-outline"
-                              style={{ padding: '4px 8px', fontSize: 12 }}
-                              onClick={() => {
-                                setEditCustTarget(c);
-                                setEcCompany(c.name);
-                                setEcOwner(c.owner_name);
-                                setEcEmail(c.owner_email);
-                                setEcPhone(c.phone);
-                              }}
-                              title={t('platform.customers.editBtn')}
+                              className="btn-ref-teal"
+                              style={{ padding: '5px 11px', fontSize: 12 }}
+                              disabled={busy}
+                              onClick={() => void handleRestoreCustomer(c)}
+                              data-testid={`restore-customer-btn-${c.code}`}
                             >
-                              <Edit3 size={13} />
+                              <RotateCcw size={13} /> {t('platform.customers.restoreBtn')}
                             </button>
-                            <button
-                              type="button"
-                              className="btn-ref-outline"
-                              style={{ padding: '4px 8px', fontSize: 12, color: c.status === 'SUSPENDED' ? '#059669' : '#d97706' }}
-                              onClick={() => setSuspendTarget(c)}
-                              title={c.status === 'SUSPENDED' ? t('platform.customers.reactivateBtn') : t('platform.customers.suspendBtn')}
-                            >
-                              {c.status === 'SUSPENDED' ? <PlayCircle size={13} /> : <PauseCircle size={13} />}
-                            </button>
-                            <button
-                              type="button"
-                              className="btn-ref-outline"
-                              style={{ padding: '4px 8px', fontSize: 12, color: '#dc2626' }}
-                              onClick={() => { setDeleteCustTarget(c); setDeleteConfirmCode(''); }}
-                              title={t('platform.customers.deleteBtn')}
-                            >
-                              <Trash2 size={13} />
-                            </button>
-                          </div>
+                          ) : (
+                            <div style={{ display: 'flex', gap: 5, flexWrap: 'wrap' }}>
+                              <button type="button" className="btn-ref-outline" style={{ padding: '4px 8px', fontSize: 12 }} onClick={() => void openCompanyDetail(c.id)} title={t('platform.customers.cardBtn')}>
+                                <Eye size={13} />
+                              </button>
+                              <button
+                                type="button"
+                                className="btn-ref-outline"
+                                style={{ padding: '4px 8px', fontSize: 12 }}
+                                onClick={() => {
+                                  setEditCustTarget(c);
+                                  setEcCompany(c.name);
+                                  setEcOwner(c.owner_name);
+                                  setEcEmail(c.owner_email);
+                                  setEcPhone(c.phone);
+                                }}
+                                title={t('platform.customers.editBtn')}
+                              >
+                                <Edit3 size={13} />
+                              </button>
+                              <button
+                                type="button"
+                                className="btn-ref-outline"
+                                style={{ padding: '4px 8px', fontSize: 12, color: c.status === 'SUSPENDED' ? '#059669' : '#d97706' }}
+                                onClick={() => setSuspendTarget(c)}
+                                title={c.status === 'SUSPENDED' ? t('platform.customers.reactivateBtn') : t('platform.customers.suspendBtn')}
+                              >
+                                {c.status === 'SUSPENDED' ? <PlayCircle size={13} /> : <PauseCircle size={13} />}
+                              </button>
+                              <button
+                                type="button"
+                                className="btn-ref-outline"
+                                style={{ padding: '4px 8px', fontSize: 12, color: '#dc2626' }}
+                                onClick={() => { setDeleteCustTarget(c); setDeleteConfirmCode(''); }}
+                                title={t('platform.customers.deleteBtn')}
+                              >
+                                <Trash2 size={13} />
+                              </button>
+                            </div>
+                          )}
                         </td>
                       </tr>
                     ))}
@@ -1171,13 +1296,21 @@ export const PlatformConsoleView: React.FC = () => {
                     </div>
                     <div style={{ fontSize: 12, color: '#475569' }} dir="ltr">{c.owner_email} • {c.phone || '—'}</div>
                     <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
-                      <button type="button" className="btn-ref-outline" style={{ flex: 1 }} onClick={() => void openCompanyDetail(c.id)}>{t('platform.customers.cardBtn')}</button>
-                      <button type="button" className="btn-ref-outline" onClick={() => { setEditCustTarget(c); setEcCompany(c.name); setEcOwner(c.owner_name); setEcEmail(c.owner_email); setEcPhone(c.phone); }}>
-                        {t('platform.customers.editBtn')}
-                      </button>
-                      <button type="button" className="btn-ref-outline" style={{ color: '#dc2626' }} onClick={() => { setDeleteCustTarget(c); setDeleteConfirmCode(''); }}>
-                        <Trash2 size={13} />
-                      </button>
+                      {c.is_deleted ? (
+                        <button type="button" className="btn-ref-teal" style={{ flex: 1 }} disabled={busy} onClick={() => void handleRestoreCustomer(c)}>
+                          <RotateCcw size={13} /> {t('platform.customers.restoreBtn')}
+                        </button>
+                      ) : (
+                        <>
+                          <button type="button" className="btn-ref-outline" style={{ flex: 1 }} onClick={() => void openCompanyDetail(c.id)}>{t('platform.customers.cardBtn')}</button>
+                          <button type="button" className="btn-ref-outline" onClick={() => { setEditCustTarget(c); setEcCompany(c.name); setEcOwner(c.owner_name); setEcEmail(c.owner_email); setEcPhone(c.phone); }}>
+                            {t('platform.customers.editBtn')}
+                          </button>
+                          <button type="button" className="btn-ref-outline" style={{ color: '#dc2626' }} onClick={() => { setDeleteCustTarget(c); setDeleteConfirmCode(''); }}>
+                            <Trash2 size={13} />
+                          </button>
+                        </>
+                      )}
                     </div>
                   </div>
                 ))}
@@ -1313,94 +1446,229 @@ export const PlatformConsoleView: React.FC = () => {
             </div>
           )}
 
-          {/* SECTION 4: REQUESTS */}
+          {/* SECTION 4: REQUESTS & PUBLIC CONTACT MESSAGES */}
           {activeSection === 'requests' && (
-            <div className="ref-card" data-testid="platform-requests-section">
-              <div className="ref-card-pad" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 10, borderBottom: '1px solid var(--ledar-border)' }}>
-                <h2 className="card-title" style={{ margin: 0 }}>{t('platform.requests.title')}</h2>
-                <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-                  <select className="select" style={{ width: 155 }} value={reqStatusFilter} onChange={(e) => setReqStatusFilter(e.target.value)}>
-                    <option value="ALL">{t('platform.common.allStatuses')}</option>
-                    <option value="PENDING">{t('platform.status.PENDING')}</option>
-                    <option value="APPROVED">{t('platform.status.APPROVED')}</option>
-                    <option value="REJECTED">{t('platform.status.REJECTED')}</option>
-                  </select>
-                  <button type="button" className="btn-ref-outline" onClick={() => void handleArchiveFinishedRequests()}>
-                    <Archive size={14} /> {t('platform.requests.archiveFinished')}
-                  </button>
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }} data-testid="platform-requests-section">
+              <div className="platform-tabs">
+                <button
+                  type="button"
+                  className={`platform-tab-btn ${requestsSubTab === 'subscriptions' ? 'active' : ''}`}
+                  onClick={() => setRequestsSubTab('subscriptions')}
+                  data-testid="requests-subtab-subscriptions"
+                >
+                  <BellRing size={15} /> {t('platform.requests.title')}
+                  {pendingCount > 0 && <span className="platform-tab-badge">{pendingCount}</span>}
+                </button>
+                <button
+                  type="button"
+                  className={`platform-tab-btn ${requestsSubTab === 'contacts' ? 'active' : ''}`}
+                  onClick={() => setRequestsSubTab('contacts')}
+                  data-testid="requests-subtab-contacts"
+                >
+                  <Mail size={15} /> {t('platform.contacts.tabTitle')}
+                  {pendingContactsCount > 0 && <span className="platform-tab-badge">{pendingContactsCount}</span>}
+                </button>
+              </div>
+
+              {requestsSubTab === 'subscriptions' ? (
+              <div className="ref-card">
+                <div className="ref-card-pad" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 10, borderBottom: '1px solid var(--ledar-border)' }}>
+                  <h2 className="card-title" style={{ margin: 0 }}>{t('platform.requests.title')}</h2>
+                  <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+                    <select className="select" style={{ width: 155 }} value={reqStatusFilter} onChange={(e) => setReqStatusFilter(e.target.value)}>
+                      <option value="ALL">{t('platform.common.allStatuses')}</option>
+                      <option value="PENDING">{t('platform.status.PENDING')}</option>
+                      <option value="APPROVED">{t('platform.status.APPROVED')}</option>
+                      <option value="REJECTED">{t('platform.status.REJECTED')}</option>
+                    </select>
+                    <button type="button" className="btn-ref-outline" onClick={() => void handleArchiveFinishedRequests()}>
+                      <Archive size={14} /> {t('platform.requests.archiveFinished')}
+                    </button>
+                  </div>
+                </div>
+                <div className="table-wrap desktop-table-only" style={{ marginTop: 0 }}>
+                  <table className="navy-table" data-testid="platform-requests-table">
+                    <thead>
+                      <tr>
+                        <th>{t('platform.audit.colDate')}</th>
+                        <th>{t('platform.audit.colCompany')}</th>
+                        <th>{t('platform.audit.colPlan')}</th>
+                        <th>{t('platform.audit.colNote')}</th>
+                        <th>{t('platform.customers.colPlanStatus')}</th>
+                        <th>{t('platform.customers.colActions')}</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {requests.length === 0 ? (
+                        <tr><td colSpan={6} style={{ textAlign: 'center', padding: 28, color: '#64748b' }}>{t('platform.requests.empty')}</td></tr>
+                      ) : (
+                        requests.map((r) => (
+                          <tr key={r.id}>
+                            <td dir="ltr" style={{ fontSize: 12 }}>{formatDateTimeShort(r.created_at)}</td>
+                            <td>
+                              <strong>{r.company_name}</strong>
+                              <div style={{ fontSize: 11, color: '#64748b' }} dir="ltr">{r.company_code} • {r.contact_phone || '—'}</div>
+                            </td>
+                            <td>
+                              <span className="pill-badge pill-gold">{r.requested_plan_name_ar}</span>{' '}
+                              <span style={{ fontSize: 12, color: '#64748b' }}>({r.billing_cycle})</span>
+                            </td>
+                            <td style={{ fontSize: 12, color: '#475569' }}>{r.note || r.admin_note || '—'}</td>
+                            <td><span className={`pill-badge ${STATUS_CLS[r.status] || 'pill-gray'}`}>{t(`platform.status.${r.status}`)}</span></td>
+                            <td>
+                              {r.status === 'PENDING' ? (
+                                <div style={{ display: 'flex', gap: 6 }}>
+                                  <button
+                                    type="button"
+                                    className="btn-ref-teal"
+                                    style={{ padding: '5px 10px', fontSize: 12 }}
+                                    onClick={() => {
+                                      const comp = allCompanies.find((x) => x.id === r.company_id);
+                                      openActivateModal(
+                                        {
+                                          id: r.company_id,
+                                          name: r.company_name,
+                                          code: r.company_code,
+                                          plan_code: r.requested_plan,
+                                          expires_at: comp?.expires_at,
+                                          is_trial: comp?.is_trial,
+                                        },
+                                        r.requested_plan,
+                                        r.billing_cycle,
+                                        r.id
+                                      );
+                                    }}
+                                  >
+                                    <CheckCircle2 size={13} /> {t('platform.requests.approveActivate')}
+                                  </button>
+                                  <button type="button" className="btn-ref-outline" style={{ padding: '5px 8px', fontSize: 12, color: '#dc2626' }} onClick={() => setRejectTarget(r)}>
+                                    <XCircle size={13} /> {t('platform.requests.reject')}
+                                  </button>
+                                </div>
+                              ) : (
+                                <button type="button" className="btn-ref-outline" style={{ padding: '4px 8px', fontSize: 12, color: '#dc2626' }} onClick={() => void handleDeleteRequest(r.id)}>
+                                  <Trash2 size={13} /> {t('platform.requests.delete')}
+                                </button>
+                              )}
+                            </td>
+                          </tr>
+                        ))
+                      )}
+                    </tbody>
+                  </table>
                 </div>
               </div>
-              <div className="table-wrap desktop-table-only" style={{ marginTop: 0 }}>
-                <table className="navy-table" data-testid="platform-requests-table">
-                  <thead>
-                    <tr>
-                      <th>{t('platform.audit.colDate')}</th>
-                      <th>{t('platform.audit.colCompany')}</th>
-                      <th>{t('platform.audit.colPlan')}</th>
-                      <th>{t('platform.audit.colNote')}</th>
-                      <th>{t('platform.customers.colPlanStatus')}</th>
-                      <th>{t('platform.customers.colActions')}</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {requests.length === 0 ? (
-                      <tr><td colSpan={6} style={{ textAlign: 'center', padding: 28, color: '#64748b' }}>{t('platform.requests.empty')}</td></tr>
-                    ) : (
-                      requests.map((r) => (
-                        <tr key={r.id}>
-                          <td dir="ltr" style={{ fontSize: 12 }}>{formatDateTimeShort(r.created_at)}</td>
-                          <td>
-                            <strong>{r.company_name}</strong>
-                            <div style={{ fontSize: 11, color: '#64748b' }} dir="ltr">{r.company_code} • {r.contact_phone || '—'}</div>
-                          </td>
-                          <td>
-                            <span className="pill-badge pill-gold">{r.requested_plan_name_ar}</span>{' '}
-                            <span style={{ fontSize: 12, color: '#64748b' }}>({r.billing_cycle})</span>
-                          </td>
-                          <td style={{ fontSize: 12, color: '#475569' }}>{r.note || r.admin_note || '—'}</td>
-                          <td><span className={`pill-badge ${STATUS_CLS[r.status] || 'pill-gray'}`}>{t(`platform.status.${r.status}`)}</span></td>
-                          <td>
-                            {r.status === 'PENDING' ? (
-                              <div style={{ display: 'flex', gap: 6 }}>
+              ) : (
+              <div className="ref-card" data-testid="platform-contacts-card">
+                <div className="ref-card-pad" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 10, borderBottom: '1px solid var(--ledar-border)' }}>
+                  <h2 className="card-title" style={{ margin: 0 }}>{t('platform.contacts.tabTitle')}</h2>
+                  <select className="select" style={{ width: 155 }} value={contactStatusFilter} onChange={(e) => setContactStatusFilter(e.target.value)}>
+                    <option value="ALL">{t('platform.common.allStatuses')}</option>
+                    <option value="PENDING">{t('platform.status.PENDING')}</option>
+                    <option value="RESOLVED">{t('platform.status.RESOLVED')}</option>
+                    <option value="REJECTED">{t('platform.status.REJECTED')}</option>
+                  </select>
+                </div>
+                <div className="table-wrap desktop-table-only" style={{ marginTop: 0 }}>
+                  <table className="navy-table" data-testid="platform-contacts-table">
+                    <thead>
+                      <tr>
+                        <th>{t('platform.audit.colDate')}</th>
+                        <th>{t('platform.contacts.colSender')}</th>
+                        <th>{t('platform.customers.colContact')}</th>
+                        <th>{t('platform.contacts.colMessage')}</th>
+                        <th>{t('platform.customers.colPlanStatus')}</th>
+                        <th>{t('platform.customers.colActions')}</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {contactMessages.length === 0 ? (
+                        <tr><td colSpan={6} style={{ textAlign: 'center', padding: 28, color: '#64748b' }}>{t('platform.contacts.empty')}</td></tr>
+                      ) : (
+                        contactMessages.map((m) => (
+                          <tr key={m.id}>
+                            <td dir="ltr" style={{ fontSize: 12 }}>{formatDateTimeShort(m.created_at)}</td>
+                            <td>
+                              <strong>{m.name}</strong>
+                              {m.company_name && <div style={{ fontSize: 11.5, color: '#0d9488', fontWeight: 700 }}>{m.company_name}</div>}
+                            </td>
+                            <td dir="ltr" style={{ fontSize: 12 }}>
+                              <div>{m.phone || '—'}</div>
+                              <div style={{ color: '#64748b' }}>{m.email || '—'}</div>
+                            </td>
+                            <td style={{ fontSize: 12.5, maxWidth: 320 }}>
+                              {m.subject && <div style={{ fontWeight: 800, color: '#0b2142', marginBottom: 2 }}>{m.subject}</div>}
+                              <div style={{ color: '#475569', whiteSpace: 'pre-wrap' }}>{m.message}</div>
+                            </td>
+                            <td>
+                              <span className={`pill-badge ${STATUS_CLS[m.status] || 'pill-gray'}`}>
+                                {t(`platform.status.${m.status}`)}
+                              </span>
+                            </td>
+                            <td>
+                              <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+                                {m.status === 'PENDING' && (
+                                  <>
+                                    <button
+                                      type="button"
+                                      className="btn-ref-teal"
+                                      style={{ padding: '5px 9px', fontSize: 12 }}
+                                      disabled={busy}
+                                      onClick={() => void handleContactAction(m, 'RESOLVE')}
+                                    >
+                                      <CheckCircle2 size={13} /> {t('platform.contacts.resolveBtn')}
+                                    </button>
+                                    <button
+                                      type="button"
+                                      className="btn-ref-outline"
+                                      style={{ padding: '5px 8px', fontSize: 12, color: '#d97706' }}
+                                      disabled={busy}
+                                      onClick={() => void handleContactAction(m, 'REJECT')}
+                                    >
+                                      <XCircle size={13} /> {t('platform.requests.reject')}
+                                    </button>
+                                  </>
+                                )}
                                 <button
                                   type="button"
-                                  className="btn-ref-teal"
-                                  style={{ padding: '5px 10px', fontSize: 12 }}
-                                  onClick={() => {
-                                    const comp = allCompanies.find((x) => x.id === r.company_id);
-                                    openActivateModal(
-                                      {
-                                        id: r.company_id,
-                                        name: r.company_name,
-                                        code: r.company_code,
-                                        plan_code: r.requested_plan,
-                                        expires_at: comp?.expires_at,
-                                        is_trial: comp?.is_trial,
-                                      },
-                                      r.requested_plan,
-                                      r.billing_cycle,
-                                      r.id
-                                    );
-                                  }}
+                                  className="btn-ref-outline"
+                                  style={{ padding: '4px 8px', fontSize: 12, color: '#dc2626' }}
+                                  onClick={() => void handleDeleteContact(m.id)}
                                 >
-                                  <CheckCircle2 size={13} /> {t('platform.requests.approveActivate')}
-                                </button>
-                                <button type="button" className="btn-ref-outline" style={{ padding: '5px 8px', fontSize: 12, color: '#dc2626' }} onClick={() => setRejectTarget(r)}>
-                                  <XCircle size={13} /> {t('platform.requests.reject')}
+                                  <Trash2 size={13} />
                                 </button>
                               </div>
-                            ) : (
-                              <button type="button" className="btn-ref-outline" style={{ padding: '4px 8px', fontSize: 12, color: '#dc2626' }} onClick={() => void handleDeleteRequest(r.id)}>
-                                <Trash2 size={13} /> {t('platform.requests.delete')}
-                              </button>
-                            )}
-                          </td>
-                        </tr>
-                      ))
-                    )}
-                  </tbody>
-                </table>
+                            </td>
+                          </tr>
+                        ))
+                      )}
+                    </tbody>
+                  </table>
+                </div>
+                <div className="mobile-cards-list" style={{ padding: 12 }}>
+                  {contactMessages.map((m) => (
+                    <div key={`mmsg-${m.id}`} className="mobile-data-card" style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+                      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                        <strong>{m.name}</strong>
+                        <span className={`pill-badge ${STATUS_CLS[m.status] || 'pill-gray'}`}>{t(`platform.status.${m.status}`)}</span>
+                      </div>
+                      <div style={{ fontSize: 12, color: '#64748b' }} dir="ltr">{m.phone || '—'} • {m.email || '—'}</div>
+                      <div style={{ fontSize: 12.5, color: '#334155' }}>{m.message}</div>
+                      {m.status === 'PENDING' && (
+                        <div style={{ display: 'flex', gap: 6 }}>
+                          <button type="button" className="btn-ref-teal" style={{ flex: 1 }} onClick={() => void handleContactAction(m, 'RESOLVE')}>
+                            {t('platform.contacts.resolveBtn')}
+                          </button>
+                          <button type="button" className="btn-ref-outline" onClick={() => void handleContactAction(m, 'REJECT')}>
+                            {t('platform.requests.reject')}
+                          </button>
+                        </div>
+                      )}
+                    </div>
+                  ))}
+                </div>
               </div>
+              )}
             </div>
           )}
 
@@ -1427,8 +1695,8 @@ export const PlatformConsoleView: React.FC = () => {
                     <option value="ALL">{t('platform.audit.allActions')}</option>
                     {Object.keys({
                       ACTIVATE: 1, UPGRADE: 1, RENEW: 1, EXTEND: 1, SUSPEND: 1, REACTIVATE: 1,
-                      CUSTOMER_CREATED: 1, CUSTOMER_UPDATED: 1, CUSTOMER_DELETED: 1,
-                      PLAN_CREATED: 1, PLAN_UPDATED: 1, SETTINGS_UPDATED: 1, REQUEST_REJECTED: 1,
+                      CUSTOMER_CREATED: 1, CUSTOMER_UPDATED: 1, CUSTOMER_DELETED: 1, CUSTOMER_RESTORED: 1,
+                      PLAN_CREATED: 1, PLAN_UPDATED: 1, SETTINGS_UPDATED: 1, REQUEST_REJECTED: 1, CONTACT_HANDLED: 1,
                     }).map((ak) => (
                       <option key={ak} value={ak}>{t(`platform.actions.${ak}`)}</option>
                     ))}
@@ -1529,27 +1797,58 @@ export const PlatformConsoleView: React.FC = () => {
                 </div>
               </div>
 
-              <div className="field" style={{ marginBottom: 0 }}>
-                <label className="field-label">كلمة المرور الأولية *</label>
-                <div style={{ position: 'relative' }}>
+              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10 }}>
+                <div className="field" style={{ marginBottom: 0 }}>
+                  <label className="field-label">كلمة المرور الأولية *</label>
+                  <div style={{ position: 'relative' }}>
+                    <input
+                      type={ncShowPass ? 'text' : 'password'}
+                      className="input"
+                      dir="ltr"
+                      style={{ paddingInlineEnd: 36 }}
+                      value={ncPassword}
+                      onChange={(e) => setNcPassword(e.target.value)}
+                      minLength={8}
+                      required
+                      data-testid="nc-password-input"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => setNcShowPass((v) => !v)}
+                      style={{ position: 'absolute', insetInlineEnd: 8, top: '50%', transform: 'translateY(-50%)', border: 'none', background: 'transparent', cursor: 'pointer', color: '#64748b' }}
+                    >
+                      {ncShowPass ? <EyeOff size={16} /> : <Eye size={16} />}
+                    </button>
+                  </div>
+                  {ncPassword && (() => {
+                    const st = getPasswordStrength(ncPassword);
+                    return (
+                      <div style={{ marginTop: 5, display: 'flex', alignItems: 'center', gap: 8 }}>
+                        <div style={{ flex: 1, height: 5, borderRadius: 99, background: '#e2e8f0', overflow: 'hidden' }}>
+                          <div style={{ width: `${(st.score / 4) * 100}%`, height: '100%', background: st.color, transition: 'width 0.2s' }} />
+                        </div>
+                        <span style={{ fontSize: 11, fontWeight: 800, color: st.color }}>{t(st.labelKey)}</span>
+                      </div>
+                    );
+                  })()}
+                </div>
+                <div className="field" style={{ marginBottom: 0 }}>
+                  <label className="field-label">{t('platform.password.confirmLabel')} *</label>
                   <input
                     type={ncShowPass ? 'text' : 'password'}
                     className="input"
                     dir="ltr"
-                    style={{ paddingInlineEnd: 36 }}
-                    value={ncPassword}
-                    onChange={(e) => setNcPassword(e.target.value)}
+                    value={ncConfirmPassword}
+                    onChange={(e) => setNcConfirmPassword(e.target.value)}
                     minLength={8}
                     required
-                    data-testid="nc-password-input"
+                    data-testid="nc-confirm-password-input"
                   />
-                  <button
-                    type="button"
-                    onClick={() => setNcShowPass((v) => !v)}
-                    style={{ position: 'absolute', insetInlineEnd: 8, top: '50%', transform: 'translateY(-50%)', border: 'none', background: 'transparent', cursor: 'pointer', color: '#64748b' }}
-                  >
-                    {ncShowPass ? <EyeOff size={16} /> : <Eye size={16} />}
-                  </button>
+                  {ncConfirmPassword && ncPassword !== ncConfirmPassword && (
+                    <div style={{ fontSize: 11.5, color: '#dc2626', fontWeight: 700, marginTop: 4 }}>
+                      {t('platform.password.mismatch')}
+                    </div>
+                  )}
                 </div>
               </div>
 
@@ -1588,10 +1887,19 @@ export const PlatformConsoleView: React.FC = () => {
               </div>
 
               {ncCycle !== 'TRIAL' && (
+                <>
                 <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10 }}>
                   <div className="field" style={{ marginBottom: 0 }}>
                     <label className="field-label">المبلغ المستلم (د.ع)</label>
-                    <MoneyInput className="input" currency="IQD" value={ncAmount} onValueChange={setNcAmount} />
+                    <MoneyInput
+                      className="input"
+                      currency="IQD"
+                      value={ncAmount}
+                      onValueChange={(raw) => {
+                        setNcAmount(raw);
+                        if (Number(raw || 0) > 0) setNcConfirmFree(false);
+                      }}
+                    />
                   </div>
                   <div className="field" style={{ marginBottom: 0 }}>
                     <label className="field-label">طريقة الدفع اليدوية</label>
@@ -1604,6 +1912,37 @@ export const PlatformConsoleView: React.FC = () => {
                     </select>
                   </div>
                 </div>
+                {Number(ncAmount || 0) === 0 && (
+                  <div
+                    data-testid="nc-free-activation-warning"
+                    style={{
+                      padding: '10px 12px',
+                      borderRadius: 10,
+                      background: '#fffbeb',
+                      border: '1px solid #fcd34d',
+                      color: '#92400e',
+                      fontSize: 12.5,
+                      display: 'flex',
+                      flexDirection: 'column',
+                      gap: 6,
+                    }}
+                  >
+                    <div style={{ display: 'flex', alignItems: 'center', gap: 6, fontWeight: 800 }}>
+                      <AlertTriangle size={15} color="#d97706" />
+                      <span>{t('platform.customers.freeWarningTitle')}</span>
+                    </div>
+                    <label style={{ display: 'flex', alignItems: 'center', gap: 8, cursor: 'pointer', fontWeight: 700 }}>
+                      <input
+                        type="checkbox"
+                        checked={ncConfirmFree}
+                        onChange={(e) => setNcConfirmFree(e.target.checked)}
+                        data-testid="nc-confirm-free-checkbox"
+                      />
+                      <span>{t('platform.customers.freeWarningConfirm')}</span>
+                    </label>
+                  </div>
+                )}
+                </>
               )}
 
               <div className="field" style={{ marginBottom: 0 }}>
