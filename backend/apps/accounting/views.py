@@ -262,5 +262,6 @@ class DailyJournalView(APIView):
             branch_ids=resolve_request_branch_ids(request),
             entry_type=request.query_params.get("entry_type") or None,
             search=request.query_params.get("search") or None,
+            all_dates=request.query_params.get("all_dates") in ("1", "true", "True"),
         )
         return Response(data)

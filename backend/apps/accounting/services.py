@@ -619,6 +619,15 @@ class JournalEntryService:
 
         if auto_post:
             JournalEntryService._assert_balanced(prepared_lines)
+            if (source_module or "").strip().upper() in ("", "MANUAL", "ACCOUNTING"):
+                for ld in prepared_lines:
+                    acc = ld["account"]
+                    if acc.system_code in ("AR", "AP") or acc.code in ("1103", "2101", "2201"):
+                        if ld.get("party_type", "NONE") == "NONE" or not (ld.get("party_name") or "").strip():
+                            raise ValidationServiceError(
+                                code="AR_AP_PARTY_REQUIRED",
+                                message="يجب تحديد طرف (عميل أو مورد) لحساب الذمم قبل ترحيل القيد.",
+                            )
 
         entry_number = JournalEntryService._next_entry_number(company=company, entry_date=entry_date)
         now = timezone.now()
@@ -803,6 +812,14 @@ class JournalEntryService:
                 }
             )
         JournalEntryService._assert_balanced(lines_data)
+        if (entry.source_module or "").strip().upper() in ("", "MANUAL", "ACCOUNTING"):
+            for l in db_lines:
+                if l.account.system_code in ("AR", "AP") or l.account.code in ("1103", "2101", "2201"):
+                    if l.party_type == JournalLine.PartyType.NONE or not (l.party_name or "").strip():
+                        raise ValidationServiceError(
+                            code="AR_AP_PARTY_REQUIRED",
+                            message="يجب تحديد طرف (عميل أو مورد) لحساب الذمم قبل ترحيل القيد.",
+                        )
 
         entry.status = JournalEntry.Status.POSTED
         entry.posted_by = actor
@@ -994,6 +1011,7 @@ class JournalEntryService:
         branch_ids: set | None = None,
         entry_type: str | None = None,
         search: str | None = None,
+        all_dates: bool = False,
     ) -> dict:
         if not membership_has_permission(membership, "accounting.view"):
             raise PermissionDeniedError(message="Not allowed to view daily journal.")
@@ -1011,9 +1029,9 @@ class JournalEntryService:
         elif branch_id:
             base_qs = base_qs.filter(entry__branch_id=branch_id)
 
-        # Default to the latest date that actually has entries (never open on an empty day by default)
+        # Default to the latest date that actually has entries (unless user is searching or explicitly cleared date)
         effective_date = target_date
-        if effective_date is None and date_from is None and date_to is None:
+        if effective_date is None and date_from is None and date_to is None and not all_dates and not (search and search.strip()):
             latest_line = base_qs.order_by("-entry__entry_date").values_list("entry__entry_date", flat=True).first()
             effective_date = latest_line or timezone.localdate()
 
@@ -1026,7 +1044,13 @@ class JournalEntryService:
         elif effective_date:
             line_qs = line_qs.filter(entry__entry_date=effective_date)
         if entry_type:
-            line_qs = line_qs.filter(entry__entry_type=entry_type)
+            if entry_type == JournalEntry.EntryType.MANUAL:
+                line_qs = line_qs.filter(
+                    entry__entry_type=JournalEntry.EntryType.MANUAL,
+                    entry__source_module__in=["", "MANUAL", "ACCOUNTING"],
+                )
+            else:
+                line_qs = line_qs.filter(entry__entry_type=entry_type)
         if search:
             term = search.strip()
             line_qs = line_qs.filter(

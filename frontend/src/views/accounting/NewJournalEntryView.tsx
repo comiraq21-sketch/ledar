@@ -1,9 +1,23 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { AlertCircle, CheckCircle2, Plus, Save, Trash2 } from 'lucide-react';
+import {
+  AlertCircle,
+  AlertTriangle,
+  ArrowLeftRight,
+  Banknote,
+  CheckCircle2,
+  Plus,
+  Receipt,
+  Save,
+  Sparkles,
+  Trash2,
+  UserCheck,
+  Wallet,
+} from 'lucide-react';
 import { ApiError, apiRequest } from '../../api/client';
 import type {
   AccountItem,
   CompanyDetails,
+  ContactItem,
   JournalEntryItem,
   JournalEntryTypeCode,
   MovementTypeCode,
@@ -11,19 +25,27 @@ import type {
 } from '../../api/types';
 import { DateField } from '../../components/DateField';
 import { MoneyInput } from '../../components/MoneyInput';
+import { SearchCombobox } from '../../components/SearchCombobox';
 import { useAuth } from '../../context/AuthContext';
 import { useI18n } from '../../i18n/I18nContext';
+import { currencySymbol } from '../../utils/currency';
 import {
   decimalToScaledBigInt,
   formatDecimalString,
   scaledBigIntToString,
 } from './formatters';
 
-import { currencySymbol } from '../../utils/currency';
+interface EmployeeOption {
+  id: string;
+  name: string;
+  email?: string;
+}
+
 interface DraftLine {
   key: string;
   account_id: string;
   party_type: PartyTypeCode;
+  party_id: string;
   party_name: string;
   movement_type: MovementTypeCode;
   debit: string;
@@ -36,7 +58,6 @@ interface NewJournalEntryViewProps {
   onDirtyChange: (dirty: boolean) => void;
 }
 
-const PARTY_TYPES: PartyTypeCode[] = ['NONE', 'CUSTOMER', 'SUPPLIER', 'EMPLOYEE', 'OTHER'];
 const MOVEMENT_TYPES: MovementTypeCode[] = [
   'GENERAL',
   'RECEIPT',
@@ -52,12 +73,24 @@ function createEmptyLine(idx: number): DraftLine {
     key: `${Date.now()}-${idx}-${Math.random()}`,
     account_id: '',
     party_type: 'NONE',
+    party_id: '',
     party_name: '',
     movement_type: 'GENERAL',
     debit: '',
     credit: '',
     description: '',
   };
+}
+
+function detectAccountPartyRole(acc?: AccountItem | null): 'CUSTOMER' | 'SUPPLIER' | 'EMPLOYEE' | 'NONE' {
+  if (!acc) return 'NONE';
+  const sys = (acc.system_code || '').toUpperCase();
+  const code = (acc.code || '').trim();
+  const name = acc.name || '';
+  if (sys === 'AR' || code === '1103' || /ذمم العملاء|العملاء/i.test(name)) return 'CUSTOMER';
+  if (sys === 'AP' || code === '2101' || code === '2201' || /ذمم الموردين|الموردين/i.test(name)) return 'SUPPLIER';
+  if (/سلف|موظف|ذمم الموظفين/i.test(name)) return 'EMPLOYEE';
+  return 'NONE';
 }
 
 export const NewJournalEntryView: React.FC<NewJournalEntryViewProps> = ({
@@ -69,6 +102,9 @@ export const NewJournalEntryView: React.FC<NewJournalEntryViewProps> = ({
   const canManage = hasPermission('accounting.manage');
 
   const [accounts, setAccounts] = useState<AccountItem[]>([]);
+  const [customers, setCustomers] = useState<ContactItem[]>([]);
+  const [suppliers, setSuppliers] = useState<ContactItem[]>([]);
+  const [employees, setEmployees] = useState<EmployeeOption[]>([]);
   const [defaultRate, setDefaultRate] = useState('1310.000000');
 
   const [entryDate, setEntryDate] = useState(() => new Date().toISOString().slice(0, 10));
@@ -87,13 +123,35 @@ export const NewJournalEntryView: React.FC<NewJournalEntryViewProps> = ({
     [accounts]
   );
 
+  const accountById = useMemo(() => {
+    const map = new Map<string, AccountItem>();
+    for (const a of accounts) map.set(a.id, a);
+    return map;
+  }, [accounts]);
+
   const loadRefs = useCallback(async () => {
     try {
-      const [accList, company] = await Promise.all([
+      const [accList, company, custList, suppList, usersRes] = await Promise.all([
         apiRequest<AccountItem[]>('/api/v1/accounting/accounts/'),
         apiRequest<CompanyDetails>('/api/v1/tenants/company/'),
+        apiRequest<ContactItem[]>('/api/v1/contacts/?contact_type=CUSTOMER').catch(() => []),
+        apiRequest<ContactItem[]>('/api/v1/contacts/?contact_type=SUPPLIER').catch(() => []),
+        apiRequest<Array<{ id?: string; user_id?: string; full_name?: string; name?: string; email?: string }>>(
+          '/api/v1/accounts/users/'
+        ).catch(() => []),
       ]);
       setAccounts(accList);
+      setCustomers(Array.isArray(custList) ? custList : []);
+      setSuppliers(Array.isArray(suppList) ? suppList : []);
+      setEmployees(
+        Array.isArray(usersRes)
+          ? usersRes.map((u, i) => ({
+              id: String(u.user_id || u.id || i),
+              name: u.full_name || u.name || u.email || '',
+              email: u.email,
+            })).filter((u) => u.name)
+          : []
+      );
       if (company.latest_exchange_rate?.rate) {
         setDefaultRate(company.latest_exchange_rate.rate);
       }
@@ -132,31 +190,44 @@ export const NewJournalEntryView: React.FC<NewJournalEntryViewProps> = ({
     return () => onDirtyRef.current(false);
   }, [isDirty]);
 
-  const { totalDebitStr, totalCreditStr, diffStr, isBalanced, hasValidLines } = useMemo(() => {
-    let debitSum = 0n;
-    let creditSum = 0n;
-    let validCount = 0;
+  const { totalDebitStr, totalCreditStr, diffStr, isBalanced, hasValidLines, hasOtherPartyWarning, missingPartyLineIdx } =
+    useMemo(() => {
+      let debitSum = 0n;
+      let creditSum = 0n;
+      let validCount = 0;
+      let otherWarn = false;
+      let missingIdx = -1;
 
-    for (const l of lines) {
-      const d = decimalToScaledBigInt(l.debit);
-      const c = decimalToScaledBigInt(l.credit);
-      if (d > 0n) debitSum += d;
-      if (c > 0n) creditSum += c;
-      if (l.account_id && ((d > 0n && c === 0n) || (c > 0n && d === 0n))) {
-        validCount += 1;
-      }
-    }
+      lines.forEach((l, idx) => {
+        const d = decimalToScaledBigInt(l.debit);
+        const c = decimalToScaledBigInt(l.credit);
+        if (d > 0n) debitSum += d;
+        if (c > 0n) creditSum += c;
+        if (l.account_id && ((d > 0n && c === 0n) || (c > 0n && d === 0n))) {
+          validCount += 1;
+        }
+        const acc = l.account_id ? accountById.get(l.account_id) : undefined;
+        const reqRole = detectAccountPartyRole(acc);
+        if (reqRole !== 'NONE') {
+          if (l.party_type === 'OTHER') otherWarn = true;
+          if ((l.party_type === 'NONE' || !l.party_name.trim()) && missingIdx === -1) {
+            missingIdx = idx;
+          }
+        }
+      });
 
-    const diff = debitSum - creditSum;
-    const absDiff = diff < 0n ? -diff : diff;
-    return {
-      totalDebitStr: scaledBigIntToString(debitSum),
-      totalCreditStr: scaledBigIntToString(creditSum),
-      diffStr: scaledBigIntToString(absDiff),
-      isBalanced: debitSum > 0n && diff === 0n,
-      hasValidLines: validCount >= 2 && validCount === lines.length,
-    };
-  }, [lines]);
+      const diff = debitSum - creditSum;
+      const absDiff = diff < 0n ? -diff : diff;
+      return {
+        totalDebitStr: scaledBigIntToString(debitSum),
+        totalCreditStr: scaledBigIntToString(creditSum),
+        diffStr: scaledBigIntToString(absDiff),
+        isBalanced: debitSum > 0n && diff === 0n,
+        hasValidLines: validCount >= 2 && validCount === lines.length,
+        hasOtherPartyWarning: otherWarn,
+        missingPartyLineIdx: missingIdx,
+      };
+    }, [lines, accountById]);
 
   const updateLine = (key: string, patch: Partial<DraftLine>) => {
     setLines((prev) =>
@@ -174,8 +245,100 @@ export const NewJournalEntryView: React.FC<NewJournalEntryViewProps> = ({
     );
   };
 
+  // Changing account IMMEDIATELY resets party_name & party_id and sets exact party_type
+  const handleSelectAccount = (key: string, acc: AccountItem | null) => {
+    const reqRole = detectAccountPartyRole(acc);
+    setLines((prev) =>
+      prev.map((l) => {
+        if (l.key !== key) return l;
+        return {
+          ...l,
+          account_id: acc ? acc.id : '',
+          party_type: reqRole,
+          party_id: '',
+          party_name: '',
+        };
+      })
+    );
+  };
+
+  // Changing party_type IMMEDIATELY clears party_name & party_id
+  const handleChangePartyType = (key: string, nextType: PartyTypeCode) => {
+    setLines((prev) =>
+      prev.map((l) =>
+        l.key === key ? { ...l, party_type: nextType, party_id: '', party_name: '' } : l
+      )
+    );
+  };
+
+  // Quick Entry Templates (5 executive templates)
+  const findAcc = (pred: (a: AccountItem) => boolean) => postableAccounts.find(pred);
+
+  const applyTemplate = (tpl: 'expense_cash' | 'customer_receipt' | 'supplier_payment' | 'employee_advance' | 'cash_transfer') => {
+    setError(null);
+    const cashAcc = findAcc((a) => a.code === '1101' || a.system_code === 'CASH') ?? findAcc((a) => /صندوق/i.test(a.name));
+    const bankAcc = findAcc((a) => a.code === '1102' || a.system_code === 'BANK') ?? findAcc((a) => a.id !== cashAcc?.id && /بنك|مصرف|صندوق/i.test(a.name));
+    const arAcc = findAcc((a) => a.system_code === 'AR' || a.code === '1103');
+    const apAcc = findAcc((a) => a.system_code === 'AP' || a.code === '2101' || a.code === '2201');
+    const expAcc = findAcc((a) => a.code === '5103') ?? findAcc((a) => a.account_type === 'EXPENSE');
+    const empAcc = findAcc((a) => /سلف|موظف/i.test(a.name)) ?? expAcc;
+
+    const l1 = createEmptyLine(1);
+    const l2 = createEmptyLine(2);
+
+    if (tpl === 'expense_cash') {
+      setDescription('مصروف تشغيلي من الصندوق');
+      l1.account_id = expAcc?.id || '';
+      l1.movement_type = 'PAYMENT';
+      l1.description = 'إيجار / مصروف تشغيلي';
+      l2.account_id = cashAcc?.id || '';
+      l2.movement_type = 'PAYMENT';
+      l2.description = 'صرف نقدي من الصندوق';
+    } else if (tpl === 'customer_receipt') {
+      setDescription('قبض دفعة من عميل');
+      l1.account_id = cashAcc?.id || '';
+      l1.movement_type = 'RECEIPT';
+      l1.description = 'قبض نقدي بالصندوق';
+      l2.account_id = arAcc?.id || '';
+      l2.party_type = 'CUSTOMER';
+      l2.movement_type = 'RECEIPT';
+      l2.description = 'تخفيض ذمة العميل';
+    } else if (tpl === 'supplier_payment') {
+      setDescription('دفع دفعة لمورد');
+      l1.account_id = apAcc?.id || '';
+      l1.party_type = 'SUPPLIER';
+      l1.movement_type = 'PAYMENT';
+      l1.description = 'تخفيض ذمة المورد';
+      l2.account_id = cashAcc?.id || '';
+      l2.movement_type = 'PAYMENT';
+      l2.description = 'صرف نقدي من الصندوق';
+    } else if (tpl === 'employee_advance') {
+      setDescription('سلفة موظف');
+      l1.account_id = empAcc?.id || '';
+      l1.party_type = detectAccountPartyRole(empAcc) !== 'NONE' ? detectAccountPartyRole(empAcc) : 'EMPLOYEE';
+      l1.movement_type = 'PAYMENT';
+      l1.description = 'سلفة نقدية للموظف';
+      l2.account_id = cashAcc?.id || '';
+      l2.movement_type = 'PAYMENT';
+      l2.description = 'صرف سلفة من الصندوق';
+    } else if (tpl === 'cash_transfer') {
+      setDescription('تحويل نقدي بين صندوقين / بنك');
+      l1.account_id = bankAcc?.id || '';
+      l1.movement_type = 'GENERAL';
+      l1.description = 'وارد تحويل نقدي';
+      l2.account_id = cashAcc?.id || '';
+      l2.movement_type = 'GENERAL';
+      l2.description = 'صادر تحويل نقدي';
+    }
+    setLines([l1, l2]);
+  };
+
   const handleSubmit = async (autoPost: boolean) => {
     setError(null);
+    if (autoPost && missingPartyLineIdx >= 0) {
+      setError(t('accounting.entry.arApPartyRequired'));
+      return;
+    }
     setSubmitting(true);
     try {
       const created = await apiRequest<JournalEntryItem>('/api/v1/accounting/entries/', {
@@ -188,15 +351,20 @@ export const NewJournalEntryView: React.FC<NewJournalEntryViewProps> = ({
           entry_type: entryType,
           description: description.trim(),
           auto_post: autoPost,
-          lines: lines.map((l) => ({
-            account_id: l.account_id,
-            party_type: l.party_type,
-            party_name: l.party_name.trim(),
-            movement_type: l.movement_type,
-            debit: l.debit.trim() || '0',
-            credit: l.credit.trim() || '0',
-            description: l.description.trim(),
-          })),
+          lines: lines.map((l) => {
+            const acc = l.account_id ? accountById.get(l.account_id) : undefined;
+            const reqRole = detectAccountPartyRole(acc);
+            const allowParty = reqRole !== 'NONE' || l.party_type === 'EMPLOYEE';
+            return {
+              account_id: l.account_id,
+              party_type: allowParty ? l.party_type : 'NONE',
+              party_name: allowParty ? l.party_name.trim() : '',
+              movement_type: l.movement_type,
+              debit: l.debit.trim() || '0',
+              credit: l.credit.trim() || '0',
+              description: l.description.trim(),
+            };
+          }),
         },
       });
       onDirtyChange(false);
@@ -214,6 +382,108 @@ export const NewJournalEntryView: React.FC<NewJournalEntryViewProps> = ({
 
   const availableBranches = session?.available_branches ?? [];
   const canPickBranch = session?.branch_scope === 'ALL_BRANCHES' && availableBranches.length > 1;
+  const anyPartyLineVisible = lines.some((l) => {
+    const acc = l.account_id ? accountById.get(l.account_id) : undefined;
+    return detectAccountPartyRole(acc) !== 'NONE' || l.party_type === 'EMPLOYEE';
+  });
+
+  const renderPartyInputs = (l: DraftLine, idx: number, reqRole: 'CUSTOMER' | 'SUPPLIER' | 'EMPLOYEE' | 'NONE') => {
+    const showParty = reqRole !== 'NONE' || l.party_type === 'EMPLOYEE';
+    if (!showParty) {
+      return <span style={{ color: '#94a3b8', fontSize: 12 }}>—</span>;
+    }
+    const primaryRole: PartyTypeCode = reqRole !== 'NONE' ? reqRole : 'EMPLOYEE';
+    const typeChoices: PartyTypeCode[] = [primaryRole, 'OTHER'];
+
+    return (
+      <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+        <select
+          className="select"
+          style={{ padding: '6px 8px', fontSize: 12 }}
+          value={l.party_type === 'NONE' ? primaryRole : l.party_type}
+          onChange={(e) => handleChangePartyType(l.key, e.target.value as PartyTypeCode)}
+          data-testid={`line-party-type-${idx}`}
+        >
+          {typeChoices.map((pt) => (
+            <option key={pt} value={pt}>
+              {t(`accounting.partyTypes.${pt}`)}
+            </option>
+          ))}
+        </select>
+
+        {l.party_type === 'OTHER' ? (
+          <input
+            type="text"
+            className="input"
+            value={l.party_name}
+            onChange={(e) => updateLine(l.key, { party_name: e.target.value, party_id: '' })}
+            placeholder={t('accounting.entry.otherPartyPlaceholder')}
+            data-testid={`line-party-name-${idx}`}
+          />
+        ) : l.party_type === 'CUSTOMER' ? (
+          <SearchCombobox
+            items={customers}
+            selectedText={l.party_name}
+            onSelect={(c) => updateLine(l.key, { party_id: c.id, party_name: c.name })}
+            onClear={() => updateLine(l.key, { party_id: '', party_name: '' })}
+            filterFn={(c, q) =>
+              c.name.toLowerCase().includes(q) ||
+              c.code.toLowerCase().includes(q) ||
+              Boolean(c.phone && c.phone.toLowerCase().includes(q))
+            }
+            getKey={(c) => c.id}
+            renderOption={(c) => (
+              <div className="combo-row-main">
+                <span>{c.name}</span>
+                <span dir="ltr" style={{ fontSize: 11.5, color: '#64748b' }}>{c.code}</span>
+              </div>
+            )}
+            placeholder={t('sales.search.customerPlaceholder')}
+            emptyText={t('sales.search.noResults')}
+            testId={`line-party-search-${idx}`}
+          />
+        ) : l.party_type === 'SUPPLIER' ? (
+          <SearchCombobox
+            items={suppliers}
+            selectedText={l.party_name}
+            onSelect={(s) => updateLine(l.key, { party_id: s.id, party_name: s.name })}
+            onClear={() => updateLine(l.key, { party_id: '', party_name: '' })}
+            filterFn={(s, q) =>
+              s.name.toLowerCase().includes(q) ||
+              s.code.toLowerCase().includes(q) ||
+              Boolean(s.phone && s.phone.toLowerCase().includes(q))
+            }
+            getKey={(s) => s.id}
+            renderOption={(s) => (
+              <div className="combo-row-main">
+                <span>{s.name}</span>
+                <span dir="ltr" style={{ fontSize: 11.5, color: '#64748b' }}>{s.code}</span>
+              </div>
+            )}
+            placeholder={t('purchases.search.supplierPlaceholder')}
+            emptyText={t('sales.search.noResults')}
+            testId={`line-party-search-${idx}`}
+          />
+        ) : (
+          <SearchCombobox
+            items={employees}
+            selectedText={l.party_name}
+            onSelect={(emp) => updateLine(l.key, { party_id: emp.id, party_name: emp.name })}
+            onFreeTextChange={(txt) => updateLine(l.key, { party_id: '', party_name: txt })}
+            onClear={() => updateLine(l.key, { party_id: '', party_name: '' })}
+            filterFn={(emp, q) =>
+              emp.name.toLowerCase().includes(q) || Boolean(emp.email && emp.email.toLowerCase().includes(q))
+            }
+            getKey={(emp) => emp.id}
+            renderOption={(emp) => <div className="combo-row-main">{emp.name}</div>}
+            placeholder={t('accounting.entry.employeePlaceholder')}
+            emptyText={t('sales.search.noResults')}
+            testId={`line-party-search-${idx}`}
+          />
+        )}
+      </div>
+    );
+  };
 
   return (
     <div className="sales-pro-view" data-testid="new-journal-entry-view">
@@ -247,32 +517,87 @@ export const NewJournalEntryView: React.FC<NewJournalEntryViewProps> = ({
             className="btn-ref-teal"
             disabled={submitting || !isBalanced || !hasValidLines}
             onClick={() => void handleSubmit(true)}
-            data-testid="post-entry-btn"
+            data-testid="save-post-btn"
           >
             <CheckCircle2 size={15} />
-            <span>{t('accounting.entry.postEntry')}</span>
+            <span>{t('accounting.entry.saveAndPost')}</span>
+          </button>
+        </div>
+      </div>
+
+      {/* Quick Journal Templates Strip */}
+      <div className="ref-card ref-card-pad" style={{ marginBottom: 14 }} data-testid="journal-templates-bar">
+        <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 10, fontSize: 13, fontWeight: 800, color: '#0b2142' }}>
+          <Sparkles size={15} color="#c99a3b" />
+          <span>{t('accounting.entry.quickTemplates')}</span>
+        </div>
+        <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+          <button type="button" className="btn-ref-outline" onClick={() => applyTemplate('expense_cash')} data-testid="tpl-expense-cash">
+            <Receipt size={14} color="#d97706" />
+            <span>{t('accounting.entry.tplExpenseCash')}</span>
+          </button>
+          <button type="button" className="btn-ref-outline" onClick={() => applyTemplate('customer_receipt')} data-testid="tpl-customer-receipt">
+            <Banknote size={14} color="#059669" />
+            <span>{t('accounting.entry.tplCustomerReceipt')}</span>
+          </button>
+          <button type="button" className="btn-ref-outline" onClick={() => applyTemplate('supplier_payment')} data-testid="tpl-supplier-payment">
+            <Wallet size={14} color="#2563eb" />
+            <span>{t('accounting.entry.tplSupplierPayment')}</span>
+          </button>
+          <button type="button" className="btn-ref-outline" onClick={() => applyTemplate('employee_advance')} data-testid="tpl-employee-advance">
+            <UserCheck size={14} color="#7c3aed" />
+            <span>{t('accounting.entry.tplEmployeeAdvance')}</span>
+          </button>
+          <button type="button" className="btn-ref-outline" onClick={() => applyTemplate('cash_transfer')} data-testid="tpl-cash-transfer">
+            <ArrowLeftRight size={14} color="#0d9488" />
+            <span>{t('accounting.entry.tplCashTransfer')}</span>
           </button>
         </div>
       </div>
 
       {error && (
-        <div className="alert alert-error" style={{ marginBottom: 14 }} data-testid="new-entry-error">
+        <div className="alert alert-error" style={{ marginBottom: 14 }} data-testid="entry-error-banner">
           {error}
         </div>
       )}
 
-      {/* Header Fields White Card */}
+      {hasOtherPartyWarning && (
+        <div
+          className="alert"
+          style={{
+            marginBottom: 14,
+            background: '#fffbeb',
+            border: '1px solid #f59e0b',
+            color: '#92400e',
+            display: 'flex',
+            alignItems: 'center',
+            gap: 8,
+            fontWeight: 700,
+          }}
+          data-testid="other-party-warning-banner"
+        >
+          <AlertTriangle size={16} color="#d97706" />
+          <span>{t('accounting.entry.otherPartyWarning')}</span>
+        </div>
+      )}
+
+      {/* Entry Header Card */}
       <div className="ref-card ref-card-pad" style={{ marginBottom: 18 }}>
-        <div className="form-grid">
+        <div className="form-grid" style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(190px, 1fr))' }}>
           <div className="field">
             <label className="field-label">{t('accounting.entry.date')}</label>
-            <DateField value={entryDate} onChange={setEntryDate} testId="new-entry-date" />
+            <DateField value={entryDate} onChange={setEntryDate} testId="entry-date-input" />
           </div>
 
           <div className="field">
             <label className="field-label">{t('accounting.entry.branch')}</label>
             {canPickBranch ? (
-              <select className="select" value={branchId} onChange={(e) => setBranchId(e.target.value)}>
+              <select
+                className="select"
+                value={branchId}
+                onChange={(e) => setBranchId(e.target.value)}
+                data-testid="entry-branch-select"
+              >
                 {availableBranches.map((b) => (
                   <option key={b.id} value={b.id}>
                     {b.name}
@@ -290,9 +615,11 @@ export const NewJournalEntryView: React.FC<NewJournalEntryViewProps> = ({
               className="select"
               value={entryType}
               onChange={(e) => setEntryType(e.target.value as JournalEntryTypeCode)}
+              data-testid="entry-type-select"
             >
               <option value="MANUAL">{t('accounting.entry.types.MANUAL')}</option>
               <option value="OPENING">{t('accounting.entry.types.OPENING')}</option>
+              <option value="ADJUSTMENT">{t('accounting.entry.types.ADJUSTMENT')}</option>
             </select>
           </div>
 
@@ -306,27 +633,31 @@ export const NewJournalEntryView: React.FC<NewJournalEntryViewProps> = ({
                 setCurrency(next);
                 setExchangeRate(next === 'IQD' ? '1' : defaultRate);
               }}
+              data-testid="entry-currency-select"
             >
               <option value="IQD">{t('common.iqdFull')} ({t('common.iqdShort')})</option>
               <option value="USD">{t('common.usdFull')} ($)</option>
             </select>
           </div>
 
-          <div className="field">
-            <label className="field-label">{t('accounting.entry.exchangeRate')}</label>
-            <MoneyInput
-              className="input"
-              currency="IQD"
-              value={currency === 'IQD' ? '1' : exchangeRate}
-              disabled={currency === 'IQD'}
-              onValueChange={setExchangeRate}
-            />
-          </div>
+          {currency === 'USD' && (
+            <div className="field">
+              <label className="field-label">{t('accounting.entry.exchangeRate')}</label>
+              <MoneyInput
+                className="input"
+                currency="USD"
+                value={exchangeRate}
+                onValueChange={setExchangeRate}
+                data-testid="entry-rate-input"
+              />
+            </div>
+          )}
         </div>
 
-        <div className="field" style={{ marginTop: 14 }}>
+        <div className="field" style={{ marginTop: 12, marginBottom: 0 }}>
           <label className="field-label">{t('accounting.entry.description')}</label>
           <input
+            type="text"
             className="input"
             value={description}
             onChange={(e) => setDescription(e.target.value)}
@@ -336,122 +667,18 @@ export const NewJournalEntryView: React.FC<NewJournalEntryViewProps> = ({
         </div>
       </div>
 
-      {/* Lines Table with Deep Navy Header */}
+      {/* Entry Lines Card */}
       <div className="ref-card">
-        <div className="table-wrap" style={{ marginTop: 0 }}>
-          <table className="navy-table">
-            <thead>
-              <tr>
-                <th style={{ minWidth: 200 }}>{t('accounting.entry.account')}</th>
-                <th style={{ minWidth: 110 }}>{t('accounting.entry.partyType')}</th>
-                <th style={{ minWidth: 140 }}>{t('accounting.entry.partyName')}</th>
-                <th style={{ minWidth: 115 }}>{t('accounting.entry.movementType')}</th>
-                <th className="th-debit-accent" style={{ minWidth: 125 }}>{t('accounting.entry.debit')}</th>
-                <th className="th-credit-accent" style={{ minWidth: 125 }}>{t('accounting.entry.credit')}</th>
-                <th style={{ minWidth: 150 }}>{t('accounting.entry.description')}</th>
-                <th style={{ width: 48 }} />
-              </tr>
-            </thead>
-            <tbody>
-              {lines.map((line, index) => (
-                <tr key={line.key}>
-                  <td>
-                    <select
-                      className="select"
-                      value={line.account_id}
-                      onChange={(e) => updateLine(line.key, { account_id: e.target.value })}
-                      data-testid={`line-account-${index}`}
-                    >
-                      <option value="">{t('accounting.entry.selectAccount')}</option>
-                      {postableAccounts.map((a) => (
-                        <option key={a.id} value={a.id}>
-                          {a.code} — {a.name}
-                        </option>
-                      ))}
-                    </select>
-                  </td>
-                  <td>
-                    <select
-                      className="select"
-                      value={line.party_type}
-                      onChange={(e) => updateLine(line.key, { party_type: e.target.value as PartyTypeCode })}
-                    >
-                      {PARTY_TYPES.map((pt) => (
-                        <option key={pt} value={pt}>
-                          {t(`accounting.entry.partyTypes.${pt}`)}
-                        </option>
-                      ))}
-                    </select>
-                  </td>
-                  <td>
-                    <input
-                      className="input"
-                      value={line.party_name}
-                      disabled={line.party_type === 'NONE'}
-                      onChange={(e) => updateLine(line.key, { party_name: e.target.value })}
-                    />
-                  </td>
-                  <td>
-                    <select
-                      className="select"
-                      value={line.movement_type}
-                      onChange={(e) =>
-                        updateLine(line.key, { movement_type: e.target.value as MovementTypeCode })
-                      }
-                    >
-                      {MOVEMENT_TYPES.map((mt) => (
-                        <option key={mt} value={mt}>
-                          {t(`accounting.entry.movements.${mt}`)}
-                        </option>
-                      ))}
-                    </select>
-                  </td>
-                  <td className="td-debit-accent">
-                    <MoneyInput
-                      className="input input-debit"
-                      currency={currency}
-                      placeholder="0"
-                      value={line.debit}
-                      onValueChange={(raw) => updateLine(line.key, { debit: raw })}
-                      data-testid={`line-debit-${index}`}
-                    />
-                  </td>
-                  <td className="td-credit-accent">
-                    <MoneyInput
-                      className="input input-credit"
-                      currency={currency}
-                      placeholder="0"
-                      value={line.credit}
-                      onValueChange={(raw) => updateLine(line.key, { credit: raw })}
-                      data-testid={`line-credit-${index}`}
-                    />
-                  </td>
-                  <td>
-                    <input
-                      className="input"
-                      value={line.description}
-                      onChange={(e) => updateLine(line.key, { description: e.target.value })}
-                    />
-                  </td>
-                  <td>
-                    {lines.length > 2 && (
-                      <button
-                        type="button"
-                        className="icon-btn"
-                        aria-label={t('accounting.entry.removeLine')}
-                        onClick={() => setLines((prev) => prev.filter((item) => item.key !== line.key))}
-                      >
-                        <Trash2 size={15} color="#b91c1c" />
-                      </button>
-                    )}
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-
-        <div style={{ padding: '12px 16px', borderTop: '1px solid #eef2f6' }}>
+        <div
+          className="ref-card-pad"
+          style={{
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'space-between',
+            borderBottom: '1px solid var(--ledar-border)',
+          }}
+        >
+          <h2 className="card-title">{t('accounting.entry.linesTitle')}</h2>
           <button
             type="button"
             className="btn-ref-outline"
@@ -463,88 +690,248 @@ export const NewJournalEntryView: React.FC<NewJournalEntryViewProps> = ({
           </button>
         </div>
 
-        {/* Live Balance Footer Strip */}
+        {/* Desktop Table */}
+        <div className="table-wrap desktop-table-only" style={{ marginTop: 0 }}>
+          <table className="navy-table">
+            <thead>
+              <tr>
+                <th style={{ minWidth: 240 }}>{t('accounting.entry.account')}</th>
+                <th style={{ width: 130 }}>{t('accounting.entry.movementType')}</th>
+                {anyPartyLineVisible && <th style={{ minWidth: 200 }}>{t('accounting.entry.partyName')}</th>}
+                <th style={{ minWidth: 165 }}>{t('accounting.entry.lineDescription')}</th>
+                <th style={{ width: 135 }}>{t('accounting.entry.debit')}</th>
+                <th style={{ width: 135 }}>{t('accounting.entry.credit')}</th>
+                <th style={{ width: 46 }} />
+              </tr>
+            </thead>
+            <tbody>
+              {lines.map((l, idx) => {
+                const selectedAcc = l.account_id ? accountById.get(l.account_id) : undefined;
+                const reqRole = detectAccountPartyRole(selectedAcc);
+                return (
+                  <tr key={l.key} data-testid={`entry-line-row-${idx}`}>
+                    <td>
+                      <SearchCombobox
+                        items={postableAccounts}
+                        minChars={2}
+                        selectedText={selectedAcc ? `${selectedAcc.code} — ${selectedAcc.name}` : ''}
+                        onSelect={(acc) => handleSelectAccount(l.key, acc)}
+                        onClear={() => handleSelectAccount(l.key, null)}
+                        filterFn={(acc, q) =>
+                          acc.name.toLowerCase().includes(q) || acc.code.toLowerCase().includes(q)
+                        }
+                        getKey={(acc) => acc.id}
+                        renderOption={(acc) => (
+                          <div className="combo-row-main">
+                            <span>{acc.name}</span>
+                            <span dir="ltr" style={{ fontSize: 12, color: '#0d9488', fontWeight: 700 }}>{acc.code}</span>
+                          </div>
+                        )}
+                        placeholder={t('accounting.entry.accountSearchPlaceholder')}
+                        emptyText={t('sales.search.noResults')}
+                        testId={`line-account-${idx}`}
+                      />
+                    </td>
+                    <td>
+                      <select
+                        className="select"
+                        value={l.movement_type}
+                        onChange={(e) => updateLine(l.key, { movement_type: e.target.value as MovementTypeCode })}
+                      >
+                        {MOVEMENT_TYPES.map((mt) => (
+                          <option key={mt} value={mt}>
+                            {t(`accounting.movementTypes.${mt}`)}
+                          </option>
+                        ))}
+                      </select>
+                    </td>
+                    {anyPartyLineVisible && <td>{renderPartyInputs(l, idx, reqRole)}</td>}
+                    <td>
+                      <input
+                        type="text"
+                        className="input"
+                        value={l.description}
+                        onChange={(e) => updateLine(l.key, { description: e.target.value })}
+                        placeholder={t('accounting.entry.lineDescription')}
+                      />
+                    </td>
+                    <td>
+                      <MoneyInput
+                        className="input"
+                        currency={currency}
+                        value={l.debit}
+                        onValueChange={(raw) => updateLine(l.key, { debit: raw })}
+                        placeholder="0"
+                        data-testid={`line-debit-${idx}`}
+                      />
+                    </td>
+                    <td>
+                      <MoneyInput
+                        className="input"
+                        currency={currency}
+                        value={l.credit}
+                        onValueChange={(raw) => updateLine(l.key, { credit: raw })}
+                        placeholder="0"
+                        data-testid={`line-credit-${idx}`}
+                      />
+                    </td>
+                    <td>
+                      {lines.length > 2 && (
+                        <button
+                          type="button"
+                          className="icon-btn"
+                          onClick={() => setLines((prev) => prev.filter((item) => item.key !== l.key))}
+                          aria-label={t('common.delete')}
+                        >
+                          <Trash2 size={15} color="#dc2626" />
+                        </button>
+                      )}
+                    </td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
+
+        {/* Dedicated Mobile Cards for Journal Lines */}
+        <div className="mobile-cards-list" style={{ padding: 12 }} data-testid="mobile-journal-lines">
+          {lines.map((l, idx) => {
+            const selectedAcc = l.account_id ? accountById.get(l.account_id) : undefined;
+            const reqRole = detectAccountPartyRole(selectedAcc);
+            const showParty = reqRole !== 'NONE' || l.party_type === 'EMPLOYEE';
+            return (
+              <div key={`mob-${l.key}`} className="mobile-data-card" style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                  <strong style={{ color: '#0b2142', fontSize: 13 }}>#{idx + 1}</strong>
+                  {lines.length > 2 && (
+                    <button
+                      type="button"
+                      className="icon-btn"
+                      onClick={() => setLines((prev) => prev.filter((item) => item.key !== l.key))}
+                      aria-label={t('common.delete')}
+                    >
+                      <Trash2 size={15} color="#dc2626" />
+                    </button>
+                  )}
+                </div>
+
+                <div className="field" style={{ marginBottom: 0 }}>
+                  <label className="field-label">{t('accounting.entry.account')}</label>
+                  <SearchCombobox
+                    items={postableAccounts}
+                    minChars={2}
+                    selectedText={selectedAcc ? `${selectedAcc.code} — ${selectedAcc.name}` : ''}
+                    onSelect={(acc) => handleSelectAccount(l.key, acc)}
+                    onClear={() => handleSelectAccount(l.key, null)}
+                    filterFn={(acc, q) =>
+                      acc.name.toLowerCase().includes(q) || acc.code.toLowerCase().includes(q)
+                    }
+                    getKey={(acc) => acc.id}
+                    renderOption={(acc) => (
+                      <div className="combo-row-main">
+                        <span>{acc.name}</span>
+                        <span dir="ltr" style={{ fontSize: 12, color: '#0d9488', fontWeight: 700 }}>{acc.code}</span>
+                      </div>
+                    )}
+                    placeholder={t('accounting.entry.accountSearchPlaceholder')}
+                    emptyText={t('sales.search.noResults')}
+                  />
+                </div>
+
+                {showParty && (
+                  <div className="field" style={{ marginBottom: 0 }}>
+                    <label className="field-label">{t('accounting.entry.partyName')}</label>
+                    {renderPartyInputs(l, idx, reqRole)}
+                  </div>
+                )}
+
+                <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8 }}>
+                  <div className="field" style={{ marginBottom: 0 }}>
+                    <label className="field-label">{t('accounting.entry.debit')}</label>
+                    <MoneyInput
+                      className="input"
+                      currency={currency}
+                      value={l.debit}
+                      onValueChange={(raw) => updateLine(l.key, { debit: raw })}
+                      placeholder="0"
+                    />
+                  </div>
+                  <div className="field" style={{ marginBottom: 0 }}>
+                    <label className="field-label">{t('accounting.entry.credit')}</label>
+                    <MoneyInput
+                      className="input"
+                      currency={currency}
+                      value={l.credit}
+                      onValueChange={(raw) => updateLine(l.key, { credit: raw })}
+                      placeholder="0"
+                    />
+                  </div>
+                </div>
+
+                <div className="field" style={{ marginBottom: 0 }}>
+                  <label className="field-label">{t('accounting.entry.lineDescription')}</label>
+                  <input
+                    type="text"
+                    className="input"
+                    value={l.description}
+                    onChange={(e) => updateLine(l.key, { description: e.target.value })}
+                    placeholder={t('accounting.entry.lineDescription')}
+                  />
+                </div>
+              </div>
+            );
+          })}
+        </div>
+
+        {/* Live Balance Footer */}
         <div
-          className={`balance-bar ${isBalanced ? 'balance-bar-ok' : 'balance-bar-err'}`}
-          data-testid="new-entry-balance-bar"
+          className="ref-card-pad"
+          style={{
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'space-between',
+            flexWrap: 'wrap',
+            gap: 16,
+            borderTop: '1px solid var(--ledar-border)',
+            backgroundColor: isBalanced ? '#f0fdf4' : '#fef2f2',
+          }}
         >
-          <div style={{ display: 'flex', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
             {isBalanced ? (
-              <CheckCircle2 size={18} color="#0f766e" />
+              <CheckCircle2 size={20} color="#059669" />
             ) : (
-              <AlertCircle size={18} color="#b91c1c" />
+              <AlertCircle size={20} color="#dc2626" />
             )}
-            <span>
-              {t('accounting.entry.totals')}: {t('accounting.entry.debit')}{' '}
-              <span dir="ltr">{formatDecimalString(totalDebitStr, true)}</span> {currencySymbol(currency)} |{' '}
-              {t('accounting.entry.credit')}{' '}
-              <span dir="ltr">{formatDecimalString(totalCreditStr, true)}</span> {currencySymbol(currency)}
-            </span>
-            <span>|</span>
-            <span>
-              {t('accounting.entry.difference')}:{' '}
-              <span dir="ltr">{formatDecimalString(diffStr, true)}</span> {currencySymbol(currency)}
+            <span
+              style={{ fontWeight: 700, color: isBalanced ? '#065f46' : '#991b1b' }}
+              data-testid="balance-status-text"
+            >
+              {isBalanced ? t('accounting.entry.balanced') : t('accounting.entry.unbalanced')}
             </span>
           </div>
-          <span>
-            {isBalanced ? `${t('accounting.entry.balanced')} ✓` : t('accounting.entry.unbalanced')}
-          </span>
-        </div>
-      </div>
 
-      {/* Bottom Summary Cards & Immutability Strip (fills bottom area cleanly) */}
-      <div className="kpi-grid-4" style={{ marginTop: 18, marginBottom: 0 }}>
-        <div className="kpi-card">
-          <div>
-            <div className="kpi-label">{t('accounting.entry.debit')}</div>
-            <div className="kpi-value" style={{ color: '#059669' }} dir="ltr">
-              {formatDecimalString(totalDebitStr, true)} {currencySymbol(currency)}
+          <div style={{ display: 'flex', gap: 22, flexWrap: 'wrap', fontWeight: 700 }}>
+            <div>
+              <span style={{ color: 'var(--ledar-muted)', marginInlineEnd: 6 }}>{t('accounting.entry.totalDebit')}:</span>
+              <span dir="ltr" data-testid="total-debit-value">
+                {formatDecimalString(totalDebitStr, true)} {currencySymbol(currency)}
+              </span>
+            </div>
+            <div>
+              <span style={{ color: 'var(--ledar-muted)', marginInlineEnd: 6 }}>{t('accounting.entry.totalCredit')}:</span>
+              <span dir="ltr" data-testid="total-credit-value">
+                {formatDecimalString(totalCreditStr, true)} {currencySymbol(currency)}
+              </span>
+            </div>
+            <div>
+              <span style={{ color: 'var(--ledar-muted)', marginInlineEnd: 6 }}>{t('accounting.entry.difference')}:</span>
+              <span dir="ltr" style={{ color: isBalanced ? '#059669' : '#dc2626' }} data-testid="diff-value">
+                {formatDecimalString(diffStr, true)} {currencySymbol(currency)}
+              </span>
             </div>
           </div>
-          <span className="kpi-icon-box kpi-icon-green">
-            <CheckCircle2 size={20} />
-          </span>
         </div>
-
-        <div className="kpi-card">
-          <div>
-            <div className="kpi-label">{t('accounting.entry.credit')}</div>
-            <div className="kpi-value" style={{ color: '#dc2626' }} dir="ltr">
-              {formatDecimalString(totalCreditStr, true)} {currencySymbol(currency)}
-            </div>
-          </div>
-          <span className="kpi-icon-box kpi-icon-red">
-            <AlertCircle size={20} />
-          </span>
-        </div>
-
-        <div className="kpi-card">
-          <div>
-            <div className="kpi-label">{t('accounting.entry.difference')}</div>
-            <div className="kpi-value" dir="ltr">
-              {formatDecimalString(diffStr, true)} {currencySymbol(currency)}
-            </div>
-          </div>
-          <span className={`kpi-icon-box ${isBalanced ? 'kpi-icon-green' : 'kpi-icon-gold'}`}>
-            <Save size={20} />
-          </span>
-        </div>
-
-        <div className="kpi-card">
-          <div>
-            <div className="kpi-label">{t('accounting.entry.exchangeRate')}</div>
-            <div className="kpi-value" style={{ fontSize: 17 }} dir="ltr">
-              {currency === 'IQD' ? '1 IQD' : `1 USD = ${formatDecimalString(exchangeRate, true)} IQD`}
-            </div>
-          </div>
-          <span className="kpi-icon-box kpi-icon-navy">
-            <Plus size={20} />
-          </span>
-        </div>
-      </div>
-
-      <div className="audit-footer-strip">
-        <span>{t('accounting.entry.immutableNotice')}</span>
       </div>
     </div>
   );

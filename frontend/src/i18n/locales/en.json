@@ -356,7 +356,12 @@
       "balances": {
         "DEBIT": "Debit",
         "CREDIT": "Credit"
-      }
+      },
+      "searchPlaceholder": "Search by account name or code...",
+      "allTypes": "All Types",
+      "allBalances": "All Natures",
+      "expandAll": "Expand All",
+      "collapseAll": "Collapse All"
     },
     "entry": {
       "title": "Journal Entry",
@@ -414,7 +419,8 @@
       "types": {
         "MANUAL": "Manual",
         "OPENING": "Opening",
-        "REVERSAL": "Reversal"
+        "REVERSAL": "Reversal",
+        "ADJUSTMENT": "Adjustment Entry"
       },
       "partyTypes": {
         "NONE": "None",
@@ -433,7 +439,23 @@
         "ADJUSTMENT": "Adjustment",
         "REVERSAL": "Reversal"
       },
-      "immutableLocked": "Posted — Locked from Editing"
+      "immutableLocked": "Posted — Locked from Editing",
+      "quickTemplates": "Quick Entry Templates",
+      "tplExpenseCash": "Expense from Cash",
+      "tplCustomerReceipt": "Customer Receipt",
+      "tplSupplierPayment": "Supplier Payment",
+      "tplEmployeeAdvance": "Employee Advance",
+      "tplCashTransfer": "Cash Transfer",
+      "accountSearchPlaceholder": "Search account by name or code (2+ chars)...",
+      "otherPartyPlaceholder": "Enter party name...",
+      "employeePlaceholder": "Search employee...",
+      "arApPartyRequired": "A linked party (customer/supplier) is required for receivable/payable accounts before posting.",
+      "otherPartyWarning": "Warning: selecting 'Other' will not post this line to any customer or supplier statement.",
+      "lineDescription": "Line Description",
+      "linesTitle": "Journal Entry Lines",
+      "saveAndPost": "Save & Post Entry",
+      "totalDebit": "Total Debit",
+      "totalCredit": "Total Credit"
     },
     "daily": {
       "title": "Daily Journal",
@@ -456,7 +478,8 @@
       "colAccount": "Account",
       "colDescription": "Description",
       "colDebit": "Debit",
-      "colCredit": "Credit"
+      "colCredit": "Credit",
+      "clearFilters": "Clear"
     },
     "account": "Account",
     "debit": "Debit",

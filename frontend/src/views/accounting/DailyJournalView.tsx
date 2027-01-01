@@ -7,6 +7,7 @@ import {
   MapPin,
   Plus,
   Printer,
+  RotateCcw,
   Search,
   TrendingUp,
   Wallet,
@@ -35,6 +36,7 @@ export const DailyJournalView: React.FC<DailyJournalViewProps> = ({
 
   // Empty initially so backend auto-resolves the latest date that has journal entries
   const [selectedDate, setSelectedDate] = useState('');
+  const [allDates, setAllDates] = useState(false);
   const [branchFilter, setBranchFilter] = useState(() =>
     session?.branch_view_mode === 'ALL' ? 'ALL' : (session?.active_branch?.id ?? '')
   );
@@ -50,6 +52,7 @@ export const DailyJournalView: React.FC<DailyJournalViewProps> = ({
     try {
       const params = new URLSearchParams();
       if (selectedDate) params.set('date', selectedDate);
+      else if (allDates) params.set('all_dates', '1');
       if (branchFilter) params.set('branch_id', branchFilter);
       if (entryTypeFilter) params.set('entry_type', entryTypeFilter);
       if (search.trim()) params.set('search', search.trim());
@@ -57,7 +60,7 @@ export const DailyJournalView: React.FC<DailyJournalViewProps> = ({
         `/api/v1/accounting/daily-journal/?${params.toString()}`
       );
       setData(res);
-      if (!selectedDate && res.date) {
+      if (!selectedDate && !allDates && !search.trim() && res.date) {
         setSelectedDate(res.date);
       }
     } catch {
@@ -65,7 +68,14 @@ export const DailyJournalView: React.FC<DailyJournalViewProps> = ({
     } finally {
       setLoading(false);
     }
-  }, [selectedDate, branchFilter, entryTypeFilter, search]);
+  }, [selectedDate, allDates, branchFilter, entryTypeFilter, search]);
+
+  const handleClearFilters = () => {
+    setSelectedDate('');
+    setAllDates(true);
+    setEntryTypeFilter('');
+    setSearch('');
+  };
 
   const handleOpenPrint = () => {
     if (!data) return;
@@ -164,10 +174,23 @@ export const DailyJournalView: React.FC<DailyJournalViewProps> = ({
 
             <DateField
               value={selectedDate}
-              onChange={setSelectedDate}
+              onChange={(val) => {
+                setSelectedDate(val);
+                setAllDates(!val);
+              }}
               testId="daily-date-input"
               style={{ minWidth: 165 }}
             />
+
+            <button
+              type="button"
+              className="btn-ref-outline"
+              onClick={handleClearFilters}
+              data-testid="daily-clear-filters-btn"
+            >
+              <RotateCcw size={14} />
+              <span>{t('accounting.daily.clearFilters')}</span>
+            </button>
           </div>
         </div>
 

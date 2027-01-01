@@ -356,7 +356,12 @@
       "balances": {
         "DEBIT": "قەرزدار",
         "CREDIT": "قەرزدەر"
-      }
+      },
+      "searchPlaceholder": "گەڕان بە ناو یان کۆدی هەژمار...",
+      "allTypes": "هەموو جۆرەکان",
+      "allBalances": "هەموو سروشتەکان",
+      "expandAll": "کردنەوەی هەمووی",
+      "collapseAll": "داخستنی هەمووی"
     },
     "entry": {
       "title": "قەیدی ژمێریاری",
@@ -414,7 +419,8 @@
       "types": {
         "MANUAL": "دەستی",
         "OPENING": "کردنەوە",
-        "REVERSAL": "پێچەوانە"
+        "REVERSAL": "پێچەوانە",
+        "ADJUSTMENT": "قەیدی هاوسەنگکردن"
       },
       "partyTypes": {
         "NONE": "هیچ",
@@ -433,7 +439,23 @@
         "ADJUSTMENT": "ڕێکخستن",
         "REVERSAL": "پێچەوانە"
       },
-      "immutableLocked": "تۆمارکراوە — پارێزراوە لە دەستکاری"
+      "immutableLocked": "تۆمارکراوە — پارێزراوە لە دەستکاری",
+      "quickTemplates": "قاڵبە ئامادەکانی قەید",
+      "tplExpenseCash": "خەرجی لە سندووق",
+      "tplCustomerReceipt": "وەرگرتن لە کڕیار",
+      "tplSupplierPayment": "پارەدان بە دابینکەر",
+      "tplEmployeeAdvance": "سولفەی کارمەند",
+      "tplCashTransfer": "گواستنەوە لە نێوان سندووقەکان",
+      "accountSearchPlaceholder": "گەڕان بە ناو یان کۆدی هەژمار (٢ پیت یان زیاتر)...",
+      "otherPartyPlaceholder": "ناوی لایەن بنووسە...",
+      "employeePlaceholder": "گەڕان بۆ کارمەند...",
+      "arApPartyRequired": "دەبێت لایەنێک (کڕیار یان دابینکەر) بۆ هەژماری قەرز هەڵبژێردرێت پێش تۆمارکردن.",
+      "otherPartyWarning": "ئاگاداری: هەڵبژاردنی «هی تر» ئەم قەیدە ناخاتە ناو کەشفی هەژماری هیچ کڕیار و دابینکەرێک.",
+      "lineDescription": "ڕوونکردنەوەی هێڵ",
+      "linesTitle": "هێڵەکانی قەیدی ژمێریاری",
+      "saveAndPost": "پاشەکەوت و تۆمارکردن",
+      "totalDebit": "کۆی قەرزدار",
+      "totalCredit": "کۆی قەرزدەر"
     },
     "daily": {
       "title": "دەفتەری ڕۆژانە",
@@ -456,7 +478,8 @@
       "colAccount": "هەژمار",
       "colDescription": "ڕوونکردنەوە",
       "colDebit": "قەرزار",
-      "colCredit": "خاوەن قەرز"
+      "colCredit": "خاوەن قەرز",
+      "clearFilters": "سڕینەوە"
     },
     "account": "حیساب",
     "debit": "قەرزدار",

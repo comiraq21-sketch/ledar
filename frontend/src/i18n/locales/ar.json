@@ -356,7 +356,12 @@
       "balances": {
         "DEBIT": "مدين",
         "CREDIT": "دائن"
-      }
+      },
+      "searchPlaceholder": "بحث باسم الحساب أو الرمز...",
+      "allTypes": "كل الأنواع",
+      "allBalances": "كل الطبائع",
+      "expandAll": "توسيع الكل",
+      "collapseAll": "طي الكل"
     },
     "entry": {
       "title": "قيد محاسبي",
@@ -414,7 +419,8 @@
       "types": {
         "MANUAL": "يدوي",
         "OPENING": "افتتاحي",
-        "REVERSAL": "عكسي"
+        "REVERSAL": "عكسي",
+        "ADJUSTMENT": "قيد تسوية"
       },
       "partyTypes": {
         "NONE": "بدون",
@@ -433,7 +439,23 @@
         "ADJUSTMENT": "تسوية",
         "REVERSAL": "عكسي"
       },
-      "immutableLocked": "قيد مرحّل — محمي من التعديل"
+      "immutableLocked": "قيد مرحّل — محمي من التعديل",
+      "quickTemplates": "قوالب قيود جاهزة",
+      "tplExpenseCash": "مصروف من صندوق",
+      "tplCustomerReceipt": "قبض من عميل",
+      "tplSupplierPayment": "دفع لمورد",
+      "tplEmployeeAdvance": "سلفة موظف",
+      "tplCashTransfer": "تحويل بين صندوقين",
+      "accountSearchPlaceholder": "ابحث باسم الحساب أو الرمز (حرفان فأكثر)...",
+      "otherPartyPlaceholder": "اكتب اسم الطرف...",
+      "employeePlaceholder": "ابحث عن موظف...",
+      "arApPartyRequired": "يجب اختيار طرف (عميل أو مورد) لحساب الذمم قبل الترحيل.",
+      "otherPartyWarning": "تنبيه: اختيار «أخرى» لن يُرحّل هذا القيد في كشف حساب أي عميل أو مورد.",
+      "lineDescription": "بيان السطر",
+      "linesTitle": "أسطر القيد المحاسبي",
+      "saveAndPost": "حفظ وترحيل القيد",
+      "totalDebit": "إجمالي المدين",
+      "totalCredit": "إجمالي الدائن"
     },
     "daily": {
       "title": "دفتر اليومية",
@@ -456,7 +478,8 @@
       "colAccount": "الحساب",
       "colDescription": "البيان",
       "colDebit": "مدين",
-      "colCredit": "دائن"
+      "colCredit": "دائن",
+      "clearFilters": "مسح"
     },
     "account": "الحساب",
     "debit": "مدين",

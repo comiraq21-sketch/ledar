@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import { BookOpen, Edit3, FolderTree, Plus, Power, Shield, Trash2, X } from 'lucide-react';
+import { BookOpen, ChevronDown, ChevronLeft, Edit3, FolderTree, Plus, Power, RotateCcw, Search, Shield, Trash2, X } from 'lucide-react';
 import { ApiError, apiRequest } from '../../api/client';
 import type { AccountItem, AccountTypeCode, NormalBalanceCode } from '../../api/types';
 import { ConfirmActionDialog, type ConfirmActionConfig } from '../../components/ConfirmActionDialog';
@@ -25,6 +25,11 @@ export const ChartOfAccountsView: React.FC<ChartOfAccountsViewProps> = ({ onOpen
   const [accounts, setAccounts] = useState<AccountItem[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [search, setSearch] = useState('');
+  const [typeFilter, setTypeFilter] = useState<'' | AccountTypeCode>('');
+  const [balanceFilter, setBalanceFilter] = useState<'' | NormalBalanceCode>('');
+  const [statusFilter, setStatusFilter] = useState<'ALL' | 'ACTIVE' | 'INACTIVE'>('ALL');
+  const [collapsedIds, setCollapsedIds] = useState<Set<string>>(() => new Set());
 
   // Modal state
   const [modalOpen, setModalOpen] = useState(false);
@@ -55,8 +60,8 @@ export const ChartOfAccountsView: React.FC<ChartOfAccountsViewProps> = ({ onOpen
     void loadAccounts();
   }, [loadAccounts, session?.active_company?.id, session?.active_branch?.id]);
 
-  // Build ordered hierarchical tree with depth
-  const treeRows = useMemo(() => {
+  // Build ordered hierarchical tree with depth, collapsible branches, and instant search/filters
+  const { treeRows, parentIdsWithChildren } = useMemo(() => {
     const byParent = new Map<string | null, AccountItem[]>();
     for (const acc of accounts) {
       const key = acc.parent_id;
@@ -64,17 +69,64 @@ export const ChartOfAccountsView: React.FC<ChartOfAccountsViewProps> = ({ onOpen
       list.push(acc);
       byParent.set(key, list);
     }
-    const ordered: Array<{ account: AccountItem; depth: number }> = [];
+    const withChildren = new Set<string>();
+    for (const [pid, kids] of byParent.entries()) {
+      if (pid && kids.length > 0) withChildren.add(pid);
+    }
+
+    const q = search.trim().toLowerCase();
+    const hasFilter = Boolean(q || typeFilter || balanceFilter || statusFilter !== 'ALL');
+
+    const matchesSelf = (acc: AccountItem) => {
+      if (q && !acc.name.toLowerCase().includes(q) && !acc.code.toLowerCase().includes(q)) return false;
+      if (typeFilter && acc.account_type !== typeFilter) return false;
+      if (balanceFilter && acc.normal_balance !== balanceFilter) return false;
+      if (statusFilter === 'ACTIVE' && !acc.is_active) return false;
+      if (statusFilter === 'INACTIVE' && acc.is_active) return false;
+      return true;
+    };
+
+    const matchCache = new Map<string, boolean>();
+    const subtreeMatches = (acc: AccountItem): boolean => {
+      if (matchCache.has(acc.id)) return matchCache.get(acc.id)!;
+      let ok = matchesSelf(acc);
+      if (!ok) {
+        const kids = byParent.get(acc.id) ?? [];
+        for (const k of kids) {
+          if (subtreeMatches(k)) {
+            ok = true;
+            break;
+          }
+        }
+      }
+      matchCache.set(acc.id, ok);
+      return ok;
+    };
+
+    const ordered: Array<{ account: AccountItem; depth: number; hasChildren: boolean }> = [];
     const walk = (pid: string | null, depth: number) => {
       const list = byParent.get(pid) ?? [];
       for (const item of list) {
-        ordered.push({ account: item, depth });
-        walk(item.id, depth + 1);
+        if (hasFilter && !subtreeMatches(item)) continue;
+        const hasKids = withChildren.has(item.id);
+        ordered.push({ account: item, depth, hasChildren: hasKids });
+        if (hasKids && (hasFilter || !collapsedIds.has(item.id))) {
+          walk(item.id, depth + 1);
+        }
       }
     };
     walk(null, 0);
-    return ordered;
-  }, [accounts]);
+    return { treeRows: ordered, parentIdsWithChildren: withChildren };
+  }, [accounts, search, typeFilter, balanceFilter, statusFilter, collapsedIds]);
+
+  const toggleCollapse = (id: string) => {
+    setCollapsedIds((prev) => {
+      const next = new Set(prev);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
+  };
 
   const groupAccounts = useMemo(() => accounts.filter((a) => !a.is_postable), [accounts]);
 
@@ -233,6 +285,95 @@ export const ChartOfAccountsView: React.FC<ChartOfAccountsViewProps> = ({ onOpen
 
       {error && <div className="alert alert-error" style={{ marginBottom: 14 }}>{error}</div>}
 
+      {/* Instant Search, Filters & Tree Controls Bar */}
+      <div className="ref-card ref-card-pad" style={{ marginBottom: 14 }} data-testid="coa-filters-bar">
+        <div style={{ display: 'flex', flexWrap: 'wrap', gap: 10, alignItems: 'center', justifyContent: 'space-between' }}>
+          <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, alignItems: 'center', flex: 1 }}>
+            <div className="topbar-search" style={{ minWidth: 220 }}>
+              <Search size={15} className="topbar-search-icon" />
+              <input
+                type="text"
+                value={search}
+                onChange={(e) => setSearch(e.target.value)}
+                placeholder={t('accounting.chart.searchPlaceholder')}
+                style={{ width: '100%', backgroundColor: '#ffffff' }}
+                data-testid="coa-search-input"
+              />
+            </div>
+            <select
+              className="select"
+              style={{ width: 'auto', minWidth: 135 }}
+              value={typeFilter}
+              onChange={(e) => setTypeFilter(e.target.value as '' | AccountTypeCode)}
+              data-testid="coa-type-filter"
+            >
+              <option value="">{t('accounting.chart.allTypes')}</option>
+              {ACCOUNT_TYPES.map((at) => (
+                <option key={at} value={at}>{t(`accounting.chart.types.${at}`)}</option>
+              ))}
+            </select>
+            <select
+              className="select"
+              style={{ width: 'auto', minWidth: 120 }}
+              value={balanceFilter}
+              onChange={(e) => setBalanceFilter(e.target.value as '' | NormalBalanceCode)}
+              data-testid="coa-balance-filter"
+            >
+              <option value="">{t('accounting.chart.allBalances')}</option>
+              <option value="DEBIT">{t('accounting.chart.balances.DEBIT')}</option>
+              <option value="CREDIT">{t('accounting.chart.balances.CREDIT')}</option>
+            </select>
+            <select
+              className="select"
+              style={{ width: 'auto', minWidth: 115 }}
+              value={statusFilter}
+              onChange={(e) => setStatusFilter(e.target.value as 'ALL' | 'ACTIVE' | 'INACTIVE')}
+              data-testid="coa-status-filter"
+            >
+              <option value="ALL">{t('common.all')}</option>
+              <option value="ACTIVE">{t('settings.branchesSection.active')}</option>
+              <option value="INACTIVE">{t('settings.branchesSection.inactive')}</option>
+            </select>
+            {(search || typeFilter || balanceFilter || statusFilter !== 'ALL') && (
+              <button
+                type="button"
+                className="btn-ref-outline"
+                onClick={() => {
+                  setSearch('');
+                  setTypeFilter('');
+                  setBalanceFilter('');
+                  setStatusFilter('ALL');
+                }}
+              >
+                <RotateCcw size={13} />
+                <span>{t('advSearch.reset')}</span>
+              </button>
+            )}
+          </div>
+
+          <div style={{ display: 'flex', gap: 6 }}>
+            <button
+              type="button"
+              className="btn-ref-outline"
+              style={{ fontSize: 12, padding: '6px 10px' }}
+              onClick={() => setCollapsedIds(new Set())}
+              data-testid="coa-expand-all-btn"
+            >
+              {t('accounting.chart.expandAll')}
+            </button>
+            <button
+              type="button"
+              className="btn-ref-outline"
+              style={{ fontSize: 12, padding: '6px 10px' }}
+              onClick={() => setCollapsedIds(new Set(parentIdsWithChildren))}
+              data-testid="coa-collapse-all-btn"
+            >
+              {t('accounting.chart.collapseAll')}
+            </button>
+          </div>
+        </div>
+      </div>
+
       <div className="ref-card">
         <div className="table-wrap desktop-table-only" style={{ marginTop: 0 }}>
           <table className="navy-table">
@@ -255,7 +396,9 @@ export const ChartOfAccountsView: React.FC<ChartOfAccountsViewProps> = ({ onOpen
                   </td>
                 </tr>
               ) : (
-                treeRows.map(({ account, depth }) => (
+                treeRows.map(({ account, depth, hasChildren }) => {
+                  const isCollapsed = collapsedIds.has(account.id);
+                  return (
                   <tr key={account.id} data-testid={`account-row-${account.code}`}>
                     <td dir="ltr" className="num-cell">
                       {account.code}
@@ -271,6 +414,31 @@ export const ChartOfAccountsView: React.FC<ChartOfAccountsViewProps> = ({ onOpen
                           color: account.is_postable ? '#0f172a' : '#0b2142',
                         }}
                       >
+                        {hasChildren ? (
+                          <button
+                            type="button"
+                            onClick={() => toggleCollapse(account.id)}
+                            aria-label={isCollapsed ? t('accounting.chart.expandAll') : t('accounting.chart.collapseAll')}
+                            style={{
+                              background: '#f1f5f9',
+                              border: '1px solid #cbd5e1',
+                              borderRadius: 6,
+                              width: 22,
+                              height: 22,
+                              display: 'inline-flex',
+                              alignItems: 'center',
+                              justifyContent: 'center',
+                              cursor: 'pointer',
+                              color: '#0b2142',
+                              flexShrink: 0,
+                            }}
+                            data-testid={`coa-toggle-${account.code}`}
+                          >
+                            {isCollapsed ? <ChevronLeft size={14} /> : <ChevronDown size={14} />}
+                          </button>
+                        ) : (
+                          <span style={{ width: 22, display: 'inline-block', flexShrink: 0 }} />
+                        )}
                         {!account.is_postable && <FolderTree size={15} color="#0f9d8f" />}
                         <span>{account.name}</span>
                         {account.is_system && (
@@ -341,7 +509,8 @@ export const ChartOfAccountsView: React.FC<ChartOfAccountsViewProps> = ({ onOpen
                       />
                     </td>
                   </tr>
-                ))
+                  );
+                })
               )}
             </tbody>
           </table>
