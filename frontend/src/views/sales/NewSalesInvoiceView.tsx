@@ -1654,7 +1654,7 @@ export const NewSalesInvoiceView: React.FC<NewSalesInvoiceViewProps> = ({
                             )
                           }
                         >
-                          {l.discount_mode === 'PERCENT' ? '%' : currency}
+                          {l.discount_mode === 'PERCENT' ? '%' : currencySymbol(currency)}
                         </button>
                       </div>
                     </td>
@@ -1814,7 +1814,7 @@ export const NewSalesInvoiceView: React.FC<NewSalesInvoiceViewProps> = ({
                             )
                           }
                         >
-                          {l.discount_mode === 'PERCENT' ? '%' : currency}
+                          {l.discount_mode === 'PERCENT' ? '%' : currencySymbol(currency)}
                         </button>
                       </div>
                     </div>
@@ -1894,7 +1894,7 @@ export const NewSalesInvoiceView: React.FC<NewSalesInvoiceViewProps> = ({
                   disabled={Boolean(savedInvoice)}
                   onClick={() => setDiscountMode((m) => (m === 'AMOUNT' ? 'PERCENT' : 'AMOUNT'))}
                 >
-                  {discountMode === 'PERCENT' ? '%' : currency}
+                  {discountMode === 'PERCENT' ? '%' : currencySymbol(currency)}
                 </button>
               </div>
             </div>

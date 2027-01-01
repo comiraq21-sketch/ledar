@@ -434,9 +434,9 @@ class AIAssistantService:
             source = "مقارنة مبيعات الشهر الحالي بالشهر السابق"
             period_label = f"{this_start.isoformat()} → {today.isoformat()} مقابل {prev_start.isoformat()} → {prev_end.isoformat()}"
             metrics = [
-                {"label": "صافي مبيعات هذا الشهر", "value": f"{cur_net:,.0f} IQD"},
-                {"label": "صافي مبيعات الشهر السابق", "value": f"{prev_net:,.0f} IQD"},
-                {"label": "الفرق", "value": f"{diff:+,.0f} IQD"},
+                {"label": "صافي مبيعات هذا الشهر", "value": f"{cur_net:,.0f} د.ع"},
+                {"label": "صافي مبيعات الشهر السابق", "value": f"{prev_net:,.0f} د.ع"},
+                {"label": "الفرق", "value": f"{diff:+,.0f} د.ع"},
             ]
             answer_text = (
                 f"صافي مبيعات هذا الشهر {cur_net:,.0f} د.ع مقابل {prev_net:,.0f} د.ع للشهر السابق "
@@ -490,7 +490,7 @@ class AIAssistantService:
             ov_total = sum((Decimal(str(x["balance_iqd"])) for x in overdue), ZERO)
             metrics = [
                 {"label": "عدد الحسابات المتأخرة", "value": str(len(overdue))},
-                {"label": "إجمالي المتأخرات", "value": f"{ov_total:,.0f} IQD"},
+                {"label": "إجمالي المتأخرات", "value": f"{ov_total:,.0f} د.ع"},
             ]
             for item in overdue:
                 cid = item.get("contact_id") or item.get("id")
@@ -515,8 +515,8 @@ class AIAssistantService:
             report_label = "تقرير الديون والمستحقات"
             source = "تقرير الديون والمستحقات (محسوب من الفواتير والمقبوضات والمدفوعات والمرتجعات)"
             metrics = [
-                {"label": "إجمالي ذمم العملاء (لنا)", "value": f"{Decimal(d['summary']['receivables_iqd']):,.0f} IQD"},
-                {"label": "إجمالي ذمم الموردين (علينا)", "value": f"{Decimal(d['summary']['payables_iqd']):,.0f} IQD"},
+                {"label": "إجمالي ذمم العملاء (لنا)", "value": f"{Decimal(d['summary']['receivables_iqd']):,.0f} د.ع"},
+                {"label": "إجمالي ذمم الموردين (علينا)", "value": f"{Decimal(d['summary']['payables_iqd']):,.0f} د.ع"},
                 {"label": "الحسابات المتأخرة", "value": str(d["summary"]["overdue_count"])},
             ]
             parts = []
@@ -546,7 +546,7 @@ class AIAssistantService:
             report_label = "تقرير المخزون"
             source = "تقرير المخزون الموحّد (نفس مصدر التنبيهات الذكية واقتراحات الشراء)"
             metrics = [
-                {"label": "إجمالي قيمة المخزون", "value": f"{Decimal(state['total_value_iqd']):,.0f} IQD"},
+                {"label": "إجمالي قيمة المخزون", "value": f"{Decimal(state['total_value_iqd']):,.0f} د.ع"},
                 {"label": "الكمية الإجمالية", "value": f"{Decimal(state['total_quantity']):,.0f}"},
                 {"label": "أصناف دون حد إعادة الطلب", "value": str(state["low_stock_count"])},
             ]
@@ -572,8 +572,8 @@ class AIAssistantService:
             report_label = "تقرير المصروفات"
             source = "تقرير المصروفات (محسوب من سندات المصروف والقيود المرحّلة)"
             metrics = [
-                {"label": "إجمالي المصروفات (د.ع)", "value": f"{Decimal(exp['totals']['total_iqd']):,.0f} IQD"},
-                {"label": "إجمالي المصروفات (دولار)", "value": f"{Decimal(exp['totals']['total_usd']):,.0f} USD"},
+                {"label": "إجمالي المصروفات (د.ع)", "value": f"{Decimal(exp['totals']['total_iqd']):,.0f} د.ع"},
+                {"label": "إجمالي المصروفات (دولار)", "value": f"{Decimal(exp['totals']['total_usd']):,.0f} $"},
                 {"label": "عدد السندات", "value": str(exp["totals"]["count"])},
             ]
             for cat in exp["by_category"]:
@@ -587,7 +587,7 @@ class AIAssistantService:
                 )
             answer_text = (
                 f"إجمالي المصروفات للفترة هو {Decimal(exp['totals']['total_iqd']):,.0f} د.ع "
-                f"(و ${Decimal(exp['totals']['total_usd']):,.0f} USD) عبر {exp['totals']['count']} سند."
+                f"(و {Decimal(exp['totals']['total_usd']):,.0f} $) عبر {exp['totals']['count']} سند."
             )
             follow_ups = ["ما هي الأرباح والخسائر للفترة؟", "ما هي أرصدة الصناديق والبنوك؟"]
 
@@ -597,8 +597,8 @@ class AIAssistantService:
             report_label = "تقرير الصناديق والبنوك"
             source = "تقرير الصناديق والبنوك (محسوب من القيود والسندات المرحّلة)"
             metrics = [
-                {"label": "إجمالي الصناديق والبنوك (د.ع)", "value": f"{Decimal(cb['totals_by_currency']['IQD']['balance']):,.0f} IQD"},
-                {"label": "إجمالي الصناديق والبنوك (دولار)", "value": f"{Decimal(cb['totals_by_currency']['USD']['balance']):,.0f} USD"},
+                {"label": "إجمالي الصناديق والبنوك (د.ع)", "value": f"{Decimal(cb['totals_by_currency']['IQD']['balance']):,.0f} د.ع"},
+                {"label": "إجمالي الصناديق والبنوك (دولار)", "value": f"{Decimal(cb['totals_by_currency']['USD']['balance']):,.0f} $"},
             ]
             for acc in cb["accounts"]:
                 breakdown.append(
@@ -611,7 +611,7 @@ class AIAssistantService:
                 )
             answer_text = (
                 f"إجمالي أرصدة الصناديق والبنوك: {Decimal(cb['totals_by_currency']['IQD']['balance']):,.0f} د.ع "
-                f"و ${Decimal(cb['totals_by_currency']['USD']['balance']):,.0f} USD."
+                f"و {Decimal(cb['totals_by_currency']['USD']['balance']):,.0f} $."
             )
             follow_ups = ["ما هو إجمالي ذمم العملاء والموردين؟", "ما هي المصروفات للفترة؟"]
 
@@ -657,9 +657,9 @@ class AIAssistantService:
             source = "تقرير المشتريات (محسوب من فواتير ومرتجعات المشتريات المرحّلة)"
             iqd = pr["totals_by_currency"]["IQD"]
             metrics = [
-                {"label": "إجمالي المشتريات (د.ع)", "value": f"{Decimal(iqd['gross']):,.0f} IQD"},
-                {"label": "صافي المشتريات (د.ع)", "value": f"{Decimal(iqd['net']):,.0f} IQD"},
-                {"label": "المتبقي للموردين (د.ع)", "value": f"{Decimal(iqd['remaining']):,.0f} IQD"},
+                {"label": "إجمالي المشتريات (د.ع)", "value": f"{Decimal(iqd['gross']):,.0f} د.ع"},
+                {"label": "صافي المشتريات (د.ع)", "value": f"{Decimal(iqd['net']):,.0f} د.ع"},
+                {"label": "المتبقي للموردين (د.ع)", "value": f"{Decimal(iqd['remaining']):,.0f} د.ع"},
             ]
             answer_text = (
                 f"إجمالي المشتريات {Decimal(iqd['gross']):,.0f} د.ع، المرتجعات {Decimal(iqd['returns']):,.0f} د.ع، "
@@ -674,10 +674,10 @@ class AIAssistantService:
             source = "تقرير المبيعات (محسوب من فواتير ومرتجعات المبيعات المرحّلة)"
             iqd = sr["totals_by_currency"]["IQD"]
             metrics = [
-                {"label": "إجمالي المبيعات (د.ع)", "value": f"{Decimal(iqd['gross']):,.0f} IQD"},
-                {"label": "المرتجعات (د.ع)", "value": f"{Decimal(iqd['returns']):,.0f} IQD"},
-                {"label": "صافي المبيعات (د.ع)", "value": f"{Decimal(iqd['net']):,.0f} IQD"},
-                {"label": "المتبقي على العملاء (د.ع)", "value": f"{Decimal(iqd['remaining']):,.0f} IQD"},
+                {"label": "إجمالي المبيعات (د.ع)", "value": f"{Decimal(iqd['gross']):,.0f} د.ع"},
+                {"label": "المرتجعات (د.ع)", "value": f"{Decimal(iqd['returns']):,.0f} د.ع"},
+                {"label": "صافي المبيعات (د.ع)", "value": f"{Decimal(iqd['net']):,.0f} د.ع"},
+                {"label": "المتبقي على العملاء (د.ع)", "value": f"{Decimal(iqd['remaining']):,.0f} د.ع"},
             ]
             answer_text = (
                 f"إجمالي المبيعات {Decimal(iqd['gross']):,.0f} د.ع، المرتجعات {Decimal(iqd['returns']):,.0f} د.ع، "

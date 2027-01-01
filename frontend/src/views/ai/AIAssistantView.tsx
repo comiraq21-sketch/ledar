@@ -1602,7 +1602,7 @@ export const AIAssistantView: React.FC<AIAssistantViewProps> = ({ mode, onNaviga
                           <td dir="ltr" className="num-cell">{formatDecimalString(s.sold_last_30d, true)}</td>
                           <td dir="ltr" className="num-cell" style={{ color: '#0d9488', fontWeight: 800 }}>{formatDecimalString(s.suggested_qty, true)}</td>
                           <td>
-                            <div dir="ltr" style={{ fontWeight: 700 }}>{formatDecimalString(s.unit_cost_iqd, true)} IQD</div>
+                            <div dir="ltr" style={{ fontWeight: 700 }}>{formatDecimalString(s.unit_cost_iqd, true)} {t('common.iqdShort')}</div>
                             <div style={{ fontSize: 11.5, color: '#64748b' }}>{s.preferred_supplier}</div>
                           </td>
                           <td>

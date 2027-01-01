@@ -1449,7 +1449,7 @@ export const NewPurchaseInvoiceView: React.FC<NewPurchaseInvoiceViewProps> = ({
                             )
                           }
                         >
-                          {l.discount_mode === 'PERCENT' ? '%' : currency}
+                          {l.discount_mode === 'PERCENT' ? '%' : currencySymbol(currency)}
                         </button>
                       </div>
                     </td>
@@ -1619,7 +1619,7 @@ export const NewPurchaseInvoiceView: React.FC<NewPurchaseInvoiceViewProps> = ({
                             )
                           }
                         >
-                          {l.discount_mode === 'PERCENT' ? '%' : currency}
+                          {l.discount_mode === 'PERCENT' ? '%' : currencySymbol(currency)}
                         </button>
                       </div>
                     </div>
@@ -1686,7 +1686,7 @@ export const NewPurchaseInvoiceView: React.FC<NewPurchaseInvoiceViewProps> = ({
                   disabled={!canApplyDiscount || Boolean(savedInvoice)}
                   onClick={() => setDiscountMode((m) => (m === 'AMOUNT' ? 'PERCENT' : 'AMOUNT'))}
                 >
-                  {discountMode === 'PERCENT' ? '%' : currency}
+                  {discountMode === 'PERCENT' ? '%' : currencySymbol(currency)}
                 </button>
               </div>
             </div>
