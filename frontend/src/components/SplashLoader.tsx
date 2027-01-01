@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { useI18n } from '../i18n/I18nContext';
 import { BrandLogo } from './BrandLogo';
 
@@ -7,31 +7,45 @@ interface SplashLoaderProps {
   onComplete: () => void;
 }
 
+const MIN_DISPLAY_MS = 1050;
+
 export const SplashLoader: React.FC<SplashLoaderProps> = ({ ready, onComplete }) => {
   const { t, dir, language } = useI18n();
-  const [progress, setProgress] = useState(18);
+  const [progress, setProgress] = useState(10);
   const [exiting, setExiting] = useState(false);
+  const [minElapsed, setMinElapsed] = useState(false);
+  const mountTimeRef = useRef<number>(typeof performance !== 'undefined' ? performance.now() : Date.now());
+  const finishedRef = useRef(false);
 
-  // Smoothly advance toward 88% while actual loading is in progress
+  // Guarantee at least 1 full second visible so logo & smooth animation are clearly seen
   useEffect(() => {
-    if (ready) return;
+    const timer = window.setTimeout(() => setMinElapsed(true), MIN_DISPLAY_MS);
+    return () => window.clearTimeout(timer);
+  }, []);
+
+  // Smoothly animate progress across the 1-second window while waiting for ready + minElapsed
+  useEffect(() => {
+    if (ready && minElapsed) return;
     const id = window.setInterval(() => {
-      setProgress((prev) => (prev < 88 ? Math.min(88, prev + Math.max(2, Math.round((88 - prev) * 0.22))) : prev));
-    }, 65);
+      const elapsed = (typeof performance !== 'undefined' ? performance.now() : Date.now()) - mountTimeRef.current;
+      const timeTarget = Math.min(90, Math.round(10 + (elapsed / MIN_DISPLAY_MS) * 80));
+      setProgress((prev) => Math.max(prev, timeTarget));
+    }, 45);
     return () => window.clearInterval(id);
-  }, [ready]);
+  }, [ready, minElapsed]);
 
-  // Complete immediately with a crisp fade once actual loading finishes (zero artificial delay)
+  // Once BOTH actual loading is ready AND at least 1 second has elapsed, glide to 100% and fade out smoothly
   useEffect(() => {
-    if (!ready) return;
+    if (!ready || !minElapsed || finishedRef.current) return;
+    finishedRef.current = true;
     setProgress(100);
-    const fadeTimer = window.setTimeout(() => setExiting(true), 120);
-    const doneTimer = window.setTimeout(() => onComplete(), 340);
+    const fadeTimer = window.setTimeout(() => setExiting(true), 140);
+    const doneTimer = window.setTimeout(() => onComplete(), 380);
     return () => {
       window.clearTimeout(fadeTimer);
       window.clearTimeout(doneTimer);
     };
-  }, [ready, onComplete]);
+  }, [ready, minElapsed, onComplete]);
 
   const systemSubtitle =
     language === 'en'

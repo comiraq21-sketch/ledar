@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { AlertTriangle, Check, Info, Trash2, X } from 'lucide-react';
+import { useI18n } from '../i18n/I18nContext';
 import { playNotificationChime } from '../utils/notificationSound';
 
 export type ToastKind = 'success' | 'delete' | 'warning' | 'error' | 'info';
@@ -56,6 +57,7 @@ export function emitToast(payload: ToastPayload): void {
 }
 
 export const ToastViewport: React.FC = () => {
+  const { language, dir } = useI18n();
   const [queue, setQueue] = useState<ToastRecord[]>([]);
   const [paused, setPaused] = useState(false);
   const [progressPct, setProgressPct] = useState(100);
@@ -200,12 +202,16 @@ export const ToastViewport: React.FC = () => {
       : '';
   const showProgress = active.kind !== 'error' || active.durationMs !== undefined;
 
+  const okLabel = language === 'en' ? 'OK' : language === 'ckb' ? 'باشە' : 'حسناً';
+  const closeLabel = language === 'en' ? 'Close' : language === 'ckb' ? 'داخستن' : 'إغلاق';
+
   return (
     <div
       className="modal-backdrop ledar-feedback-backdrop"
       role="dialog"
       aria-modal="true"
       aria-labelledby="ledar-feedback-title"
+      dir={dir}
       onClick={(e) => {
         if (e.target === e.currentTarget) dismissCurrent();
       }}
@@ -225,7 +231,7 @@ export const ToastViewport: React.FC = () => {
           type="button"
           className="ledar-feedback-close"
           onClick={dismissCurrent}
-          aria-label="إغلاق"
+          aria-label={closeLabel}
           data-testid="feedback-modal-close"
         >
           <X size={17} />
@@ -289,7 +295,7 @@ export const ToastViewport: React.FC = () => {
             onClick={dismissCurrent}
             data-testid="feedback-modal-ok"
           >
-            حسناً
+            {okLabel}
           </button>
         </div>
 
