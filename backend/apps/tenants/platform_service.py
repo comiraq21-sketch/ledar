@@ -1168,11 +1168,18 @@ class PlatformSubscriptionService:
         text_body: str,
         html_body: str = "",
         raise_on_error: bool = True,
+        smtp_override: dict | None = None,
     ) -> tuple[bool, str]:
         from django.core.mail import EmailMultiAlternatives, get_connection
 
         ps = PlatformSubscriptionService.ensure_platform_settings()
-        smtp = ps.smtp_settings or {}
+        smtp = dict(ps.smtp_settings or {})
+        if isinstance(smtp_override, dict):
+            for k in ("host", "port", "username", "from_email", "use_tls", "use_ssl"):
+                if k in smtp_override and smtp_override[k] not in (None, ""):
+                    smtp[k] = smtp_override[k]
+            if (smtp_override.get("password") or "").strip():
+                smtp["password"] = smtp_override["password"].strip()
         host = (smtp.get("host") or getattr(settings, "EMAIL_HOST", "") or "").strip()
         port = int(smtp.get("port") or getattr(settings, "EMAIL_PORT", 587) or 587)
         username = (smtp.get("username") or getattr(settings, "EMAIL_HOST_USER", "") or "").strip()
@@ -1319,12 +1326,19 @@ class PlatformSubscriptionService:
         *,
         message_id,
         base_url: str = "",
+        send_email: bool = True,
+        confirm_sent: bool = True,
         actor,
         http_request=None,
     ) -> dict:
         msg = PlatformContactMessage.objects.filter(id=message_id).first()
         if msg is None:
             raise NotFoundServiceError(code="CONTACT_NOT_FOUND", message="رسالة التواصل غير موجودة.")
+        if not confirm_sent:
+            raise ValidationServiceError(
+                code="CONFIRM_SEND_REQUIRED",
+                message="يرجى تأكيد إرسال رسالة إنهاء التواصل قبل تغيير الحالة إلى منتهية.",
+            )
 
         origin = (base_url or "").strip().rstrip("/")
         if not origin and http_request is not None:
@@ -1332,8 +1346,7 @@ class PlatformSubscriptionService:
         rating_url = f"{origin}/?rate={msg.id}#/rate" if origin else f"/?rate={msg.id}#/rate"
 
         email_sent = False
-        email_error = ""
-        if msg.email:
+        if send_email and msg.email:
             subj = "تم إنهاء التواصل — يسعدنا تقييمك لخدمة LEDAR | ليدار"
             text_body = (
                 f"مرحباً {msg.name}،\n\n"
@@ -1355,12 +1368,13 @@ class PlatformSubscriptionService:
                 cta_label="قيّم جودة الخدمة الآن ★",
                 cta_url=rating_url,
             )
-            email_sent, email_error = PlatformSubscriptionService._send_platform_email(
+            # Strictly require email delivery when send_email=True so COMPLETED is never falsely recorded!
+            email_sent, _ = PlatformSubscriptionService._send_platform_email(
                 to_email=msg.email,
                 subject=subj,
                 text_body=text_body,
                 html_body=html_body,
-                raise_on_error=False,
+                raise_on_error=True,
             )
 
         now = timezone.now()
@@ -1376,12 +1390,11 @@ class PlatformSubscriptionService:
             action=SubscriptionAuditEntry.Action.CONTACT_HANDLED,
             actor=actor,
             ip_address=_extract_ip(http_request),
-            note=f"إنهاء التواصل مع {msg.name} وإرسال رابط التقييم" + (" (تم إرسال الإيميل)" if email_sent else ""),
+            note=f"إنهاء التواصل مع {msg.name} وإرسال رابط التقييم" + (" (تم تأكيد إرسال الإيميل)" if email_sent else " (تم تأكيد إرسال واتساب)"),
         )
         res = PlatformSubscriptionService._serialize_contact(msg)
         res["rating_url"] = rating_url
         res["email_sent"] = email_sent
-        res["email_error"] = email_error
         return res
 
     @staticmethod
@@ -1412,7 +1425,7 @@ class PlatformSubscriptionService:
         return {"id": str(msg.id), "rating": msg.rating, "rated_at": msg.rated_at.isoformat()}
 
     @staticmethod
-    def test_smtp_email(*, to_email: str, actor) -> dict:
+    def test_smtp_email(*, to_email: str, actor, smtp_override: dict | None = None) -> dict:
         target = (to_email or "").strip() or (actor.email if actor else "")
         if not target or "@" not in target:
             raise ValidationServiceError(code="INVALID_EMAIL", message="يرجى إدخال بريد إلكتروني صحيح للاختبار.")
@@ -1427,6 +1440,7 @@ class PlatformSubscriptionService:
             text_body="تم التحقق من إعدادات البريد الإلكتروني (SMTP) لمنصة LEDAR بنجاح.",
             html_body=html,
             raise_on_error=True,
+            smtp_override=smtp_override,
         )
         return {"sent": True, "to_email": target}
 

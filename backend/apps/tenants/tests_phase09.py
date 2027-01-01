@@ -480,4 +480,68 @@ class Phase09SettingsSubscriptionBackupTests(TestCase):
             SubscriptionAuditEntry.objects.filter(action=SubscriptionAuditEntry.Action.CUSTOMER_RESTORED).exists()
         )
 
+        # 4) Email reply & Finish contact strictly dispatch branded HTML emails & notifications
+        from django.core import mail
+
+        mail.outbox.clear()
+        r_c2 = pub_client.post(
+            "/api/v1/tenants/public/contact/",
+            {
+                "name": "زينب محمد",
+                "phone": "07701234567",
+                "email": "zainab@example.iq",
+                "subject": "طلب اشتراك شهري",
+                "message": "أريد شراء نسخة شهرية، هل يمكنكم مساعدتي؟",
+            },
+            format="json",
+        )
+        self.assertEqual(r_c2.status_code, 201)
+        m2_id = r_c2.json()["id"]
+
+        # Platform notifications bell includes the new contact message
+        r_notifs = plat_client.get("/api/v1/platform/notifications/")
+        self.assertEqual(r_notifs.status_code, 200)
+        self.assertGreaterEqual(r_notifs.json()["unread_count"], 1)
+
+        # Reply via Email dispatches real HTML email & marks REPLIED
+        r_rep = plat_client.post(
+            f"/api/v1/platform/contacts/{m2_id}/reply/",
+            {"channel": "EMAIL", "reply_subject": "رد LEDAR", "reply_body": "أهلاً بك، يسعدنا تفعيل الباقة الشهرية لك."},
+            format="json",
+        )
+        self.assertEqual(r_rep.status_code, 200)
+        self.assertEqual(r_rep.json()["status"], "REPLIED")
+        self.assertEqual(len(mail.outbox), 1)
+        self.assertIn("zainab@example.iq", mail.outbox[0].to)
+
+        # Finish without confirm_sent is rejected
+        r_fin_no = plat_client.post(
+            f"/api/v1/platform/contacts/{m2_id}/finish/",
+            {"confirm_sent": False, "send_email": True},
+            format="json",
+        )
+        self.assertEqual(r_fin_no.status_code, 400)
+
+        # Finish with confirm_sent dispatches branded rating email & marks COMPLETED
+        r_fin = plat_client.post(
+            f"/api/v1/platform/contacts/{m2_id}/finish/",
+            {"confirm_sent": True, "send_email": True, "base_url": "https://ledar.51.20.38.180.nip.io"},
+            format="json",
+        )
+        self.assertEqual(r_fin.status_code, 200)
+        self.assertEqual(r_fin.json()["status"], "COMPLETED")
+        self.assertTrue(r_fin.json()["email_sent"])
+        self.assertEqual(len(mail.outbox), 2)
+        self.assertIn(f"/?rate={m2_id}#/rate", mail.outbox[1].body)
+
+        # Public customer submits 5-star rating
+        r_rate = pub_client.post(
+            f"/api/v1/tenants/public/contact/{m2_id}/rate/",
+            {"rating": 5, "comment": "خدمة ممتازة وسريعة"},
+            format="json",
+        )
+        self.assertEqual(r_rate.status_code, 200)
+        self.assertEqual(r_rate.json()["rating"], 5)
+
+
 

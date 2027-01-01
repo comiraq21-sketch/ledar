@@ -241,6 +241,8 @@ class PlatformContactFinishView(APIView):
         res = PlatformSubscriptionService.finish_contact_message(
             message_id=message_id,
             base_url=body.get("base_url", ""),
+            send_email=bool(body.get("send_email", True)),
+            confirm_sent=bool(body.get("confirm_sent", True)),
             actor=request.user,
             http_request=request,
         )
@@ -255,6 +257,7 @@ class PlatformSmtpTestView(APIView):
         res = PlatformSubscriptionService.test_smtp_email(
             to_email=body.get("to_email", ""),
             actor=request.user,
+            smtp_override=body.get("smtp_settings"),
         )
         return Response(res, status=status.HTTP_200_OK)
 

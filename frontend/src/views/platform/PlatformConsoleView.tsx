@@ -425,6 +425,8 @@ export const PlatformConsoleView: React.FC = () => {
   const [replySubject, setReplySubject] = useState('');
   const [replyBody, setReplyBody] = useState('');
   const [whatsappConfirmTarget, setWhatsappConfirmTarget] = useState<{ msg: PlatformContactItem; greeting: string } | null>(null);
+  const [finishTarget, setFinishTarget] = useState<PlatformContactItem | null>(null);
+  const [finishSendEmail, setFinishSendEmail] = useState(true);
   const [detailData, setDetailData] = useState<{
     company: PlatformCompanyRow;
     audit_entries: PlatformAuditItem[];
@@ -834,33 +836,33 @@ export const PlatformConsoleView: React.FC = () => {
     }
   };
 
-  const handleFinishContact = async (m: PlatformContactItem) => {
+  const openFinishModal = (m: PlatformContactItem) => {
+    setFinishTarget(m);
+    setFinishSendEmail(Boolean(m.email));
+  };
+
+  const handleConfirmFinishContact = async () => {
+    if (!finishTarget) return;
     setBusy(true);
     try {
-      const res = await apiRequest<PlatformContactItem & { rating_url?: string; email_sent?: boolean; email_error?: string }>(
-        `/api/v1/platform/contacts/${m.id}/finish/`,
+      const res = await apiRequest<PlatformContactItem & { rating_url?: string; email_sent?: boolean }>(
+        `/api/v1/platform/contacts/${finishTarget.id}/finish/`,
         {
           method: 'POST',
           silentToast: true,
-          body: { base_url: typeof window !== 'undefined' ? window.location.origin : '' },
+          body: {
+            base_url: typeof window !== 'undefined' ? window.location.origin : '',
+            send_email: finishSendEmail && Boolean(finishTarget.email),
+            confirm_sent: true,
+          },
         }
       );
-      const ratingUrl = res.rating_url || `${window.location.origin}/?rate=${m.id}#/rate`;
-      if (m.phone) {
-        const waFinishText = t('platform.contacts.whatsappFinishText', {
-          name: m.name,
-          ratingUrl,
-        });
-        const waUrl = buildWhatsappReplyUrl(m.phone, waFinishText);
-        if (waUrl) window.open(waUrl, '_blank', 'noopener,noreferrer');
-      }
       emitToast({
-        kind: res.email_error ? 'warning' : 'success',
+        kind: 'success',
         title: t('platform.contacts.finishedToast'),
-        message: res.email_error
-          ? `${m.name} — ${res.email_error}`
-          : `${m.name}${res.email_sent ? ' • ' + t('platform.contacts.emailSentNote') : ''}`,
+        message: `${finishTarget.name}${res.email_sent ? ' • ' + t('platform.contacts.emailSentNote') : ''}`,
       });
+      setFinishTarget(null);
       await refreshAll();
     } catch (err) {
       emitToast({ kind: 'error', title: t('common.error'), message: err instanceof ApiError ? err.message : t('common.error') });
@@ -1203,30 +1205,28 @@ export const PlatformConsoleView: React.FC = () => {
                 style={{ position: 'relative', padding: '7px 10px' }}
               >
                 <Bell size={17} color="#0b2142" />
-                {unreadNotifs > 0 && (
-                  <span
-                    data-testid="platform-notifications-badge"
-                    style={{
-                      position: 'absolute',
-                      top: -5,
-                      insetInlineEnd: -5,
-                      minWidth: 19,
-                      height: 19,
-                      padding: '0 5px',
-                      borderRadius: 999,
-                      background: '#dc2626',
-                      color: '#ffffff',
-                      fontSize: 11,
-                      fontWeight: 800,
-                      display: 'inline-flex',
-                      alignItems: 'center',
-                      justifyContent: 'center',
-                      border: '2px solid #ffffff',
-                    }}
-                  >
-                    {unreadNotifs > 99 ? '99+' : unreadNotifs}
-                  </span>
-                )}
+                <span
+                  data-testid="platform-notifications-badge"
+                  style={{
+                    position: 'absolute',
+                    top: -5,
+                    insetInlineEnd: -5,
+                    minWidth: 19,
+                    height: 19,
+                    padding: '0 5px',
+                    borderRadius: 999,
+                    background: unreadNotifs > 0 ? '#dc2626' : '#64748b',
+                    color: '#ffffff',
+                    fontSize: 11,
+                    fontWeight: 800,
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    border: '2px solid #ffffff',
+                  }}
+                >
+                  {unreadNotifs > 99 ? '99+' : unreadNotifs}
+                </span>
               </button>
 
               {notifOpen && (
@@ -1256,12 +1256,12 @@ export const PlatformConsoleView: React.FC = () => {
                       gap: 8,
                     }}
                   >
-                    <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
                       <BellRing size={16} color="#c99a3b" />
                       <strong style={{ fontSize: 14 }}>{t('platform.notifications.title')}</strong>
-                      {unreadNotifs > 0 && (
-                        <span className="pill-badge pill-gold" style={{ fontSize: 11 }}>{unreadNotifs}</span>
-                      )}
+                      <span className="pill-badge pill-gold" style={{ fontSize: 11 }}>
+                        {t('platform.notifications.unreadCount', { count: unreadNotifs })}
+                      </span>
                     </div>
                     <div style={{ display: 'flex', gap: 6 }}>
                       {unreadNotifs > 0 && (
@@ -1381,9 +1381,12 @@ export const PlatformConsoleView: React.FC = () => {
                             <div style={{ flex: 1, minWidth: 0 }}>
                               <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 6 }}>
                                 <strong style={{ fontSize: 12.5, color: '#0b2142' }}>{n.title}</strong>
-                                {!n.is_read && (
-                                  <span style={{ width: 8, height: 8, borderRadius: '50%', background: '#0d9488', flexShrink: 0 }} />
-                                )}
+                                <span
+                                  className={`pill-badge ${n.is_read ? 'pill-gray' : 'pill-blue'}`}
+                                  style={{ fontSize: 10, padding: '2px 7px', flexShrink: 0 }}
+                                >
+                                  {n.is_read ? t('platform.notifications.readBadge') : t('platform.notifications.unreadBadge')}
+                                </span>
                               </div>
                               <div style={{ fontSize: 12, color: '#475569', marginTop: 2, lineHeight: 1.5 }}>{n.message}</div>
                               <div style={{ fontSize: 11, color: '#94a3b8', marginTop: 4 }} dir="ltr">
@@ -2153,7 +2156,7 @@ export const PlatformConsoleView: React.FC = () => {
                                     className="btn-ref-teal"
                                     style={{ padding: '5px 9px', fontSize: 12, background: '#c99a3b', borderColor: '#c99a3b', color: '#0b2142' }}
                                     disabled={busy}
-                                    onClick={() => void handleFinishContact(m)}
+                                    onClick={() => openFinishModal(m)}
                                     data-testid={`contact-finish-btn-${m.id}`}
                                   >
                                     <CheckCircle2 size={13} /> {t('platform.contacts.finishBtn')}
@@ -2225,7 +2228,7 @@ export const PlatformConsoleView: React.FC = () => {
                           </button>
                         )}
                         {m.status !== 'COMPLETED' && (
-                          <button type="button" className="btn-ref-teal" style={{ flex: 1, background: '#c99a3b', borderColor: '#c99a3b', color: '#0b2142' }} disabled={busy} onClick={() => void handleFinishContact(m)}>
+                          <button type="button" className="btn-ref-teal" style={{ flex: 1, background: '#c99a3b', borderColor: '#c99a3b', color: '#0b2142' }} disabled={busy} onClick={() => openFinishModal(m)}>
                             <CheckCircle2 size={13} /> {t('platform.contacts.finishBtn')}
                           </button>
                         )}
@@ -2779,6 +2782,74 @@ export const PlatformConsoleView: React.FC = () => {
           </div>
         </div>
       )}
+
+      {finishTarget && (() => {
+        const ratingUrl = `${typeof window !== 'undefined' ? window.location.origin : ''}/?rate=${finishTarget.id}#/rate`;
+        const waFinishText = t('platform.contacts.whatsappFinishText', { name: finishTarget.name, ratingUrl });
+        const waUrl = finishTarget.phone ? buildWhatsappReplyUrl(finishTarget.phone, waFinishText) : null;
+        return (
+          <div className="modal-overlay" role="dialog" aria-modal="true" data-testid="contact-finish-confirm-modal">
+            <div className="modal-card" style={{ maxWidth: 520 }}>
+              <div className="modal-header">
+                <div>
+                  <h3 style={{ margin: 0, fontSize: 16.5, fontWeight: 900, color: '#0b2142' }}>
+                    {t('platform.contacts.finishModalTitle')}
+                  </h3>
+                  <div style={{ fontSize: 12, color: '#64748b' }} dir="ltr">
+                    {finishTarget.name} • {finishTarget.phone || finishTarget.email}
+                  </div>
+                </div>
+                <button type="button" className="icon-btn" onClick={() => setFinishTarget(null)}><X size={18} /></button>
+              </div>
+              <div className="modal-body" style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+                <div style={{ fontSize: 13, color: '#334155', lineHeight: 1.7 }}>
+                  {t('platform.contacts.finishModalDesc')}
+                </div>
+                <div style={{ padding: '10px 12px', borderRadius: 10, background: '#f8fafc', border: '1px solid #e2e8f0', fontSize: 12 }} dir="ltr">
+                  <strong>Rating URL:</strong> {ratingUrl}
+                </div>
+                {waUrl && (
+                  <a
+                    href={waUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="btn-ref-teal"
+                    style={{ background: '#10b981', borderColor: '#10b981', justifyContent: 'center', textDecoration: 'none' }}
+                    data-testid="finish-open-whatsapp-btn"
+                  >
+                    <MessageCircle size={15} /> {t('platform.contacts.finishOpenWaBtn')}
+                  </a>
+                )}
+                {finishTarget.email && (
+                  <label style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 13, fontWeight: 700, cursor: 'pointer' }}>
+                    <input
+                      type="checkbox"
+                      checked={finishSendEmail}
+                      onChange={(e) => setFinishSendEmail(e.target.checked)}
+                      data-testid="finish-send-email-checkbox"
+                    />
+                    <span>{t('platform.contacts.finishSendEmailLabel', { email: finishTarget.email })}</span>
+                  </label>
+                )}
+              </div>
+              <div className="modal-footer">
+                <button type="button" className="btn-ref-outline" onClick={() => setFinishTarget(null)}>
+                  {t('platform.common.cancel')}
+                </button>
+                <button
+                  type="button"
+                  className="btn-ref-teal"
+                  disabled={busy}
+                  onClick={() => void handleConfirmFinishContact()}
+                  data-testid="finish-confirm-complete-btn"
+                >
+                  <CheckCircle2 size={15} /> {t('platform.contacts.finishConfirmBtn')}
+                </button>
+              </div>
+            </div>
+          </div>
+        );
+      })()}
 
       {whatsappConfirmTarget && (
         <div className="modal-overlay" role="dialog" aria-modal="true" data-testid="whatsapp-sent-confirm-modal">

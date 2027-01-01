@@ -969,7 +969,39 @@ export const PlatformSettingsSection: React.FC = () => {
             </div>
           </div>
 
-          <h4 style={{ margin: '6px 0 0', fontSize: 14, fontWeight: 800, color: '#0b2142' }}>إعدادات البريد الإلكتروني (SMTP) — لإرسال الردود وإنهاء التواصل للعملاء</h4>
+          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 8, marginTop: 6 }}>
+            <h4 style={{ margin: 0, fontSize: 14, fontWeight: 800, color: '#0b2142' }}>
+              إعدادات البريد الإلكتروني (SMTP) — لإرسال الردود وإنهاء التواصل للعملاء
+            </h4>
+            <span className={`pill-badge ${smtpHost.trim() ? 'pill-green' : 'pill-gold'}`} data-testid="smtp-status-badge">
+              {smtpHost.trim() ? 'SMTP مضبوط وجاهز للإرسال ✓' : 'غير مضبوط — أدخل بيانات SMTP لتفعيل الإرسال'}
+            </span>
+          </div>
+          <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', alignItems: 'center' }}>
+            <span style={{ fontSize: 12, color: '#64748b', fontWeight: 700 }}>تعبئة سريعة:</span>
+            {[
+              { name: 'Gmail', host: 'smtp.gmail.com', port: '587', tls: true, ssl: false },
+              { name: 'Zoho', host: 'smtp.zoho.com', port: '587', tls: true, ssl: false },
+              { name: 'Brevo', host: 'smtp-relay.brevo.com', port: '587', tls: true, ssl: false },
+              { name: 'Resend', host: 'smtp.resend.com', port: '587', tls: true, ssl: false },
+              { name: 'Outlook', host: 'smtp.office365.com', port: '587', tls: true, ssl: false },
+            ].map((pr) => (
+              <button
+                key={pr.name}
+                type="button"
+                className="btn-ref-outline"
+                style={{ padding: '4px 10px', fontSize: 11.5 }}
+                onClick={() => {
+                  setSmtpHost(pr.host);
+                  setSmtpPort(pr.port);
+                  setSmtpTls(pr.tls);
+                  setSmtpSsl(pr.ssl);
+                }}
+              >
+                {pr.name}
+              </button>
+            ))}
+          </div>
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(210px, 1fr))', gap: 12 }}>
             <div className="field" style={{ marginBottom: 0 }}>
               <label className="field-label">SMTP Host</label>
@@ -1022,7 +1054,18 @@ export const PlatformSettingsSection: React.FC = () => {
                   await apiRequest('/api/v1/platform/settings/test-email/', {
                     method: 'POST',
                     silentToast: true,
-                    body: { to_email: smtpTestEmail.trim() },
+                    body: {
+                      to_email: smtpTestEmail.trim(),
+                      smtp_settings: {
+                        host: smtpHost.trim(),
+                        port: Number(smtpPort || 587),
+                        username: smtpUser.trim(),
+                        password: smtpPass.trim(),
+                        from_email: smtpFrom.trim(),
+                        use_tls: smtpTls,
+                        use_ssl: smtpSsl,
+                      },
+                    },
                   });
                   emitToast({ kind: 'success', title: 'تم إرسال بريد الاختبار بنجاح!', message: smtpTestEmail.trim() || 'تحقق من صندوق الوارد' });
                 } catch (err) {
