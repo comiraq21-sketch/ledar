@@ -652,11 +652,12 @@ export const PurchaseInvoicesListView: React.FC<PurchaseInvoicesListViewProps> =
                     </div>
                   </div>
                   <div
-                    style={{ display: 'flex', justifyContent: 'flex-end', marginTop: 10 }}
+                    style={{ marginTop: 8 }}
                     onClick={(e) => e.stopPropagation()}
                   >
                     <RowActions
                       rowTestId={`mob-${inv.invoice_number}`}
+                      buttonVariant="pill"
                       actions={[
                         { key: 'view', label: t('tableActions.view'), icon: <Eye size={14} />, tone: 'navy', onClick: () => onOpenInvoice(inv.id, inv.invoice_number) },
                         {

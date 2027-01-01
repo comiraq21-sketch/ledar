@@ -21,9 +21,10 @@ export interface RowActionItem {
 interface RowActionsProps {
   actions: RowActionItem[];
   rowTestId?: string;
+  buttonVariant?: 'icon' | 'pill';
 }
 
-export const RowActions: React.FC<RowActionsProps> = ({ actions, rowTestId }) => {
+export const RowActions: React.FC<RowActionsProps> = ({ actions, rowTestId, buttonVariant = 'icon' }) => {
   const { t } = useI18n();
   const visible = actions.filter((a) => !a.hidden);
   const [open, setOpen] = useState(false);
@@ -137,7 +138,21 @@ export const RowActions: React.FC<RowActionsProps> = ({ actions, rowTestId }) =>
       <button
         ref={btnRef}
         type="button"
-        className={`row-act-trigger ${open ? 'active' : ''}`}
+        className={buttonVariant === 'pill' ? 'btn-ref-outline' : `row-act-trigger ${open ? 'active' : ''}`}
+        style={
+          buttonVariant === 'pill'
+            ? {
+                width: '100%',
+                minHeight: 40,
+                justifyContent: 'center',
+                fontWeight: 700,
+                fontSize: 13.5,
+                background: '#f8fafc',
+                borderColor: '#cbd5e1',
+                color: '#0b2142',
+              }
+            : undefined
+        }
         aria-haspopup="menu"
         aria-expanded={open}
         aria-label={t('tableActions.column')}
@@ -149,6 +164,7 @@ export const RowActions: React.FC<RowActionsProps> = ({ actions, rowTestId }) =>
         data-testid={rowTestId ? `row-actions-trigger-${rowTestId}` : 'row-actions-trigger'}
       >
         <MoreVertical size={16} />
+        {buttonVariant === 'pill' && <span>{t('tableActions.column')}</span>}
       </button>
 
       {open &&
