@@ -1,9 +1,19 @@
+from datetime import date
 from rest_framework import status
 from rest_framework.permissions import AllowAny
 from rest_framework.response import Response
 from rest_framework.views import APIView
 from apps.core.permissions import IsPlatformOwner
 from apps.tenants.platform_service import PlatformSubscriptionService
+
+
+def _parse_date(raw: str | None) -> date | None:
+    if not raw:
+        return None
+    try:
+        return date.fromisoformat(str(raw).strip())
+    except ValueError:
+        return None
 
 
 class PublicLandingConfigView(APIView):
@@ -33,11 +43,59 @@ class PlatformCompaniesListView(APIView):
         return Response(res)
 
 
+class PlatformCustomerCreateView(APIView):
+    permission_classes = [IsPlatformOwner]
+
+    def post(self, request):
+        body = request.data or {}
+        res = PlatformSubscriptionService.create_customer(
+            company_name=body.get("company_name", ""),
+            owner_name=body.get("owner_name", ""),
+            email=body.get("email", ""),
+            password=body.get("password", ""),
+            phone=body.get("phone", ""),
+            plan_code=body.get("plan_code", "PRO"),
+            billing_cycle=body.get("billing_cycle", "MONTHLY"),
+            duration_months=int(body.get("duration_months") or 1),
+            amount_received=body.get("amount_received", 0),
+            currency=body.get("currency", "IQD"),
+            payment_method=body.get("payment_method", "CASH"),
+            note=body.get("note", ""),
+            actor=request.user,
+            http_request=request,
+        )
+        return Response(res, status=status.HTTP_201_CREATED)
+
+
 class PlatformCompanyDetailView(APIView):
     permission_classes = [IsPlatformOwner]
 
     def get(self, request, company_id):
         return Response(PlatformSubscriptionService.get_company_detail(company_id=company_id))
+
+    def patch(self, request, company_id):
+        body = request.data or {}
+        res = PlatformSubscriptionService.update_customer(
+            company_id=company_id,
+            company_name=body.get("company_name"),
+            owner_name=body.get("owner_name"),
+            phone=body.get("phone"),
+            owner_email=body.get("owner_email"),
+            actor=request.user,
+            http_request=request,
+        )
+        return Response(res, status=status.HTTP_200_OK)
+
+    def delete(self, request, company_id):
+        body = request.data or {}
+        confirm_code = body.get("confirm_code") or request.query_params.get("confirm_code", "")
+        res = PlatformSubscriptionService.delete_customer(
+            company_id=company_id,
+            confirm_code=confirm_code,
+            actor=request.user,
+            http_request=request,
+        )
+        return Response(res, status=status.HTTP_200_OK)
 
 
 class PlatformCompanyActivateView(APIView):
@@ -111,8 +169,25 @@ class PlatformRequestRejectView(APIView):
             request_id=request_id,
             admin_note=body.get("admin_note", ""),
             actor=request.user,
+            http_request=request,
         )
         return Response(res, status=status.HTTP_200_OK)
+
+
+class PlatformRequestDeleteView(APIView):
+    permission_classes = [IsPlatformOwner]
+
+    def delete(self, request, request_id):
+        PlatformSubscriptionService.delete_request(request_id=request_id)
+        return Response(status=status.HTTP_204_NO_CONTENT)
+
+
+class PlatformRequestsArchiveFinishedView(APIView):
+    permission_classes = [IsPlatformOwner]
+
+    def post(self, request):
+        deleted = PlatformSubscriptionService.archive_finished_requests()
+        return Response({"archived_count": deleted}, status=status.HTTP_200_OK)
 
 
 class PlatformAuditListView(APIView):
@@ -120,7 +195,13 @@ class PlatformAuditListView(APIView):
 
     def get(self, request):
         return Response(
-            {"entries": PlatformSubscriptionService.list_audit_entries(limit=150)}
+            {
+                "entries": PlatformSubscriptionService.list_audit_entries(
+                    search=request.query_params.get("search", ""),
+                    action_filter=request.query_params.get("action", ""),
+                    limit=200,
+                )
+            }
         )
 
 
@@ -128,7 +209,15 @@ class PlatformPlansListView(APIView):
     permission_classes = [IsPlatformOwner]
 
     def get(self, request):
-        return Response({"plans": PlatformSubscriptionService.list_plans()})
+        return Response({"plans": PlatformSubscriptionService.list_plans(include_inactive=True)})
+
+    def post(self, request):
+        created = PlatformSubscriptionService.create_plan(
+            payload=request.data or {},
+            actor=request.user,
+            http_request=request,
+        )
+        return Response(created, status=status.HTTP_201_CREATED)
 
 
 class PlatformPlanDetailView(APIView):
@@ -139,8 +228,17 @@ class PlatformPlanDetailView(APIView):
             plan_code=plan_code,
             payload=request.data or {},
             actor=request.user,
+            http_request=request,
         )
         return Response(updated, status=status.HTTP_200_OK)
+
+    def delete(self, request, plan_code):
+        res = PlatformSubscriptionService.delete_plan(
+            plan_code=plan_code,
+            actor=request.user,
+            http_request=request,
+        )
+        return Response(res, status=status.HTTP_200_OK)
 
 
 class PlatformSettingsView(APIView):
@@ -154,6 +252,7 @@ class PlatformSettingsView(APIView):
             PlatformSubscriptionService.update_settings(
                 payload=request.data or {},
                 actor=request.user,
+                http_request=request,
             )
         )
 
@@ -188,9 +287,21 @@ class PlatformAdminDetailView(APIView):
         )
         return Response(res, status=status.HTTP_200_OK)
 
+    def delete(self, request, user_id):
+        res = PlatformSubscriptionService.delete_platform_admin(
+            user_id=user_id,
+            actor=request.user,
+        )
+        return Response(res, status=status.HTTP_200_OK)
+
 
 class PlatformReportsView(APIView):
     permission_classes = [IsPlatformOwner]
 
     def get(self, request):
-        return Response(PlatformSubscriptionService.get_reports())
+        return Response(
+            PlatformSubscriptionService.get_reports(
+                date_from=_parse_date(request.query_params.get("date_from")),
+                date_to=_parse_date(request.query_params.get("date_to")),
+            )
+        )

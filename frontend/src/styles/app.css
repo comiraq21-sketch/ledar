@@ -7793,3 +7793,23 @@ body.ledar-scroll-locked {
     padding: 12px;
   }
 }
+
+/* Desktop Collapsible Sidebar for Platform Owner Console (1.1.0) */
+.platform-menu-toggle-btn {
+  display: inline-flex !important;
+  align-items: center;
+  justify-content: center;
+  padding: 7px 9px !important;
+}
+
+.platform-app-layout.is-sidebar-collapsed .platform-sidebar {
+  width: 0 !important;
+  min-width: 0 !important;
+  border-inline-end-width: 0 !important;
+  opacity: 0;
+  pointer-events: none;
+}
+
+.platform-sidebar {
+  transition: width 0.2s ease, opacity 0.18s ease, transform 0.2s ease;
+}

@@ -282,6 +282,14 @@ class SubscriptionAuditEntry(TimeStampedModel):
         EXTEND = "EXTEND", "تمديد أيام"
         SUSPEND = "SUSPEND", "إيقاف"
         REACTIVATE = "REACTIVATE", "إعادة تفعيل"
+        CUSTOMER_CREATED = "CUSTOMER_CREATED", "إضافة عميل"
+        CUSTOMER_UPDATED = "CUSTOMER_UPDATED", "تعديل عميل"
+        CUSTOMER_DELETED = "CUSTOMER_DELETED", "حذف عميل"
+        PLAN_CREATED = "PLAN_CREATED", "إضافة باقة"
+        PLAN_UPDATED = "PLAN_UPDATED", "تعديل باقة"
+        PLAN_DELETED = "PLAN_DELETED", "حذف باقة"
+        SETTINGS_UPDATED = "SETTINGS_UPDATED", "تحديث إعدادات المنصة"
+        REQUEST_REJECTED = "REQUEST_REJECTED", "رفض طلب"
 
     class PaymentMethod(models.TextChoices):
         NONE = "NONE", "بدون دفع"
@@ -293,15 +301,20 @@ class SubscriptionAuditEntry(TimeStampedModel):
 
     company = models.ForeignKey(
         Company,
-        on_delete=models.CASCADE,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
         related_name="subscription_audit_entries",
     )
+    company_name_snapshot = models.CharField(max_length=200, blank=True, default="")
     subscription = models.ForeignKey(
         CompanySubscription,
-        on_delete=models.CASCADE,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
         related_name="audit_entries",
     )
-    action = models.CharField(max_length=20, choices=Action.choices)
+    action = models.CharField(max_length=30, choices=Action.choices)
     actor = models.ForeignKey(
         settings.AUTH_USER_MODEL,
         on_delete=models.SET_NULL,
@@ -325,6 +338,7 @@ class SubscriptionAuditEntry(TimeStampedModel):
         choices=PaymentMethod.choices,
         default=PaymentMethod.NONE,
     )
+    ip_address = models.CharField(max_length=64, blank=True, default="")
     note = models.TextField(blank=True, default="")
 
     class Meta:
@@ -387,11 +401,7 @@ class SubscriptionRequest(TimeStampedModel):
 class PlatformPlan(TimeStampedModel):
     """Editable subscription plan managed from the Platform Owner Console."""
 
-    code = models.CharField(
-        max_length=20,
-        choices=CompanySubscription.PlanCode.choices,
-        unique=True,
-    )
+    code = models.CharField(max_length=32, unique=True)
     name_ar = models.CharField(max_length=120)
     name_en = models.CharField(max_length=120)
     name_ckb = models.CharField(max_length=120)

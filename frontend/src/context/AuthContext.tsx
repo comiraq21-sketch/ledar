@@ -1,5 +1,6 @@
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
 import { apiRequest } from '../api/client';
+import { emitToast } from './ToastContext';
 import type { SessionPayload } from '../api/types';
 import { useI18n } from '../i18n/I18nContext';
 import type { LanguageCode } from '../i18n/types';
@@ -111,11 +112,22 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const changeLanguage = useCallback(
     async (lang: LanguageCode) => {
       setLanguage(lang);
+      const langNames: Record<LanguageCode, string> = {
+        ar: 'العربية',
+        en: 'English',
+        ckb: 'کوردی (سۆرانی)',
+      };
+      const langTitles: Record<LanguageCode, string> = {
+        ar: 'تم تغيير اللغة بنجاح',
+        en: 'Language Changed Successfully',
+        ckb: 'زمان بە سەرکەوتوویی گۆڕدرا',
+      };
       if (session?.authenticated) {
         try {
           await apiRequest('/api/v1/auth/language/', {
             method: 'PATCH',
             body: { language: lang },
+            silentToast: true,
           });
           setSession((prev) =>
             prev && prev.user
@@ -126,6 +138,11 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
           // Keep UI language updated even if background save fails transiently
         }
       }
+      emitToast({
+        kind: 'success',
+        title: langTitles[lang],
+        message: langNames[lang],
+      });
     },
     [session?.authenticated, setLanguage]
   );

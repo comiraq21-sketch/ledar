@@ -379,6 +379,13 @@ class SubscriptionService:
         )
 
         reqs = SubscriptionRequest.objects.filter(company=company).select_related("requested_by")[:20]
+        ps = PlatformSettings.objects.filter(singleton_key="default").first()
+        payment_instructions = (ps.manual_payment_instructions if ps and isinstance(ps.manual_payment_instructions, dict) else {}) or {
+            "zaincash": "زين كاش: 0780 000 0000",
+            "mastercard": "ماستر كارد / كي كارد: متاح عند التواصل",
+            "bank_transfer": "تحويل بنكي: متاح للشركات",
+            "cash": "دفع نقدي مباشر عبر مندوب المبيعات",
+        }
 
         return {
             "subscription": {
@@ -408,6 +415,12 @@ class SubscriptionService:
                 "ai_level": plan["ai_level"],
             },
             "plans": live_plans,
+            "manual_payment_instructions": payment_instructions,
+            "platform_contact": {
+                "phone": ps.contact_phone if ps else "+964 770 000 0000",
+                "whatsapp": ps.whatsapp_number if ps else "+9647700000000",
+                "email": ps.contact_email if ps else "sales@ledar.iq",
+            },
             "requests": [
                 {
                     "id": str(r.id),

@@ -695,6 +695,25 @@ export const SubscriptionView: React.FC = () => {
                   data-testid="req-note-input"
                 />
               </div>
+              {data?.manual_payment_instructions && (
+                <div
+                  style={{
+                    background: '#f8fafc',
+                    border: '1px solid #cbd5e1',
+                    borderRadius: 10,
+                    padding: '10px 12px',
+                    fontSize: 12.5,
+                    color: '#334155',
+                    lineHeight: 1.7,
+                  }}
+                >
+                  <strong style={{ color: '#0b2142', display: 'block', marginBottom: 4 }}>طرق الدفع اليدوية المعتمدة:</strong>
+                  {data.manual_payment_instructions.zaincash && <div>• {data.manual_payment_instructions.zaincash}</div>}
+                  {data.manual_payment_instructions.mastercard && <div>• {data.manual_payment_instructions.mastercard}</div>}
+                  {data.manual_payment_instructions.bank_transfer && <div>• {data.manual_payment_instructions.bank_transfer}</div>}
+                  {data.manual_payment_instructions.cash && <div>• {data.manual_payment_instructions.cash}</div>}
+                </div>
+              )}
               <div className="modal-footer" style={{ paddingInline: 0, paddingBottom: 0 }}>
                 <button type="button" className="btn-ref-outline" onClick={() => setReqOpen(false)}>إلغاء</button>
                 <button type="submit" className="btn-ref-teal" disabled={busy} data-testid="req-submit-btn">
