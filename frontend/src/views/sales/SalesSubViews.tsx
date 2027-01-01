@@ -70,7 +70,11 @@ export const SalesReturnsView: React.FC<SalesSubViewNavProps> = ({
           if (full) {
             setSelectedInv(full);
             setSettlement(Number(full.remaining_amount || 0) > 0 ? 'AR_CREDIT' : 'CASH');
-            setQtyMap({});
+            const initQty: Record<string, string> = {};
+            for (const l of full.lines) {
+              initQty[l.id] = formatDecimalString(l.quantity, true).replace(/,/g, '');
+            }
+            setQtyMap(initQty);
           }
         }
       } catch {
@@ -92,17 +96,20 @@ export const SalesReturnsView: React.FC<SalesSubViewNavProps> = ({
   });
 
   const handleSelectReturnInvoice = async (inv: SalesInvoiceItem) => {
-    setQtyMap({});
-    if (Array.isArray(inv.lines) && inv.lines.length > 0) {
-      setSelectedInv(inv);
-      return;
+    let target = inv;
+    if (!Array.isArray(inv.lines) || inv.lines.length === 0) {
+      try {
+        target = await apiRequest<SalesInvoiceItem>(`/api/v1/sales/invoices/${inv.id}/`);
+      } catch {
+        target = inv;
+      }
     }
-    try {
-      const full = await apiRequest<SalesInvoiceItem>(`/api/v1/sales/invoices/${inv.id}/`);
-      setSelectedInv(full);
-    } catch {
-      setSelectedInv(inv);
+    setSelectedInv(target);
+    const initQty: Record<string, string> = {};
+    for (const l of target.lines ?? []) {
+      initQty[l.id] = formatDecimalString(l.quantity, true).replace(/,/g, '');
     }
+    setQtyMap(initQty);
   };
 
   const handleCreateReturn = async (e: React.FormEvent) => {

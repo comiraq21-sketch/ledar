@@ -332,7 +332,7 @@ export const PurchaseInvoiceDetailView: React.FC<PurchaseInvoiceDetailViewProps>
           )}
           <div>
             <div className="meta-item-label"><Coins size={13} color="#0d9488" /> {t('accounting.entry.currency')}</div>
-            <div className="meta-item-value" dir="ltr">{invoice.currency}</div>
+            <div className="meta-item-value" dir="ltr">{invoice.currency === 'USD' ? '$' : t('common.iqdShort')}</div>
           </div>
           {invoice.journal_entry_number && (
             <div>
@@ -357,7 +357,7 @@ export const PurchaseInvoiceDetailView: React.FC<PurchaseInvoiceDetailViewProps>
 
       {/* Lines Table */}
       <div className="ref-card" style={{ marginBottom: 18 }}>
-        <div className="table-wrap" style={{ marginTop: 0 }}>
+        <div className="table-wrap desktop-table-only" style={{ marginTop: 0 }}>
           <table className="navy-table">
             <thead>
               <tr>
@@ -391,20 +391,51 @@ export const PurchaseInvoiceDetailView: React.FC<PurchaseInvoiceDetailViewProps>
           </table>
         </div>
 
+        {/* Dedicated Mobile Purchase Detail Line Cards (with Unit clearly displayed) */}
+        <div className="mobile-cards-list" style={{ padding: 12 }} data-testid="mobile-purchase-detail-lines">
+          {invoice.lines.map((l, idx) => {
+            const uom = (l as typeof l & { uom_name?: string }).uom_name || l.unit_name || '—';
+            const curr = invoice.currency === 'USD' ? '$' : t('common.iqdShort');
+            return (
+              <div key={`mob-line-${l.id}`} className="mobile-data-card">
+                <div className="mobile-card-top">
+                  <span style={{ fontWeight: 800, color: '#0b2142', fontSize: 13 }}>#{idx + 1}</span>
+                  <span className="pill-badge pill-green">{uom}</span>
+                </div>
+                <div className="mobile-card-title">{l.product_name}</div>
+                <div className="mobile-card-grid">
+                  <div>
+                    <span>{t('sales.invoices.qty')}</span>
+                    <strong dir="ltr">{formatDecimalString(l.quantity, true)} {uom}</strong>
+                  </div>
+                  <div>
+                    <span>{t('purchases.invoices.unitCost')}</span>
+                    <strong dir="ltr">{formatDecimalString(l.unit_cost, true)} {curr}</strong>
+                  </div>
+                  <div>
+                    <span>{t('purchases.invoices.lineTotal')}</span>
+                    <strong dir="ltr" style={{ color: '#0b2142' }}>{formatDecimalString(l.line_total, true)} {curr}</strong>
+                  </div>
+                </div>
+              </div>
+            );
+          })}
+        </div>
+
         {/* Totals Footer */}
         <div className="ref-card-pad" style={{ borderTop: '1px solid var(--ledar-border)', display: 'flex', flexWrap: 'wrap', gap: 20, justifyContent: 'flex-end' }}>
           <div>
             <span style={{ color: 'var(--ledar-muted)', marginInlineEnd: 6 }}>{t('purchases.invoices.subtotal')}:</span>
-            <strong dir="ltr">{formatDecimalString(invoice.subtotal, true)} {invoice.currency}</strong>
+            <strong dir="ltr">{formatDecimalString(invoice.subtotal, true)} {invoice.currency === 'USD' ? '$' : t('common.iqdShort')}</strong>
           </div>
           <div>
             <span style={{ color: 'var(--ledar-muted)', marginInlineEnd: 6 }}>{t('purchases.invoices.discount')}:</span>
-            <strong dir="ltr">{formatDecimalString(invoice.discount_amount, true)} {invoice.currency}</strong>
+            <strong dir="ltr">{formatDecimalString(invoice.discount_amount, true)} {invoice.currency === 'USD' ? '$' : t('common.iqdShort')}</strong>
           </div>
           {Number(invoice.extra_charges_total || 0) > 0 && (
             <div>
               <span style={{ color: 'var(--ledar-muted)', marginInlineEnd: 6 }}>{t('salesDetail.extraCharges')}:</span>
-              <strong dir="ltr" style={{ color: '#0b2142' }}>{formatDecimalString(invoice.extra_charges_total || '0', true)} {invoice.currency}</strong>
+              <strong dir="ltr" style={{ color: '#0b2142' }}>{formatDecimalString(invoice.extra_charges_total || '0', true)} {invoice.currency === 'USD' ? '$' : t('common.iqdShort')}</strong>
             </div>
           )}
           <div>

@@ -562,7 +562,7 @@ export interface ContactStatementLine {
   credit_iqd: string;
   running_balance_iqd: string;
   settlement_note: string;
-  link_type: 'invoice' | 'pinvoice' | 'entry';
+  link_type: 'invoice' | 'pinvoice' | 'entry' | 'return' | 'receipt' | 'voucher';
 }
 
 export interface ContactStatementResponse {
@@ -881,7 +881,7 @@ export interface ContactStatementLine {
   credit_iqd: string;
   running_balance_iqd: string;
   settlement_note: string;
-  link_type: 'invoice' | 'pinvoice' | 'entry';
+  link_type: 'invoice' | 'pinvoice' | 'entry' | 'return' | 'receipt' | 'voucher';
 }
 
 export interface ContactStatementResponse {
@@ -1062,7 +1062,7 @@ export interface ContactStatementLine {
   credit_iqd: string;
   running_balance_iqd: string;
   settlement_note: string;
-  link_type: 'invoice' | 'pinvoice' | 'entry';
+  link_type: 'invoice' | 'pinvoice' | 'entry' | 'return' | 'receipt' | 'voucher';
 }
 
 export interface ContactStatementResponse {

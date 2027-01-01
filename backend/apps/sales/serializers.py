@@ -134,6 +134,16 @@ class SalesInvoiceLineOutputSerializer(serializers.ModelSerializer):
     product_id = serializers.UUIDField(source="product.id", read_only=True)
     product_code = serializers.CharField(source="product.code", read_only=True)
     product_name = serializers.CharField(source="product.name", read_only=True)
+    uom_name = serializers.SerializerMethodField()
+
+    def get_uom_name(self, obj):
+        if obj.uom_name:
+            return obj.uom_name
+        if obj.uom_id and obj.uom:
+            return obj.uom.name
+        if obj.product_id and obj.product and obj.product.base_unit_id:
+            return obj.product.base_unit.name
+        return ""
 
     class Meta:
         model = SalesInvoiceLine

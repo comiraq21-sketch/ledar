@@ -168,7 +168,11 @@ export const SalesInvoiceDetailView: React.FC<SalesInvoiceDetailViewProps> = ({
               className="btn-ref-outline"
               style={{ color: '#d97706', borderColor: '#f59e0b' }}
               onClick={() => {
-                setReturnQtyMap({});
+                const initQty: Record<string, string> = {};
+                for (const l of invoice.lines) {
+                  initQty[l.id] = formatDecimalString(l.quantity, true).replace(/,/g, '');
+                }
+                setReturnQtyMap(initQty);
                 setReturnSettlement(Number(invoice.remaining_amount || 0) > 0 ? 'AR_CREDIT' : 'CASH');
                 setReturnOpen(true);
               }}
@@ -332,7 +336,11 @@ export const SalesInvoiceDetailView: React.FC<SalesInvoiceDetailViewProps> = ({
               className="btn-ref-outline"
               style={{ color: '#d97706', borderColor: '#f59e0b' }}
               onClick={() => {
-                setReturnQtyMap({});
+                const initQty: Record<string, string> = {};
+                for (const l of invoice.lines) {
+                  initQty[l.id] = formatDecimalString(l.quantity, true).replace(/,/g, '');
+                }
+                setReturnQtyMap(initQty);
                 setReturnSettlement(Number(invoice.remaining_amount || 0) > 0 ? 'AR_CREDIT' : 'CASH');
                 setReturnOpen(true);
               }}
@@ -366,7 +374,11 @@ export const SalesInvoiceDetailView: React.FC<SalesInvoiceDetailViewProps> = ({
               className="btn-ref-outline"
               style={{ color: '#d97706', borderColor: '#f59e0b' }}
               onClick={() => {
-                setReturnQtyMap({});
+                const initQty: Record<string, string> = {};
+                for (const l of invoice.lines) {
+                  initQty[l.id] = formatDecimalString(l.quantity, true).replace(/,/g, '');
+                }
+                setReturnQtyMap(initQty);
                 setReturnSettlement(Number(invoice.remaining_amount || 0) > 0 ? 'AR_CREDIT' : 'CASH');
                 setReturnOpen(true);
               }}

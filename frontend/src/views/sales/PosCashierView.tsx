@@ -281,6 +281,25 @@ export const PosCashierView: React.FC = () => {
               type="text"
               value={search}
               onChange={(e) => setSearch(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter') {
+                  e.preventDefault();
+                  const q = search.trim().toLowerCase();
+                  if (!q) return;
+                  const list = catalog?.products ?? [];
+                  const exact =
+                    list.find((p) => p.barcode && p.barcode.toLowerCase() === q) ||
+                    list.find((p) => p.code.toLowerCase() === q) ||
+                    (list.length === 1 ? list[0] : list.find((p) => p.name.toLowerCase() === q));
+                  if (exact) {
+                    addToCart(exact);
+                    setSearch('');
+                    setError(null);
+                  } else {
+                    setError(t('salesDetail.barcodeNotFound', { code: search.trim() }));
+                  }
+                }
+              }}
               placeholder={t('sales.pos.searchPlaceholder')}
               style={{ width: '100%', backgroundColor: '#f8fafc', paddingBlock: 10 }}
               data-testid="pos-search-input"
@@ -299,25 +318,15 @@ export const PosCashierView: React.FC = () => {
                   onClick={() => addToCart(p)}
                   data-testid={`pos-product-${p.code}`}
                 >
-                  <div style={{ position: 'relative', width: '100%', marginBottom: 6 }}>
+                  <div style={{ width: '100%', marginBottom: 8 }}>
                     <ProductThumbnail
                       src={p.image_url}
                       name={p.name}
                       size="pos"
                       testId={`pos-thumb-${p.code}`}
                     />
-                    <span
-                      className={`pill-badge ${availNum > 0 ? 'pill-green' : 'pill-red'}`}
-                      style={{ position: 'absolute', top: 8, insetInlineEnd: 8, fontSize: 11, boxShadow: '0 2px 6px rgba(11,33,66,0.18)' }}
-                    >
-                      {formatDecimalString(p.available_quantity, true)}
-                    </span>
                   </div>
                   <div className="pos-product-title" title={p.name}>{p.name}</div>
-                  <div className="pos-product-code" dir="ltr">{p.code}</div>
-                  <div className="pos-product-price" dir="ltr">
-                    {formatDecimalString(p.retail_price_iqd, true)} {t('common.iqdShort')}
-                  </div>
                 </button>
               );
             })}

@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { ExternalLink, MessageCircle, Printer } from 'lucide-react';
+import { ExternalLink, MessageCircle, Printer, X } from 'lucide-react';
 import { ApiError, apiRequest } from '../../api/client';
-import type { ContactItem, ContactStatementLine, ContactStatementResponse } from '../../api/types';
+import type { ContactItem, ContactStatementLine, ContactStatementResponse, SalesReturnItem } from '../../api/types';
 import { DateField } from '../../components/DateField';
 import { PrintDocumentModal } from '../../components/PrintDocumentModal';
 import { RowActions } from '../../components/RowActions';
@@ -28,6 +28,8 @@ export const AccountStatementView: React.FC<AccountStatementViewProps> = ({
   const [contacts, setContacts] = useState<ContactItem[]>([]);
   const [selectedId, setSelectedId] = useState(initialContactId ?? '');
   const [dateFrom, setDateFrom] = useState('');
+  const [detailReturn, setDetailReturn] = useState<SalesReturnItem | null>(null);
+  const [detailStatementDoc, setDetailStatementDoc] = useState<ContactStatementLine | null>(null);
   const [dateTo, setDateTo] = useState('');
   const [statement, setStatement] = useState<ContactStatementResponse | null>(null);
   const [loading, setLoading] = useState(false);
@@ -149,7 +151,25 @@ export const AccountStatementView: React.FC<AccountStatementViewProps> = ({
     window.open(`https://wa.me/?text=${encodeURIComponent(msg)}`, '_blank', 'noopener,noreferrer');
   };
 
-  const openLineDoc = (l: ContactStatementLine) => {
+  const openLineDoc = async (l: ContactStatementLine) => {
+    if (l.link_type === 'return') {
+      try {
+        const list = await apiRequest<SalesReturnItem[]>('/api/v1/sales/returns/');
+        const found = list.find((r) => r.id === l.doc_id || r.return_number === l.doc_number);
+        if (found) {
+          setDetailReturn(found);
+          return;
+        }
+      } catch {
+        // fallback below
+      }
+      setDetailStatementDoc(l);
+      return;
+    }
+    if (l.link_type === 'receipt' || l.link_type === 'voucher') {
+      setDetailStatementDoc(l);
+      return;
+    }
     onOpenDocument?.(l.link_type, l.doc_id, l.doc_number);
   };
 
@@ -478,6 +498,130 @@ export const AccountStatementView: React.FC<AccountStatementViewProps> = ({
           )}
         </div>
       </div>
+
+      {detailReturn && (
+        <div className="modal-backdrop" role="dialog" aria-modal="true" onClick={() => setDetailReturn(null)}>
+          <div className="modal-card" style={{ maxWidth: 580 }} onClick={(e) => e.stopPropagation()} data-testid="statement-return-detail-modal">
+            <div className="ledar-modal-header">
+              <h2 className="card-title" style={{ margin: 0 }}>
+                {t('sales.returns.title')} — <span dir="ltr">{detailReturn.return_number}</span>
+              </h2>
+              <button type="button" className="ledar-modal-close-btn" onClick={() => setDetailReturn(null)} aria-label={t('common.close')}>
+                <X size={16} />
+              </button>
+            </div>
+            <div className="modal-scroll-body" style={{ display: 'flex', flexDirection: 'column', gap: 12, paddingTop: 6 }}>
+              <div className="mobile-card-grid" style={{ background: '#f8fafc', padding: 12, borderRadius: 10, border: '1px solid #e2e8f0' }}>
+                <div><span>{t('sales.returns.number')}</span><strong dir="ltr">{detailReturn.return_number}</strong></div>
+                <div><span>{t('sales.invoices.date')}</span><strong dir="ltr">{detailReturn.return_date}</strong></div>
+                <div><span>{t('sales.invoices.customer')}</span><strong>{detailReturn.customer_name}</strong></div>
+                <div><span>{t('sales.returns.settlement')}</span><strong>{t(`sales.returns.settlements.${detailReturn.settlement_type}`)}</strong></div>
+                <div><span>{t('sales.invoices.total')}</span><strong dir="ltr" style={{ color: '#dc2626' }}>{formatDecimalString(detailReturn.total_amount, true)} {t('common.iqdShort')}</strong></div>
+                <div>
+                  <span>{t('sales.returns.invoice')}</span>
+                  <button
+                    type="button"
+                    className="pill-doc"
+                    style={{ border: 'none', cursor: 'pointer' }}
+                    dir="ltr"
+                    onClick={() => {
+                      const invId = detailReturn.invoice_id;
+                      const invNum = detailReturn.invoice_number;
+                      setDetailReturn(null);
+                      onOpenDocument?.('invoice', invId, invNum);
+                    }}
+                  >
+                    {detailReturn.invoice_number}
+                  </button>
+                </div>
+              </div>
+              {detailReturn.lines && detailReturn.lines.length > 0 && (
+                <div className="table-wrap" style={{ marginTop: 0 }}>
+                  <table className="navy-table">
+                    <thead>
+                      <tr>
+                        <th>{t('inventory.name')}</th>
+                        <th>{t('sales.invoices.unit')}</th>
+                        <th>{t('sales.invoices.qty')}</th>
+                        <th>{t('sales.invoices.unitPrice')}</th>
+                        <th>{t('sales.invoices.lineTotal')}</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {detailReturn.lines.map((ln) => (
+                        <tr key={ln.id}>
+                          <td style={{ fontWeight: 700 }}>{ln.product_name}</td>
+                          <td style={{ fontWeight: 600, color: '#0f766e' }}>
+                            {(ln as typeof ln & { uom_name?: string }).uom_name || '—'}
+                          </td>
+                          <td dir="ltr" className="num-cell">{formatDecimalString(ln.quantity, true)}</td>
+                          <td dir="ltr" className="num-cell">{formatDecimalString(ln.unit_price, true)}</td>
+                          <td dir="ltr" className="num-cell" style={{ fontWeight: 700 }}>{formatDecimalString(ln.line_total, true)}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              )}
+              <div className="modal-actions">
+                <button type="button" className="btn-ref-teal" onClick={() => setDetailReturn(null)}>
+                  {t('common.close')}
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {detailStatementDoc && (
+        <div className="modal-backdrop" role="dialog" aria-modal="true" onClick={() => setDetailStatementDoc(null)}>
+          <div className="modal-card" style={{ maxWidth: 500 }} onClick={(e) => e.stopPropagation()} data-testid="statement-doc-detail-modal">
+            <div className="ledar-modal-header">
+              <h2 className="card-title" style={{ margin: 0 }}>
+                {t(`contacts.statement.types.${detailStatementDoc.doc_type}`) || detailStatementDoc.doc_type} — <span dir="ltr">{detailStatementDoc.doc_number}</span>
+              </h2>
+              <button type="button" className="ledar-modal-close-btn" onClick={() => setDetailStatementDoc(null)} aria-label={t('common.close')}>
+                <X size={16} />
+              </button>
+            </div>
+            <div className="modal-scroll-body" style={{ display: 'flex', flexDirection: 'column', gap: 12, paddingTop: 6 }}>
+              <div className="mobile-card-grid" style={{ background: '#f8fafc', padding: 12, borderRadius: 10, border: '1px solid #e2e8f0' }}>
+                <div><span>{t('sales.receipts.number')}</span><strong dir="ltr">{detailStatementDoc.doc_number}</strong></div>
+                <div><span>{t('sales.invoices.date')}</span><strong dir="ltr">{detailStatementDoc.date}</strong></div>
+                <div><span>{t('sales.invoices.customer')}</span><strong>{statement?.contact.name}</strong></div>
+                <div>
+                  <span>{t('sales.receipts.amount')}</span>
+                  <strong dir="ltr" style={{ color: '#059669' }}>
+                    {formatDecimalString(Number(detailStatementDoc.credit_iqd) > 0 ? detailStatementDoc.credit_iqd : detailStatementDoc.debit_iqd, true)}{' '}
+                    {t('common.iqdShort')}
+                  </strong>
+                </div>
+              </div>
+              {detailStatementDoc.description && (
+                <div style={{ fontSize: 13, color: '#334155', background: '#f8fafc', padding: 10, borderRadius: 8 }}>
+                  <strong>{t('inventory.transfer.notes')}:</strong> {detailStatementDoc.description}
+                </div>
+              )}
+              <div className="modal-actions">
+                <button
+                  type="button"
+                  className="btn-ref-outline"
+                  onClick={() => {
+                    const target = detailStatementDoc;
+                    setDetailStatementDoc(null);
+                    openLineVoucherPrint(target);
+                  }}
+                >
+                  <Printer size={14} /> {t('common.print')}
+                </button>
+                <button type="button" className="btn-ref-teal" onClick={() => setDetailStatementDoc(null)}>
+                  {t('common.close')}
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
 
       {voucherPrintModal && (
         <PrintDocumentModal

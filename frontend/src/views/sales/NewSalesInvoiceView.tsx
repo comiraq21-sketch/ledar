@@ -665,7 +665,7 @@ export const NewSalesInvoiceView: React.FC<NewSalesInvoiceViewProps> = ({
           customer_name: invObj?.customer_name || customerName.trim() || t('sales.invoices.walkIn'),
           branch_name: invObj?.branch_name || catalog?.branch.name || session?.active_branch?.name || '',
           payment_method: t(`sales.invoices.modes.${paymentMode}`),
-          currency: invObj?.currency || currency,
+          currency: (invObj?.currency || currency) === 'USD' ? '$' : t('common.iqdShort'),
           subtotal: invObj?.subtotal || calc.subtotalStr,
           discount: invObj?.discount_amount || calc.invDiscStr,
           extra_charges: invObj?.extra_charges_total || calc.extraChargesStr,
@@ -1400,8 +1400,8 @@ export const NewSalesInvoiceView: React.FC<NewSalesInvoiceViewProps> = ({
                   style={{ width: currency === 'USD' ? '45%' : '100%' }}
                   data-testid="nsi-currency-select"
                 >
-                  <option value="IQD">IQD ({t('common.iqdShort')})</option>
-                  <option value="USD">USD ($)</option>
+                  <option value="IQD">{t('common.iqdShort')}</option>
+                  <option value="USD">$</option>
                 </select>
                 {currency === 'USD' && (
                   <MoneyInput
@@ -2030,6 +2030,7 @@ export const NewSalesInvoiceView: React.FC<NewSalesInvoiceViewProps> = ({
             setExtraChargesOpen(true);
             if (extraCharges.length === 0) {
               const defAcc =
+                catalog?.charge_accounts?.find((a) => a.code === '5103')?.id ??
                 catalog?.charge_accounts?.find((a) => a.account_type === 'EXPENSE' || a.code.startsWith('5'))?.id ??
                 catalog?.charge_accounts?.find((a) => a.account_type === 'REVENUE' || a.code.startsWith('4'))?.id ??
                 catalog?.charge_accounts?.[0]?.id ??

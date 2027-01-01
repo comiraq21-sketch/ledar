@@ -1835,6 +1835,7 @@ export const NewPurchaseInvoiceView: React.FC<NewPurchaseInvoiceViewProps> = ({
                 disabled={Boolean(savedInvoice)}
                 onClick={() => {
                   const defAcc =
+                  catalog?.charge_accounts?.find((a) => a.code === '5103')?.id ??
                   catalog?.charge_accounts?.find((a) => a.account_type === 'EXPENSE' || a.code.startsWith('5'))?.id ??
                   catalog?.charge_accounts?.[0]?.id ??
                   '';

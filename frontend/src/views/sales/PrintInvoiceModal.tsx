@@ -118,7 +118,7 @@ export const PrintInvoiceModal: React.FC<PrintInvoiceModalProps> = ({
       customer_name: liveInvoice.customer_name,
       branch_name: liveInvoice.branch_name,
       warehouse_name: liveInvoice.warehouse_name,
-      currency: liveInvoice.currency,
+      currency: liveInvoice.currency === 'USD' ? '$' : t('common.iqdShort'),
       subtotal: formatDecimalString(liveInvoice.subtotal, true),
       discount: formatDecimalString(liveInvoice.discount_amount, true),
       total: formatDecimalString(liveInvoice.total_amount, true),
