@@ -2432,6 +2432,7 @@ export const NewSalesInvoiceView: React.FC<NewSalesInvoiceViewProps> = ({
                 }
                 setPendingDraft(null);
                 setLastAutosavedAt(null);
+                onDirtyRef.current(false);
                 if (onCancel) onCancel();
                 else resetForNewInvoice();
               }}

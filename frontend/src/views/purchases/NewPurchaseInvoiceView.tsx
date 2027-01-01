@@ -2185,6 +2185,7 @@ export const NewPurchaseInvoiceView: React.FC<NewPurchaseInvoiceViewProps> = ({
                 }
                 setPendingDraft(null);
                 setLastAutosavedAt(null);
+                onDirtyRef.current?.(false);
                 if (onCancel) onCancel();
                 else resetForNewInvoice();
               }}

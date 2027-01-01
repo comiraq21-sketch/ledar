@@ -1501,6 +1501,18 @@ export const AppShell: React.FC = () => {
           onCancel={() => setPendingCloseTabId(null)}
           onDiscard={() => {
             const target = pendingCloseTabObj.id;
+            try {
+              const compId = session?.active_company?.id ?? 'default';
+              if (target === 'purchases.new_invoice') {
+                localStorage.removeItem(`ledar_npi_draft_${compId}`);
+                sessionStorage.removeItem('ledar_resume_purchase_draft');
+              } else if (target === 'sales.new_invoice') {
+                localStorage.removeItem(`ledar_nsi_draft_${compId}`);
+                sessionStorage.removeItem('ledar_resume_sales_draft');
+              }
+            } catch {
+              // ignore
+            }
             setPendingCloseTabId(null);
             performCloseTab(target);
           }}

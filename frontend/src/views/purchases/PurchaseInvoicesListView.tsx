@@ -370,8 +370,8 @@ export const PurchaseInvoicesListView: React.FC<PurchaseInvoicesListViewProps> =
         </div>
       )}
 
-      {/* KPI Summary Cards */}
-      <div className="kpi-grid-4" style={{ marginBottom: 18 }}>
+      {/* KPI Summary Cards (Desktop only so mobile stays compact like Sales Invoices) */}
+      <div className="kpi-grid-4 desktop-table-only" style={{ marginBottom: 18 }}>
         <div className="kpi-card">
           <div className="kpi-top">
             <div>

@@ -98,6 +98,13 @@ function fmtTimeShort(iso?: string | null): string {
   }
 }
 
+function normalizeCurrencyText(raw?: string | null): string {
+  if (!raw) return '';
+  return raw
+    .replace(/\bIQD\b/g, currencySymbol('IQD'))
+    .replace(/\bUSD\b/g, currencySymbol('USD'));
+}
+
 export const AIAssistantView: React.FC<AIAssistantViewProps> = ({ mode, onNavigateTab }) => {
   const { t, language } = useI18n();
   const { session } = useAuth();
@@ -865,7 +872,7 @@ export const AIAssistantView: React.FC<AIAssistantViewProps> = ({ mode, onNaviga
                       </div>
 
                       <div style={{ whiteSpace: 'pre-line', fontSize: 14.5, fontWeight: m.role === 'assistant' ? 700 : 600, lineHeight: 1.7 }} data-testid={m.role === 'assistant' ? 'ai-answer-text' : undefined}>
-                        {m.text}
+                        {m.role === 'assistant' ? normalizeCurrencyText(m.text) : m.text}
                       </div>
 
                       {m.role === 'assistant' && m.entity_card && (
@@ -891,7 +898,7 @@ export const AIAssistantView: React.FC<AIAssistantViewProps> = ({ mode, onNaviga
                             <div>
                               <div style={{ fontWeight: 800, color: '#0b2142', fontSize: 14 }}>{m.entity_card.title}</div>
                               {m.entity_card.subtitle && (
-                                <div style={{ fontSize: 12, color: '#475569', marginTop: 2 }}>{m.entity_card.subtitle}</div>
+                                <div style={{ fontSize: 12, color: '#475569', marginTop: 2 }}>{normalizeCurrencyText(m.entity_card.subtitle)}</div>
                               )}
                             </div>
                           </div>
@@ -967,8 +974,8 @@ export const AIAssistantView: React.FC<AIAssistantViewProps> = ({ mode, onNaviga
                           {m.metrics.map((mt, i) => (
                             <div key={i} className="sales-pro-kpi" style={{ padding: '10px 12px' }}>
                               <div className="sales-pro-kpi-meta">
-                                <span className="sales-pro-kpi-label">{mt.label}</span>
-                                <span className="sales-pro-kpi-value" dir="ltr" style={{ fontSize: 15 }}>{mt.value}</span>
+                                <span className="sales-pro-kpi-label">{normalizeCurrencyText(mt.label)}</span>
+                                <span className="sales-pro-kpi-value" dir="ltr" style={{ fontSize: 15 }}>{normalizeCurrencyText(mt.value)}</span>
                               </div>
                             </div>
                           ))}
