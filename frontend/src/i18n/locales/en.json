@@ -2280,7 +2280,8 @@
       "plans": "Plans Management",
       "settings": "Platform Settings",
       "audit": "Platform Audit Log",
-      "reports": "Platform Reports"
+      "reports": "Platform Reports",
+      "notifications": "Notifications Center"
     },
     "dash": {
       "eyebrow": "LEDAR Platform Command Center",
@@ -2500,7 +2501,23 @@
       "empty": "No notifications right now.",
       "unreadCount": "Unread: {{count}}",
       "unreadBadge": "Unread",
-      "readBadge": "Read"
+      "readBadge": "Read",
+      "openCenter": "Open Full Notifications Center",
+      "totalLabel": "Total Notifications",
+      "allCategories": "All Types",
+      "colType": "Type",
+      "colDetails": "Details",
+      "cat": {
+        "NEW_CONTACT": "New Contact Message",
+        "EXPIRING_SOON": "Expiring Soon",
+        "EXPIRED": "Subscription Expired",
+        "NEW_TRIAL": "New Free Trial",
+        "SUBSCRIPTION_REQUEST": "Upgrade / Renewal Request",
+        "SUBSCRIPTION_CANCELLED": "Subscription Suspended/Cancelled",
+        "NEW_COMPANY": "New Company Registered",
+        "PAYMENT_ACTIVATION": "Payment / Activation",
+        "FAILED_ADMIN_LOGIN": "Failed Admin Login (Security)"
+      }
     }
   }
 }

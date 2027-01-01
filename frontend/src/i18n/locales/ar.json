@@ -2280,7 +2280,8 @@
       "plans": "إدارة الباقات",
       "settings": "إعدادات المنصة",
       "audit": "سجل تدقيق المنصة",
-      "reports": "تقارير المنصة"
+      "reports": "تقارير المنصة",
+      "notifications": "مركز الإشعارات"
     },
     "dash": {
       "eyebrow": "مركز قيادة منصة LEDAR | ليدار",
@@ -2500,7 +2501,23 @@
       "empty": "لا توجد إشعارات حالياً.",
       "unreadCount": "غير مقروء: {{count}}",
       "unreadBadge": "غير مقروء",
-      "readBadge": "مقروء"
+      "readBadge": "مقروء",
+      "openCenter": "فتح مركز الإشعارات الكامل",
+      "totalLabel": "إجمالي الإشعارات",
+      "allCategories": "كل الأنواع",
+      "colType": "النوع",
+      "colDetails": "التفاصيل",
+      "cat": {
+        "NEW_CONTACT": "رسالة تواصل جديدة",
+        "EXPIRING_SOON": "اشتراك قارب على الانتهاء",
+        "EXPIRED": "اشتراك منتهي",
+        "NEW_TRIAL": "طلب نسخة تجريبية",
+        "SUBSCRIPTION_REQUEST": "طلب تجديد / ترقية",
+        "SUBSCRIPTION_CANCELLED": "إيقاف / إلغاء اشتراك",
+        "NEW_COMPANY": "شركة جديدة سجلت",
+        "PAYMENT_ACTIVATION": "دفعة / تفعيل اشتراك",
+        "FAILED_ADMIN_LOGIN": "محاولة دخول فاشلة (أمان)"
+      }
     }
   }
 }

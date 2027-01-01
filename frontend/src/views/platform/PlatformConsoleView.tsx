@@ -61,6 +61,7 @@ type PlatformSectionId =
   | 'customers'
   | 'subscriptions'
   | 'requests'
+  | 'notifications'
   | 'plans'
   | 'settings'
   | 'audit'
@@ -233,6 +234,7 @@ const SIDEBAR_META: { id: PlatformSectionId; icon: React.ReactNode; color: strin
   { id: 'customers', icon: <Users size={17} />, color: '#2563eb' },
   { id: 'subscriptions', icon: <CreditCard size={17} />, color: '#c99a3b' },
   { id: 'requests', icon: <BellRing size={17} />, color: '#d97706' },
+  { id: 'notifications', icon: <Bell size={17} />, color: '#0284c7' },
   { id: 'plans', icon: <Layers size={17} />, color: '#7c3aed' },
   { id: 'settings', icon: <Settings size={17} />, color: '#0891b2' },
   { id: 'audit', icon: <FileCheck2 size={17} />, color: '#475569' },
@@ -311,7 +313,7 @@ export const PlatformConsoleView: React.FC = () => {
   const [activeSection, setActiveSection] = useState<PlatformSectionId>(() => {
     try {
       const saved = sessionStorage.getItem('ledar_platform_section') as PlatformSectionId | null;
-      if (saved && ['dashboard', 'customers', 'subscriptions', 'requests', 'plans', 'settings', 'audit', 'reports'].includes(saved)) {
+      if (saved && ['dashboard', 'customers', 'subscriptions', 'requests', 'notifications', 'plans', 'settings', 'audit', 'reports'].includes(saved)) {
         return saved;
       }
     } catch {
@@ -322,7 +324,7 @@ export const PlatformConsoleView: React.FC = () => {
   const [openTabs, setOpenTabs] = useState<PlatformSectionId[]>(() => {
     try {
       const saved = sessionStorage.getItem('ledar_platform_section') as PlatformSectionId | null;
-      if (saved && saved !== 'dashboard' && ['customers', 'subscriptions', 'requests', 'plans', 'settings', 'audit', 'reports'].includes(saved)) {
+      if (saved && saved !== 'dashboard' && ['customers', 'subscriptions', 'requests', 'notifications', 'plans', 'settings', 'audit', 'reports'].includes(saved)) {
         return ['dashboard', saved];
       }
     } catch {
@@ -352,6 +354,8 @@ export const PlatformConsoleView: React.FC = () => {
   const [notifications, setNotifications] = useState<PlatformNotificationItem[]>([]);
   const [unreadNotifs, setUnreadNotifs] = useState(0);
   const [notifOpen, setNotifOpen] = useState(false);
+  const [notifCatFilter, setNotifCatFilter] = useState('ALL');
+  const [notifReadFilter, setNotifReadFilter] = useState<'ALL' | 'UNREAD' | 'READ'>('ALL');
   const notifWrapRef = useRef<HTMLDivElement | null>(null);
   const [auditEntries, setAuditEntries] = useState<PlatformAuditItem[]>([]);
 
@@ -1143,6 +1147,9 @@ export const PlatformConsoleView: React.FC = () => {
                 {item.id === 'requests' && (pendingCount + pendingContactsCount) > 0 && (
                   <span className="platform-tab-badge" style={{ marginInlineStart: 'auto' }}>{pendingCount + pendingContactsCount}</span>
                 )}
+                {item.id === 'notifications' && unreadNotifs > 0 && (
+                  <span className="platform-tab-badge" style={{ marginInlineStart: 'auto', background: '#dc2626' }}>{unreadNotifs}</span>
+                )}
               </button>
             );
           })}
@@ -1397,6 +1404,20 @@ export const PlatformConsoleView: React.FC = () => {
                         );
                       })
                     )}
+                  </div>
+                  <div style={{ padding: '10px 14px', borderTop: '1px solid #e2e8f0', background: '#f8fafc', textAlign: 'center' }}>
+                    <button
+                      type="button"
+                      className="btn-ref-teal"
+                      style={{ width: '100%', justifyContent: 'center', padding: '7px 12px', fontSize: 12.5 }}
+                      onClick={() => {
+                        setNotifOpen(false);
+                        navigateSection('notifications');
+                      }}
+                      data-testid="open-full-notifications-center-btn"
+                    >
+                      <Bell size={14} /> {t('platform.notifications.openCenter')}
+                    </button>
                   </div>
                 </div>
               )}
@@ -2127,6 +2148,19 @@ export const PlatformConsoleView: React.FC = () => {
                               </div>
                             </td>
                             <td>
+                              {m.status === 'COMPLETED' ? (
+                                <div style={{ display: 'flex', flexDirection: 'column', gap: 2, alignItems: 'flex-start' }} data-testid={`contact-completed-only-${m.id}`}>
+                                  <span className="pill-badge pill-green">
+                                    <CheckCircle2 size={12} style={{ verticalAlign: 'middle', marginInlineEnd: 4 }} />
+                                    {t('platform.status.COMPLETED')}
+                                  </span>
+                                  {m.completed_at && (
+                                    <span style={{ fontSize: 11, color: '#64748b' }} dir="ltr">
+                                      {formatDateTimeShort(m.completed_at)}
+                                    </span>
+                                  )}
+                                </div>
+                              ) : (
                               <div style={{ display: 'flex', gap: 5, flexWrap: 'wrap' }}>
                                 {m.phone && (
                                   <button
@@ -2150,18 +2184,16 @@ export const PlatformConsoleView: React.FC = () => {
                                     <Mail size={13} /> {t('platform.contacts.emailReplyBtn')}
                                   </button>
                                 )}
-                                {m.status !== 'COMPLETED' && (
-                                  <button
-                                    type="button"
-                                    className="btn-ref-teal"
-                                    style={{ padding: '5px 9px', fontSize: 12, background: '#c99a3b', borderColor: '#c99a3b', color: '#0b2142' }}
-                                    disabled={busy}
-                                    onClick={() => openFinishModal(m)}
-                                    data-testid={`contact-finish-btn-${m.id}`}
-                                  >
-                                    <CheckCircle2 size={13} /> {t('platform.contacts.finishBtn')}
-                                  </button>
-                                )}
+                                <button
+                                  type="button"
+                                  className="btn-ref-teal"
+                                  style={{ padding: '5px 9px', fontSize: 12, background: '#c99a3b', borderColor: '#c99a3b', color: '#0b2142' }}
+                                  disabled={busy}
+                                  onClick={() => openFinishModal(m)}
+                                  data-testid={`contact-finish-btn-${m.id}`}
+                                >
+                                  <CheckCircle2 size={13} /> {t('platform.contacts.finishBtn')}
+                                </button>
                                 {m.status === 'PENDING' && (
                                   <>
                                     <button
@@ -2195,6 +2227,7 @@ export const PlatformConsoleView: React.FC = () => {
                                   <Trash2 size={13} />
                                 </button>
                               </div>
+                              )}
                             </td>
                           </tr>
                         ))
@@ -2216,6 +2249,12 @@ export const PlatformConsoleView: React.FC = () => {
                           {t('platform.status.REPLIED')} ({m.reply_channel === 'WHATSAPP' ? 'WhatsApp' : 'Email'}) • {formatDateTimeShort(m.replied_at)}
                         </div>
                       )}
+                      {m.status === 'COMPLETED' ? (
+                        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+                          <span className="pill-badge pill-green">{t('platform.status.COMPLETED')}</span>
+                          {m.completed_at && <span style={{ fontSize: 11, color: '#64748b' }} dir="ltr">{formatDateTimeShort(m.completed_at)}</span>}
+                        </div>
+                      ) : (
                       <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
                         {m.phone && (
                           <button type="button" className="btn-ref-teal" style={{ flex: 1, background: '#10b981', borderColor: '#10b981' }} onClick={() => handleWhatsappReply(m)}>
@@ -2227,12 +2266,11 @@ export const PlatformConsoleView: React.FC = () => {
                             <Mail size={13} /> {t('platform.contacts.emailReplyBtn')}
                           </button>
                         )}
-                        {m.status !== 'COMPLETED' && (
-                          <button type="button" className="btn-ref-teal" style={{ flex: 1, background: '#c99a3b', borderColor: '#c99a3b', color: '#0b2142' }} disabled={busy} onClick={() => openFinishModal(m)}>
-                            <CheckCircle2 size={13} /> {t('platform.contacts.finishBtn')}
-                          </button>
-                        )}
+                        <button type="button" className="btn-ref-teal" style={{ flex: 1, background: '#c99a3b', borderColor: '#c99a3b', color: '#0b2142' }} disabled={busy} onClick={() => openFinishModal(m)}>
+                          <CheckCircle2 size={13} /> {t('platform.contacts.finishBtn')}
+                        </button>
                       </div>
+                      )}
                     </div>
                   ))}
                 </div>
@@ -2240,6 +2278,138 @@ export const PlatformConsoleView: React.FC = () => {
               )}
             </div>
           )}
+
+          {/* SECTION 4B: FULL PLATFORM NOTIFICATIONS CENTER */}
+          {activeSection === 'notifications' && (() => {
+            const filteredNotifs = notifications.filter((n) => {
+              if (notifCatFilter !== 'ALL' && n.category !== notifCatFilter) return false;
+              if (notifReadFilter === 'UNREAD' && n.is_read) return false;
+              if (notifReadFilter === 'READ' && !n.is_read) return false;
+              return true;
+            });
+            const readCount = notifications.length - unreadNotifs;
+            return (
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }} data-testid="platform-notifications-center">
+                <div className="platform-kpi-grid-6" style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(190px, 1fr))' }}>
+                  <div className="platform-kpi-card" style={{ borderTopColor: '#0b2142' }}>
+                    <span className="sales-pro-kpi-icon" style={{ backgroundColor: '#0b2142' }}><Bell size={18} /></span>
+                    <div className="sales-pro-kpi-meta">
+                      <span className="sales-pro-kpi-label">{t('platform.notifications.totalLabel')}</span>
+                      <span className="sales-pro-kpi-value">{notifications.length}</span>
+                    </div>
+                  </div>
+                  <div className="platform-kpi-card" style={{ borderTopColor: '#dc2626' }}>
+                    <span className="sales-pro-kpi-icon" style={{ backgroundColor: '#dc2626' }}><BellRing size={18} /></span>
+                    <div className="sales-pro-kpi-meta">
+                      <span className="sales-pro-kpi-label">{t('platform.notifications.unreadBadge')}</span>
+                      <span className="sales-pro-kpi-value" style={{ color: '#dc2626' }}>{unreadNotifs}</span>
+                    </div>
+                  </div>
+                  <div className="platform-kpi-card" style={{ borderTopColor: '#059669' }}>
+                    <span className="sales-pro-kpi-icon" style={{ backgroundColor: '#059669' }}><CheckCheck size={18} /></span>
+                    <div className="sales-pro-kpi-meta">
+                      <span className="sales-pro-kpi-label">{t('platform.notifications.readBadge')}</span>
+                      <span className="sales-pro-kpi-value" style={{ color: '#059669' }}>{readCount}</span>
+                    </div>
+                  </div>
+                </div>
+
+                <div className="ref-card">
+                  <div className="ref-card-pad" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 10, borderBottom: '1px solid var(--ledar-border)' }}>
+                    <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+                      <select className="select" style={{ width: 200 }} value={notifCatFilter} onChange={(e) => setNotifCatFilter(e.target.value)}>
+                        <option value="ALL">{t('platform.notifications.allCategories')}</option>
+                        <option value="NEW_CONTACT">{t('platform.notifications.cat.NEW_CONTACT')}</option>
+                        <option value="EXPIRING_SOON">{t('platform.notifications.cat.EXPIRING_SOON')}</option>
+                        <option value="EXPIRED">{t('platform.notifications.cat.EXPIRED')}</option>
+                        <option value="NEW_TRIAL">{t('platform.notifications.cat.NEW_TRIAL')}</option>
+                        <option value="SUBSCRIPTION_REQUEST">{t('platform.notifications.cat.SUBSCRIPTION_REQUEST')}</option>
+                        <option value="SUBSCRIPTION_CANCELLED">{t('platform.notifications.cat.SUBSCRIPTION_CANCELLED')}</option>
+                        <option value="NEW_COMPANY">{t('platform.notifications.cat.NEW_COMPANY')}</option>
+                        <option value="PAYMENT_ACTIVATION">{t('platform.notifications.cat.PAYMENT_ACTIVATION')}</option>
+                        <option value="FAILED_ADMIN_LOGIN">{t('platform.notifications.cat.FAILED_ADMIN_LOGIN')}</option>
+                      </select>
+                      <select className="select" style={{ width: 150 }} value={notifReadFilter} onChange={(e) => setNotifReadFilter(e.target.value as 'ALL' | 'UNREAD' | 'READ')}>
+                        <option value="ALL">{t('platform.common.allStatuses')}</option>
+                        <option value="UNREAD">{t('platform.notifications.unreadBadge')}</option>
+                        <option value="READ">{t('platform.notifications.readBadge')}</option>
+                      </select>
+                    </div>
+                    <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+                      <button type="button" className="btn-ref-teal" disabled={unreadNotifs === 0} onClick={() => void handleMarkAllNotifsRead()}>
+                        <CheckCheck size={14} /> {t('platform.notifications.markAllRead')}
+                      </button>
+                      <button type="button" className="btn-ref-outline" style={{ color: '#dc2626' }} disabled={notifications.length === 0} onClick={() => void handleClearAllNotifs()}>
+                        <Trash2 size={14} /> {t('platform.notifications.clearAll')}
+                      </button>
+                    </div>
+                  </div>
+
+                  <div className="table-wrap desktop-table-only" style={{ marginTop: 0 }}>
+                    <table className="navy-table" data-testid="platform-notifications-table">
+                      <thead>
+                        <tr>
+                          <th>{t('platform.audit.colDate')}</th>
+                          <th>{t('platform.notifications.colType')}</th>
+                          <th>{t('platform.notifications.colDetails')}</th>
+                          <th>{t('platform.customers.colPlanStatus')}</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {filteredNotifs.length === 0 ? (
+                          <tr><td colSpan={4} style={{ textAlign: 'center', padding: 28, color: '#64748b' }}>{t('platform.notifications.empty')}</td></tr>
+                        ) : (
+                          filteredNotifs.map((n) => (
+                            <tr
+                              key={n.id}
+                              style={{ cursor: 'pointer', background: n.is_read ? '#ffffff' : '#f0f9ff' }}
+                              onClick={() => void handleClickNotification(n)}
+                            >
+                              <td dir="ltr" style={{ fontSize: 12, whiteSpace: 'nowrap' }}>{formatDateTimeShort(n.created_at)}</td>
+                              <td>
+                                <span className={`pill-badge ${n.severity === 'DANGER' ? 'pill-red' : n.severity === 'WARNING' ? 'pill-gold' : n.severity === 'SUCCESS' ? 'pill-green' : 'pill-blue'}`}>
+                                  {t(`platform.notifications.cat.${n.category}`)}
+                                </span>
+                              </td>
+                              <td>
+                                <div style={{ fontWeight: 800, color: '#0b2142', fontSize: 13 }}>{n.title}</div>
+                                <div style={{ fontSize: 12, color: '#475569', marginTop: 2 }}>{n.message}</div>
+                              </td>
+                              <td>
+                                <span className={`pill-badge ${n.is_read ? 'pill-gray' : 'pill-blue'}`}>
+                                  {n.is_read ? t('platform.notifications.readBadge') : t('platform.notifications.unreadBadge')}
+                                </span>
+                              </td>
+                            </tr>
+                          ))
+                        )}
+                      </tbody>
+                    </table>
+                  </div>
+
+                  <div className="mobile-cards-list" style={{ padding: 12 }}>
+                    {filteredNotifs.map((n) => (
+                      <div
+                        key={`mnotif-${n.id}`}
+                        className="mobile-data-card"
+                        style={{ background: n.is_read ? '#ffffff' : '#f0f9ff', cursor: 'pointer', display: 'flex', flexDirection: 'column', gap: 6 }}
+                        onClick={() => void handleClickNotification(n)}
+                      >
+                        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 6 }}>
+                          <strong style={{ fontSize: 13, color: '#0b2142' }}>{n.title}</strong>
+                          <span className={`pill-badge ${n.is_read ? 'pill-gray' : 'pill-blue'}`}>
+                            {n.is_read ? t('platform.notifications.readBadge') : t('platform.notifications.unreadBadge')}
+                          </span>
+                        </div>
+                        <div style={{ fontSize: 12, color: '#475569' }}>{n.message}</div>
+                        <div style={{ fontSize: 11, color: '#94a3b8' }} dir="ltr">{formatDateTimeShort(n.created_at)}</div>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              </div>
+            );
+          })()}
 
           {/* SECTION 5: PLANS MANAGEMENT */}
           {activeSection === 'plans' && <PlatformPlansSection />}
