@@ -6,7 +6,6 @@ import {
   Box,
   Check,
   FileText,
-  Globe,
   Menu,
   MessageCircle,
   Scale,
@@ -22,7 +21,7 @@ import { useI18n } from '../i18n/I18nContext';
 import { BrandLogo } from './BrandLogo';
 import {
   LandingLegalPages,
-  normalizeSocialUrl,
+  SocialIconsBar,
   normalizeWhatsappUrl,
   type LegalPageSlug,
   type PublicLandingConfig,
@@ -218,14 +217,6 @@ export const LandingPage: React.FC<LandingPageProps> = ({ onOpenLogin }) => {
   const computedYearlySavePct = proM > 0 && proY < proM * 12 ? Math.round((1 - proY / (proM * 12)) * 100) : 0;
 
   const whatsappFloatUrl = normalizeWhatsappUrl(liveCfg?.social_links?.whatsapp || liveCfg?.whatsapp_number);
-  const footerSocials = [
-    { key: 'facebook', label: 'Facebook', url: normalizeSocialUrl(liveCfg?.social_links?.facebook) },
-    { key: 'instagram', label: 'Instagram', url: normalizeSocialUrl(liveCfg?.social_links?.instagram) },
-    { key: 'telegram', label: 'Telegram', url: normalizeSocialUrl(liveCfg?.social_links?.telegram) },
-    { key: 'whatsapp', label: 'WhatsApp', url: normalizeWhatsappUrl(liveCfg?.social_links?.whatsapp) },
-    { key: 'x', label: 'X', url: normalizeSocialUrl(liveCfg?.social_links?.x) },
-    { key: 'linkedin', label: 'LinkedIn', url: normalizeSocialUrl(liveCfg?.social_links?.linkedin) },
-  ].filter((s): s is { key: string; label: string; url: string } => Boolean(s.url));
 
   const handleTrialSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -670,41 +661,20 @@ export const LandingPage: React.FC<LandingPageProps> = ({ onOpenLogin }) => {
           </div>
         </div>
 
-        <div className="lp-container" style={{ marginTop: 18, paddingTop: 16, borderTop: '1px solid rgba(255,255,255,0.1)', display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 12 }}>
+        <div className="lp-container" style={{ marginTop: 18, paddingTop: 16, borderTop: '1px solid rgba(255,255,255,0.1)', display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 14 }}>
           <div style={{ fontSize: 12.5, color: '#94a3b8' }}>
             {liveCfg?.contact_email || 'sales@ledar.iq'} • <span dir="ltr">{liveCfg?.contact_phone || '+964 770 000 0000'}</span>
           </div>
-          {footerSocials.length > 0 && (
-            <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }} data-testid="landing-footer-socials">
-              {footerSocials.map((s) => (
-                <a
-                  key={s.key}
-                  href={s.url}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  style={{
-                    display: 'inline-flex',
-                    alignItems: 'center',
-                    gap: 6,
-                    padding: '5px 11px',
-                    borderRadius: 999,
-                    background: 'rgba(255,255,255,0.08)',
-                    color: '#e2e8f0',
-                    fontSize: 12,
-                    fontWeight: 700,
-                    textDecoration: 'none',
-                  }}
-                >
-                  <Globe size={13} />
-                  <span>{s.label}</span>
-                </a>
-              ))}
-            </div>
-          )}
+          <SocialIconsBar
+            socialLinks={liveCfg?.social_links}
+            whatsappNumber={liveCfg?.whatsapp_number}
+            theme="dark"
+            testId="landing-footer-socials"
+          />
         </div>
       </footer>
 
-      {/* Back to Top Button (Bottom-Right across all languages & viewports) */}
+      {/* Back to Top Button (Bottom-Right, raised above footer links & social icons) */}
       {showBackToTop && (
         <button
           type="button"
@@ -714,7 +684,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({ onOpenLogin }) => {
           data-testid="landing-back-to-top"
           style={{
             position: 'fixed',
-            bottom: 22,
+            bottom: 92,
             right: 22,
             zIndex: 901,
             width: 44,
@@ -733,7 +703,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({ onOpenLogin }) => {
         </button>
       )}
 
-      {/* Floating WhatsApp Support Button (Bottom-Left across all languages & viewports) */}
+      {/* Floating WhatsApp Support Button (Bottom-Left, raised above footer links & social icons) */}
       {whatsappFloatUrl && (
         <a
           href={whatsappFloatUrl}
@@ -744,13 +714,13 @@ export const LandingPage: React.FC<LandingPageProps> = ({ onOpenLogin }) => {
           data-testid="landing-floating-whatsapp"
           style={{
             position: 'fixed',
-            bottom: 22,
+            bottom: 92,
             left: 22,
             zIndex: 900,
             display: 'inline-flex',
             alignItems: 'center',
             gap: 8,
-            padding: '11px 16px',
+            padding: '10px 15px',
             borderRadius: 999,
             background: '#10b981',
             color: '#ffffff',

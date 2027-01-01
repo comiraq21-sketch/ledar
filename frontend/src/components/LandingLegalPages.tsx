@@ -5,7 +5,6 @@ import {
   Building2,
   CheckCircle2,
   FileText,
-  Globe,
   Info,
   Mail,
   MessageCircle,
@@ -284,6 +283,111 @@ export function normalizeSocialUrl(raw?: string): string | null {
   return null;
 }
 
+const SOCIAL_BRAND_SVGS: Record<string, React.ReactNode> = {
+  facebook: (
+    <svg width="17" height="17" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+      <path d="M13.5 21v-8.2h2.75l.42-3.2H13.5V7.55c0-.93.26-1.56 1.59-1.56h1.7V3.13c-.3-.04-1.31-.13-2.49-.13-2.46 0-4.15 1.5-4.15 4.26v2.34H7.35v3.2h2.8V21h3.35z" />
+    </svg>
+  ),
+  instagram: (
+    <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <rect x="2.5" y="2.5" width="19" height="19" rx="5" />
+      <circle cx="12" cy="12" r="4.2" />
+      <circle cx="17.5" cy="6.5" r="1" fill="currentColor" stroke="none" />
+    </svg>
+  ),
+  telegram: (
+    <svg width="17" height="17" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+      <path d="M21.4 4.3a1 1 0 0 0-1.06-.16L2.9 11.1a.95.95 0 0 0 .06 1.78l4.4 1.46 1.68 5.2a.9.9 0 0 0 1.48.38l2.45-2.36 4.48 3.3a1 1 0 0 0 1.56-.59l2.9-14.8a1 1 0 0 0-.51-1.17zM9.2 14.2l8.5-5.3-6.6 6.7-.35 2.7-1.2-3.7-.35-.4z" />
+    </svg>
+  ),
+  x: (
+    <svg width="15" height="15" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+      <path d="M18.244 2.25h3.308l-7.227 8.26 8.502 11.24H16.17l-5.214-6.817L4.99 21.75H1.68l7.73-8.835L1.254 2.25H8.08l4.713 6.231zm-1.161 17.52h1.833L7.084 4.126H5.117z" />
+    </svg>
+  ),
+  linkedin: (
+    <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+      <path d="M6.94 8.5H3.56V19.5H6.94V8.5ZM5.25 3.5A1.96 1.96 0 1 0 5.28 7.42 1.96 1.96 0 0 0 5.25 3.5ZM20.44 13.02c0-3.22-1.72-4.72-4.01-4.72-1.85 0-2.68 1.02-3.14 1.73V8.5H9.91c.04.95 0 11 0 11h3.38v-6.14c0-.33.02-.66.12-.9.26-.66.86-1.34 1.86-1.34 1.31 0 1.84 1 1.84 2.47V19.5h3.33v-6.48Z" />
+    </svg>
+  ),
+  whatsapp: (
+    <svg width="17" height="17" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+      <path d="M20.52 3.48A11.82 11.82 0 0 0 12.06 0C5.5 0 .16 5.33.16 11.9c0 2.1.55 4.15 1.6 5.95L0 24l6.33-1.66a11.86 11.86 0 0 0 5.73 1.46h.01c6.56 0 11.9-5.34 11.9-11.9 0-3.18-1.24-6.17-3.45-8.42ZM12.07 21.8h-.01a9.87 9.87 0 0 1-5.04-1.38l-.36-.21-3.76.99 1-3.66-.24-.38a9.86 9.86 0 0 1-1.52-5.26c0-5.46 4.44-9.9 9.92-9.9 2.65 0 5.14 1.03 7.01 2.91a9.84 9.84 0 0 1 2.9 7c0 5.46-4.45 9.89-9.9 9.89Zm5.43-7.42c-.3-.15-1.76-.87-2.03-.97-.27-.1-.47-.15-.67.15-.2.3-.77.97-.95 1.17-.17.2-.35.22-.65.07-.3-.15-1.26-.46-2.4-1.48-.89-.79-1.49-1.77-1.66-2.07-.17-.3-.02-.46.13-.61.13-.13.3-.35.45-.52.15-.17.2-.3.3-.5.1-.2.05-.37-.02-.52-.08-.15-.67-1.62-.92-2.22-.24-.58-.49-.5-.67-.51h-.57c-.2 0-.52.08-.8.37-.27.3-1.04 1.02-1.04 2.48 0 1.46 1.07 2.88 1.22 3.08.15.2 2.1 3.2 5.08 4.49.71.3 1.26.49 1.69.62.71.23 1.36.2 1.87.12.57-.09 1.76-.72 2.01-1.42.25-.7.25-1.3.17-1.42-.07-.12-.27-.2-.57-.35Z" />
+    </svg>
+  ),
+};
+
+export const SocialIconsBar: React.FC<{
+  socialLinks?: Record<string, string>;
+  whatsappNumber?: string;
+  theme: 'dark' | 'light';
+  testId?: string;
+}> = ({ socialLinks, whatsappNumber, theme, testId }) => {
+  const sl = socialLinks || {};
+  const items = [
+    { key: 'facebook', label: 'Facebook', url: normalizeSocialUrl(sl.facebook) },
+    { key: 'instagram', label: 'Instagram', url: normalizeSocialUrl(sl.instagram) },
+    { key: 'telegram', label: 'Telegram', url: normalizeSocialUrl(sl.telegram) },
+    { key: 'x', label: 'X', url: normalizeSocialUrl(sl.x) },
+    { key: 'linkedin', label: 'LinkedIn', url: normalizeSocialUrl(sl.linkedin) },
+    { key: 'whatsapp', label: 'WhatsApp', url: normalizeWhatsappUrl(sl.whatsapp || whatsappNumber) },
+  ];
+
+  const isDark = theme === 'dark';
+
+  return (
+    <div style={{ display: 'flex', gap: 9, flexWrap: 'wrap', alignItems: 'center' }} data-testid={testId}>
+      {items.map((item) => {
+        const baseStyle: React.CSSProperties = {
+          width: 38,
+          height: 38,
+          borderRadius: '50%',
+          display: 'inline-flex',
+          alignItems: 'center',
+          justifyContent: 'center',
+          textDecoration: 'none',
+          transition: 'transform 0.18s ease, border-color 0.18s ease, background 0.18s ease',
+          background: isDark ? 'rgba(255, 255, 255, 0.08)' : '#f8fafc',
+          border: isDark ? '1px solid rgba(201, 154, 59, 0.42)' : '1px solid #cbd5e1',
+          color: isDark ? '#f8fafc' : '#0b2142',
+          cursor: item.url ? 'pointer' : 'default',
+        };
+
+        if (item.url) {
+          return (
+            <a
+              key={item.key}
+              href={item.url}
+              target="_blank"
+              rel="noopener noreferrer"
+              aria-label={item.label}
+              title={item.label}
+              style={baseStyle}
+              data-testid={`social-icon-${item.key}`}
+            >
+              {SOCIAL_BRAND_SVGS[item.key]}
+            </a>
+          );
+        }
+
+        return (
+          <span
+            key={item.key}
+            role="img"
+            aria-label={item.label}
+            title={item.label}
+            style={{ ...baseStyle, opacity: isDark ? 0.78 : 0.82 }}
+            data-testid={`social-icon-${item.key}`}
+          >
+            {SOCIAL_BRAND_SVGS[item.key]}
+          </span>
+        );
+      })}
+    </div>
+  );
+};
+
 function renderFormattedBody(body: string): React.ReactNode {
   const blocks = body.split(/\n\s*\n/).map((b) => b.trim()).filter(Boolean);
   return blocks.map((block, bi) => {
@@ -368,16 +472,6 @@ export const LandingLegalPages: React.FC<LandingLegalPagesProps> = ({
   const contactEmail = liveCfg?.contact_email || 'sales@ledar.iq';
   const contactPhone = liveCfg?.contact_phone || '+964 770 000 0000';
   const whatsappUrl = normalizeWhatsappUrl(liveCfg?.social_links?.whatsapp || liveCfg?.whatsapp_number);
-  const socialLinks = liveCfg?.social_links || {};
-
-  const activeSocials = [
-    { key: 'facebook', label: 'Facebook', url: normalizeSocialUrl(socialLinks.facebook) },
-    { key: 'instagram', label: 'Instagram', url: normalizeSocialUrl(socialLinks.instagram) },
-    { key: 'telegram', label: 'Telegram', url: normalizeSocialUrl(socialLinks.telegram) },
-    { key: 'whatsapp', label: 'WhatsApp', url: normalizeWhatsappUrl(socialLinks.whatsapp) },
-    { key: 'x', label: 'X', url: normalizeSocialUrl(socialLinks.x) },
-    { key: 'linkedin', label: 'LinkedIn', url: normalizeSocialUrl(socialLinks.linkedin) },
-  ].filter((s): s is { key: string; label: string; url: string } => Boolean(s.url));
 
   // Merge live CMS legal page text with defaults (Single Source of Truth)
   const savedPageCms = liveCfg?.landing_content?.legal_pages?.[page]?.[langKey] as Partial<LegalPageCmsEntry> | undefined;
@@ -599,27 +693,17 @@ export const LandingLegalPages: React.FC<LandingLegalPagesProps> = ({
                     </a>
                   )}
 
-                  {activeSocials.length > 0 && (
-                    <div style={{ marginTop: 4 }}>
-                      <div style={{ fontSize: 12.5, fontWeight: 800, color: '#475569', marginBottom: 8 }}>
-                        {t('landing.legal.followUs')}
-                      </div>
-                      <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
-                        {activeSocials.map((s) => (
-                          <a
-                            key={s.key}
-                            href={s.url}
-                            target="_blank"
-                            rel="noopener noreferrer"
-                            className="btn-ref-outline"
-                            style={{ textDecoration: 'none', padding: '6px 12px', fontSize: 12.5 }}
-                          >
-                            <Globe size={13} /> {s.label}
-                          </a>
-                        ))}
-                      </div>
+                  <div style={{ marginTop: 4 }}>
+                    <div style={{ fontSize: 12.5, fontWeight: 800, color: '#475569', marginBottom: 10 }}>
+                      {t('landing.legal.followUs')}
                     </div>
-                  )}
+                    <SocialIconsBar
+                      socialLinks={liveCfg?.social_links}
+                      whatsappNumber={liveCfg?.whatsapp_number}
+                      theme="light"
+                      testId="contact-social-icons"
+                    />
+                  </div>
                 </div>
 
                 <div className="ref-card ref-card-pad" style={{ padding: 20, background: 'linear-gradient(135deg, #0b2142 0%, #103263 100%)', color: '#fff' }}>
@@ -686,6 +770,17 @@ export const LandingLegalPages: React.FC<LandingLegalPagesProps> = ({
               </button>
             ))}
           </div>
+        </div>
+        <div className="lp-container" style={{ marginTop: 18, paddingTop: 16, borderTop: '1px solid rgba(255,255,255,0.1)', display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 12 }}>
+          <div style={{ fontSize: 12.5, color: '#94a3b8' }}>
+            {contactEmail} • <span dir="ltr">{contactPhone}</span>
+          </div>
+          <SocialIconsBar
+            socialLinks={liveCfg?.social_links}
+            whatsappNumber={liveCfg?.whatsapp_number}
+            theme="dark"
+            testId="legal-footer-socials"
+          />
         </div>
       </footer>
     </div>
