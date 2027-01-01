@@ -7,7 +7,7 @@ BASE_DIR = Path(__file__).resolve().parent.parent
 load_dotenv(BASE_DIR / ".env")
 
 APP_NAME = "LEDAR | ليدار"
-APP_VERSION = "1.2.6-unified-mono-reports-pdf-xlsx-pro"
+APP_VERSION = "1.2.7-unified-mono-vouchers-a5-pro"
 BUILD_DATE = "2026-12-27"
 
 DEBUG = os.getenv("DJANGO_DEBUG", "False").lower() == "true"

@@ -98,13 +98,49 @@ const DEFAULT_TITLES: Record<VoucherDesignKey, string> = {
   receipt: 'سند قبض',
   payment: 'سند صرف',
   currency_exchange: 'سند تصريف عملة',
-  cash_transfer: 'سند تحويل بين الصناديق والبنوك',
+  cash_transfer: 'سند تحويل صناديق',
 };
+
+const DEFAULT_EN_SUBTITLES: Record<VoucherDesignKey, string> = {
+  discount_allowance: 'DISCOUNT & ALLOWANCE',
+  receipt: 'RECEIPT VOUCHER',
+  payment: 'PAYMENT VOUCHER',
+  currency_exchange: 'CURRENCY EXCHANGE',
+  cash_transfer: 'FUND TRANSFER VOUCHER',
+};
+
+function formatDateWithSlashes(raw: string): string {
+  const m = (raw || '').trim().match(/^(\d{4})-(\d{2})-(\d{2})/);
+  if (m) return `${m[3]} / ${m[2]} / ${m[1]}`;
+  return (raw || '').trim() || '/   /';
+}
+
+function stripTrailingFaqat(words: string): string {
+  return (words || '')
+    .trim()
+    .replace(/\s*فقط(?:\s+لا\s+غير)?\s*$/u, '')
+    .trim();
+}
+
+function formatCurrencyFullAr(currency: string): string {
+  const clean = (currency || 'IQD').trim().toUpperCase();
+  if (clean === 'IQD') return 'دينار عراقي';
+  if (clean === 'USD') return 'دولار أمريكي';
+  return currency;
+}
+
+function buildMonoVoucherLogoSvg(): string {
+  return `<svg width="50" height="50" viewBox="0 0 64 64" fill="none" aria-hidden="true">
+    <path d="M32 6L54 19V45L32 58L10 45V19L32 6Z" stroke="#000000" stroke-width="3.6"/>
+    <path d="M22 42V22H28V36H42V42H22Z" fill="#000000"/>
+    <path d="M36 22H44V30H36V22Z" fill="#000000"/>
+  </svg>`;
+}
 
 function formatCurrencyShort(currency: string): string {
   const clean = (currency || 'IQD').trim().toUpperCase();
   if (clean === 'IQD') return 'د.ع';
-  if (clean === 'USD') return 'دولار';
+  if (clean === 'USD') return '$';
   return currency;
 }
 
@@ -281,19 +317,10 @@ function buildVoucherTokenValues(
   return { values, logoRawSrc };
 }
 
-function buildFieldRow(label: string, value: string, ltr = false): string {
-  const clean = (value || '').trim();
-  if (!clean) return '';
-  return `<div class="v-field">
-    <span class="v-field-lbl">${escapeHtmlText(label)}</span>
-    <span class="v-field-val"${ltr ? ' dir="ltr" style="unicode-bidi:isolate"' : ''}>${escapeHtmlText(clean)}</span>
-  </div>`;
-}
-
 /**
  * SINGLE SOURCE OF TRUTH for rendering all 5 A5 Landscape Vouchers.
- * Pure white background, black text, thin gold lines, ZERO blue borders,
- * real company logo, automatic Arabic amount in words, 3 signatures, minimal crisp layout.
+ * Pure white background, crisp black ink, light gray borders, ZERO black fills,
+ * ZERO notes box, company name ONCE ONLY with logo, auto-arranged system data.
  * Used identically by «تصاميم السندات» live preview, PrintDocumentModal, and Real Print / PDF!
  */
 export function renderVoucherDocument(
@@ -382,329 +409,573 @@ ${originBase}
 </html>`;
   }
 
-  // Build crisp minimal details tailored to each of the 5 voucher types (NO before/after balances!)
-  const detailCells: string[] = [];
-  if (key === 'discount_allowance') {
-    detailCells.push(buildFieldRow('الطرف', data.party_name || ''));
-    detailCells.push(buildFieldRow('نوع السند', voucherTitle));
-    detailCells.push(buildFieldRow('الفاتورة المرتبطة', data.invoice_number || '', true));
-    detailCells.push(buildFieldRow('الفرع', data.branch_name || ''));
-  } else if (key === 'receipt') {
-    detailCells.push(buildFieldRow('استلمنا من', data.party_name || ''));
-    detailCells.push(buildFieldRow('الصندوق / البنك', data.cashbox_name || ''));
-    detailCells.push(buildFieldRow('طريقة الدفع', data.payment_method || ''));
-    detailCells.push(buildFieldRow('الفاتورة المرتبطة', data.invoice_number || '', true));
-  } else if (key === 'payment') {
-    detailCells.push(buildFieldRow('صرفنا إلى', data.party_name || ''));
-    detailCells.push(buildFieldRow('الصندوق / البنك', data.cashbox_name || ''));
-    detailCells.push(buildFieldRow('طريقة الدفع', data.payment_method || ''));
-    detailCells.push(buildFieldRow('الفاتورة المرتبطة', data.invoice_number || '', true));
+  // Unified Monochrome A5 Landscape Voucher Design (White, Crisp Black Ink, Light Borders, ZERO Black Fills, ZERO Notes)
+  const rawLogoSrc = cfg.show_logo ? resolveAbsoluteLogoUrl(company.logo_data_url || company.logo_url) : null;
+  const monoLogoHtml = rawLogoSrc
+    ? `<img data-ledar-logo="1" src="${escapeHtmlText(rawLogoSrc)}" alt="" style="height:48px;max-height:48px;max-width:64px;object-fit:contain;filter:grayscale(100%) contrast(1.2);display:block;flex-shrink:0;" />`
+    : cfg.show_logo
+    ? buildMonoVoucherLogoSvg()
+    : '';
+
+  const enSub = DEFAULT_EN_SUBTITLES[key];
+  const curUpper = (data.currency || 'IQD').trim().toUpperCase();
+  const fromCurUpper = (data.from_currency || '').trim().toUpperCase();
+  const toCurUpper = (data.to_currency || '').trim().toUpperCase();
+  const isIqdChecked =
+    key === 'currency_exchange'
+      ? fromCurUpper === 'IQD' || toCurUpper === 'IQD' || curUpper === 'IQD'
+      : curUpper === 'IQD';
+  const isUsdChecked =
+    key === 'currency_exchange'
+      ? fromCurUpper === 'USD' || toCurUpper === 'USD' || curUpper === 'USD'
+      : curUpper === 'USD';
+
+  // Arrange system fields cleanly per voucher type matching the reference structure
+  let partyLabel = 'قبضنا من السيد / السيدة :';
+  let partyValue = values.party_name;
+  let entityLabel = 'الجهة :';
+  let entityValue = data.invoice_number
+    ? `${data.branch_name ? `${data.branch_name} — ` : ''}${data.invoice_number}`
+    : values.branch_name;
+
+  let cashboxLabel = 'الصندوق :';
+  let cashboxValue = [values.cashbox_name, values.payment_method ? `(${values.payment_method})` : '']
+    .filter(Boolean)
+    .join(' ');
+  let cashboxRightLabel = '';
+  let cashboxRightValue = '';
+
+  let amountMainText = `${values.amount} ${formatCurrencyFullAr(data.currency)}`;
+  let amountBoxNum = values.amount;
+  let amountBoxCurr = values.currency;
+  let wordsText = stripTrailingFaqat(values.amount_in_words);
+  let partySplitEven = false;
+  let cashboxSplitEven = false;
+
+  if (key === 'payment') {
+    partyLabel = 'صرفنا إلى السيد / السيدة :';
+    partyValue = values.party_name;
+    entityLabel = 'الجهة :';
+    entityValue = data.invoice_number
+      ? `${data.branch_name ? `${data.branch_name} — ` : ''}${data.invoice_number}`
+      : values.branch_name;
+  } else if (key === 'discount_allowance') {
+    partyLabel = 'اسم العميل / المورد :';
+    partyValue = values.party_name;
+    entityLabel = 'الجهة / الفاتورة :';
+    entityValue = data.invoice_number || values.branch_name;
+    cashboxLabel = 'نوع السند :';
+    cashboxValue = voucherTitle;
+    cashboxRightLabel = 'الفرع :';
+    cashboxRightValue = values.branch_name;
   } else if (key === 'currency_exchange') {
-    detailCells.push(buildFieldRow('جهة التصريف', data.exchange_party || data.party_name || ''));
-    detailCells.push(
-      buildFieldRow(
-        'سعر الصرف',
-        values.exchange_rate ? `${values.exchange_rate}` : '',
-        true
-      )
-    );
-    detailCells.push(
-      buildFieldRow(
-        'من صندوق / عملة',
-        [data.from_cashbox, data.from_currency ? `(${formatCurrencyShort(data.from_currency)})` : '']
-          .filter(Boolean)
-          .join(' ')
-      )
-    );
-    detailCells.push(
-      buildFieldRow(
-        'إلى صندوق / عملة',
-        [data.to_cashbox, data.to_currency ? `(${formatCurrencyShort(data.to_currency)})` : '']
-          .filter(Boolean)
-          .join(' ')
-      )
-    );
+    partyLabel = 'جهة التصريف / الصراف :';
+    partyValue = values.exchange_party || values.party_name;
+    entityLabel = 'سعر الصرف :';
+    entityValue = values.exchange_rate ? `1 دولار = ${values.exchange_rate} دينار` : values.branch_name;
+    cashboxLabel = 'من صندوق :';
+    cashboxValue = [values.from_cashbox, fromCurUpper ? `(${formatCurrencyFullAr(fromCurUpper)})` : '']
+      .filter(Boolean)
+      .join(' ');
+    cashboxRightLabel = 'إلى صندوق :';
+    cashboxRightValue = [values.to_cashbox, toCurUpper ? `(${formatCurrencyFullAr(toCurUpper)})` : '']
+      .filter(Boolean)
+      .join(' ');
+    cashboxSplitEven = true;
     if (values.received_amount) {
-      detailCells.push(
-        buildFieldRow(
-          'المبلغ المستلم',
-          `${values.received_amount} ${formatCurrencyShort(data.to_currency || 'IQD')}`,
-          true
-        )
-      );
-    }
-    if (values.exchange_difference && Number(String(data.exchange_difference).replace(/,/g, '')) !== 0) {
-      detailCells.push(buildFieldRow('فرق الصرف', values.exchange_difference, true));
+      const toCurrShort = formatCurrencyShort(data.to_currency || 'IQD');
+      amountMainText = `${values.amount} ${formatCurrencyFullAr(data.currency)}  ←  المقابل المستلم: ${values.received_amount} ${toCurrShort}`;
+      amountBoxNum = values.received_amount;
+      amountBoxCurr = toCurrShort;
+      wordsText = stripTrailingFaqat(amountToArabicWords(data.received_amount, data.to_currency || 'IQD'));
     }
   } else if (key === 'cash_transfer') {
-    detailCells.push(buildFieldRow('من صندوق / بنك', data.from_cashbox || ''));
-    detailCells.push(buildFieldRow('إلى صندوق / بنك', data.to_cashbox || ''));
-    detailCells.push(buildFieldRow('طريقة التحويل', data.transfer_method || ''));
-    detailCells.push(buildFieldRow('مرجع التحويل', data.transfer_reference || '', true));
+    partyLabel = 'من صندوق / بنك :';
+    partyValue = values.from_cashbox;
+    entityLabel = 'إلى صندوق / بنك :';
+    entityValue = values.to_cashbox;
+    partySplitEven = true;
+    cashboxLabel = 'طريقة / مرجع التحويل :';
+    cashboxValue = [values.transfer_method, values.transfer_reference].filter(Boolean).join(' — ');
+    cashboxRightLabel = 'الجهة / الفرع :';
+    cashboxRightValue = values.branch_name;
   }
 
-  const nonEmptyCells = detailCells.filter(Boolean);
-  const preset = cfg.preset || 'classic_gold';
-  const outerBorderCss =
-    preset === 'bordered_gold'
-      ? `border: 1.5px solid ${gold}; outline: 1px solid ${gold}; outline-offset: -4px; padding: 13px 16px;`
-      : preset === 'minimal_gold'
-      ? `border-top: 2px solid ${gold}; border-bottom: 2px solid ${gold}; padding: 12px 10px;`
-      : `border: 1.25px solid ${gold}; padding: 12px 15px;`;
-
-  const amountBoxBorderCss =
-    preset === 'minimal_gold'
-      ? `border-top: 1px solid ${gold}; border-bottom: 1px solid ${gold}; background: #ffffff;`
-      : `border: 1.25px solid ${gold}; border-radius: 6px; background: #ffffff;`;
-
-  const phoneHtml = buildLtrPhoneSpan(company.phone);
-  const addrHtml = (company.address || '').trim() ? `<span>${escapeHtmlText(company.address)}</span>` : '';
-  const contactLine = [phoneHtml, addrHtml].filter(Boolean).join(' • ');
-
+  const titleFontPx =
+    voucherTitle.length > 22 ? 16 : voucherTitle.length > 15 ? 19 : voucherTitle.length > 10 ? 22 : 25;
   const sig1 = (cfg.sig_1 || DEFAULT_VOUCHER_PRINT_SETTINGS[key].sig_1).trim();
   const sig2 = (cfg.sig_2 || DEFAULT_VOUCHER_PRINT_SETTINGS[key].sig_2).trim();
   const sig3 = (cfg.sig_3 || DEFAULT_VOUCHER_PRINT_SETTINGS[key].sig_3).trim();
+  const formattedDate = formatDateWithSlashes(data.voucher_date);
+  const companyCity = (company.address || '').trim();
 
   return `<!doctype html>
-<html dir="${dir}">
+<html dir="${dir}" lang="ar">
 <head>
 <meta charset="utf-8" />
 ${originBase}
 <title>${escapeHtmlText(voucherTitle)} — ${escapeHtmlText(data.voucher_number)}</title>
 <style>
-  @page { size: A5 landscape; margin: ${marginMm}mm; }
+  @page { size: A5 landscape; margin: 5mm; }
   * { box-sizing: border-box; }
   html, body {
     margin: 0;
     padding: 0;
     width: 100%;
-    background: ${bg};
-    color: ${ink};
+    background: #ffffff;
+    color: #000000;
     font-family: ${fontCss};
     font-size: ${basePx}px;
-    line-height: 1.45;
+    line-height: 1.4;
     font-variant-numeric: tabular-nums;
     -webkit-print-color-adjust: exact;
     print-color-adjust: exact;
   }
   .v-page {
     width: 100%;
-    padding: ${options.autoPrint ? '0' : `${Math.max(8, marginMm)}px`};
-    background: ${bg};
+    max-width: 820px;
+    margin: 0 auto;
+    padding: ${options.autoPrint ? '0' : '10px'};
+    background: #ffffff;
   }
-  .v-sheet {
-    width: 100%;
-    min-height: ${options.autoPrint ? `calc(148mm - ${marginMm * 2}mm)` : '468px'};
-    background: ${bg};
-    color: ${ink};
-    ${outerBorderCss}
+  .v-outer {
+    border: 1.3px solid #222222;
+    border-radius: 10px;
+    padding: 3px;
+    background: #ffffff;
+  }
+  .v-inner {
+    border: 0.75px solid #999999;
+    border-radius: 7px;
+    padding: 12px 16px 10px;
+    min-height: ${options.autoPrint ? 'calc(148mm - 19mm)' : '475px'};
     display: flex;
     flex-direction: column;
     justify-content: space-between;
-    gap: 10px;
+    gap: 8px;
+    background: #ffffff;
   }
-  .v-header {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 12px;
-    padding-bottom: 8px;
-    border-bottom: 1.25px solid ${gold};
-  }
-  .v-company { min-width: 0; flex: 1; }
-  .v-co-name { font-size: ${basePx + 4}px; font-weight: 800; color: ${ink}; line-height: 1.25; }
-  .v-co-meta { font-size: ${basePx - 2}px; color: ${ink}; opacity: 0.78; margin-top: 2px; }
-  .v-logo { flex-shrink: 0; }
-  .v-title-row {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 10px;
-    padding-bottom: 7px;
-    border-bottom: 1px solid ${gold};
-    flex-wrap: wrap;
-  }
-  .v-title {
-    font-size: ${basePx + 4.5}px;
-    font-weight: 800;
-    color: ${ink};
-    padding: 2px 12px;
-    border-inline-start: 3px solid ${gold};
-    border-inline-end: 3px solid ${gold};
-  }
-  .v-meta-group {
-    display: flex;
-    align-items: center;
-    gap: 14px;
-    flex-wrap: wrap;
-    font-size: ${basePx - 0.5}px;
-  }
-  .v-meta-item { display: inline-flex; align-items: baseline; gap: 5px; }
-  .v-meta-lbl { opacity: 0.72; font-weight: 600; }
-  .v-meta-val { font-weight: 800; color: ${ink}; }
-  .v-details-grid {
+
+  /* HEADER (3 COLUMNS) */
+  .v-hdr {
     display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 7px 18px;
-    padding: 4px 2px;
+    grid-template-columns: minmax(185px, 1.15fr) minmax(205px, 1.15fr) minmax(175px, 0.9fr);
+    align-items: center;
+    gap: 12px;
+    margin-bottom: 4px;
   }
-  .v-field {
+  .v-co {
     display: flex;
-    align-items: baseline;
-    gap: 8px;
-    padding-bottom: 5px;
-    border-bottom: 0.85px solid ${gold};
+    align-items: center;
+    gap: 10px;
+    padding-inline-end: 10px;
+    border-inline-end: 1px solid #d4d4d4;
+  }
+  .v-co-txt {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
     min-width: 0;
   }
-  .v-field-lbl {
-    font-size: ${basePx - 1}px;
-    font-weight: 700;
-    color: ${ink};
-    opacity: 0.72;
+  .v-co-name {
+    font-size: 18px;
+    font-weight: 900;
+    color: #000000;
+    line-height: 1.25;
+  }
+  .v-co-addr {
+    font-size: 10.5px;
+    color: #444444;
+    margin-top: 3px;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+  }
+  .v-co-addr::before,
+  .v-co-addr::after {
+    content: '';
+    display: inline-block;
+    width: 16px;
+    height: 1px;
+    background: #aaaaaa;
+  }
+
+  /* CENTER TITLE PILL WITH EMBEDDED ENGLISH SUBTITLE */
+  .v-title-wrap {
+    display: flex;
+    justify-content: center;
+  }
+  .v-title-pill {
+    position: relative;
+    border: 1.1px solid #333333;
+    border-radius: 13px;
+    padding: 6px 20px 12px;
+    text-align: center;
+    background: #ffffff;
+    min-width: 195px;
+    max-width: 100%;
+  }
+  .v-title-ar {
+    font-size: ${titleFontPx}px;
+    font-weight: 900;
+    color: #000000;
+    line-height: 1.25;
     white-space: nowrap;
   }
-  .v-field-val {
-    font-size: ${basePx}px;
+  .v-title-en {
+    position: absolute;
+    bottom: -7px;
+    left: 50%;
+    transform: translateX(-50%);
+    background: #ffffff;
+    padding: 0 8px;
+    font-size: 9px;
     font-weight: 700;
-    color: ${ink};
-    min-width: 0;
-    word-break: break-word;
+    letter-spacing: 1.3px;
+    color: #333333;
+    white-space: nowrap;
   }
-  .v-desc-row {
-    display: flex;
-    align-items: baseline;
-    gap: 8px;
-    padding: 4px 2px 6px;
-    border-bottom: 0.85px solid ${gold};
+
+  /* NUMBER & DATE BOX */
+  .v-num-box {
+    border: 1.1px solid #333333;
+    border-radius: 9px;
+    overflow: hidden;
+    background: #ffffff;
+    width: 100%;
+    border-collapse: separate;
+    border-spacing: 0;
   }
-  .v-amount-box {
-    ${amountBoxBorderCss}
-    padding: 9px 14px;
+  .v-num-row {
     display: flex;
     align-items: center;
     justify-content: space-between;
-    gap: 14px;
-    flex-wrap: wrap;
+    gap: 6px;
+    padding: 6px 10px;
+    font-size: 12px;
   }
-  .v-amount-num-wrap {
-    display: inline-flex;
-    align-items: baseline;
-    gap: 8px;
-    padding-inline-end: 14px;
-    border-inline-end: 1.25px solid ${gold};
+  .v-num-row + .v-num-row {
+    border-top: 0.9px solid #999999;
+  }
+  .v-num-lbl {
+    font-weight: 800;
+    color: #000000;
     white-space: nowrap;
   }
-  .v-amount-lbl { font-size: ${basePx - 1}px; font-weight: 700; opacity: 0.75; }
-  .v-amount-num { font-size: ${basePx + 6}px; font-weight: 900; color: ${ink}; letter-spacing: 0.2px; }
-  .v-amount-words {
+  .v-num-val {
     flex: 1;
-    min-width: 180px;
-    font-size: ${basePx}px;
-    font-weight: 700;
-    color: ${ink};
+    text-align: center;
+    font-weight: 800;
+    color: #000000;
+    border-bottom: 1px dotted #999999;
+    padding-bottom: 1px;
+    font-size: 12px;
   }
+
+  /* ROUNDED FIELD STRIPS */
+  .v-strips {
+    display: flex;
+    flex-direction: column;
+    gap: 7px;
+  }
+  .v-strip {
+    border: 0.9px solid #c5c5c5;
+    border-radius: 6px;
+    padding: 6px 12px;
+    background: #ffffff;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    min-height: 33px;
+  }
+  .v-strip-lbl {
+    font-size: 13px;
+    font-weight: 800;
+    color: #000000;
+    white-space: nowrap;
+  }
+  .v-strip-val {
+    flex: 1;
+    border-bottom: 1px dotted #999999;
+    padding: 0 6px 2px;
+    font-size: 13px;
+    font-weight: 700;
+    color: #000000;
+    min-height: 20px;
+  }
+  .v-strip-split {
+    display: grid;
+    grid-template-columns: 1.35fr 0.85fr;
+    gap: 12px;
+    align-items: center;
+    width: 100%;
+  }
+  .v-strip-split.v-split-even {
+    grid-template-columns: 1fr 1fr;
+  }
+  .v-split-part {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    min-width: 0;
+  }
+  .v-split-part + .v-split-part {
+    border-inline-start: 1px solid #c5c5c5;
+    padding-inline-start: 12px;
+  }
+
+  /* CURRENCY CHECKBOXES */
+  .v-curr-opts {
+    display: flex;
+    align-items: center;
+    gap: 28px;
+    margin-inline-start: 14px;
+  }
+  .v-curr-opt {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    font-size: 13.5px;
+    font-weight: 700;
+    color: #000000;
+  }
+  .v-chk {
+    width: 15px;
+    height: 15px;
+    border: 1.1px solid #333333;
+    border-radius: 2px;
+    background: #ffffff;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 12px;
+    font-weight: 900;
+    line-height: 1;
+  }
+
+  /* AMOUNT ROW WITH FRAMED "رقماً" BOX */
+  .v-amt-strip {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    border: 0.9px solid #c5c5c5;
+    border-radius: 6px;
+    padding: 11px 12px 7px;
+    background: #ffffff;
+  }
+  .v-amt-box {
+    position: relative;
+    border: 1.1px solid #555555;
+    border-radius: 6px;
+    background: #ffffff;
+    min-width: 150px;
+    padding: 6px 10px 4px;
+    text-align: center;
+    flex-shrink: 0;
+  }
+  .v-amt-box-lbl {
+    position: absolute;
+    top: -8px;
+    left: 50%;
+    transform: translateX(-50%);
+    background: #ffffff;
+    padding: 0 6px;
+    font-size: 10.5px;
+    font-weight: 800;
+    color: #222222;
+    white-space: nowrap;
+  }
+  .v-amt-box-val {
+    font-size: 14px;
+    font-weight: 900;
+    color: #000000;
+    white-space: nowrap;
+  }
+
+  /* REASON / DESCRIPTION 2-LINE STRIP */
+  .v-desc-strip {
+    border: 0.9px solid #c5c5c5;
+    border-radius: 6px;
+    padding: 7px 12px 9px;
+    background: #ffffff;
+    min-height: 54px;
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+  }
+  .v-desc-top {
+    display: flex;
+    align-items: baseline;
+    gap: 8px;
+  }
+  .v-desc-line2 {
+    border-bottom: 1px dotted #999999;
+    min-height: 14px;
+  }
+
+  /* 3 SIGNATURES ROW */
   .v-sigs {
     display: grid;
     grid-template-columns: repeat(3, minmax(0, 1fr));
-    gap: 20px;
+    align-items: end;
     padding-top: 14px;
-    margin-top: auto;
+    margin-top: 4px;
     text-align: center;
   }
-  .v-sig-col { display: flex; flex-direction: column; align-items: center; gap: 18px; }
-  .v-sig-lbl { font-size: ${basePx - 1}px; font-weight: 700; color: ${ink}; }
-  .v-sig-line { width: 85%; border-bottom: 1px solid ${gold}; }
-  .v-footer {
-    border-top: 0.85px solid ${gold};
-    padding-top: 5px;
-    text-align: center;
-    font-size: ${basePx - 2}px;
-    color: ${ink};
-    opacity: 0.78;
+  .v-sig-col {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 8px;
+    padding: 0 12px;
   }
+  .v-sig-col + .v-sig-col {
+    border-inline-start: 1px solid #d4d4d4;
+  }
+  .v-sig-line {
+    width: 78%;
+    border-bottom: 1px dotted #777777;
+    height: 14px;
+  }
+  .v-sig-lbl {
+    font-size: 13px;
+    font-weight: 800;
+    color: #000000;
+  }
+
   @media print {
-    .v-page { padding: 0; }
-    .v-sheet { min-height: calc(148mm - ${marginMm * 2}mm); }
+    .v-page { max-width: none; padding: 0; }
+    .v-inner { min-height: calc(148mm - 19mm); }
   }
 </style>
 </head>
 <body>
   <div class="v-page">
-    <div class="v-sheet">
-      <div>
-        <div class="v-header">
-          <div class="v-company">
-            <div class="v-co-name">${escapeHtmlText(values.company_name)}</div>
-            ${contactLine ? `<div class="v-co-meta">${contactLine}</div>` : ''}
+    <div class="v-outer">
+      <div class="v-inner">
+        <div>
+          <!-- TOP 3-COLUMN HEADER -->
+          <div class="v-hdr">
+            <div class="v-co">
+              ${monoLogoHtml}
+              <div class="v-co-txt">
+                <div class="v-co-name">${escapeHtmlText(values.company_name)}</div>
+                ${companyCity ? `<div class="v-co-addr">${escapeHtmlText(companyCity)}</div>` : ''}
+              </div>
+            </div>
+
+            <div class="v-title-wrap">
+              <div class="v-title-pill">
+                <div class="v-title-ar">${escapeHtmlText(voucherTitle)}</div>
+                <div class="v-title-en" dir="ltr">${escapeHtmlText(enSub)}</div>
+              </div>
+            </div>
+
+            <div class="v-num-box">
+              <div class="v-num-row">
+                <span class="v-num-lbl">رقم السند :</span>
+                <span class="v-num-val" dir="ltr"># ${escapeHtmlText(data.voucher_number)}</span>
+              </div>
+              <div class="v-num-row">
+                <span class="v-num-lbl">التاريخ :</span>
+                <span class="v-num-val" dir="ltr">${escapeHtmlText(formattedDate)}</span>
+              </div>
+            </div>
           </div>
-          ${cfg.show_logo ? `<div class="v-logo">${values.company_logo}</div>` : ''}
+
+          <!-- STRUCTURED FIELD STRIPS -->
+          <div class="v-strips" style="margin-top:8px;">
+            <!-- 1. Currency Checkboxes -->
+            <div class="v-strip">
+              <span class="v-strip-lbl">العملة :</span>
+              <div class="v-curr-opts">
+                <span class="v-curr-opt">
+                  <span class="v-chk">${isIqdChecked ? '✓' : ''}</span>
+                  <span>دينار عراقي</span>
+                </span>
+                <span class="v-curr-opt">
+                  <span class="v-chk">${isUsdChecked ? '✓' : ''}</span>
+                  <span>دولار</span>
+                </span>
+              </div>
+            </div>
+
+            <!-- 2. Party & Entity -->
+            <div class="v-strip">
+              <div class="v-strip-split${partySplitEven ? ' v-split-even' : ''}">
+                <div class="v-split-part">
+                  <span class="v-strip-lbl">${escapeHtmlText(partyLabel)}</span>
+                  <span class="v-strip-val">${escapeHtmlText(partyValue)}</span>
+                </div>
+                <div class="v-split-part">
+                  <span class="v-strip-lbl">${escapeHtmlText(entityLabel)}</span>
+                  <span class="v-strip-val" dir="auto">${escapeHtmlText(entityValue)}</span>
+                </div>
+              </div>
+            </div>
+
+            <!-- 3. Cashbox / Account -->
+            <div class="v-strip">
+              ${
+                cashboxRightLabel
+                  ? `<div class="v-strip-split${cashboxSplitEven ? ' v-split-even' : ''}">
+                      <div class="v-split-part">
+                        <span class="v-strip-lbl">${escapeHtmlText(cashboxLabel)}</span>
+                        <span class="v-strip-val">${escapeHtmlText(cashboxValue)}</span>
+                      </div>
+                      <div class="v-split-part">
+                        <span class="v-strip-lbl">${escapeHtmlText(cashboxRightLabel)}</span>
+                        <span class="v-strip-val">${escapeHtmlText(cashboxRightValue)}</span>
+                      </div>
+                    </div>`
+                  : `<span class="v-strip-lbl">${escapeHtmlText(cashboxLabel)}</span>
+                     <span class="v-strip-val">${escapeHtmlText(cashboxValue)}</span>`
+              }
+            </div>
+
+            <!-- 4. Amount + Framed "رقماً" Box -->
+            <div class="v-amt-strip">
+              <span class="v-strip-lbl">المبلغ :</span>
+              <span class="v-strip-val" dir="auto">${escapeHtmlText(amountMainText)}</span>
+              <div class="v-amt-box">
+                <span class="v-amt-box-lbl">رقماً</span>
+                <div class="v-amt-box-val"><bdi dir="ltr">${escapeHtmlText(amountBoxNum)}</bdi> <span>${escapeHtmlText(amountBoxCurr)}</span></div>
+              </div>
+            </div>
+
+            <!-- 5. Amount in Words ... فقط -->
+            <div class="v-strip">
+              <span class="v-strip-lbl">مبلغ كتابة :</span>
+              <span class="v-strip-val">${escapeHtmlText(wordsText)}</span>
+              <span class="v-strip-lbl" style="margin-inline-start:6px;">فقط</span>
+            </div>
+
+            <!-- 6. Reason / Description (وذلك عن) — NO Notes box! -->
+            <div class="v-desc-strip">
+              <div class="v-desc-top">
+                <span class="v-strip-lbl">وذلك عن :</span>
+                <span class="v-strip-val">${escapeHtmlText(values.description)}</span>
+              </div>
+              <div class="v-desc-line2"></div>
+            </div>
+          </div>
         </div>
 
-        <div class="v-title-row" style="margin-top:8px">
-          <div class="v-title">${escapeHtmlText(voucherTitle)}</div>
-          <div class="v-meta-group">
-            ${
-              data.voucher_number
-                ? `<div class="v-meta-item"><span class="v-meta-lbl">الرقم:</span><span class="v-meta-val" dir="ltr" style="unicode-bidi:isolate">${escapeHtmlText(
-                    data.voucher_number
-                  )}</span></div>`
-                : ''
-            }
-            ${
-              data.voucher_date
-                ? `<div class="v-meta-item"><span class="v-meta-lbl">التاريخ:</span><span class="v-meta-val" dir="ltr" style="unicode-bidi:isolate">${escapeHtmlText(
-                    data.voucher_date
-                  )}</span></div>`
-                : ''
-            }
-            ${
-              data.branch_name && key !== 'discount_allowance'
-                ? `<div class="v-meta-item"><span class="v-meta-lbl">الفرع:</span><span class="v-meta-val">${escapeHtmlText(
-                    data.branch_name
-                  )}</span></div>`
-                : ''
-            }
-          </div>
-        </div>
-
-        ${
-          nonEmptyCells.length > 0
-            ? `<div class="v-details-grid" style="margin-top:8px">${nonEmptyCells.join('')}</div>`
-            : ''
-        }
-
-        ${
-          values.description
-            ? `<div class="v-desc-row" style="margin-top:4px"><span class="v-field-lbl">البيان:</span><span class="v-field-val">${escapeHtmlText(
-                values.description
-              )}</span></div>`
-            : ''
-        }
-
-        <div class="v-amount-box" style="margin-top:10px">
-          <div class="v-amount-num-wrap">
-            <span class="v-amount-lbl">المبلغ:</span>
-            <span class="v-amount-num" dir="ltr" style="unicode-bidi:isolate">${escapeHtmlText(
-              values.amount
-            )} ${escapeHtmlText(values.currency)}</span>
-          </div>
-          ${
-            values.amount_in_words
-              ? `<div class="v-amount-words"><span class="v-amount-lbl" style="margin-inline-end:6px">فقط:</span>${escapeHtmlText(
-                  values.amount_in_words
-                )}</div>`
-              : ''
-          }
-        </div>
-      </div>
-
-      <div>
+        <!-- 3 SIGNATURES ROW -->
         <div class="v-sigs">
-          <div class="v-sig-col"><span class="v-sig-lbl">${escapeHtmlText(sig1)}</span><span class="v-sig-line"></span></div>
-          <div class="v-sig-col"><span class="v-sig-lbl">${escapeHtmlText(sig2)}</span><span class="v-sig-line"></span></div>
-          <div class="v-sig-col"><span class="v-sig-lbl">${escapeHtmlText(sig3)}</span><span class="v-sig-line"></span></div>
+          <div class="v-sig-col">
+            <span class="v-sig-line"></span>
+            <span class="v-sig-lbl">${escapeHtmlText(sig1)}</span>
+          </div>
+          <div class="v-sig-col">
+            <span class="v-sig-line"></span>
+            <span class="v-sig-lbl">${escapeHtmlText(sig2)}</span>
+          </div>
+          <div class="v-sig-col">
+            <span class="v-sig-line"></span>
+            <span class="v-sig-lbl">${escapeHtmlText(sig3)}</span>
+          </div>
         </div>
-        ${values.footer_note ? `<div class="v-footer" style="margin-top:10px">${escapeHtmlText(values.footer_note)}</div>` : ''}
       </div>
     </div>
   </div>
@@ -762,40 +1033,42 @@ export function downloadSampleVoucherTemplate(key: VoucherDesignKey): void {
 
   const html = `<!doctype html>
 <style>
-  .ledar-a5-v { background: var(--ledar-bg, #ffffff); color: var(--ledar-text, #111827); border: 1.5px solid var(--ledar-gold, #c99a3b); padding: 14px 18px; font-family: 'IBM Plex Sans Arabic', 'Inter', Arial, sans-serif; }
-  .ledar-a5-hdr { display: flex; justify-content: space-between; align-items: center; border-bottom: 1.25px solid var(--ledar-gold, #c99a3b); padding-bottom: 8px; margin-bottom: 10px; }
+  .ledar-a5-v { background: #ffffff; color: #000000; border: 1.3px solid #222222; border-radius: 10px; padding: 14px 18px; font-family: 'IBM Plex Sans Arabic', 'Inter', Arial, sans-serif; }
+  .ledar-a5-hdr { display: flex; justify-content: space-between; align-items: center; border-bottom: 1px solid #c5c5c5; padding-bottom: 8px; margin-bottom: 10px; }
   .ledar-a5-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px 16px; margin-bottom: 10px; }
-  .ledar-a5-grid > div { border-bottom: 1px solid var(--ledar-gold, #c99a3b); padding-bottom: 4px; }
-  .ledar-a5-amt { border: 1.25px solid var(--ledar-gold, #c99a3b); border-radius: 6px; padding: 9px 14px; display: flex; justify-content: space-between; gap: 12px; align-items: center; margin: 10px 0; }
+  .ledar-a5-grid > div { border: 0.9px solid #c5c5c5; border-radius: 6px; padding: 6px 10px; }
+  .ledar-a5-amt { border: 1px solid #555555; border-radius: 6px; padding: 9px 14px; display: flex; justify-content: space-between; gap: 12px; align-items: center; margin: 10px 0; }
   .ledar-a5-sigs { display: grid; grid-template-columns: repeat(3, 1fr); gap: 18px; text-align: center; margin-top: 20px; }
-  .ledar-a5-sigs span { display: block; border-bottom: 1px solid var(--ledar-gold, #c99a3b); margin-top: 22px; }
+  .ledar-a5-sigs span { display: block; border-bottom: 1px dotted #777777; margin-bottom: 6px; height: 18px; }
 </style>
 <div class="ledar-a5-v">
   <div class="ledar-a5-hdr">
-    <div>
-      <div style="font-size:17px;font-weight:800">{{company_name}}</div>
-      <div style="font-size:11.5px">{{company_phone}} • {{company_address}}</div>
+    <div style="display:flex;align-items:center;gap:10px">
+      <div>{{company_logo}}</div>
+      <div>
+        <div style="font-size:17px;font-weight:900">{{company_name}}</div>
+        <div style="font-size:11px;color:#444444">{{company_address}}</div>
+      </div>
     </div>
-    <div>{{company_logo}}</div>
-  </div>
-  <div style="display:flex;justify-content:space-between;align-items:center;border-bottom:1px solid var(--ledar-gold,#c99a3b);padding-bottom:6px;margin-bottom:10px">
-    <strong style="font-size:16px">{{voucher_type}}</strong>
-    <div><strong>الرقم:</strong> <span dir="ltr">{{voucher_number}}</span> &nbsp;|&nbsp; <strong>التاريخ:</strong> <span dir="ltr">{{voucher_date}}</span></div>
+    <div style="border:1.1px solid #333333;border-radius:12px;padding:4px 18px;font-size:18px;font-weight:900">{{voucher_type}}</div>
+    <div style="border:1px solid #333333;border-radius:8px;padding:5px 10px;font-size:12px">
+      <div><strong>رقم السند:</strong> <span dir="ltr"># {{voucher_number}}</span></div>
+      <div><strong>التاريخ:</strong> <span dir="ltr">{{voucher_date}}</span></div>
+    </div>
   </div>
   <div class="ledar-a5-grid">
     ${extraRows}
   </div>
-  <div style="border-bottom:1px solid var(--ledar-gold,#c99a3b);padding-bottom:5px"><strong>البيان:</strong> {{description}}</div>
   <div class="ledar-a5-amt">
-    <strong style="font-size:18px" dir="ltr">{{amount}} {{currency}}</strong>
-    <span><strong>المبلغ كتابة:</strong> {{amount_in_words}}</span>
+    <strong style="font-size:16px" dir="ltr">{{amount}} {{currency}}</strong>
+    <span><strong>مبلغ كتابة:</strong> {{amount_in_words}}</span>
   </div>
+  <div style="border:0.9px solid #c5c5c5;border-radius:6px;padding:7px 10px"><strong>وذلك عن:</strong> {{description}}</div>
   <div class="ledar-a5-sigs">
-    <div>المحاسب<span></span></div>
-    <div>أمين الصندوق<span></span></div>
-    <div>التوقيع<span></span></div>
+    <div><span></span><strong>توقيع المستلم</strong></div>
+    <div><span></span><strong>توقيع أمين الصندوق</strong></div>
+    <div><span></span><strong>توقيع المحاسب</strong></div>
   </div>
-  <div style="margin-top:10px;border-top:1px solid var(--ledar-gold,#c99a3b);padding-top:5px;text-align:center;font-size:11px">{{footer_note}}</div>
 </div>`;
 
   const blob = new Blob([html], { type: 'text/html;charset=utf-8' });
