@@ -89,7 +89,7 @@ function detectAccountPartyRole(acc?: AccountItem | null): 'CUSTOMER' | 'SUPPLIE
   const name = acc.name || '';
   if (sys === 'AR' || code === '1103' || /ذمم العملاء|العملاء/i.test(name)) return 'CUSTOMER';
   if (sys === 'AP' || code === '2101' || code === '2201' || /ذمم الموردين|الموردين/i.test(name)) return 'SUPPLIER';
-  if (/سلف|موظف|ذمم الموظفين/i.test(name)) return 'EMPLOYEE';
+  if (sys === 'EMPLOYEE_AR' || code === '1105' || /ذمم الموظفين|سلف|موظف/i.test(name)) return 'EMPLOYEE';
   return 'NONE';
 }
 
@@ -131,18 +131,20 @@ export const NewJournalEntryView: React.FC<NewJournalEntryViewProps> = ({
 
   const loadRefs = useCallback(async () => {
     try {
-      const [accList, company, custList, suppList, usersRes] = await Promise.all([
+      const [accList, company, custRes, suppRes, usersRes] = await Promise.all([
         apiRequest<AccountItem[]>('/api/v1/accounting/accounts/'),
         apiRequest<CompanyDetails>('/api/v1/tenants/company/'),
-        apiRequest<ContactItem[]>('/api/v1/contacts/?contact_type=CUSTOMER').catch(() => []),
-        apiRequest<ContactItem[]>('/api/v1/contacts/?contact_type=SUPPLIER').catch(() => []),
+        apiRequest<{ contacts?: ContactItem[] } | ContactItem[]>('/api/v1/contacts/?contact_type=CUSTOMER').catch(() => ({ contacts: [] })),
+        apiRequest<{ contacts?: ContactItem[] } | ContactItem[]>('/api/v1/contacts/?contact_type=SUPPLIER').catch(() => ({ contacts: [] })),
         apiRequest<Array<{ id?: string; user_id?: string; full_name?: string; name?: string; email?: string }>>(
-          '/api/v1/accounts/users/'
+          '/api/v1/auth/users/'
         ).catch(() => []),
       ]);
       setAccounts(accList);
-      setCustomers(Array.isArray(custList) ? custList : []);
-      setSuppliers(Array.isArray(suppList) ? suppList : []);
+      const custList = Array.isArray(custRes) ? custRes : custRes?.contacts ?? [];
+      const suppList = Array.isArray(suppRes) ? suppRes : suppRes?.contacts ?? [];
+      setCustomers(custList);
+      setSuppliers(suppList);
       setEmployees(
         Array.isArray(usersRes)
           ? usersRes.map((u, i) => ({
@@ -281,7 +283,9 @@ export const NewJournalEntryView: React.FC<NewJournalEntryViewProps> = ({
     const arAcc = findAcc((a) => a.system_code === 'AR' || a.code === '1103');
     const apAcc = findAcc((a) => a.system_code === 'AP' || a.code === '2101' || a.code === '2201');
     const expAcc = findAcc((a) => a.code === '5103') ?? findAcc((a) => a.account_type === 'EXPENSE');
-    const empAcc = findAcc((a) => /سلف|موظف/i.test(a.name)) ?? expAcc;
+    const empAcc =
+      findAcc((a) => a.system_code === 'EMPLOYEE_AR' || a.code === '1105') ??
+      findAcc((a) => /ذمم الموظفين|سلف|موظف/i.test(a.name));
 
     const l1 = createEmptyLine(1);
     const l2 = createEmptyLine(2);
@@ -406,7 +410,7 @@ export const NewJournalEntryView: React.FC<NewJournalEntryViewProps> = ({
         >
           {typeChoices.map((pt) => (
             <option key={pt} value={pt}>
-              {t(`accounting.partyTypes.${pt}`)}
+              {t(`accounting.entry.partyTypes.${pt}`)}
             </option>
           ))}
         </select>

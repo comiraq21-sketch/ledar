@@ -28,6 +28,7 @@ DEFAULT_CHART_SPEC = [
     ("1102", "البنك", "1100", Account.AccountType.ASSET, Account.NormalBalance.DEBIT, True, "BANK"),
     ("1103", "ذمم العملاء", "1100", Account.AccountType.ASSET, Account.NormalBalance.DEBIT, True, "AR"),
     ("1104", "المخزون", "1100", Account.AccountType.ASSET, Account.NormalBalance.DEBIT, True, "INVENTORY"),
+    ("1105", "ذمم الموظفين", "1100", Account.AccountType.ASSET, Account.NormalBalance.DEBIT, True, "EMPLOYEE_AR"),
     ("2000", "الخصوم", None, Account.AccountType.LIABILITY, Account.NormalBalance.CREDIT, False, "LIABILITIES_ROOT"),
     ("2100", "الخصوم المتداولة", "2000", Account.AccountType.LIABILITY, Account.NormalBalance.CREDIT, False, "CURRENT_LIABILITIES"),
     ("2101", "ذمم الموردين", "2100", Account.AccountType.LIABILITY, Account.NormalBalance.CREDIT, True, "AP"),
@@ -108,6 +109,7 @@ class ChartOfAccountsService:
         if not membership_has_permission(membership, "accounting.view"):
             raise PermissionDeniedError(message="Not allowed to view chart of accounts.")
 
+        ChartOfAccountsService.ensure_default_chart(company=company)
         accounts = list(Account.objects.for_company(company).select_related("parent").order_by("code"))
         direct_map = ChartOfAccountsService.compute_account_balances_iqd(
             company=company,
@@ -622,11 +624,11 @@ class JournalEntryService:
             if (source_module or "").strip().upper() in ("", "MANUAL", "ACCOUNTING"):
                 for ld in prepared_lines:
                     acc = ld["account"]
-                    if acc.system_code in ("AR", "AP") or acc.code in ("1103", "2101", "2201"):
+                    if acc.system_code in ("AR", "AP", "EMPLOYEE_AR") or acc.code in ("1103", "1105", "2101", "2201"):
                         if ld.get("party_type", "NONE") == "NONE" or not (ld.get("party_name") or "").strip():
                             raise ValidationServiceError(
                                 code="AR_AP_PARTY_REQUIRED",
-                                message="يجب تحديد طرف (عميل أو مورد) لحساب الذمم قبل ترحيل القيد.",
+                                message="يجب تحديد طرف (عميل أو مورد أو موظف) لحساب الذمم قبل ترحيل القيد.",
                             )
 
         entry_number = JournalEntryService._next_entry_number(company=company, entry_date=entry_date)
@@ -814,11 +816,11 @@ class JournalEntryService:
         JournalEntryService._assert_balanced(lines_data)
         if (entry.source_module or "").strip().upper() in ("", "MANUAL", "ACCOUNTING"):
             for l in db_lines:
-                if l.account.system_code in ("AR", "AP") or l.account.code in ("1103", "2101", "2201"):
+                if l.account.system_code in ("AR", "AP", "EMPLOYEE_AR") or l.account.code in ("1103", "1105", "2101", "2201"):
                     if l.party_type == JournalLine.PartyType.NONE or not (l.party_name or "").strip():
                         raise ValidationServiceError(
                             code="AR_AP_PARTY_REQUIRED",
-                            message="يجب تحديد طرف (عميل أو مورد) لحساب الذمم قبل ترحيل القيد.",
+                            message="يجب تحديد طرف (عميل أو مورد أو موظف) لحساب الذمم قبل ترحيل القيد.",
                         )
 
         entry.status = JournalEntry.Status.POSTED

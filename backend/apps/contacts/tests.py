@@ -183,3 +183,73 @@ class ContactsPhase06Tests(TestCase):
         # Cross-company isolation
         other_client = self._login("other@cnt.test")
         self.assertEqual(other_client.get(f"/api/v1/contacts/{cid}/statement/").status_code, 404)
+
+    def test_manual_ar_entry_linked_customer_appears_in_statement_and_emp_ar_account(self):
+        cli = self._login(self.owner.email)
+        # 1. Chart of accounts includes 1105 ذمم الموظفين
+        accs_res = cli.get("/api/v1/accounting/accounts/")
+        self.assertEqual(accs_res.status_code, 200)
+        emp_ar = next((a for a in accs_res.data if a["code"] == "1105"), None)
+        self.assertIsNotNone(emp_ar)
+        self.assertEqual(emp_ar["name"], "ذمم الموظفين")
+
+        ar_acc = next(a for a in accs_res.data if a["code"] == "1103")
+        cash_acc = next(a for a in accs_res.data if a["code"] == "1101")
+
+        # 2. Create customer & verify it is returned in contacts search
+        c_res = cli.post(
+            "/api/v1/contacts/",
+            {"contact_type": "CUSTOMER", "name": "أسواق الرافدين التجريبية", "phone": "07701234567"},
+            format="json",
+        )
+        self.assertEqual(c_res.status_code, 201)
+        cid = c_res.data["id"]
+
+        list_res = cli.get("/api/v1/contacts/?contact_type=CUSTOMER")
+        self.assertEqual(list_res.status_code, 200)
+        found = next((c for c in list_res.data["contacts"] if c["id"] == cid), None)
+        self.assertIsNotNone(found)
+
+        # 3. Manual AR entry WITHOUT party must be blocked (400)
+        bad_je = cli.post(
+            "/api/v1/accounting/entries/",
+            {
+                "entry_date": "2026-12-25",
+                "branch_id": str(self.baghdad.id),
+                "currency": "IQD",
+                "entry_type": "MANUAL",
+                "description": "اختبار ذمم بلا طرف",
+                "auto_post": True,
+                "lines": [
+                    {"account_id": ar_acc["id"], "party_type": "NONE", "party_name": "", "debit": "5000", "credit": "0"},
+                    {"account_id": cash_acc["id"], "party_type": "NONE", "party_name": "", "debit": "0", "credit": "5000"},
+                ],
+            },
+            format="json",
+        )
+        self.assertEqual(bad_je.status_code, 400)
+
+        # 4. Manual AR entry WITH linked customer posts & appears in customer's statement
+        good_je = cli.post(
+            "/api/v1/accounting/entries/",
+            {
+                "entry_date": "2026-12-25",
+                "branch_id": str(self.baghdad.id),
+                "currency": "IQD",
+                "entry_type": "MANUAL",
+                "description": "قيد اختبار ذمم عميل",
+                "auto_post": True,
+                "lines": [
+                    {"account_id": ar_acc["id"], "party_type": "CUSTOMER", "party_name": found["name"], "debit": "5000", "credit": "0"},
+                    {"account_id": cash_acc["id"], "party_type": "NONE", "party_name": "", "debit": "0", "credit": "5000"},
+                ],
+            },
+            format="json",
+        )
+        self.assertEqual(good_je.status_code, 201, msg=good_je.data)
+        je_num = good_je.data["entry_number"]
+
+        st_res = cli.get(f"/api/v1/contacts/{cid}/statement/")
+        self.assertEqual(st_res.status_code, 200)
+        self.assertEqual(Decimal(st_res.data["closing_balance_iqd"]), Decimal("5000.00"))
+        self.assertTrue(any(ln["doc_number"] == je_num for ln in st_res.data["lines"]))
