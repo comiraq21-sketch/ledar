@@ -20,6 +20,7 @@ from apps.inventory.models import (
     Category,
     InventoryDocument,
     Product,
+    ProductPacking,
     StockMovement,
     UnitOfMeasure,
     Warehouse,
@@ -573,6 +574,134 @@ class ProductService:
         }
 
     @staticmethod
+    def _format_factor(val: Decimal) -> str:
+        norm = val.normalize()
+        txt = format(norm, "f")
+        if "." in txt:
+            txt = txt.rstrip("0").rstrip(".")
+        return txt
+
+    @staticmethod
+    def serialize_packings(product: Product) -> list[dict]:
+        rows = [pk for pk in product.packings.all() if pk.is_active]
+        out = []
+        for pk in rows:
+            f_str = ProductService._format_factor(pk.conversion_factor)
+            out.append(
+                {
+                    "id": str(pk.id),
+                    "unit_name": pk.unit_name or "كارتون",
+                    "label": f"{pk.unit_name or 'كارتون'} {f_str}",
+                    "conversion_factor": f_str,
+                    "retail_price_iqd": str(pk.retail_price_iqd.quantize(TWO_PLACES)),
+                    "purchase_price_iqd": str(pk.purchase_price_iqd.quantize(TWO_PLACES)),
+                }
+            )
+        if not out and product.secondary_unit_id and product.conversion_factor:
+            f_str = ProductService._format_factor(product.conversion_factor)
+            r_price = (
+                product.secondary_retail_price_iqd
+                if product.secondary_retail_price_iqd is not None
+                else (product.retail_price_iqd * product.conversion_factor)
+            )
+            p_price = (
+                product.secondary_purchase_price_iqd
+                if product.secondary_purchase_price_iqd is not None
+                else (product.wholesale_price_iqd * product.conversion_factor)
+            )
+            out.append(
+                {
+                    "id": f"legacy-{product.id}",
+                    "unit_name": "كارتون",
+                    "label": f"كارتون {f_str}",
+                    "conversion_factor": f_str,
+                    "retail_price_iqd": str(r_price.quantize(TWO_PLACES)),
+                    "purchase_price_iqd": str(p_price.quantize(TWO_PLACES)),
+                }
+            )
+        return out
+
+    @staticmethod
+    def _sync_product_packings(*, company: Company, product: Product, packings_data: list[dict]) -> None:
+        cleaned = []
+        seen_factors: set[Decimal] = set()
+        for item in packings_data:
+            try:
+                factor = validate_positive_decimal(item.get("conversion_factor"))
+            except ValueError as exc:
+                raise ValidationServiceError(
+                    code="INVALID_CONVERSION",
+                    message="عدد الوحدات الأساسية بالكارتون يجب أن يكون رقماً موجباً.",
+                ) from exc
+            if factor in seen_factors:
+                raise ValidationServiceError(
+                    code="DUPLICATE_PACKING_FACTOR",
+                    message="لا يمكن تكرار نفس عدد الوحدات في أكثر من تعبئة لنفس المنتج.",
+                )
+            seen_factors.add(factor)
+            try:
+                r_raw = item.get("retail_price_iqd")
+                p_raw = item.get("purchase_price_iqd")
+                r_price = (
+                    to_decimal(r_raw).quantize(TWO_PLACES)
+                    if r_raw not in (None, "")
+                    else (product.retail_price_iqd * factor).quantize(TWO_PLACES)
+                )
+                p_price = (
+                    to_decimal(p_raw).quantize(TWO_PLACES)
+                    if p_raw not in (None, "")
+                    else (product.wholesale_price_iqd * factor).quantize(TWO_PLACES)
+                )
+            except ValueError as exc:
+                raise ValidationServiceError(code="INVALID_PRICE", message="أسعار الكارتون يجب أن تكون أرقاماً صالحة.") from exc
+            if r_price < ZERO or p_price < ZERO:
+                raise ValidationServiceError(code="NEGATIVE_VALUE", message="أسعار الكارتون لا يمكن أن تكون سالبة.")
+            cleaned.append((factor, r_price, p_price))
+
+        # Replace packings cleanly
+        ProductPacking.objects.for_company(company).filter(product=product).delete()
+        created_rows = []
+        for factor, r_price, p_price in cleaned:
+            created_rows.append(
+                ProductPacking.objects.create(
+                    company=company,
+                    product=product,
+                    unit_name="كارتون",
+                    conversion_factor=factor,
+                    retail_price_iqd=r_price,
+                    purchase_price_iqd=p_price,
+                    is_active=True,
+                )
+            )
+
+        # Keep legacy Product secondary fields synced to first packing (or cleared if none)
+        if created_rows:
+            box_unit = (
+                UnitOfMeasure.objects.for_company(company).filter(code__iexact="BOX").first()
+                or UnitOfMeasure.objects.for_company(company).filter(name__icontains="كارتون").first()
+                or UnitOfMeasure.objects.create(company=company, code="BOX", name="كارتون")
+            )
+            first = created_rows[0]
+            product.secondary_unit = box_unit
+            product.conversion_factor = first.conversion_factor
+            product.secondary_retail_price_iqd = first.retail_price_iqd
+            product.secondary_purchase_price_iqd = first.purchase_price_iqd
+        else:
+            product.secondary_unit = None
+            product.conversion_factor = None
+            product.secondary_retail_price_iqd = None
+            product.secondary_purchase_price_iqd = None
+        product.save(
+            update_fields=[
+                "secondary_unit",
+                "conversion_factor",
+                "secondary_retail_price_iqd",
+                "secondary_purchase_price_iqd",
+                "updated_at",
+            ]
+        )
+
+    @staticmethod
     def list_products_with_stock(
         *,
         company: Company,
@@ -595,7 +724,7 @@ class ProductService:
             warehouses = [w for w in warehouses if str(w.id) == str(warehouse_id)]
         wh_ids = [w.id for w in warehouses]
 
-        qs = Product.objects.for_company(company).select_related("category", "base_unit", "secondary_unit")
+        qs = Product.objects.for_company(company).select_related("category", "base_unit", "secondary_unit").prefetch_related("packings")
         if category_id:
             qs = qs.filter(category_id=category_id)
         if is_active is not None:
@@ -697,6 +826,7 @@ class ProductService:
                     "wholesale_price_iqd": str(p.wholesale_price_iqd),
                     "secondary_retail_price_iqd": str(p.secondary_retail_price_iqd) if p.secondary_retail_price_iqd is not None else None,
                     "secondary_purchase_price_iqd": str(p.secondary_purchase_price_iqd) if p.secondary_purchase_price_iqd is not None else None,
+                    "packings": ProductService.serialize_packings(p),
                     "retail_price_usd": str(p.retail_price_usd) if p.retail_price_usd is not None else None,
                     "wholesale_price_usd": str(p.wholesale_price_usd) if p.wholesale_price_usd is not None else None,
                     "reorder_level": str(p.reorder_level),
@@ -823,6 +953,9 @@ class ProductService:
         except IntegrityError as exc:
             raise ValidationServiceError(code="DUPLICATE_PRODUCT", message="Product code or barcode already exists.") from exc
 
+        if "packings" in data and data["packings"] is not None:
+            ProductService._sync_product_packings(company=company, product=product, packings_data=data["packings"])
+
         AuditService.log(
             action=AuditLog.Action.PRODUCT_CREATED,
             actor=actor,
@@ -921,6 +1054,8 @@ class ProductService:
                 deactivated = True
 
         product.save()
+        if "packings" in data and data["packings"] is not None:
+            ProductService._sync_product_packings(company=company, product=product, packings_data=data["packings"])
         AuditService.log(
             action=AuditLog.Action.PRODUCT_DEACTIVATED if deactivated else AuditLog.Action.PRODUCT_UPDATED,
             actor=actor,

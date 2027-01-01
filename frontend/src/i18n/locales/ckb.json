@@ -613,7 +613,13 @@
     "cartonRetailPrice": "نرخی فرۆشتنی کارتۆن (د.ع)",
     "cartonPurchasePrice": "نرخی تێچووی کارتۆن (د.ع)",
     "regenerate": "دووبارە دروستکردن",
-    "codeBarcodeRequired": "کۆدی کاڵا و بارکۆد پێویستن و ناکرێت بەتاڵ بن."
+    "codeBarcodeRequired": "کۆدی کاڵا و بارکۆد پێویستن و ناکرێت بەتاڵ بن.",
+    "addPackingBtn": "زیادکردنی پێچانەوە",
+    "cartonFixedLabel": "کارتۆن",
+    "cartonPackingShort": "ژمارەی یەکە لە کارتۆندا",
+    "duplicatePackingFactor": "ناتوانرێت هەمان ژمارەی یەکە دووبارە بکرێتەوە.",
+    "baseRetailPrice": "نرخی فرۆشتنی یەکەی بنەڕەتی (د.ع)",
+    "baseCostPrice": "نرخی تێچووی یەکەی بنەڕەتی (د.ع)"
   },
   "sales": {
     "toggleSidebar": "کردنەوە/داخستنی لیستی لاوەکی",

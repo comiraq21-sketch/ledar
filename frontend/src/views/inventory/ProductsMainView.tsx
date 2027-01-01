@@ -676,17 +676,19 @@ export const ProductsMainView: React.FC<ProductsMainViewProps> = ({
                 <div><span>{t('inventory.baseUnit')}</span><strong>{detailProduct.base_unit_name}</strong></div>
                 <div><span>{t('inventory.totalQty')}</span><strong dir="ltr">{formatDecimalString(detailProduct.total_quantity, true)} {detailProduct.base_unit_name}</strong></div>
                 <div><span>{t('inventory.retailIqd')}</span><strong dir="ltr">{formatDecimalString(detailProduct.retail_price_iqd, true)} {t('common.iqdShort')}</strong></div>
-                {detailProduct.secondary_unit_name && detailProduct.conversion_factor && (
-                  <>
-                    <div><span>{t('inventory.secondaryUnit')}</span><strong>{detailProduct.secondary_unit_name}</strong></div>
-                    <div><span>{t('inventory.cartonPackingQty')}</span><strong dir="ltr">1 {detailProduct.secondary_unit_name} = {formatDecimalString(String(detailProduct.conversion_factor), true)} {detailProduct.base_unit_name}</strong></div>
-                    {detailProduct.secondary_retail_price_iqd && (
-                      <div><span>{t('inventory.cartonRetailPrice')}</span><strong dir="ltr">{formatDecimalString(detailProduct.secondary_retail_price_iqd, true)} {t('common.iqdShort')}</strong></div>
-                    )}
-                    {detailProduct.secondary_purchase_price_iqd && (
-                      <div><span>{t('inventory.cartonPurchasePrice')}</span><strong dir="ltr">{formatDecimalString(detailProduct.secondary_purchase_price_iqd, true)} {t('common.iqdShort')}</strong></div>
-                    )}
-                  </>
+                {detailProduct.packings && detailProduct.packings.length > 0 && (
+                  <div style={{ gridColumn: '1 / -1', borderTop: '1px dashed #cbd5e1', paddingTop: 8 }}>
+                    <span>{t('inventory.enableSecondaryPacking')}</span>
+                    <div style={{ display: 'flex', flexDirection: 'column', gap: 4, marginTop: 4 }}>
+                      {detailProduct.packings.map((pk) => (
+                        <div key={pk.id} style={{ fontSize: 12.5, fontWeight: 700, color: '#0b2142' }}>
+                          {pk.label} ({pk.conversion_factor} {detailProduct.base_unit_name}) — {t('inventory.cartonRetailPrice')}:{' '}
+                          <span dir="ltr">{formatDecimalString(pk.retail_price_iqd, true)} {t('common.iqdShort')}</span> | {t('inventory.cartonPurchasePrice')}:{' '}
+                          <span dir="ltr">{formatDecimalString(pk.purchase_price_iqd, true)} {t('common.iqdShort')}</span>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
                 )}
               </div>
               {detailProduct.warehouse_stocks && detailProduct.warehouse_stocks.length > 0 && (

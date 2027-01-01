@@ -132,7 +132,7 @@ export const PrintInvoiceModal: React.FC<PrintInvoiceModalProps> = ({
       lines: liveInvoice.lines.map((l) => ({
         code: l.product_code || '—',
         name: l.product_name,
-        qty: formatDecimalString(l.quantity, true),
+        qty: l.uom_name ? `${formatDecimalString(l.quantity, true)} ${l.uom_name}` : formatDecimalString(l.quantity, true),
         price: formatDecimalString(l.unit_price, true),
         discount: formatDecimalString(l.line_discount, true),
         total: formatDecimalString(l.line_total, true),

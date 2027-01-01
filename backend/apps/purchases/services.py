@@ -14,10 +14,11 @@ from apps.core.exceptions import (
 )
 from apps.core.money import to_decimal, validate_positive_decimal
 from apps.core.permissions import membership_has_permission
-from apps.inventory.models import InventoryDocument, Product, StockMovement, Warehouse
+from apps.inventory.models import InventoryDocument, Product, ProductPacking, StockMovement, Warehouse
 from apps.inventory.services import (
     InventoryAnalyticsService,
     InventoryMovementService,
+    ProductService,
     WarehouseService,
 )
 from apps.purchases.models import (
@@ -145,7 +146,7 @@ class PurchaseCatalogService:
             warehouse_id=warehouse_id,
             fallback_branch=active_branch,
         )
-        qs = Product.objects.for_company(company).filter(is_active=True).select_related("category", "base_unit", "secondary_unit")
+        qs = Product.objects.for_company(company).filter(is_active=True).select_related("category", "base_unit", "secondary_unit").prefetch_related("packings")
         if search:
             term = search.strip()
             qs = qs.filter(
@@ -277,6 +278,7 @@ class PurchaseCatalogService:
                     "average_cost_iqd": str(avg_costs.get(p.id, ZERO)),
                     "last_purchase_cost_iqd": str(last_costs.get(p.id, avg_costs.get(p.id, ZERO))),
                     "secondary_purchase_price_iqd": str(p.secondary_purchase_price_iqd) if p.secondary_purchase_price_iqd is not None else None,
+                    "packings": ProductService.serialize_packings(p),
                     "image_url": p.image_url,
                 }
                 for p in products
@@ -467,7 +469,10 @@ class PurchaseInvoiceService:
                     "product_code": ln.product.code,
                     "product_name": ln.product.name,
                     "product_image_url": ln.product.image_url,
-                    "unit_name": ln.product.base_unit.name,
+                    "unit_name": ln.uom_name or ln.product.base_unit.name,
+                    "uom_name": ln.uom_name or ln.product.base_unit.name,
+                    "conversion_factor": str(ln.conversion_factor),
+                    "base_quantity": str(ln.base_quantity),
                     "quantity": str(ln.quantity),
                     "returned_quantity": str(returned_qty.quantize(THREE_PLACES)),
                     "returnable_quantity": str(returnable_qty.quantize(THREE_PLACES)),
@@ -703,17 +708,27 @@ class PurchaseInvoiceService:
             l_total = (gross - l_disc).quantize(TWO_PLACES, rounding=ROUND_HALF_UP)
             subtotal += l_total
             total_line_discounts += l_disc
-            # Resolve UOM & conversion factor strictly from product's configured units
+            # Resolve Packing / UOM & conversion factor strictly from product's configured packings/units
+            raw_packing_id = str(raw.get("packing_id") or "").strip()
             raw_uom_id = str(raw.get("uom_id") or "").strip()
             uom_obj = prod.base_unit
+            uom_label = prod.base_unit.name if prod.base_unit else ""
             conv_factor = Decimal("1.0000")
-            if raw_uom_id and prod.secondary_unit_id and str(prod.secondary_unit_id) == raw_uom_id:
+            if raw_packing_id and not raw_packing_id.startswith("legacy-"):
+                pk = ProductPacking.objects.for_company(company).filter(id=raw_packing_id, product=prod, is_active=True).first()
+                if pk is None:
+                    raise ValidationServiceError(code="INVALID_PACKING", message="تعبئة الكارتون المختارة غير صالحة لهذا المنتج.")
+                uom_obj = prod.secondary_unit or prod.base_unit
+                conv_factor = pk.conversion_factor
+                uom_label = f"{pk.unit_name or 'كارتون'} {ProductService._format_factor(pk.conversion_factor)}"
+            elif raw_packing_id.startswith("legacy-") or (raw_uom_id and prod.secondary_unit_id and str(prod.secondary_unit_id) == raw_uom_id):
                 if not prod.conversion_factor or prod.conversion_factor <= ZERO:
                     raise ValidationServiceError(code="INVALID_CONVERSION", message="معامل التحويل للوحدة الفرعية غير صالح.")
-                uom_obj = prod.secondary_unit
+                uom_obj = prod.secondary_unit or prod.base_unit
                 conv_factor = prod.conversion_factor
+                uom_label = f"كارتون {ProductService._format_factor(prod.conversion_factor)}"
             base_qty = (qty * conv_factor).quantize(THREE_PLACES, rounding=ROUND_HALF_UP)
-            prepared_lines.append((idx, prod, qty, unit_cost, l_disc, l_total, uom_obj, conv_factor, base_qty))
+            prepared_lines.append((idx, prod, qty, unit_cost, l_disc, l_total, uom_obj, uom_label, conv_factor, base_qty))
 
         if (inv_discount > ZERO or total_line_discounts > ZERO) and not can_edit_price:
             raise PermissionDeniedError(message="ليست لديك صلاحية تطبيق خصم على فاتورة المشتريات.")
@@ -868,7 +883,7 @@ class PurchaseInvoiceService:
         goods_iqd_target = (net_goods_amount * rate).quantize(TWO_PLACES, rounding=ROUND_HALF_UP)
         accumulated_iqd = ZERO
         line_objs = []
-        for i, (idx, prod, qty, unit_cost, l_disc, l_total, uom_obj, conv_factor, base_qty) in enumerate(prepared_lines):
+        for i, (idx, prod, qty, unit_cost, l_disc, l_total, uom_obj, uom_label, conv_factor, base_qty) in enumerate(prepared_lines):
             if i == len(prepared_lines) - 1:
                 line_total_iqd = (goods_iqd_target - accumulated_iqd).quantize(TWO_PLACES, rounding=ROUND_HALF_UP)
             else:
@@ -884,7 +899,7 @@ class PurchaseInvoiceService:
                     line_order=idx,
                     product=prod,
                     uom=uom_obj,
-                    uom_name=uom_obj.name if uom_obj else "",
+                    uom_name=uom_label,
                     conversion_factor=conv_factor,
                     base_quantity=base_qty,
                     quantity=qty,
@@ -1194,7 +1209,7 @@ class PurchaseInvoiceService:
                     movement_type=StockMovement.MovementType.PURCHASE_CANCEL_OUT,
                     movement_date=date.today(),
                     quantity_in=ZERO_QTY,
-                    quantity_out=ln.quantity,
+                    quantity_out=ln.effective_base_qty,
                     unit_cost_iqd=ln.unit_cost_iqd,
                     total_cost_iqd=ln.total_cost_iqd,
                     created_by=actor,
@@ -1381,7 +1396,7 @@ class PurchaseReturnService:
                     movement_type=StockMovement.MovementType.PURCHASE_RETURN_OUT,
                     movement_date=return_date,
                     quantity_in=ZERO_QTY,
-                    quantity_out=qty,
+                    quantity_out=(qty * (inv_ln.conversion_factor or Decimal("1.0000"))).quantize(THREE_PLACES, rounding=ROUND_HALF_UP),
                     unit_cost_iqd=u_cost_iqd,
                     total_cost_iqd=l_cost_iqd,
                     created_by=actor,

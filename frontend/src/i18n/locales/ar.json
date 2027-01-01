@@ -613,7 +613,13 @@
     "cartonRetailPrice": "سعر بيع الكارتون (د.ع)",
     "cartonPurchasePrice": "سعر تكلفة الكارتون (د.ع)",
     "regenerate": "إعادة توليد",
-    "codeBarcodeRequired": "رمز المنتج والباركود مطلوبان ولا يمكن تركهما فارغين."
+    "codeBarcodeRequired": "رمز المنتج والباركود مطلوبان ولا يمكن تركهما فارغين.",
+    "addPackingBtn": "إضافة تعبئة",
+    "cartonFixedLabel": "كارتون",
+    "cartonPackingShort": "عدد الوحدات بالتعبئة",
+    "duplicatePackingFactor": "لا يمكن تكرار نفس عدد الوحدات في أكثر من تعبئة.",
+    "baseRetailPrice": "سعر بيع الوحدة الأساسية (د.ع)",
+    "baseCostPrice": "سعر تكلفة الوحدة الأساسية (د.ع)"
   },
   "sales": {
     "toggleSidebar": "إظهار/إخفاء القائمة الجانبية",

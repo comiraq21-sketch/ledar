@@ -18,6 +18,7 @@ from apps.inventory.models import InventoryDocument, Product, StockMovement, War
 from apps.inventory.services import (
     InventoryAnalyticsService,
     InventoryMovementService,
+    ProductService,
     WarehouseService,
 )
 from apps.sales.models import (
@@ -139,7 +140,7 @@ class SalesCatalogService:
             warehouse_id=warehouse_id,
             fallback_branch=active_branch,
         )
-        qs = Product.objects.for_company(company).filter(is_active=True).select_related("category", "base_unit", "secondary_unit")
+        qs = Product.objects.for_company(company).filter(is_active=True).select_related("category", "base_unit", "secondary_unit").prefetch_related("packings")
         if search:
             term = search.strip()
             qs = qs.filter(
@@ -250,6 +251,7 @@ class SalesCatalogService:
                     "retail_price_iqd": str(p.retail_price_iqd),
                     "wholesale_price_iqd": str(p.wholesale_price_iqd),
                     "secondary_retail_price_iqd": str(p.secondary_retail_price_iqd) if p.secondary_retail_price_iqd is not None else None,
+                    "packings": ProductService.serialize_packings(p),
                     "retail_price_usd": str(p.retail_price_usd) if p.retail_price_usd is not None else None,
                     "wholesale_price_usd": str(p.wholesale_price_usd) if p.wholesale_price_usd is not None else None,
                     "available_quantity": str(qty_map.get(p.id, ZERO_QTY).quantize(THREE_PLACES)),
@@ -500,15 +502,28 @@ class SalesInvoiceService:
             if unit_price < ZERO or line_disc < ZERO:
                 raise ValidationServiceError(code="NEGATIVE_AMOUNT", message="Price and discount cannot be negative.")
 
-            # Resolve UOM & conversion factor strictly from product's configured units
+            # Resolve Packing / UOM & conversion factor strictly from product's configured packings/units
+            from apps.inventory.models import ProductPacking
+            from apps.inventory.services import ProductService as _InvProdSvc
+
+            raw_packing_id = str(raw.get("packing_id") or "").strip()
             raw_uom_id = str(raw.get("uom_id") or "").strip()
             uom_obj = prod.base_unit
+            uom_label = prod.base_unit.name if prod.base_unit else ""
             conv_factor = Decimal("1.0000")
-            if raw_uom_id and prod.secondary_unit_id and str(prod.secondary_unit_id) == raw_uom_id:
+            if raw_packing_id and not raw_packing_id.startswith("legacy-"):
+                pk = ProductPacking.objects.for_company(company).filter(id=raw_packing_id, product=prod, is_active=True).first()
+                if pk is None:
+                    raise ValidationServiceError(code="INVALID_PACKING", message="تعبئة الكارتون المختارة غير صالحة لهذا المنتج.")
+                uom_obj = prod.secondary_unit or prod.base_unit
+                conv_factor = pk.conversion_factor
+                uom_label = f"{pk.unit_name or 'كارتون'} {_InvProdSvc._format_factor(pk.conversion_factor)}"
+            elif (raw_packing_id.startswith("legacy-") or (raw_uom_id and prod.secondary_unit_id and str(prod.secondary_unit_id) == raw_uom_id)):
                 if not prod.conversion_factor or prod.conversion_factor <= ZERO:
                     raise ValidationServiceError(code="INVALID_CONVERSION", message="معامل التحويل للوحدة الفرعية غير صالح.")
-                uom_obj = prod.secondary_unit
+                uom_obj = prod.secondary_unit or prod.base_unit
                 conv_factor = prod.conversion_factor
+                uom_label = f"كارتون {_InvProdSvc._format_factor(prod.conversion_factor)}"
             base_qty = (qty * conv_factor).quantize(THREE_PLACES, rounding=ROUND_HALF_UP)
 
             gross_line = (qty * unit_price).quantize(TWO_PLACES, rounding=ROUND_HALF_UP)
@@ -523,7 +538,7 @@ class SalesInvoiceService:
                     "line_order": idx,
                     "product": prod,
                     "uom": uom_obj,
-                    "uom_name": uom_obj.name if uom_obj else "",
+                    "uom_name": uom_label,
                     "conversion_factor": conv_factor,
                     "base_quantity": base_qty,
                     "quantity": qty,
@@ -1043,7 +1058,7 @@ class SalesInvoiceService:
                     product=line.product,
                     movement_type=StockMovement.MovementType.SALE_CANCEL_IN,
                     movement_date=today,
-                    quantity_in=line.quantity,
+                    quantity_in=line.effective_base_qty,
                     quantity_out=ZERO_QTY,
                     unit_cost_iqd=line.unit_cost_iqd,
                     total_cost_iqd=line.total_cost_iqd,
@@ -1179,7 +1194,7 @@ class SalesReturnService:
                     product=inv_line.product,
                     movement_type=StockMovement.MovementType.SALE_RETURN_IN,
                     movement_date=return_date,
-                    quantity_in=qty,
+                    quantity_in=(qty * (inv_line.conversion_factor or Decimal("1.0000"))).quantize(THREE_PLACES, rounding=ROUND_HALF_UP),
                     quantity_out=ZERO_QTY,
                     unit_cost_iqd=inv_line.unit_cost_iqd,
                     total_cost_iqd=line_cost_iqd,

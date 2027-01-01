@@ -105,6 +105,31 @@ class Product(TenantModel):
         return f"{self.code} - {self.name}"
 
 
+class ProductPacking(TenantModel):
+    product = models.ForeignKey(
+        Product,
+        on_delete=models.CASCADE,
+        related_name="packings",
+    )
+    unit_name = models.CharField(max_length=60, default="كارتون")
+    conversion_factor = models.DecimalField(max_digits=14, decimal_places=4)
+    retail_price_iqd = models.DecimalField(max_digits=18, decimal_places=2, default=Decimal("0.00"))
+    purchase_price_iqd = models.DecimalField(max_digits=18, decimal_places=2, default=Decimal("0.00"))
+    is_active = models.BooleanField(default=True)
+
+    class Meta:
+        ordering = ["conversion_factor", "created_at"]
+        constraints = [
+            models.UniqueConstraint(
+                fields=["company", "product", "conversion_factor"],
+                name="uq_inv_product_packing_factor",
+            ),
+        ]
+
+    def __str__(self):
+        return f"{self.product.code} - {self.unit_name} ({self.conversion_factor})"
+
+
 class Warehouse(TenantModel):
     branch = models.ForeignKey(
         Branch,

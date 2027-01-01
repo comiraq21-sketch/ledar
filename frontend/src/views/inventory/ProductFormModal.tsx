@@ -3,9 +3,11 @@ import {
   Barcode,
   Boxes,
   PackagePlus,
+  Plus,
   RefreshCw,
   Ruler,
   Tag,
+  Trash2,
   X,
 } from 'lucide-react';
 import { ApiError, apiRequest, apiUpload } from '../../api/client';
@@ -29,6 +31,37 @@ export interface ProductFormModalProps {
   initialUnits?: UnitOfMeasureItem[];
   onClose: () => void;
   onSaved: (productId: string) => void;
+}
+
+interface DraftPackingRow {
+  key: string;
+  conversion_factor: string;
+  retail_price_iqd: string;
+  purchase_price_iqd: string;
+  retailTouched: boolean;
+  purchaseTouched: boolean;
+}
+
+function makePackingRow(
+  factor = '',
+  baseRetail = '',
+  baseCost = '',
+  retailOverride?: string,
+  costOverride?: string
+): DraftPackingRow {
+  const f = Number(factor);
+  const r = Number(baseRetail);
+  const c = Number(baseCost);
+  const autoR = Number.isFinite(f) && f > 0 && Number.isFinite(r) && r > 0 ? String(Math.round(r * f * 100) / 100) : '';
+  const autoC = Number.isFinite(f) && f > 0 && Number.isFinite(c) && c > 0 ? String(Math.round(c * f * 100) / 100) : '';
+  return {
+    key: `pk-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+    conversion_factor: factor,
+    retail_price_iqd: retailOverride !== undefined ? retailOverride : autoR,
+    purchase_price_iqd: costOverride !== undefined ? costOverride : autoC,
+    retailTouched: retailOverride !== undefined && retailOverride !== '',
+    purchaseTouched: costOverride !== undefined && costOverride !== '',
+  };
 }
 
 export const ProductFormModal: React.FC<ProductFormModalProps> = ({
@@ -68,16 +101,31 @@ export const ProductFormModal: React.FC<ProductFormModalProps> = ({
   const [categoryId, setCategoryId] = useState(seed?.category_id || '');
   const [baseUnitId, setBaseUnitId] = useState(seed?.base_unit_id || initialUnits?.[0]?.id || '');
 
-  const hasSeedSecondary = Boolean(seed?.secondary_unit_id && seed?.conversion_factor);
-  const [secondaryEnabled, setSecondaryEnabled] = useState(hasSeedSecondary);
-  const [secondaryUnitId, setSecondaryUnitId] = useState(seed?.secondary_unit_id || '');
-  const [conversionFactor, setConversionFactor] = useState(
-    seed?.conversion_factor ? String(seed.conversion_factor) : ''
-  );
-  const [secondaryRetailIqd, setSecondaryRetailIqd] = useState(seed?.secondary_retail_price_iqd || '');
-  const [secondaryPurchaseIqd, setSecondaryPurchaseIqd] = useState(seed?.secondary_purchase_price_iqd || '');
-  const [secondaryRetailTouched, setSecondaryRetailTouched] = useState(Boolean(seed?.secondary_retail_price_iqd));
-  const [secondaryPurchaseTouched, setSecondaryPurchaseTouched] = useState(Boolean(seed?.secondary_purchase_price_iqd));
+  const seedPackings: DraftPackingRow[] =
+    seed?.packings && seed.packings.length > 0
+      ? seed.packings.map((pk) =>
+          makePackingRow(
+            String(pk.conversion_factor),
+            seed.retail_price_iqd,
+            seed.wholesale_price_iqd,
+            pk.retail_price_iqd,
+            pk.purchase_price_iqd
+          )
+        )
+      : seed?.secondary_unit_id && seed?.conversion_factor
+      ? [
+          makePackingRow(
+            String(seed.conversion_factor),
+            seed.retail_price_iqd,
+            seed.wholesale_price_iqd,
+            seed.secondary_retail_price_iqd || '',
+            seed.secondary_purchase_price_iqd || ''
+          ),
+        ]
+      : [];
+
+  const [secondaryEnabled, setSecondaryEnabled] = useState(seedPackings.length > 0);
+  const [packings, setPackings] = useState<DraftPackingRow[]>(seedPackings);
 
   const [retailIqd, setRetailIqd] = useState(seed?.retail_price_iqd || '');
   const [wholesaleIqd, setWholesaleIqd] = useState(seed?.wholesale_price_iqd || '');
@@ -149,19 +197,6 @@ export const ProductFormModal: React.FC<ProductFormModalProps> = ({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  const findDefaultCartonUnitId = useCallback(
-    (unitList: UnitOfMeasureItem[], excludeId: string) => {
-      const candidates = unitList.filter((u) => u.id !== excludeId);
-      const cartonMatch = candidates.find(
-        (u) =>
-          ['BOX', 'CARTON', 'CTN'].includes((u.code || '').toUpperCase()) ||
-          /كارتون|كرتون|carton|box/i.test(u.name || '')
-      );
-      return cartonMatch?.id || candidates[0]?.id || '';
-    },
-    []
-  );
-
   const computeAutoCartonPrice = (piecePrice: string, factor: string) => {
     const p = Number(piecePrice);
     const f = Number(factor);
@@ -172,26 +207,57 @@ export const ProductFormModal: React.FC<ProductFormModalProps> = ({
   const handleToggleSecondary = (enabled: boolean) => {
     setSecondaryEnabled(enabled);
     if (enabled) {
-      const defUnit =
-        secondaryUnitId && secondaryUnitId !== baseUnitId
-          ? secondaryUnitId
-          : findDefaultCartonUnitId(units, baseUnitId);
-      const defFactor = conversionFactor || '24';
-      setSecondaryUnitId(defUnit);
-      setConversionFactor(defFactor);
-      if (!secondaryRetailTouched) {
-        setSecondaryRetailIqd(computeAutoCartonPrice(retailIqd, defFactor));
-      }
-      if (!secondaryPurchaseTouched) {
-        setSecondaryPurchaseIqd(computeAutoCartonPrice(wholesaleIqd, defFactor));
+      if (packings.length === 0) {
+        setPackings([makePackingRow('12', retailIqd, wholesaleIqd)]);
       }
     } else {
-      setSecondaryUnitId('');
-      setConversionFactor('');
-      setSecondaryRetailIqd('');
-      setSecondaryPurchaseIqd('');
-      setSecondaryRetailTouched(false);
-      setSecondaryPurchaseTouched(false);
+      setPackings([]);
+    }
+  };
+
+  const addPackingRow = () => {
+    const existingFactors = new Set(packings.map((p) => p.conversion_factor.trim()));
+    const suggested = !existingFactors.has('12') ? '12' : !existingFactors.has('24') ? '24' : !existingFactors.has('6') ? '6' : '';
+    setPackings((prev) => [...prev, makePackingRow(suggested, retailIqd, wholesaleIqd)]);
+  };
+
+  const removePackingRow = (key: string) => {
+    setPackings((prev) => prev.filter((row) => row.key !== key));
+  };
+
+  const updatePackingFactor = (key: string, nextFactor: string) => {
+    setPackings((prev) =>
+      prev.map((row) => {
+        if (row.key !== key) return row;
+        return {
+          ...row,
+          conversion_factor: nextFactor,
+          retail_price_iqd: row.retailTouched ? row.retail_price_iqd : computeAutoCartonPrice(retailIqd, nextFactor),
+          purchase_price_iqd: row.purchaseTouched ? row.purchase_price_iqd : computeAutoCartonPrice(wholesaleIqd, nextFactor),
+        };
+      })
+    );
+  };
+
+  const handleBaseRetailChange = (val: string) => {
+    setRetailIqd(val);
+    if (secondaryEnabled) {
+      setPackings((prev) =>
+        prev.map((row) =>
+          row.retailTouched ? row : { ...row, retail_price_iqd: computeAutoCartonPrice(val, row.conversion_factor) }
+        )
+      );
+    }
+  };
+
+  const handleBaseCostChange = (val: string) => {
+    setWholesaleIqd(val);
+    if (secondaryEnabled) {
+      setPackings((prev) =>
+        prev.map((row) =>
+          row.purchaseTouched ? row : { ...row, purchase_price_iqd: computeAutoCartonPrice(val, row.conversion_factor) }
+        )
+      );
     }
   };
 
@@ -206,21 +272,35 @@ export const ProductFormModal: React.FC<ProductFormModalProps> = ({
       setModalError(t('inventory.codeBarcodeRequired'));
       return;
     }
-    if (secondaryEnabled && (!secondaryUnitId || !conversionFactor.trim() || Number(conversionFactor) <= 0)) {
-      setModalError(t('inventory.cartonPackingRequired'));
-      return;
+
+    const cleanPackings: Array<{ conversion_factor: string; retail_price_iqd: string; purchase_price_iqd: string }> = [];
+    if (secondaryEnabled) {
+      if (packings.length === 0) {
+        setModalError(t('inventory.cartonPackingRequired'));
+        return;
+      }
+      const seenFactors = new Set<number>();
+      for (const row of packings) {
+        const fNum = Number(row.conversion_factor);
+        if (!row.conversion_factor.trim() || !Number.isFinite(fNum) || fNum <= 0) {
+          setModalError(t('inventory.cartonPackingRequired'));
+          return;
+        }
+        if (seenFactors.has(fNum)) {
+          setModalError(t('inventory.duplicatePackingFactor'));
+          return;
+        }
+        seenFactors.add(fNum);
+        cleanPackings.push({
+          conversion_factor: row.conversion_factor.trim(),
+          retail_price_iqd: row.retail_price_iqd.trim() || computeAutoCartonPrice(retailIqd, row.conversion_factor) || '0',
+          purchase_price_iqd: row.purchase_price_iqd.trim() || computeAutoCartonPrice(wholesaleIqd, row.conversion_factor) || '0',
+        });
+      }
     }
 
     setSaving(true);
     setModalError(null);
-    const resolvedSecUnit = secondaryEnabled ? secondaryUnitId : null;
-    const resolvedFactor = secondaryEnabled ? conversionFactor.trim() : null;
-    const resolvedSecRetail = secondaryEnabled
-      ? secondaryRetailIqd.trim() || computeAutoCartonPrice(retailIqd, conversionFactor) || null
-      : null;
-    const resolvedSecPurchase = secondaryEnabled
-      ? secondaryPurchaseIqd.trim() || computeAutoCartonPrice(wholesaleIqd, conversionFactor) || null
-      : null;
 
     try {
       let targetProductId: string;
@@ -233,10 +313,7 @@ export const ProductFormModal: React.FC<ProductFormModalProps> = ({
             name_ckb: nameCkb.trim(),
             category_id: categoryId || null,
             base_unit_id: baseUnitId,
-            secondary_unit_id: resolvedSecUnit,
-            conversion_factor: resolvedFactor,
-            secondary_retail_price_iqd: resolvedSecRetail,
-            secondary_purchase_price_iqd: resolvedSecPurchase,
+            packings: cleanPackings,
             barcode: barcode.trim(),
             retail_price_iqd: retailIqd.trim() || '0',
             wholesale_price_iqd: wholesaleIqd.trim() || '0',
@@ -258,10 +335,7 @@ export const ProductFormModal: React.FC<ProductFormModalProps> = ({
             category_id: categoryId || null,
             barcode: barcode.trim(),
             base_unit_id: baseUnitId,
-            secondary_unit_id: resolvedSecUnit,
-            conversion_factor: resolvedFactor,
-            secondary_retail_price_iqd: resolvedSecRetail,
-            secondary_purchase_price_iqd: resolvedSecPurchase,
+            packings: cleanPackings,
             retail_price_iqd: retailIqd.trim() || '0',
             wholesale_price_iqd: wholesaleIqd.trim() || '0',
             retail_price_usd: retailUsd.trim() || null,
@@ -624,81 +698,159 @@ export const ProductFormModal: React.FC<ProductFormModalProps> = ({
                   </div>
                 </div>
 
-                {/* Secondary Packing Toggle (Carton) */}
+                {/* Secondary Packing Toggle (Fixed Carton Only — Dynamic Multi-Packing List) */}
                 <div
                   style={{
                     marginTop: 14,
-                    padding: 12,
+                    padding: 14,
                     borderRadius: 12,
                     background: secondaryEnabled ? '#f0fdfa' : '#f8fafc',
                     border: `1px solid ${secondaryEnabled ? '#99f6e4' : '#e2e8f0'}`,
                   }}
                 >
-                  <label
-                    className="checkbox-row"
-                    style={{ fontWeight: 700, color: '#0b2142', cursor: 'pointer' }}
-                    data-testid="product-secondary-toggle-label"
-                  >
-                    <input
-                      type="checkbox"
-                      checked={secondaryEnabled}
-                      onChange={(e) => handleToggleSecondary(e.target.checked)}
-                      data-testid="product-secondary-toggle"
-                    />
-                    <span>{t('inventory.enableSecondaryPacking')}</span>
-                  </label>
+                  <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10, flexWrap: 'wrap' }}>
+                    <label
+                      className="checkbox-row"
+                      style={{ fontWeight: 700, color: '#0b2142', cursor: 'pointer' }}
+                      data-testid="product-secondary-toggle-label"
+                    >
+                      <input
+                        type="checkbox"
+                        checked={secondaryEnabled}
+                        onChange={(e) => handleToggleSecondary(e.target.checked)}
+                        data-testid="product-secondary-toggle"
+                      />
+                      <span>{t('inventory.enableSecondaryPacking')}</span>
+                    </label>
+                    {secondaryEnabled && (
+                      <button
+                        type="button"
+                        onClick={addPackingRow}
+                        data-testid="add-packing-row-btn"
+                        style={{
+                          display: 'inline-flex',
+                          alignItems: 'center',
+                          gap: 5,
+                          background: '#0b2142',
+                          color: '#ffffff',
+                          border: 'none',
+                          borderRadius: 9,
+                          padding: '6px 12px',
+                          fontSize: 12,
+                          fontWeight: 700,
+                          cursor: 'pointer',
+                        }}
+                      >
+                        <Plus size={14} />
+                        <span>{t('inventory.addPackingBtn')}</span>
+                      </button>
+                    )}
+                  </div>
 
                   {secondaryEnabled && (
-                    <div className="form-grid" style={{ marginTop: 12 }}>
-                      <div className="field" style={{ marginBottom: 0 }}>
-                        <label className="field-label">{t('inventory.secondaryUnit')} *</label>
-                        <select
-                          className="select"
-                          value={secondaryUnitId}
-                          onChange={(e) => setSecondaryUnitId(e.target.value)}
-                          required
-                          data-testid="product-secondary-unit-select"
-                        >
-                          <option value="">{t('inventory.noSecondaryUnit')}</option>
-                          {units
-                            .filter((u) => u.id !== baseUnitId)
-                            .map((u) => (
-                              <option key={u.id} value={u.id}>
-                                {u.name}
-                              </option>
-                            ))}
-                        </select>
-                      </div>
-                      <div className="field" style={{ marginBottom: 0 }}>
-                        <label className="field-label">{t('inventory.cartonPackingQty')} *</label>
-                        <input
-                          className="input"
-                          dir="ltr"
-                          type="number"
-                          min="1"
-                          step="any"
-                          required
-                          placeholder="24"
-                          value={conversionFactor}
-                          onChange={(e) => {
-                            const nextFactor = e.target.value;
-                            setConversionFactor(nextFactor);
-                            if (!secondaryRetailTouched) {
-                              setSecondaryRetailIqd(computeAutoCartonPrice(retailIqd, nextFactor));
-                            }
-                            if (!secondaryPurchaseTouched) {
-                              setSecondaryPurchaseIqd(computeAutoCartonPrice(wholesaleIqd, nextFactor));
-                            }
+                    <div style={{ display: 'flex', flexDirection: 'column', gap: 10, marginTop: 12 }}>
+                      {packings.map((row, idx) => (
+                        <div
+                          key={row.key}
+                          data-testid={`packing-row-${idx}`}
+                          style={{
+                            background: '#ffffff',
+                            border: '1px solid #cbd5e1',
+                            borderRadius: 10,
+                            padding: 12,
+                            display: 'grid',
+                            gridTemplateColumns: 'auto 1fr 1fr 1fr auto',
+                            gap: 10,
+                            alignItems: 'end',
                           }}
-                          data-testid="product-conversion-factor-input"
-                        />
-                      </div>
+                        >
+                          <div style={{ paddingBottom: 8 }}>
+                            <span
+                              style={{
+                                display: 'inline-block',
+                                background: '#0b2142',
+                                color: '#f5d07a',
+                                fontWeight: 800,
+                                fontSize: 12,
+                                padding: '6px 11px',
+                                borderRadius: 8,
+                                whiteSpace: 'nowrap',
+                              }}
+                            >
+                              {t('inventory.cartonFixedLabel')}
+                            </span>
+                          </div>
+                          <div className="field" style={{ marginBottom: 0 }}>
+                            <label className="field-label" style={{ fontSize: 11.5 }}>
+                              {t('inventory.cartonPackingShort')} *
+                            </label>
+                            <input
+                              className="input"
+                              dir="ltr"
+                              type="number"
+                              min="1"
+                              step="any"
+                              required
+                              placeholder="12"
+                              value={row.conversion_factor}
+                              onChange={(e) => updatePackingFactor(row.key, e.target.value)}
+                              data-testid={`packing-factor-input-${idx}`}
+                            />
+                          </div>
+                          <div className="field" style={{ marginBottom: 0 }}>
+                            <label className="field-label" style={{ fontSize: 11.5 }}>
+                              {t('inventory.cartonRetailPrice')}
+                            </label>
+                            <MoneyInput
+                              className="input"
+                              currency="IQD"
+                              value={row.retail_price_iqd}
+                              onValueChange={(val) =>
+                                setPackings((prev) =>
+                                  prev.map((it) =>
+                                    it.key === row.key ? { ...it, retail_price_iqd: val, retailTouched: true } : it
+                                  )
+                                )
+                              }
+                              data-testid={`packing-retail-input-${idx}`}
+                            />
+                          </div>
+                          <div className="field" style={{ marginBottom: 0 }}>
+                            <label className="field-label" style={{ fontSize: 11.5 }}>
+                              {t('inventory.cartonPurchasePrice')}
+                            </label>
+                            <MoneyInput
+                              className="input"
+                              currency="IQD"
+                              value={row.purchase_price_iqd}
+                              onValueChange={(val) =>
+                                setPackings((prev) =>
+                                  prev.map((it) =>
+                                    it.key === row.key ? { ...it, purchase_price_iqd: val, purchaseTouched: true } : it
+                                  )
+                                )
+                              }
+                              data-testid={`packing-purchase-input-${idx}`}
+                            />
+                          </div>
+                          <button
+                            type="button"
+                            className="icon-btn"
+                            onClick={() => removePackingRow(row.key)}
+                            aria-label={t('common.delete')}
+                            style={{ marginBottom: 4 }}
+                            data-testid={`remove-packing-row-${idx}`}
+                          >
+                            <Trash2 size={15} color="#dc2626" />
+                          </button>
+                        </div>
+                      ))}
                     </div>
                   )}
                 </div>
               </div>
 
-              {/* Section 3: Pricing & Stock Controls */}
+              {/* Section 3: Base Unit Pricing & Stock Controls */}
               <div
                 style={{
                   background: '#f8fafc',
@@ -712,67 +864,26 @@ export const ProductFormModal: React.FC<ProductFormModalProps> = ({
               >
                 <div className="form-grid">
                   <div className="field" style={{ marginBottom: 0 }}>
-                    <label className="field-label">{t('inventory.retailIqd')}</label>
+                    <label className="field-label">{t('inventory.baseRetailPrice')}</label>
                     <MoneyInput
                       className="input"
                       currency="IQD"
                       value={retailIqd}
-                      onValueChange={(val) => {
-                        setRetailIqd(val);
-                        if (secondaryEnabled && !secondaryRetailTouched) {
-                          setSecondaryRetailIqd(computeAutoCartonPrice(val, conversionFactor));
-                        }
-                      }}
+                      onValueChange={handleBaseRetailChange}
                       required
                     />
                   </div>
                   <div className="field" style={{ marginBottom: 0 }}>
-                    <label className="field-label">{t('inventory.wholesaleIqd')}</label>
+                    <label className="field-label">{t('inventory.baseCostPrice')}</label>
                     <MoneyInput
                       className="input"
                       currency="IQD"
                       value={wholesaleIqd}
-                      onValueChange={(val) => {
-                        setWholesaleIqd(val);
-                        if (secondaryEnabled && !secondaryPurchaseTouched) {
-                          setSecondaryPurchaseIqd(computeAutoCartonPrice(val, conversionFactor));
-                        }
-                      }}
+                      onValueChange={handleBaseCostChange}
                       required
                     />
                   </div>
                 </div>
-
-                {secondaryEnabled && (
-                  <div className="form-grid" style={{ paddingTop: 4, borderTop: '1px dashed #cbd5e1' }}>
-                    <div className="field" style={{ marginBottom: 0 }}>
-                      <label className="field-label">{t('inventory.cartonRetailPrice')}</label>
-                      <MoneyInput
-                        className="input"
-                        currency="IQD"
-                        value={secondaryRetailIqd}
-                        onValueChange={(val) => {
-                          setSecondaryRetailTouched(true);
-                          setSecondaryRetailIqd(val);
-                        }}
-                        data-testid="product-carton-retail-input"
-                      />
-                    </div>
-                    <div className="field" style={{ marginBottom: 0 }}>
-                      <label className="field-label">{t('inventory.cartonPurchasePrice')}</label>
-                      <MoneyInput
-                        className="input"
-                        currency="IQD"
-                        value={secondaryPurchaseIqd}
-                        onValueChange={(val) => {
-                          setSecondaryPurchaseTouched(true);
-                          setSecondaryPurchaseIqd(val);
-                        }}
-                        data-testid="product-carton-purchase-input"
-                      />
-                    </div>
-                  </div>
-                )}
 
                 <div className="form-grid">
                   <div className="field" style={{ marginBottom: 0 }}>

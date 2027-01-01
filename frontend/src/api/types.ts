@@ -255,6 +255,15 @@ export interface ProductWarehouseStock {
   quantity: string;
 }
 
+export interface ProductPackingItem {
+  id: string;
+  unit_name: string;
+  label: string;
+  conversion_factor: string;
+  retail_price_iqd: string;
+  purchase_price_iqd: string;
+}
+
 export interface ProductItem {
   id: string;
   code: string;
@@ -273,6 +282,7 @@ export interface ProductItem {
   wholesale_price_iqd: string;
   secondary_retail_price_iqd?: string | null;
   secondary_purchase_price_iqd?: string | null;
+  packings?: ProductPackingItem[];
   retail_price_usd: string | null;
   wholesale_price_usd: string | null;
   reorder_level: string;
@@ -343,6 +353,7 @@ export interface SellableProductItem {
   retail_price_iqd: string;
   wholesale_price_iqd: string;
   secondary_retail_price_iqd?: string | null;
+  packings?: ProductPackingItem[];
   retail_price_usd: string | null;
   wholesale_price_usd: string | null;
   available_quantity: string;
@@ -394,6 +405,9 @@ export interface SalesInvoiceLineItem {
   product_id: string;
   product_code: string;
   product_name: string;
+  uom_name?: string;
+  conversion_factor?: string;
+  base_quantity?: string;
   quantity: string;
   unit_price?: string;
   line_discount?: string;
@@ -697,6 +711,7 @@ export interface PurchaseCatalogProduct {
   average_cost_iqd: string;
   last_purchase_cost_iqd: string;
   secondary_purchase_price_iqd?: string | null;
+  packings?: ProductPackingItem[];
   image_url?: string | null;
 }
 

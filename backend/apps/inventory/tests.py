@@ -292,3 +292,151 @@ class LedarInventoryPhase03TestSuite(TestCase):
         self.assertEqual(r_del.status_code, 200)
         self.assertIsNone(r_del.data["image_url"])
         self.assertEqual(self.client.get(f"/api/v1/inventory/products/{self.fridge.id}/image/").status_code, 404)
+
+    def test_multi_carton_packings_autogen_and_stock_movements(self):
+        """Acceptance test: auto-code/barcode, duplicate guard, packings 12 & 24,
+        buy 2x carton24 (+48), sell 1x carton12 (-12 -> 36), sell 5x piece (-5 -> 31).
+        """
+        self._login("owner@inv.test")
+        today = date.today().isoformat()
+
+        # 1. Auto-generated sequential code and valid EAN-13 barcode
+        r_ids = self.client.get("/api/v1/inventory/products/next-identifiers/")
+        self.assertEqual(r_ids.status_code, 200)
+        gen_code = r_ids.data["code"]
+        gen_barcode = r_ids.data["barcode"]
+        self.assertTrue(gen_code.startswith("PRD-"))
+        self.assertEqual(len(gen_barcode), 13)
+        self.assertTrue(gen_barcode.isdigit())
+
+        # 2. Create product with base unit piece and packings 12 & 24
+        r_prod = self.client.post(
+            "/api/v1/inventory/products/",
+            {
+                "code": gen_code,
+                "barcode": gen_barcode,
+                "name": "TEST Water Bottle",
+                "base_unit_id": str(self.pcs.id),
+                "retail_price_iqd": "1000",
+                "wholesale_price_iqd": "800",
+                "packings": [
+                    {"conversion_factor": "12", "retail_price_iqd": "11000", "purchase_price_iqd": "9000"},
+                    {"conversion_factor": "24", "retail_price_iqd": "21000", "purchase_price_iqd": "17000"},
+                ],
+            },
+            format="json",
+        )
+        self.assertEqual(r_prod.status_code, 201)
+        prod_id = r_prod.data["id"]
+
+        # 3. Duplicate code or barcode must be rejected
+        r_dup_code = self.client.post(
+            "/api/v1/inventory/products/",
+            {"code": gen_code, "name": "Dup Code", "base_unit_id": str(self.pcs.id)},
+            format="json",
+        )
+        self.assertEqual(r_dup_code.status_code, 400)
+        r_dup_bc = self.client.post(
+            "/api/v1/inventory/products/",
+            {"code": "PRD-9999", "barcode": gen_barcode, "name": "Dup Barcode", "base_unit_id": str(self.pcs.id)},
+            format="json",
+        )
+        self.assertEqual(r_dup_bc.status_code, 400)
+
+        # Fetch packings from products list
+        r_list = self.client.get("/api/v1/inventory/products/?branch_id=ALL")
+        prod_row = next(p for p in r_list.data["products"] if p["id"] == prod_id)
+        self.assertEqual(len(prod_row["packings"]), 2)
+        pk12 = next(pk for pk in prod_row["packings"] if pk["conversion_factor"] == "12")
+        pk24 = next(pk for pk in prod_row["packings"] if pk["conversion_factor"] == "24")
+        self.assertEqual(pk12["label"], "كارتون 12")
+        self.assertEqual(pk24["label"], "كارتون 24")
+
+        # 4. Purchase 2 x carton 24 -> stock increases by 48 pieces
+        r_pinv = self.client.post(
+            "/api/v1/purchases/invoices/",
+            {
+                "invoice_date": today,
+                "due_date": today,
+                "branch_id": str(self.branch_bgw.id),
+                "warehouse_id": str(self.wh_bgw.id),
+                "supplier_name": "TEST Supplier",
+                "currency": "IQD",
+                "payment_mode": "CREDIT",
+                "paid_amount": "0",
+                "auto_post": True,
+                "lines": [
+                    {
+                        "product_id": prod_id,
+                        "packing_id": pk24["id"],
+                        "quantity": "2",
+                        "unit_cost": "17000",
+                    }
+                ],
+            },
+            format="json",
+        )
+        self.assertEqual(r_pinv.status_code, 201, msg=r_pinv.data)
+        self.assertEqual(r_pinv.data["lines"][0]["uom_name"], "كارتون 24")
+        self.assertEqual(Decimal(r_pinv.data["lines"][0]["base_quantity"]), Decimal("48.000"))
+
+        r_after_buy = self.client.get("/api/v1/inventory/products/?branch_id=ALL")
+        p_after_buy = next(p for p in r_after_buy.data["products"] if p["id"] == prod_id)
+        self.assertEqual(Decimal(p_after_buy["total_quantity"]), Decimal("48.000"))
+
+        # 5. Sell 1 x carton 12 -> stock decreases by 12 (remaining 36)
+        r_sinv1 = self.client.post(
+            "/api/v1/sales/invoices/",
+            {
+                "invoice_date": today,
+                "branch_id": str(self.branch_bgw.id),
+                "warehouse_id": str(self.wh_bgw.id),
+                "customer_name": "TEST Customer",
+                "currency": "IQD",
+                "payment_mode": "CASH",
+                "paid_amount": "11000",
+                "auto_post": True,
+                "lines": [
+                    {
+                        "product_id": prod_id,
+                        "packing_id": pk12["id"],
+                        "quantity": "1",
+                        "unit_price": "11000",
+                    }
+                ],
+            },
+            format="json",
+        )
+        self.assertEqual(r_sinv1.status_code, 201)
+        self.assertEqual(r_sinv1.data["lines"][0]["uom_name"], "كارتون 12")
+        self.assertEqual(Decimal(r_sinv1.data["lines"][0]["base_quantity"]), Decimal("12.000"))
+
+        # 6. Sell 5 x piece -> stock decreases by 5 (remaining 31)
+        r_sinv2 = self.client.post(
+            "/api/v1/sales/invoices/",
+            {
+                "invoice_date": today,
+                "branch_id": str(self.branch_bgw.id),
+                "warehouse_id": str(self.wh_bgw.id),
+                "customer_name": "TEST Customer",
+                "currency": "IQD",
+                "payment_mode": "CASH",
+                "paid_amount": "5000",
+                "auto_post": True,
+                "lines": [
+                    {
+                        "product_id": prod_id,
+                        "packing_id": None,
+                        "quantity": "5",
+                        "unit_price": "1000",
+                    }
+                ],
+            },
+            format="json",
+        )
+        self.assertEqual(r_sinv2.status_code, 201)
+        self.assertEqual(Decimal(r_sinv2.data["lines"][0]["base_quantity"]), Decimal("5.000"))
+
+        r_final = self.client.get("/api/v1/inventory/products/?branch_id=ALL")
+        p_final = next(p for p in r_final.data["products"] if p["id"] == prod_id)
+        self.assertEqual(Decimal(p_final["total_quantity"]), Decimal("31.000"))

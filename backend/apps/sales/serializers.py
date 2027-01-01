@@ -23,6 +23,8 @@ def _reject_floats(data, fields):
 
 class SalesLineInputSerializer(serializers.Serializer):
     product_id = serializers.UUIDField()
+    uom_id = serializers.UUIDField(required=False, allow_null=True)
+    packing_id = serializers.CharField(max_length=64, required=False, allow_blank=True, allow_null=True)
     quantity = serializers.CharField(max_length=32)
     unit_price = serializers.CharField(max_length=32)
     line_discount = serializers.CharField(max_length=32, required=False, default="0")
@@ -141,6 +143,9 @@ class SalesInvoiceLineOutputSerializer(serializers.ModelSerializer):
             "product_id",
             "product_code",
             "product_name",
+            "uom_name",
+            "conversion_factor",
+            "base_quantity",
             "quantity",
             "unit_price",
             "line_discount",

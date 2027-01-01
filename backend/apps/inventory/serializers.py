@@ -42,6 +42,20 @@ class WarehouseCreateSerializer(serializers.Serializer):
     name = serializers.CharField(max_length=150)
 
 
+class ProductPackingInputSerializer(serializers.Serializer):
+    id = serializers.UUIDField(required=False, allow_null=True)
+    conversion_factor = serializers.CharField(max_length=32)
+    retail_price_iqd = serializers.CharField(max_length=32, required=False, default="0")
+    purchase_price_iqd = serializers.CharField(max_length=32, required=False, default="0")
+
+    def to_internal_value(self, data):
+        if isinstance(data, dict):
+            for f in ("conversion_factor", "retail_price_iqd", "purchase_price_iqd"):
+                if isinstance(data.get(f), float):
+                    raise serializers.ValidationError({f: ["Float values are forbidden; send a decimal string."]})
+        return super().to_internal_value(data)
+
+
 class ProductCreateSerializer(serializers.Serializer):
     code = serializers.CharField(max_length=60, required=False, allow_blank=True, default="")
     name = serializers.CharField(max_length=200)
@@ -56,6 +70,7 @@ class ProductCreateSerializer(serializers.Serializer):
     wholesale_price_iqd = serializers.CharField(max_length=32, required=False, default="0")
     secondary_retail_price_iqd = serializers.CharField(max_length=32, required=False, allow_blank=True, allow_null=True)
     secondary_purchase_price_iqd = serializers.CharField(max_length=32, required=False, allow_blank=True, allow_null=True)
+    packings = ProductPackingInputSerializer(many=True, required=False)
     retail_price_usd = serializers.CharField(max_length=32, required=False, allow_blank=True, allow_null=True)
     wholesale_price_usd = serializers.CharField(max_length=32, required=False, allow_blank=True, allow_null=True)
     reorder_level = serializers.CharField(max_length=32, required=False, default="0")
@@ -97,6 +112,7 @@ class ProductUpdateSerializer(serializers.Serializer):
     track_expiry = serializers.BooleanField(required=False)
     track_serial = serializers.BooleanField(required=False)
     is_active = serializers.BooleanField(required=False)
+    packings = ProductPackingInputSerializer(many=True, required=False)
 
 
 class OpeningLineSerializer(serializers.Serializer):

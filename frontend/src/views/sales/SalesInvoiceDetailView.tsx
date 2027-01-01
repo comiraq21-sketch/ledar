@@ -272,6 +272,7 @@ export const SalesInvoiceDetailView: React.FC<SalesInvoiceDetailViewProps> = ({
                 <th>#</th>
                 <th>{t('inventory.code')}</th>
                 <th>{t('inventory.name')}</th>
+                <th>{t('sales.invoices.unit')}</th>
                 <th>{t('sales.invoices.qty')}</th>
                 {canViewPrices && (
                   <>
@@ -288,6 +289,7 @@ export const SalesInvoiceDetailView: React.FC<SalesInvoiceDetailViewProps> = ({
                   <td>{idx + 1}</td>
                   <td><span className="pill-doc" dir="ltr">{l.product_code}</span></td>
                   <td style={{ fontWeight: 700, color: '#0b2142' }}>{l.product_name}</td>
+                  <td>{l.uom_name || '—'}</td>
                   <td dir="ltr" className="num-cell">{formatDecimalString(l.quantity, true)}</td>
                   {canViewPrices && (
                     <>

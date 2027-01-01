@@ -16,6 +16,8 @@ import { QuickAddExpenseModal, QuickAddProductModal } from './SalesInvoiceQuickM
 
 interface CartItem {
   product: SellableProductItem;
+  packingId: string;
+  unitPrice: string;
   qtyInput: string;
 }
 
@@ -70,23 +72,40 @@ export const PosCashierView: React.FC = () => {
       });
   }, [session?.active_company?.id, session?.active_branch?.id]);
 
+  const getCartFactor = (c: CartItem): bigint => {
+    if (!c.packingId) return 100n;
+    const pk = (c.product.packings ?? []).find((x) => x.id === c.packingId);
+    return pk ? decimalToScaledBigInt(pk.conversion_factor || '1') : 100n;
+  };
+
   const addToCart = (prod: SellableProductItem) => {
     const availScaled = decimalToScaledBigInt(prod.available_quantity);
     if (availScaled <= 0n) return;
     setCart((prev) => {
-      const existing = prev.find((c) => c.product.id === prod.id);
+      const existing = prev.find((c) => c.product.id === prod.id && c.packingId === '');
       if (existing) {
         const current = decimalToScaledBigInt(existing.qtyInput);
         const nextScaled = current + 100n;
         if (nextScaled > availScaled) return prev;
         return prev.map((c) =>
-          c.product.id === prod.id
+          c.product.id === prod.id && c.packingId === ''
             ? { ...c, qtyInput: formatDecimalString(scaledBigIntToString(nextScaled), true).replace(/,/g, '') }
             : c
         );
       }
-      return [...prev, { product: prod, qtyInput: '1' }];
+      return [...prev, { product: prod, packingId: '', unitPrice: prod.retail_price_iqd, qtyInput: '1' }];
     });
+  };
+
+  const changeCartPacking = (productId: string, nextPackingId: string) => {
+    setCart((prev) =>
+      prev.map((c) => {
+        if (c.product.id !== productId) return c;
+        const pk = nextPackingId ? (c.product.packings ?? []).find((x) => x.id === nextPackingId) : undefined;
+        const nextPrice = pk ? pk.retail_price_iqd : c.product.retail_price_iqd;
+        return { ...c, packingId: nextPackingId, unitPrice: nextPrice };
+      })
+    );
   };
 
   const stepCartQty = (productId: string, delta: number) => {
@@ -96,8 +115,9 @@ export const PosCashierView: React.FC = () => {
           if (c.product.id !== productId) return c;
           const cur = decimalToScaledBigInt(c.qtyInput);
           const next = cur + BigInt(delta * 100);
+          const effNext = (next * getCartFactor(c)) / 100n;
           const max = decimalToScaledBigInt(c.product.available_quantity);
-          if (next > max) return c;
+          if (effNext > max) return c;
           if (next <= 0n) return { ...c, qtyInput: '0' };
           return { ...c, qtyInput: formatDecimalString(scaledBigIntToString(next), true).replace(/,/g, '') };
         })
@@ -117,12 +137,13 @@ export const PosCashierView: React.FC = () => {
       const maxAvail = decimalToScaledBigInt(c.product.available_quantity);
       const validFormat = /^\d+(\.\d{1,3})?$/.test(raw);
       const qScaled = validFormat ? decimalToScaledBigInt(raw) : 0n;
-      if (!validFormat || qScaled <= 0n || qScaled > maxAvail) {
+      const effBase = (qScaled * getCartFactor(c)) / 100n;
+      if (!validFormat || qScaled <= 0n || effBase > maxAvail) {
         invalidMsg = t('sales.search.invalidQty', {
           max: formatDecimalString(c.product.available_quantity, true),
         });
       } else {
-        sub += (decimalToScaledBigInt(c.product.retail_price_iqd) * qScaled) / 100n;
+        sub += (decimalToScaledBigInt(c.unitPrice) * qScaled) / 100n;
       }
     }
     const disc = decimalToScaledBigInt(discount);
@@ -156,8 +177,9 @@ export const PosCashierView: React.FC = () => {
           auto_post: true,
           lines: cart.map((c) => ({
             product_id: c.product.id,
+            packing_id: c.packingId || null,
             quantity: c.qtyInput.trim(),
-            unit_price: c.product.retail_price_iqd,
+            unit_price: c.unitPrice,
             line_discount: '0',
           })),
         },
@@ -331,10 +353,30 @@ export const PosCashierView: React.FC = () => {
                       borderBottom: '1px solid #eef2f6',
                     }}
                   >
-                    <div style={{ minWidth: 0 }}>
+                    <div style={{ minWidth: 0, flex: 1 }}>
                       <div style={{ fontWeight: 700, color: '#0b2142', fontSize: 13.5 }}>{c.product.name}</div>
-                      <div style={{ fontSize: 12, color: '#0d9488' }} dir="ltr">
-                        {formatDecimalString(c.product.retail_price_iqd, true)} {t('common.iqdShort')}
+                      <div style={{ display: 'flex', alignItems: 'center', gap: 6, marginTop: 4, flexWrap: 'wrap' }}>
+                        {(c.product.packings ?? []).length > 0 ? (
+                          <select
+                            className="select"
+                            value={c.packingId}
+                            onChange={(e) => changeCartPacking(c.product.id, e.target.value)}
+                            style={{ padding: '2px 6px', fontSize: 11.5, width: 'auto', minWidth: 90 }}
+                            data-testid={`pos-cart-uom-${c.product.code}`}
+                          >
+                            <option value="">{c.product.unit_name}</option>
+                            {(c.product.packings ?? []).map((pk) => (
+                              <option key={pk.id} value={pk.id}>
+                                {pk.label}
+                              </option>
+                            ))}
+                          </select>
+                        ) : (
+                          <span style={{ fontSize: 11.5, color: '#64748b' }}>{c.product.unit_name}</span>
+                        )}
+                        <span style={{ fontSize: 12, color: '#0d9488', fontWeight: 700 }} dir="ltr">
+                          {formatDecimalString(c.unitPrice, true)} {t('common.iqdShort')}
+                        </span>
                       </div>
                     </div>
                     <div style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}>

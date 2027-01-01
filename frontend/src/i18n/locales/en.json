@@ -613,7 +613,13 @@
     "cartonRetailPrice": "Carton Sale Price (IQD)",
     "cartonPurchasePrice": "Carton Cost Price (IQD)",
     "regenerate": "Regenerate",
-    "codeBarcodeRequired": "Product code and barcode are required and cannot be left empty."
+    "codeBarcodeRequired": "Product code and barcode are required and cannot be left empty.",
+    "addPackingBtn": "Add Packing",
+    "cartonFixedLabel": "Carton",
+    "cartonPackingShort": "Base Units per Carton",
+    "duplicatePackingFactor": "Duplicate packing factor is not allowed for the same product.",
+    "baseRetailPrice": "Base Unit Sale Price (IQD)",
+    "baseCostPrice": "Base Unit Cost Price (IQD)"
   },
   "sales": {
     "toggleSidebar": "Toggle Sidebar",

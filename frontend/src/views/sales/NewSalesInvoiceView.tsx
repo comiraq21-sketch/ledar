@@ -53,7 +53,7 @@ import {
 interface DraftLine {
   key: string;
   product_id: string;
-  uom_id?: string;
+  packing_id?: string;
   quantity: string;
   unit_price: string;
   line_discount: string;
@@ -91,7 +91,7 @@ function makeEmptyLine(): DraftLine {
   return {
     key: `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
     product_id: '',
-    uom_id: '',
+    packing_id: '',
     quantity: '1',
     unit_price: '0',
     line_discount: '0',
@@ -408,22 +408,20 @@ export const NewSalesInvoiceView: React.FC<NewSalesInvoiceViewProps> = ({
     [lastPrices, currency, priceTier]
   );
 
-  const getSuggestedPriceForUom = useCallback(
-    (prod: SellableProductItem, uomId?: string): string => {
-      if (uomId && prod.secondary_unit_id && uomId === prod.secondary_unit_id) {
-        const factor = Number(prod.conversion_factor || 1) || 1;
-        const baseIqd = Number(priceTier === 'WHOLESALE' ? prod.wholesale_price_iqd : prod.retail_price_iqd) || 0;
-        const secIqd =
-          prod.secondary_retail_price_iqd !== null &&
-          prod.secondary_retail_price_iqd !== undefined &&
-          Number(prod.secondary_retail_price_iqd) > 0
-            ? Number(prod.secondary_retail_price_iqd)
-            : Math.round(baseIqd * factor * 100) / 100;
-        if (currency === 'USD') {
-          const rate = Number(exchangeRate) || Number(catalog?.latest_usd_rate) || 1310;
-          return (secIqd / rate).toFixed(2);
+  const getSuggestedPriceForPacking = useCallback(
+    (prod: SellableProductItem, packingId?: string): string => {
+      if (packingId) {
+        const pk = (prod.packings ?? []).find((x) => x.id === packingId);
+        if (pk) {
+          const factor = Number(pk.conversion_factor || 1) || 1;
+          const baseIqd = Number(priceTier === 'WHOLESALE' ? prod.wholesale_price_iqd : prod.retail_price_iqd) || 0;
+          const secIqd = Number(pk.retail_price_iqd) > 0 ? Number(pk.retail_price_iqd) : Math.round(baseIqd * factor * 100) / 100;
+          if (currency === 'USD') {
+            const rate = Number(exchangeRate) || Number(catalog?.latest_usd_rate) || 1310;
+            return (secIqd / rate).toFixed(2);
+          }
+          return String(secIqd);
         }
-        return String(secIqd);
       }
       return getSuggestedPrice(prod);
     },
@@ -431,26 +429,25 @@ export const NewSalesInvoiceView: React.FC<NewSalesInvoiceViewProps> = ({
   );
 
   const selectProduct = (key: string, prod: SellableProductItem) => {
-    const baseUomId = prod.base_unit_id || '';
-    const suggested = getSuggestedPriceForUom(prod, baseUomId);
+    const suggested = getSuggestedPriceForPacking(prod, '');
     setLines((prev) => {
       const updated = prev.map((l) =>
-        l.key === key ? { ...l, product_id: prod.id, uom_id: baseUomId, unit_price: suggested } : l
+        l.key === key ? { ...l, product_id: prod.id, packing_id: '', unit_price: suggested } : l
       );
       return ensureTrailingEmpty(updated);
     });
   };
 
-  const changeLineUom = (key: string, prod: SellableProductItem, nextUomId: string) => {
-    const suggested = getSuggestedPriceForUom(prod, nextUomId);
+  const changeLinePacking = (key: string, prod: SellableProductItem, nextPackingId: string) => {
+    const suggested = getSuggestedPriceForPacking(prod, nextPackingId);
     setLines((prev) =>
-      prev.map((l) => (l.key === key ? { ...l, uom_id: nextUomId, unit_price: suggested } : l))
+      prev.map((l) => (l.key === key ? { ...l, packing_id: nextPackingId, unit_price: suggested } : l))
     );
   };
 
   const clearProduct = (key: string) => {
     setLines((prev) =>
-      prev.map((l) => (l.key === key ? { ...l, product_id: '', uom_id: '', unit_price: '0', line_discount: '0' } : l))
+      prev.map((l) => (l.key === key ? { ...l, product_id: '', packing_id: '', unit_price: '0', line_discount: '0' } : l))
     );
   };
 
@@ -490,17 +487,16 @@ export const NewSalesInvoiceView: React.FC<NewSalesInvoiceViewProps> = ({
         );
       }
       const emptyIdx = prev.findIndex((l) => !l.product_id);
-      const baseUomId = matched.base_unit_id || '';
-      const suggested = getSuggestedPriceForUom(matched, baseUomId);
+      const suggested = getSuggestedPriceForPacking(matched, '');
       if (emptyIdx >= 0) {
         const updated = prev.map((l, i) =>
-          i === emptyIdx ? { ...l, product_id: matched.id, uom_id: baseUomId, quantity: '1', unit_price: suggested } : l
+          i === emptyIdx ? { ...l, product_id: matched.id, packing_id: '', quantity: '1', unit_price: suggested } : l
         );
         return ensureTrailingEmpty(updated);
       }
       return ensureTrailingEmpty([
         ...prev,
-        { ...makeEmptyLine(), product_id: matched.id, uom_id: baseUomId, quantity: '1', unit_price: suggested },
+        { ...makeEmptyLine(), product_id: matched.id, packing_id: '', quantity: '1', unit_price: suggested },
       ]);
     });
     setBarcodeInput('');
@@ -524,8 +520,8 @@ export const NewSalesInvoiceView: React.FC<NewSalesInvoiceViewProps> = ({
       lineDiscScaled += d;
       subScaled += lt;
       if (p) {
-        const isSec = Boolean(l.uom_id && p.secondary_unit_id && l.uom_id === p.secondary_unit_id);
-        const factorScaled = isSec ? decimalToScaledBigInt(p.conversion_factor || '1') : 100n;
+        const pk = l.packing_id ? (p.packings ?? []).find((x) => x.id === l.packing_id) : undefined;
+        const factorScaled = pk ? decimalToScaledBigInt(pk.conversion_factor || '1') : 100n;
         const effectiveBaseQtyScaled = (qScaled * factorScaled) / 100n;
         if (effectiveBaseQtyScaled > decimalToScaledBigInt(p.available_quantity)) {
           overStock = true;
@@ -783,7 +779,7 @@ export const NewSalesInvoiceView: React.FC<NewSalesInvoiceViewProps> = ({
             reference_key: referenceKeyRef.current,
             lines: filledLines.map((l) => ({
               product_id: l.product_id,
-              uom_id: l.uom_id || null,
+              packing_id: l.packing_id || null,
               quantity: l.quantity.trim() || '0',
               unit_price: l.unit_price.trim() || '0',
               line_discount: scaledBigIntToString(computeLineDiscountAmount(l)),
@@ -1482,9 +1478,9 @@ export const NewSalesInvoiceView: React.FC<NewSalesInvoiceViewProps> = ({
                 const ltStr = l.product_id
                   ? scaledBigIntToString((qScaled * prScaled) / 100n - dScaled)
                   : '0';
-                const isSecUom = Boolean(p && l.uom_id && p.secondary_unit_id && l.uom_id === p.secondary_unit_id);
-                const effQtyScaled = isSecUom && p
-                  ? (qScaled * decimalToScaledBigInt(p.conversion_factor || '1')) / 100n
+                const activePk = p && l.packing_id ? (p.packings ?? []).find((x) => x.id === l.packing_id) : undefined;
+                const effQtyScaled = activePk
+                  ? (qScaled * decimalToScaledBigInt(activePk.conversion_factor || '1')) / 100n
                   : qScaled;
                 const isOver = Boolean(p && effQtyScaled > decimalToScaledBigInt(p.available_quantity));
                 const isLastEmpty = idx === lines.length - 1 && !l.product_id;
@@ -1543,19 +1539,21 @@ export const NewSalesInvoiceView: React.FC<NewSalesInvoiceViewProps> = ({
                     </td>
                     <td style={{ textAlign: 'center' }}>
                       {p ? (
-                        p.secondary_unit_id && p.conversion_factor ? (
+                        (p.packings ?? []).length > 0 ? (
                           <select
                             className="select"
                             disabled={Boolean(savedInvoice)}
-                            value={l.uom_id || p.base_unit_id || ''}
-                            onChange={(e) => changeLineUom(l.key, p, e.target.value)}
-                            style={{ minWidth: 115, padding: '6px 8px', fontSize: 12.5 }}
+                            value={l.packing_id || ''}
+                            onChange={(e) => changeLinePacking(l.key, p, e.target.value)}
+                            style={{ minWidth: 118, padding: '6px 8px', fontSize: 12.5 }}
                             data-testid={`inv-line-uom-${idx}`}
                           >
-                            <option value={p.base_unit_id || ''}>{p.unit_name}</option>
-                            <option value={p.secondary_unit_id}>
-                              {p.secondary_unit_name} (×{formatDecimalString(p.conversion_factor, true)})
-                            </option>
+                            <option value="">{p.unit_name}</option>
+                            {(p.packings ?? []).map((pk) => (
+                              <option key={pk.id} value={pk.id}>
+                                {pk.label}
+                              </option>
+                            ))}
                           </select>
                         ) : (
                           <span style={{ fontWeight: 600, color: '#475569', fontSize: 12.5 }}>{p.unit_name}</span>
@@ -1747,19 +1745,21 @@ export const NewSalesInvoiceView: React.FC<NewSalesInvoiceViewProps> = ({
                   disabled={Boolean(savedInvoice)}
                 />
 
-                {l.product_id && p && p.secondary_unit_id && p.conversion_factor && (
+                {l.product_id && p && (p.packings ?? []).length > 0 && (
                   <div className="nsi-field">
                     <label className="nsi-label">{t('sales.invoices.unit')}</label>
                     <select
                       className="select"
                       disabled={Boolean(savedInvoice)}
-                      value={l.uom_id || p.base_unit_id || ''}
-                      onChange={(e) => changeLineUom(l.key, p, e.target.value)}
+                      value={l.packing_id || ''}
+                      onChange={(e) => changeLinePacking(l.key, p, e.target.value)}
                     >
-                      <option value={p.base_unit_id || ''}>{p.unit_name}</option>
-                      <option value={p.secondary_unit_id}>
-                        {p.secondary_unit_name} (×{formatDecimalString(p.conversion_factor, true)})
-                      </option>
+                      <option value="">{p.unit_name}</option>
+                      {(p.packings ?? []).map((pk) => (
+                        <option key={pk.id} value={pk.id}>
+                          {pk.label}
+                        </option>
+                      ))}
                     </select>
                   </div>
                 )}
