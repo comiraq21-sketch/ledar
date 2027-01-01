@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
 import {
   ArrowLeft,
+  ArrowRight,
   BarChart3,
   BookOpen,
   Building2,
@@ -32,140 +33,22 @@ interface LandingPageProps {
   onOpenLogin: () => void;
 }
 
-const FEATURES = [
-  {
-    icon: <BookOpen size={22} />,
-    color: '#0b2142',
-    title: 'محاسبة متكاملة',
-    desc: 'دليل حسابات شجري، قيود يومية، دفتر يومية، ميزان مراجعة، أرباح وخسائر، وربط آلي بكل مستند.',
-  },
-  {
-    icon: <Receipt size={22} />,
-    color: '#0d9488',
-    title: 'فواتير ومبيعات ومشتريات',
-    desc: 'فواتير بيع وشراء احترافية، كاشير POS سريع، مرتجعات، عروض أسعار، وطباعة A4 وحرارية 80mm.',
-  },
-  {
-    icon: <Package size={22} />,
-    color: '#2563eb',
-    title: 'مخزون وكارتون ووحدات متعددة',
-    desc: 'إدارة مخازن متعددة، تعبئة كارتون وقطعة بأسعار منفصلة، جرد وتسوية فروقات، وتحويلات بين المخازن.',
-  },
-  {
-    icon: <Landmark size={22} />,
-    color: '#c99a3b',
-    title: 'صندوق وبنوك وسندات',
-    desc: 'صناديق وبنوك متعددة، سندات قبض وصرف وتحويل وتصريف عملة، وكشوفات حركة دقيقة.',
-  },
-  {
-    icon: <BarChart3 size={22} />,
-    color: '#7c3aed',
-    title: 'تقارير ورسوم بيانية',
-    desc: 'كشوف حسابات العملاء والموردين، أعمار الديون، تقارير الأرباح والمخزون، وتصدير Excel وPDF.',
-  },
-  {
-    icon: <Sparkles size={22} />,
-    color: '#059669',
-    title: 'ذكاء اصطناعي مدمج',
-    desc: 'مساعد تقارير فوري، قراءة صور الفواتير، تنبيهات ذكية، كشف الأخطاء، واقتراحات شراء ذكية.',
-  },
-  {
-    icon: <Globe size={22} />,
-    color: '#0891b2',
-    title: 'عربي وإنكليزي وكردي',
-    desc: 'واجهة كاملة باللغة العربية والإنكليزية والكردية السورانية مع تبديل فوري واتجاه RTL/LTR.',
-  },
-  {
-    icon: <Building2 size={22} />,
-    color: '#d97706',
-    title: 'دينار عراقي ودولار أمريكي',
-    desc: 'تعدد العملات (د.ع / $) مع سعر صرف مؤرخ، معالجة الفروقات، وعرض موحد للمجاميع.',
-  },
-  {
-    icon: <Smartphone size={22} />,
-    color: '#be185d',
-    title: 'هاتف وحاسوب وتطبيق سطح مكتب',
-    desc: 'تصميم مستقل وسريع للهاتف والكمبيوتر، وإمكانية التثبيت كتطبيق مستقل على سطح المكتب.',
-  },
-];
+const FEATURE_ITEMS = [
+  { key: 'f1', icon: <BookOpen size={22} />, color: '#0b2142' },
+  { key: 'f2', icon: <Receipt size={22} />, color: '#0d9488' },
+  { key: 'f3', icon: <Package size={22} />, color: '#2563eb' },
+  { key: 'f4', icon: <Landmark size={22} />, color: '#c99a3b' },
+  { key: 'f5', icon: <BarChart3 size={22} />, color: '#7c3aed' },
+  { key: 'f6', icon: <Sparkles size={22} />, color: '#059669' },
+  { key: 'f7', icon: <Globe size={22} />, color: '#0891b2' },
+  { key: 'f8', icon: <Building2 size={22} />, color: '#d97706' },
+  { key: 'f9', icon: <Smartphone size={22} />, color: '#be185d' },
+] as const;
 
-const PLANS = [
-  {
-    code: 'BASIC',
-    name: 'الباقة الأساسية',
-    subtitle: 'مثالية للمتاجر والمشاريع الصغيرة',
-    monthly: '50,000',
-    yearly: '500,000',
-    highlighted: false,
-    limits: [
-      'فرع واحد (1 فرع)',
-      'حتى 3 مستخدمين',
-      'المحاسبة والمبيعات والمشتريات والمخزون',
-      'الصندوق والبنوك والتقارير الأساسية',
-      'طباعة A4 وحرارية ونسخ احتياطي',
-    ],
-    excluded: ['بدون الذكاء الاصطناعي'],
-  },
-  {
-    code: 'PRO',
-    name: 'الباقة الاحترافية',
-    subtitle: 'الأكثر اختياراً للشركات النامية',
-    monthly: '150,000',
-    yearly: '1,500,000',
-    highlighted: true,
-    badge: 'الأكثر طلباً — تجربة 14 يوماً',
-    limits: [
-      'حتى 5 فروع',
-      'حتى 15 مستخدماً بصلاحيات مخصصة',
-      'جميع الأقسام والتقارير الكاملة وسجل التدقيق',
-      'الذكاء الاصطناعي (مساعد التقارير + قراءة الفواتير + التنبيهات)',
-      'نسخ احتياطي دوري وتصدير Excel وPDF',
-    ],
-    excluded: [],
-  },
-  {
-    code: 'ENTERPRISE',
-    name: 'باقة الشركات',
-    subtitle: 'للمؤسسات والشركات متعددة الفروع',
-    monthly: '400,000',
-    yearly: '4,000,000',
-    highlighted: false,
-    limits: [
-      'حتى 50 فرعاً',
-      'حتى 200 مستخدم بصلاحيات متقدمة',
-      'ذكاء اصطناعي متقدم بحدود استخدام عالية',
-      'نسخ احتياطي يومي وأولوية في الدعم الفني',
-      'عزل كامل للبيانات وسجل تدقيق شامل',
-    ],
-    excluded: [],
-  },
-];
-
-const FAQS = [
-  {
-    q: 'كيف أبدأ التجربة المجانية لمدة 14 يوماً؟',
-    a: 'اضغط على زر «بدء تجربة 14 يوماً مجاناً»، أدخل اسم شركتك وبياناتك، وسيتم إنشاء حسابك فوراً على الباقة الاحترافية لمدة 14 يوماً بكامل المميزات دون الحاجة لبطاقة بنكية.',
-  },
-  {
-    q: 'ماذا يحدث بعد انتهاء الاشتراك؟ هل تُحذف بياناتي؟',
-    a: 'لا تُحذف بياناتك أبداً. بعد انتهاء الاشتراك تحصل على فترة سماح 7 أيام، ثم يتحول النظام إلى وضع «القراءة فقط» حيث يمكنك المشاهدة والطباعة والتصدير والنسخ الاحتياطي في أي وقت حتى تقوم بالتجديد.',
-  },
-  {
-    q: 'كيف يتم تفعيل الاشتراك أو ترقية الباقة؟',
-    a: 'من داخل النظام، افتح شاشة «الاشتراك والباقات» واضغط «طلب ترقية / تجديد» لتحديد الباقة والمدة (شهري أو سنوي)، وسيتواصل معك فريق LEDAR لتأكيد الدفع وتفعيل اشتراكك فوراً.',
-  },
-  {
-    q: 'هل يدعم النظام الدينار العراقي والدولار واللغات الثلاث؟',
-    a: 'نعم، يدعم LEDAR الدينار العراقي (د.ع) والدولار الأمريكي ($) بأسعار صرف مؤرخة، كما يدعم اللغات العربية والإنكليزية والكردية السورانية بالكامل.',
-  },
-  {
-    q: 'هل يمكنني استخدام LEDAR من الهاتف والكمبيوتر معاً؟',
-    a: 'بكل تأكيد. النظام يعمل من المتصفح على الكمبيوتر والهاتف بتصميم مستقل لكل جهاز، مع إمكانية تثبيته كتطبيق سطح مكتب باسم LEDAR.',
-  },
-];
+const FAQ_INDICES = [1, 2, 3, 4, 5] as const;
 
 export const LandingPage: React.FC<LandingPageProps> = ({ onOpenLogin }) => {
-  const { dir } = useI18n();
+  const { t, dir, language } = useI18n();
   const { refreshSession } = useAuth();
 
   const [billingCycle, setBillingCycle] = useState<'MONTHLY' | 'YEARLY'>('MONTHLY');
@@ -178,7 +61,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({ onOpenLogin }) => {
   const [email, setEmail] = useState('');
   const [phone, setPhone] = useState('');
   const [password, setPassword] = useState('');
-  const [branchName, setBranchName] = useState('الفرع الرئيسي');
+  const [branchName, setBranchName] = useState('');
   const [submitting, setSubmitting] = useState(false);
   const [trialError, setTrialError] = useState<string | null>(null);
 
@@ -196,6 +79,60 @@ export const LandingPage: React.FC<LandingPageProps> = ({ onOpenLogin }) => {
     };
   }, [trialOpen]);
 
+  const plans = [
+    {
+      code: 'BASIC',
+      name: t('landing.pricing.basicName'),
+      subtitle: t('landing.pricing.basicSub'),
+      monthly: '50,000',
+      yearly: '500,000',
+      highlighted: false,
+      badge: '',
+      limits: [
+        t('landing.pricing.basicL1'),
+        t('landing.pricing.basicL2'),
+        t('landing.pricing.basicL3'),
+        t('landing.pricing.basicL4'),
+        t('landing.pricing.basicL5'),
+      ],
+      excluded: [t('landing.pricing.basicEx1')],
+    },
+    {
+      code: 'PRO',
+      name: t('landing.pricing.proName'),
+      subtitle: t('landing.pricing.proSub'),
+      monthly: '150,000',
+      yearly: '1,500,000',
+      highlighted: true,
+      badge: t('landing.pricing.proBadge'),
+      limits: [
+        t('landing.pricing.proL1'),
+        t('landing.pricing.proL2'),
+        t('landing.pricing.proL3'),
+        t('landing.pricing.proL4'),
+        t('landing.pricing.proL5'),
+      ],
+      excluded: [],
+    },
+    {
+      code: 'ENTERPRISE',
+      name: t('landing.pricing.entName'),
+      subtitle: t('landing.pricing.entSub'),
+      monthly: '400,000',
+      yearly: '4,000,000',
+      highlighted: false,
+      badge: '',
+      limits: [
+        t('landing.pricing.entL1'),
+        t('landing.pricing.entL2'),
+        t('landing.pricing.entL3'),
+        t('landing.pricing.entL4'),
+        t('landing.pricing.entL5'),
+      ],
+      excluded: [],
+    },
+  ];
+
   const handleTrialSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setTrialError(null);
@@ -209,19 +146,19 @@ export const LandingPage: React.FC<LandingPageProps> = ({ onOpenLogin }) => {
           email: email.trim(),
           phone: phone.trim(),
           password,
-          branch_name: branchName.trim() || 'الفرع الرئيسي',
+          branch_name: branchName.trim() || t('landing.trial.defaultBranch'),
         },
       });
       await refreshSession();
     } catch (err) {
-      setTrialError(err instanceof ApiError ? err.message : 'تعذّر إنشاء الحساب التجريبي. يرجى التحقق من البيانات.');
+      setTrialError(err instanceof ApiError ? err.message : t('landing.trial.errorFallback'));
     } finally {
       setSubmitting(false);
     }
   };
 
   return (
-    <div className="landing-page" dir={dir} data-testid="public-landing-page">
+    <div className="landing-page" dir={dir} lang={language} data-testid="public-landing-page">
       {/* Top Navbar */}
       <header className="landing-nav">
         <div className="landing-container landing-nav-inner">
@@ -229,11 +166,11 @@ export const LandingPage: React.FC<LandingPageProps> = ({ onOpenLogin }) => {
             <BrandLogo variant="dark" />
           </div>
 
-          <nav className="landing-nav-links" aria-label="التنقل الرئيسي">
-            <a href="#features">المميزات</a>
-            <a href="#pricing">الباقات والأسعار</a>
-            <a href="#faq">الأسئلة الشائعة</a>
-            <a href="#contact">تواصل معنا</a>
+          <nav className="landing-nav-links" aria-label={t('landing.nav.aria')}>
+            <a href="#features">{t('landing.nav.features')}</a>
+            <a href="#pricing">{t('landing.nav.pricing')}</a>
+            <a href="#faq">{t('landing.nav.faq')}</a>
+            <a href="#contact">{t('landing.nav.contact')}</a>
           </nav>
 
           <div className="landing-nav-actions">
@@ -245,7 +182,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({ onOpenLogin }) => {
               data-testid="landing-login-btn"
             >
               <LogIn size={16} />
-              <span>تسجيل الدخول</span>
+              <span>{t('landing.nav.login')}</span>
             </button>
             <button
               type="button"
@@ -253,8 +190,8 @@ export const LandingPage: React.FC<LandingPageProps> = ({ onOpenLogin }) => {
               onClick={() => setTrialOpen(true)}
               data-testid="landing-start-trial-btn"
             >
-              <span>تجربة 14 يوماً</span>
-              <ArrowLeft size={16} />
+              <span>{t('landing.nav.trialShort')}</span>
+              {dir === 'rtl' ? <ArrowLeft size={16} /> : <ArrowRight size={16} />}
             </button>
           </div>
         </div>
@@ -266,14 +203,10 @@ export const LandingPage: React.FC<LandingPageProps> = ({ onOpenLogin }) => {
           <div className="landing-hero-content">
             <div className="landing-eyebrow">
               <Crown size={15} />
-              <span>نظام المحاسبة وإدارة الأعمال المتكامل — LEDAR | ليدار</span>
+              <span>{t('landing.hero.eyebrow')}</span>
             </div>
-            <h1 className="landing-hero-title">
-              أدِر شركتك، فواتيرك، مخزونك، ومحاسبتك بدقة متكاملة من مكان واحد
-            </h1>
-            <p className="landing-hero-subtitle">
-              نظام سحابي عربي احترافي مصمم للشركات والمتاجر: محاسبة مزدوجة القيد، مبيعات وكاشير POS، مشتريات ومخزون بالكارتون، صناديق وبنوك، تقارير فورية، وذكاء اصطناعي مدمج — يعمل بسلاسة على الكمبيوتر والهاتف.
-            </p>
+            <h1 className="landing-hero-title">{t('landing.hero.title')}</h1>
+            <p className="landing-hero-subtitle">{t('landing.hero.subtitle')}</p>
             <div className="landing-hero-ctas">
               <button
                 type="button"
@@ -282,7 +215,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({ onOpenLogin }) => {
                 data-testid="landing-hero-trial-btn"
               >
                 <Sparkles size={18} />
-                <span>بدء تجربة 14 يوماً مجاناً</span>
+                <span>{t('landing.hero.startTrial')}</span>
               </button>
               <button
                 type="button"
@@ -291,13 +224,13 @@ export const LandingPage: React.FC<LandingPageProps> = ({ onOpenLogin }) => {
                 data-testid="landing-hero-login-btn"
               >
                 <LogIn size={18} />
-                <span>تسجيل الدخول</span>
+                <span>{t('landing.hero.login')}</span>
               </button>
             </div>
             <div className="landing-trust-strip">
-              <span><ShieldCheck size={15} /> تجربة 14 يوماً على الباقة الاحترافية</span>
-              <span><Check size={15} /> بدون بطاقة بنكية</span>
-              <span><Check size={15} /> حفظ دائم للبيانات</span>
+              <span><ShieldCheck size={15} /> {t('landing.hero.trust1')}</span>
+              <span><Check size={15} /> {t('landing.hero.trust2')}</span>
+              <span><Check size={15} /> {t('landing.hero.trust3')}</span>
             </div>
           </div>
 
@@ -312,27 +245,27 @@ export const LandingPage: React.FC<LandingPageProps> = ({ onOpenLogin }) => {
             </div>
             <div className="landing-preview-kpis">
               <div className="landing-preview-kpi">
-                <span>صافي المبيعات</span>
-                <strong dir="ltr">24,850,000 د.ع</strong>
+                <span>{t('landing.hero.kpiSales')}</span>
+                <strong dir="ltr">{t('landing.hero.kpiSalesVal')}</strong>
               </div>
               <div className="landing-preview-kpi">
-                <span>النقد والبنوك</span>
-                <strong dir="ltr">18,400,000 د.ع</strong>
+                <span>{t('landing.hero.kpiCash')}</span>
+                <strong dir="ltr">{t('landing.hero.kpiCashVal')}</strong>
               </div>
               <div className="landing-preview-kpi">
-                <span>قيمة المخزون</span>
-                <strong dir="ltr">92,400,000 د.ع</strong>
+                <span>{t('landing.hero.kpiInv')}</span>
+                <strong dir="ltr">{t('landing.hero.kpiInvVal')}</strong>
               </div>
               <div className="landing-preview-kpi">
-                <span>ذكاء اصطناعي</span>
-                <strong>نشط ومتكامل</strong>
+                <span>{t('landing.hero.kpiAi')}</span>
+                <strong>{t('landing.hero.kpiAiVal')}</strong>
               </div>
             </div>
             <div className="landing-preview-badges">
-              <span>عربي / English / کوردی</span>
-              <span>د.ع &amp; $</span>
-              <span>A4 + 80mm</span>
-              <span>كمبيوتر + هاتف</span>
+              <span>{t('landing.hero.badgeLangs')}</span>
+              <span>{t('landing.hero.badgeCurr')}</span>
+              <span>{t('landing.hero.badgePrint')}</span>
+              <span>{t('landing.hero.badgeDevices')}</span>
             </div>
           </div>
         </div>
@@ -342,21 +275,19 @@ export const LandingPage: React.FC<LandingPageProps> = ({ onOpenLogin }) => {
       <section id="features" className="landing-section">
         <div className="landing-container">
           <div className="landing-section-head">
-            <span className="landing-tag">مميزات LEDAR | ليدار</span>
-            <h2>كل ما تحتاجه لإدارة أعمالك بنظام واحد مترابط</h2>
-            <p>
-              من أول فاتورة بيع حتى ميزان المراجعة وتقرير الأرباح والخسائر، كل عملية تُرحّل محاسبياً ومخزنياً بدقة فورية.
-            </p>
+            <span className="landing-tag">{t('landing.features.tag')}</span>
+            <h2>{t('landing.features.title')}</h2>
+            <p>{t('landing.features.subtitle')}</p>
           </div>
 
           <div className="landing-features-grid">
-            {FEATURES.map((f) => (
-              <div key={f.title} className="landing-feature-card">
+            {FEATURE_ITEMS.map((f) => (
+              <div key={f.key} className="landing-feature-card">
                 <div className="landing-feature-icon" style={{ backgroundColor: f.color }}>
                   {f.icon}
                 </div>
-                <h3>{f.title}</h3>
-                <p>{f.desc}</p>
+                <h3>{t(`landing.features.${f.key}Title`)}</h3>
+                <p>{t(`landing.features.${f.key}Desc`)}</p>
               </div>
             ))}
           </div>
@@ -367,9 +298,9 @@ export const LandingPage: React.FC<LandingPageProps> = ({ onOpenLogin }) => {
       <section id="pricing" className="landing-section landing-section-alt">
         <div className="landing-container">
           <div className="landing-section-head">
-            <span className="landing-tag">الباقات والأسعار</span>
-            <h2>خطط مرنة تناسب حجم شركتك</h2>
-            <p>ابدأ بتجربة مجانية 14 يوماً على الباقة الاحترافية، ثم اختر الباقة المناسبة لفروعك وفريقك.</p>
+            <span className="landing-tag">{t('landing.pricing.tag')}</span>
+            <h2>{t('landing.pricing.title')}</h2>
+            <p>{t('landing.pricing.subtitle')}</p>
 
             <div className="landing-billing-toggle">
               <button
@@ -377,20 +308,21 @@ export const LandingPage: React.FC<LandingPageProps> = ({ onOpenLogin }) => {
                 className={billingCycle === 'MONTHLY' ? 'active' : ''}
                 onClick={() => setBillingCycle('MONTHLY')}
               >
-                اشتراك شهري
+                {t('landing.pricing.monthly')}
               </button>
               <button
                 type="button"
                 className={billingCycle === 'YEARLY' ? 'active' : ''}
                 onClick={() => setBillingCycle('YEARLY')}
               >
-                اشتراك سنوي <span className="landing-save-pill">وفّر شهرين</span>
+                {t('landing.pricing.yearly')}{' '}
+                <span className="landing-save-pill">{t('landing.pricing.savePill')}</span>
               </button>
             </div>
           </div>
 
           <div className="landing-pricing-grid">
-            {PLANS.map((plan) => (
+            {plans.map((plan) => (
               <div
                 key={plan.code}
                 className={`landing-plan-card ${plan.highlighted ? 'is-featured' : ''}`}
@@ -401,7 +333,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({ onOpenLogin }) => {
                 <p className="landing-plan-sub">{plan.subtitle}</p>
                 <div className="landing-plan-price" dir="ltr">
                   <strong>{billingCycle === 'YEARLY' ? plan.yearly : plan.monthly}</strong>
-                  <span>{billingCycle === 'YEARLY' ? 'د.ع / سنوياً' : 'د.ع / شهرياً'}</span>
+                  <span>{billingCycle === 'YEARLY' ? t('landing.pricing.perYear') : t('landing.pricing.perMonth')}</span>
                 </div>
                 <ul className="landing-plan-list">
                   {plan.limits.map((item) => (
@@ -422,7 +354,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({ onOpenLogin }) => {
                   className={plan.highlighted ? 'landing-btn-primary landing-btn-block' : 'landing-btn-outline-dark landing-btn-block'}
                   onClick={() => setTrialOpen(true)}
                 >
-                  بدء تجربة 14 يوماً مجاناً
+                  {t('landing.pricing.cta')}
                 </button>
               </div>
             ))}
@@ -434,25 +366,25 @@ export const LandingPage: React.FC<LandingPageProps> = ({ onOpenLogin }) => {
       <section id="faq" className="landing-section">
         <div className="landing-container landing-faq-wrap">
           <div className="landing-section-head">
-            <span className="landing-tag">الأسئلة الشائعة</span>
-            <h2>إجابات واضحة قبل أن تبدأ</h2>
+            <span className="landing-tag">{t('landing.faq.tag')}</span>
+            <h2>{t('landing.faq.title')}</h2>
           </div>
 
           <div className="landing-faq-list">
-            {FAQS.map((item, idx) => {
+            {FAQ_INDICES.map((n, idx) => {
               const isOpen = openFaq === idx;
               return (
-                <div key={item.q} className={`landing-faq-item ${isOpen ? 'is-open' : ''}`}>
+                <div key={n} className={`landing-faq-item ${isOpen ? 'is-open' : ''}`}>
                   <button
                     type="button"
                     className="landing-faq-q"
                     onClick={() => setOpenFaq(isOpen ? null : idx)}
                     aria-expanded={isOpen}
                   >
-                    <span>{item.q}</span>
+                    <span>{t(`landing.faq.q${n}`)}</span>
                     <ChevronDown size={18} className="landing-faq-chevron" />
                   </button>
-                  {isOpen && <div className="landing-faq-a">{item.a}</div>}
+                  {isOpen && <div className="landing-faq-a">{t(`landing.faq.a${n}`)}</div>}
                 </div>
               );
             })}
@@ -464,8 +396,8 @@ export const LandingPage: React.FC<LandingPageProps> = ({ onOpenLogin }) => {
       <section id="contact" className="landing-contact-section">
         <div className="landing-container landing-contact-card">
           <div>
-            <h2>هل لديك استفسار أو تحتاج عرضاً مخصصاً لشركتك؟</h2>
-            <p>فريق LEDAR جاهز لمساعدتك في اختيار الباقة المناسبة وتهيئة شركتك بسرعة وأمان.</p>
+            <h2>{t('landing.contact.title')}</h2>
+            <p>{t('landing.contact.subtitle')}</p>
           </div>
           <div className="landing-contact-items">
             <a href="tel:+9647700000000" className="landing-contact-chip" dir="ltr">
@@ -482,7 +414,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({ onOpenLogin }) => {
               onClick={() => setTrialOpen(true)}
             >
               <MessageCircle size={16} />
-              <span>ابدأ تجربتك الآن</span>
+              <span>{t('landing.contact.cta')}</span>
             </button>
           </div>
         </div>
@@ -491,7 +423,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({ onOpenLogin }) => {
       <footer className="landing-footer">
         <div className="landing-container landing-footer-inner">
           <BrandLogo variant="dark" />
-          <span>© {new Date().getFullYear()} LEDAR | ليدار — جميع الحقوق محفوظة</span>
+          <span>© {new Date().getFullYear()} {t('landing.contact.rights')}</span>
         </div>
       </footer>
 
@@ -503,6 +435,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({ onOpenLogin }) => {
             role="dialog"
             aria-modal="true"
             dir={dir}
+            lang={language}
             data-testid="trial-register-modal"
             onClick={(e) => {
               if (e.target === e.currentTarget) setTrialOpen(false);
@@ -515,15 +448,15 @@ export const LandingPage: React.FC<LandingPageProps> = ({ onOpenLogin }) => {
                     <Sparkles size={20} />
                   </span>
                   <div>
-                    <h3>بدء تجربة 14 يوماً مجاناً</h3>
-                    <p>تفعيل فوري على الباقة الاحترافية — 5 فروع، 15 مستخدماً، وذكاء اصطناعي كامل</p>
+                    <h3>{t('landing.trial.title')}</h3>
+                    <p>{t('landing.trial.subtitle')}</p>
                   </div>
                 </div>
                 <button
                   type="button"
                   className="trial-modal-close"
                   onClick={() => setTrialOpen(false)}
-                  aria-label="إغلاق"
+                  aria-label={t('landing.trial.close')}
                   data-testid="trial-modal-close-btn"
                 >
                   <X size={18} />
@@ -535,12 +468,12 @@ export const LandingPage: React.FC<LandingPageProps> = ({ onOpenLogin }) => {
                   {trialError && <div className="alert alert-error" style={{ margin: 0 }}>{trialError}</div>}
 
                   <div className="field" style={{ marginBottom: 0 }}>
-                    <label className="field-label">اسم الشركة *</label>
+                    <label className="field-label">{t('landing.trial.companyName')}</label>
                     <input
                       className="input"
                       value={companyName}
                       onChange={(e) => setCompanyName(e.target.value)}
-                      placeholder="مثال: شركة النور للتجارة العامة"
+                      placeholder={t('landing.trial.companyPlaceholder')}
                       required
                       autoFocus
                       data-testid="trial-company-name"
@@ -549,18 +482,18 @@ export const LandingPage: React.FC<LandingPageProps> = ({ onOpenLogin }) => {
 
                   <div className="trial-form-grid-2">
                     <div className="field" style={{ marginBottom: 0 }}>
-                      <label className="field-label">الاسم الكامل للمالك *</label>
+                      <label className="field-label">{t('landing.trial.fullName')}</label>
                       <input
                         className="input"
                         value={fullName}
                         onChange={(e) => setFullName(e.target.value)}
-                        placeholder="الاسم الكامل"
+                        placeholder={t('landing.trial.fullNamePlaceholder')}
                         required
                         data-testid="trial-full-name"
                       />
                     </div>
                     <div className="field" style={{ marginBottom: 0 }}>
-                      <label className="field-label">رقم الهاتف</label>
+                      <label className="field-label">{t('landing.trial.phone')}</label>
                       <input
                         className="input"
                         dir="ltr"
@@ -573,7 +506,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({ onOpenLogin }) => {
                   </div>
 
                   <div className="field" style={{ marginBottom: 0 }}>
-                    <label className="field-label">البريد الإلكتروني *</label>
+                    <label className="field-label">{t('landing.trial.email')}</label>
                     <input
                       type="email"
                       className="input"
@@ -588,39 +521,39 @@ export const LandingPage: React.FC<LandingPageProps> = ({ onOpenLogin }) => {
 
                   <div className="trial-form-grid-2">
                     <div className="field" style={{ marginBottom: 0 }}>
-                      <label className="field-label">كلمة المرور *</label>
+                      <label className="field-label">{t('landing.trial.password')}</label>
                       <input
                         type="password"
                         className="input"
                         dir="ltr"
                         value={password}
                         onChange={(e) => setPassword(e.target.value)}
-                        placeholder="8 أحرف على الأقل"
+                        placeholder={t('landing.trial.passwordPlaceholder')}
                         minLength={8}
                         required
                         data-testid="trial-password"
                       />
                     </div>
                     <div className="field" style={{ marginBottom: 0 }}>
-                      <label className="field-label">اسم الفرع الرئيسي</label>
+                      <label className="field-label">{t('landing.trial.branchName')}</label>
                       <input
                         className="input"
                         value={branchName}
                         onChange={(e) => setBranchName(e.target.value)}
-                        placeholder="الفرع الرئيسي"
+                        placeholder={t('landing.trial.defaultBranch')}
                       />
                     </div>
                   </div>
 
                   <div className="trial-modal-guarantee">
                     <ShieldCheck size={15} color="#0d9488" />
-                    <span>بدون بطاقة بنكية • فترة سماح 7 أيام بعد الانتهاء • بياناتك محفوظة دائماً</span>
+                    <span>{t('landing.trial.guarantee')}</span>
                   </div>
                 </div>
 
                 <div className="trial-modal-footer">
                   <button type="button" className="btn-ref-outline" onClick={() => setTrialOpen(false)}>
-                    إلغاء
+                    {t('landing.trial.cancel')}
                   </button>
                   <button
                     type="submit"
@@ -629,7 +562,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({ onOpenLogin }) => {
                     data-testid="trial-submit-btn"
                   >
                     <Sparkles size={15} />
-                    <span>{submitting ? 'جارٍ إنشاء الشركة...' : 'إنشاء الشركة وبدء التجربة'}</span>
+                    <span>{submitting ? t('landing.trial.submitting') : t('landing.trial.submit')}</span>
                   </button>
                 </div>
               </form>

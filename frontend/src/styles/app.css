@@ -7490,3 +7490,15 @@ body.ledar-scroll-locked {
     align-items: stretch;
   }
 }
+
+.landing-nav .lang-select-wrap {
+  background: #ffffff;
+  border: 1px solid rgba(255, 255, 255, 0.35);
+  border-radius: 9px;
+  padding: 5px 10px;
+}
+
+.landing-nav .lang-select {
+  color: #0b2142;
+  font-weight: 700;
+}
