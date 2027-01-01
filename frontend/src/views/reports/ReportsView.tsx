@@ -494,7 +494,7 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
         countCard(t('inventory.totalProducts'), data.totals?.product_count ?? 0, 'box'),
         countCard(t('reports.col.qtyTotal'), fmtIqd(data.totals?.total_quantity), 'doc'),
         iqdCard(t('reports.totalValue'), data.totals?.total_value_iqd, 'bank', true),
-        countCard(t('inventory.lowStock'), lowCnt, 'scale'),
+        countCard(t('inventory.statuses.LOW_STOCK'), lowCnt, 'scale'),
       ];
     } else if (kind === 'cash_banks') {
       headers = ['ت', t('accounting.chart.code'), t('treasury.cashAccount'), t('accounting.entry.branch'), t('accounting.entry.currency'), t('reports.openingBalance'), t('reports.periodIn'), t('reports.periodOut'), t('reports.closingBalance')];
