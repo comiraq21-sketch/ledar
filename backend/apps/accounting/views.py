@@ -265,3 +265,14 @@ class DailyJournalView(APIView):
             all_dates=request.query_params.get("all_dates") in ("1", "true", "True"),
         )
         return Response(data)
+
+
+class EmployeePartyListView(APIView):
+    permission_classes = [require_tenant_permission("accounting.view")]
+
+    def get(self, request):
+        data = JournalEntryService.list_employee_parties(
+            company=request.tenant_company,
+            membership=request.tenant_membership,
+        )
+        return Response(data)

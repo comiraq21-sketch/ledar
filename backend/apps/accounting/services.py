@@ -1146,3 +1146,42 @@ class JournalEntryService:
             },
             "movements": movements,
         }
+
+    @staticmethod
+    def list_employee_parties(*, company: Company, membership: CompanyMembership) -> list[dict]:
+        if not membership_has_permission(membership, "accounting.view"):
+            raise PermissionDeniedError(message="Not allowed to view employee parties.")
+        memberships = list(
+            CompanyMembership.objects.for_company(company)
+            .filter(is_active=True)
+            .select_related("user")
+            .order_by("created_at", "user__full_name")
+        )
+        agg = (
+            JournalLine.objects.for_company(company)
+            .filter(entry__status__in=POSTED_STATUSES)
+            .filter(Q(account__system_code="EMPLOYEE_AR") | Q(account__code="1105"))
+            .exclude(party_name="")
+            .values("party_name")
+            .annotate(dr=Sum("debit_iqd"), cr=Sum("credit_iqd"))
+        )
+        bal_map: dict[str, Decimal] = {}
+        for row in agg:
+            key = (row["party_name"] or "").strip().lower()
+            bal_map[key] = (row["dr"] or ZERO) - (row["cr"] or ZERO)
+
+        out = []
+        for idx, m in enumerate(memberships, start=1):
+            name = (m.user.full_name or "").strip()
+            if not name:
+                continue
+            bal = bal_map.get(name.lower(), ZERO).quantize(TWO_PLACES)
+            out.append(
+                {
+                    "id": str(m.user_id),
+                    "code": f"EMP-{idx:04d}",
+                    "name": name,
+                    "balance_iqd": str(bal),
+                }
+            )
+        return out

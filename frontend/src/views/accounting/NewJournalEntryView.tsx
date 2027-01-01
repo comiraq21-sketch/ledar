@@ -36,8 +36,9 @@ import {
 
 interface EmployeeOption {
   id: string;
+  code: string;
   name: string;
-  email?: string;
+  balance_iqd: string;
 }
 
 interface DraftLine {
@@ -130,29 +131,19 @@ export const NewJournalEntryView: React.FC<NewJournalEntryViewProps> = ({
 
   const loadRefs = useCallback(async () => {
     try {
-      const [accList, company, custRes, suppRes, usersRes] = await Promise.all([
+      const [accList, company, custRes, suppRes, empRes] = await Promise.all([
         apiRequest<AccountItem[]>('/api/v1/accounting/accounts/'),
         apiRequest<CompanyDetails>('/api/v1/tenants/company/'),
         apiRequest<{ contacts?: ContactItem[] } | ContactItem[]>('/api/v1/contacts/?contact_type=CUSTOMER').catch(() => ({ contacts: [] })),
         apiRequest<{ contacts?: ContactItem[] } | ContactItem[]>('/api/v1/contacts/?contact_type=SUPPLIER').catch(() => ({ contacts: [] })),
-        apiRequest<Array<{ id?: string; user_id?: string; full_name?: string; name?: string; email?: string }>>(
-          '/api/v1/auth/users/'
-        ).catch(() => []),
+        apiRequest<EmployeeOption[]>('/api/v1/accounting/employee-parties/').catch(() => []),
       ]);
       setAccounts(accList);
       const custList = Array.isArray(custRes) ? custRes : custRes?.contacts ?? [];
       const suppList = Array.isArray(suppRes) ? suppRes : suppRes?.contacts ?? [];
       setCustomers(custList);
       setSuppliers(suppList);
-      setEmployees(
-        Array.isArray(usersRes)
-          ? usersRes.map((u, i) => ({
-              id: String(u.user_id || u.id || i),
-              name: u.full_name || u.name || u.email || '',
-              email: u.email,
-            })).filter((u) => u.name)
-          : []
-      );
+      setEmployees(Array.isArray(empRes) ? empRes : []);
       if (company.latest_exchange_rate?.rate) {
         setDefaultRate(company.latest_exchange_rate.rate);
       }
@@ -525,15 +516,21 @@ export const NewJournalEntryView: React.FC<NewJournalEntryViewProps> = ({
         onSelect={(emp) => updateLine(l.key, { party_type: 'EMPLOYEE', party_id: emp.id, party_name: emp.name })}
         onClear={() => updateLine(l.key, { party_type: 'EMPLOYEE', party_id: '', party_name: '' })}
         filterFn={(emp, q) =>
-          emp.name.toLowerCase().includes(q) || Boolean(emp.email && emp.email.toLowerCase().includes(q))
+          emp.name.toLowerCase().includes(q) || emp.code.toLowerCase().includes(q)
         }
         getKey={(emp) => emp.id}
         renderOption={(emp) => (
-          <div style={{ display: 'flex', flexDirection: 'column', gap: 2, padding: '2px 0' }}>
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 3, padding: '2px 0' }}>
             <div className="combo-row-main">
               <span style={{ fontWeight: 800, color: '#0b2142', fontSize: 13 }}>{emp.name}</span>
+              <span dir="ltr" style={{ fontSize: 11.5, color: '#64748b', fontWeight: 700 }}>{emp.code}</span>
             </div>
-            {emp.email && <div className="combo-row-sub" dir="ltr">{emp.email}</div>}
+            <div className="combo-row-sub">
+              <span style={{ fontSize: 11, color: '#64748b' }}>{t('accounting.entry.partyTypes.EMPLOYEE')}</span>
+              <span dir="ltr" style={{ fontSize: 11.5, fontWeight: 700, color: Number(emp.balance_iqd) > 0 ? '#7c3aed' : '#059669' }}>
+                {formatDecimalString(emp.balance_iqd, true)} {currencySymbol('IQD')}
+              </span>
+            </div>
           </div>
         )}
         placeholder={t('accounting.entry.employeePlaceholder')}
