@@ -85,6 +85,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({ onOpenLogin }) => {
       name: t('landing.pricing.basicName'),
       subtitle: t('landing.pricing.basicSub'),
       monthly: '50,000',
+      yearlyOriginal: '600,000',
       yearly: '500,000',
       highlighted: false,
       badge: '',
@@ -102,6 +103,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({ onOpenLogin }) => {
       name: t('landing.pricing.proName'),
       subtitle: t('landing.pricing.proSub'),
       monthly: '150,000',
+      yearlyOriginal: '1,800,000',
       yearly: '1,500,000',
       highlighted: true,
       badge: t('landing.pricing.proBadge'),
@@ -119,6 +121,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({ onOpenLogin }) => {
       name: t('landing.pricing.entName'),
       subtitle: t('landing.pricing.entSub'),
       monthly: '400,000',
+      yearlyOriginal: '4,800,000',
       yearly: '4,000,000',
       highlighted: false,
       badge: '',
@@ -332,6 +335,18 @@ export const LandingPage: React.FC<LandingPageProps> = ({ onOpenLogin }) => {
                 <h3>{plan.name}</h3>
                 <p className="landing-plan-sub">{plan.subtitle}</p>
                 <div className="landing-plan-price" dir="ltr">
+                  {billingCycle === 'YEARLY' && (
+                    <span
+                      style={{
+                        textDecoration: 'line-through',
+                        color: '#94a3b8',
+                        fontSize: 15,
+                        fontWeight: 700,
+                      }}
+                    >
+                      {plan.yearlyOriginal}
+                    </span>
+                  )}
                   <strong>{billingCycle === 'YEARLY' ? plan.yearly : plan.monthly}</strong>
                   <span>{billingCycle === 'YEARLY' ? t('landing.pricing.perYear') : t('landing.pricing.perMonth')}</span>
                 </div>
