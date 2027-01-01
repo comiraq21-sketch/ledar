@@ -1,7 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   AlertCircle,
-  AlertTriangle,
   ArrowLeftRight,
   Banknote,
   CheckCircle2,
@@ -192,15 +191,35 @@ export const NewJournalEntryView: React.FC<NewJournalEntryViewProps> = ({
     return () => onDirtyRef.current(false);
   }, [isDirty]);
 
-  const { totalDebitStr, totalCreditStr, diffStr, isBalanced, hasValidLines, hasOtherPartyWarning, missingPartyLineIdx } =
+  const isLineEmpty = (l: DraftLine) =>
+    l.account_id === '' &&
+    l.debit.trim() === '' &&
+    l.credit.trim() === '' &&
+    l.party_name.trim() === '' &&
+    l.description.trim() === '';
+
+  const isLineFilled = (l: DraftLine) =>
+    l.account_id !== '' && (l.debit.trim() !== '' || l.credit.trim() !== '');
+
+  const ensureTrailingEmpty = (nextLines: DraftLine[]): DraftLine[] => {
+    const base = nextLines.length < 2 ? [...nextLines, createEmptyLine(nextLines.length + 1)] : nextLines;
+    const last = base[base.length - 1];
+    if (last && isLineFilled(last)) {
+      return [...base, createEmptyLine(base.length + 1)];
+    }
+    return base;
+  };
+
+  const activeLines = useMemo(() => lines.filter((l) => !isLineEmpty(l)), [lines]);
+
+  const { totalDebitStr, totalCreditStr, diffStr, isBalanced, hasValidLines, missingPartyLineIdx } =
     useMemo(() => {
       let debitSum = 0n;
       let creditSum = 0n;
       let validCount = 0;
-      let otherWarn = false;
       let missingIdx = -1;
 
-      lines.forEach((l, idx) => {
+      activeLines.forEach((l, idx) => {
         const d = decimalToScaledBigInt(l.debit);
         const c = decimalToScaledBigInt(l.credit);
         if (d > 0n) debitSum += d;
@@ -211,7 +230,6 @@ export const NewJournalEntryView: React.FC<NewJournalEntryViewProps> = ({
         const acc = l.account_id ? accountById.get(l.account_id) : undefined;
         const reqRole = detectAccountPartyRole(acc);
         if (reqRole !== 'NONE') {
-          if (l.party_type === 'OTHER') otherWarn = true;
           if ((l.party_type === 'NONE' || !l.party_name.trim()) && missingIdx === -1) {
             missingIdx = idx;
           }
@@ -225,50 +243,44 @@ export const NewJournalEntryView: React.FC<NewJournalEntryViewProps> = ({
         totalCreditStr: scaledBigIntToString(creditSum),
         diffStr: scaledBigIntToString(absDiff),
         isBalanced: debitSum > 0n && diff === 0n,
-        hasValidLines: validCount >= 2 && validCount === lines.length,
-        hasOtherPartyWarning: otherWarn,
+        hasValidLines: activeLines.length >= 2 && validCount === activeLines.length,
         missingPartyLineIdx: missingIdx,
       };
-    }, [lines, accountById]);
+    }, [activeLines, accountById]);
 
   const updateLine = (key: string, patch: Partial<DraftLine>) => {
     setLines((prev) =>
-      prev.map((l) => {
-        if (l.key !== key) return l;
-        const next = { ...l, ...patch };
-        if (patch.debit !== undefined && patch.debit.trim() !== '') {
-          next.credit = '';
-        }
-        if (patch.credit !== undefined && patch.credit.trim() !== '') {
-          next.debit = '';
-        }
-        return next;
-      })
+      ensureTrailingEmpty(
+        prev.map((l) => {
+          if (l.key !== key) return l;
+          const next = { ...l, ...patch };
+          if (patch.debit !== undefined && patch.debit.trim() !== '') {
+            next.credit = '';
+          }
+          if (patch.credit !== undefined && patch.credit.trim() !== '') {
+            next.debit = '';
+          }
+          return next;
+        })
+      )
     );
   };
 
-  // Changing account IMMEDIATELY resets party_name & party_id and sets exact party_type
+  // Changing account IMMEDIATELY resets party_name & party_id and sets exact party_type automatically
   const handleSelectAccount = (key: string, acc: AccountItem | null) => {
     const reqRole = detectAccountPartyRole(acc);
     setLines((prev) =>
-      prev.map((l) => {
-        if (l.key !== key) return l;
-        return {
-          ...l,
-          account_id: acc ? acc.id : '',
-          party_type: reqRole,
-          party_id: '',
-          party_name: '',
-        };
-      })
-    );
-  };
-
-  // Changing party_type IMMEDIATELY clears party_name & party_id
-  const handleChangePartyType = (key: string, nextType: PartyTypeCode) => {
-    setLines((prev) =>
-      prev.map((l) =>
-        l.key === key ? { ...l, party_type: nextType, party_id: '', party_name: '' } : l
+      ensureTrailingEmpty(
+        prev.map((l) => {
+          if (l.key !== key) return l;
+          return {
+            ...l,
+            account_id: acc ? acc.id : '',
+            party_type: reqRole,
+            party_id: '',
+            party_name: '',
+          };
+        })
       )
     );
   };
@@ -355,14 +367,13 @@ export const NewJournalEntryView: React.FC<NewJournalEntryViewProps> = ({
           entry_type: entryType,
           description: description.trim(),
           auto_post: autoPost,
-          lines: lines.map((l) => {
+          lines: activeLines.map((l) => {
             const acc = l.account_id ? accountById.get(l.account_id) : undefined;
             const reqRole = detectAccountPartyRole(acc);
-            const allowParty = reqRole !== 'NONE' || l.party_type === 'EMPLOYEE';
             return {
               account_id: l.account_id,
-              party_type: allowParty ? l.party_type : 'NONE',
-              party_name: allowParty ? l.party_name.trim() : '',
+              party_type: reqRole,
+              party_name: reqRole !== 'NONE' ? l.party_name.trim() : '',
               movement_type: l.movement_type,
               debit: l.debit.trim() || '0',
               credit: l.credit.trim() || '0',
@@ -388,104 +399,147 @@ export const NewJournalEntryView: React.FC<NewJournalEntryViewProps> = ({
   const canPickBranch = session?.branch_scope === 'ALL_BRANCHES' && availableBranches.length > 1;
   const anyPartyLineVisible = lines.some((l) => {
     const acc = l.account_id ? accountById.get(l.account_id) : undefined;
-    return detectAccountPartyRole(acc) !== 'NONE' || l.party_type === 'EMPLOYEE';
+    return detectAccountPartyRole(acc) !== 'NONE';
   });
 
+  const renderAccountOption = (acc: AccountItem) => {
+    const bal = Number(acc.balance_iqd || 0);
+    return (
+      <div style={{ display: 'flex', flexDirection: 'column', gap: 4, padding: '2px 0' }}>
+        <div className="combo-row-main" style={{ alignItems: 'center', gap: 8 }}>
+          <span style={{ fontWeight: 800, color: '#0b2142', fontSize: 13.5 }}>{acc.name}</span>
+          <span
+            dir="ltr"
+            style={{
+              background: '#f0fdfa',
+              color: '#0f766e',
+              border: '1px solid #99f6e4',
+              borderRadius: 6,
+              padding: '1px 7px',
+              fontSize: 11.5,
+              fontWeight: 800,
+              flexShrink: 0,
+            }}
+          >
+            {acc.code}
+          </span>
+        </div>
+        <div className="combo-row-sub" style={{ alignItems: 'center', gap: 8 }}>
+          <span
+            style={{
+              background: '#eff6ff',
+              color: '#1d4ed8',
+              borderRadius: 6,
+              padding: '1px 6px',
+              fontSize: 11,
+              fontWeight: 700,
+            }}
+          >
+            {t(`accounting.chart.types.${acc.account_type}`)}
+          </span>
+          <span dir="ltr" style={{ fontSize: 11.5, fontWeight: 700, color: bal < 0 ? '#dc2626' : '#475569' }}>
+            {formatDecimalString(acc.balance_iqd, true)} {currencySymbol('IQD')}
+          </span>
+        </div>
+      </div>
+    );
+  };
+
   const renderPartyInputs = (l: DraftLine, idx: number, reqRole: 'CUSTOMER' | 'SUPPLIER' | 'EMPLOYEE' | 'NONE') => {
-    const showParty = reqRole !== 'NONE' || l.party_type === 'EMPLOYEE';
-    if (!showParty) {
+    if (reqRole === 'NONE') {
       return <span style={{ color: '#94a3b8', fontSize: 12 }}>—</span>;
     }
-    const primaryRole: PartyTypeCode = reqRole !== 'NONE' ? reqRole : 'EMPLOYEE';
-    const typeChoices: PartyTypeCode[] = [primaryRole, 'OTHER'];
+
+    if (reqRole === 'CUSTOMER') {
+      return (
+        <SearchCombobox
+          items={customers}
+          selectedText={l.party_name}
+          onSelect={(c) => updateLine(l.key, { party_type: 'CUSTOMER', party_id: c.id, party_name: c.name })}
+          onClear={() => updateLine(l.key, { party_type: 'CUSTOMER', party_id: '', party_name: '' })}
+          filterFn={(c, q) =>
+            c.name.toLowerCase().includes(q) ||
+            c.code.toLowerCase().includes(q) ||
+            Boolean(c.phone && c.phone.toLowerCase().includes(q))
+          }
+          getKey={(c) => c.id}
+          renderOption={(c) => (
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 3, padding: '2px 0' }}>
+              <div className="combo-row-main">
+                <span style={{ fontWeight: 800, color: '#0b2142', fontSize: 13 }}>{c.name}</span>
+                <span dir="ltr" style={{ fontSize: 11.5, color: '#64748b', fontWeight: 700 }}>{c.code}</span>
+              </div>
+              <div className="combo-row-sub">
+                <span style={{ fontSize: 11, color: '#64748b' }}>{t('accounting.entry.partyTypes.CUSTOMER')}</span>
+                <span dir="ltr" style={{ fontSize: 11.5, fontWeight: 700, color: Number(c.balance_iqd) > 0 ? '#dc2626' : '#059669' }}>
+                  {formatDecimalString(c.balance_iqd, true)} {currencySymbol('IQD')}
+                </span>
+              </div>
+            </div>
+          )}
+          placeholder={t('sales.search.customerPlaceholder')}
+          emptyText={t('sales.search.noResults')}
+          testId={`line-party-search-${idx}`}
+        />
+      );
+    }
+
+    if (reqRole === 'SUPPLIER') {
+      return (
+        <SearchCombobox
+          items={suppliers}
+          selectedText={l.party_name}
+          onSelect={(s) => updateLine(l.key, { party_type: 'SUPPLIER', party_id: s.id, party_name: s.name })}
+          onClear={() => updateLine(l.key, { party_type: 'SUPPLIER', party_id: '', party_name: '' })}
+          filterFn={(s, q) =>
+            s.name.toLowerCase().includes(q) ||
+            s.code.toLowerCase().includes(q) ||
+            Boolean(s.phone && s.phone.toLowerCase().includes(q))
+          }
+          getKey={(s) => s.id}
+          renderOption={(s) => (
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 3, padding: '2px 0' }}>
+              <div className="combo-row-main">
+                <span style={{ fontWeight: 800, color: '#0b2142', fontSize: 13 }}>{s.name}</span>
+                <span dir="ltr" style={{ fontSize: 11.5, color: '#64748b', fontWeight: 700 }}>{s.code}</span>
+              </div>
+              <div className="combo-row-sub">
+                <span style={{ fontSize: 11, color: '#64748b' }}>{t('accounting.entry.partyTypes.SUPPLIER')}</span>
+                <span dir="ltr" style={{ fontSize: 11.5, fontWeight: 700, color: Number(s.balance_iqd) > 0 ? '#d97706' : '#059669' }}>
+                  {formatDecimalString(s.balance_iqd, true)} {currencySymbol('IQD')}
+                </span>
+              </div>
+            </div>
+          )}
+          placeholder={t('purchases.search.supplierPlaceholder')}
+          emptyText={t('sales.search.noResults')}
+          testId={`line-party-search-${idx}`}
+        />
+      );
+    }
 
     return (
-      <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
-        <select
-          className="select"
-          style={{ padding: '6px 8px', fontSize: 12 }}
-          value={l.party_type === 'NONE' ? primaryRole : l.party_type}
-          onChange={(e) => handleChangePartyType(l.key, e.target.value as PartyTypeCode)}
-          data-testid={`line-party-type-${idx}`}
-        >
-          {typeChoices.map((pt) => (
-            <option key={pt} value={pt}>
-              {t(`accounting.entry.partyTypes.${pt}`)}
-            </option>
-          ))}
-        </select>
-
-        {l.party_type === 'OTHER' ? (
-          <input
-            type="text"
-            className="input"
-            value={l.party_name}
-            onChange={(e) => updateLine(l.key, { party_name: e.target.value, party_id: '' })}
-            placeholder={t('accounting.entry.otherPartyPlaceholder')}
-            data-testid={`line-party-name-${idx}`}
-          />
-        ) : l.party_type === 'CUSTOMER' ? (
-          <SearchCombobox
-            items={customers}
-            selectedText={l.party_name}
-            onSelect={(c) => updateLine(l.key, { party_id: c.id, party_name: c.name })}
-            onClear={() => updateLine(l.key, { party_id: '', party_name: '' })}
-            filterFn={(c, q) =>
-              c.name.toLowerCase().includes(q) ||
-              c.code.toLowerCase().includes(q) ||
-              Boolean(c.phone && c.phone.toLowerCase().includes(q))
-            }
-            getKey={(c) => c.id}
-            renderOption={(c) => (
-              <div className="combo-row-main">
-                <span>{c.name}</span>
-                <span dir="ltr" style={{ fontSize: 11.5, color: '#64748b' }}>{c.code}</span>
-              </div>
-            )}
-            placeholder={t('sales.search.customerPlaceholder')}
-            emptyText={t('sales.search.noResults')}
-            testId={`line-party-search-${idx}`}
-          />
-        ) : l.party_type === 'SUPPLIER' ? (
-          <SearchCombobox
-            items={suppliers}
-            selectedText={l.party_name}
-            onSelect={(s) => updateLine(l.key, { party_id: s.id, party_name: s.name })}
-            onClear={() => updateLine(l.key, { party_id: '', party_name: '' })}
-            filterFn={(s, q) =>
-              s.name.toLowerCase().includes(q) ||
-              s.code.toLowerCase().includes(q) ||
-              Boolean(s.phone && s.phone.toLowerCase().includes(q))
-            }
-            getKey={(s) => s.id}
-            renderOption={(s) => (
-              <div className="combo-row-main">
-                <span>{s.name}</span>
-                <span dir="ltr" style={{ fontSize: 11.5, color: '#64748b' }}>{s.code}</span>
-              </div>
-            )}
-            placeholder={t('purchases.search.supplierPlaceholder')}
-            emptyText={t('sales.search.noResults')}
-            testId={`line-party-search-${idx}`}
-          />
-        ) : (
-          <SearchCombobox
-            items={employees}
-            selectedText={l.party_name}
-            onSelect={(emp) => updateLine(l.key, { party_id: emp.id, party_name: emp.name })}
-            onFreeTextChange={(txt) => updateLine(l.key, { party_id: '', party_name: txt })}
-            onClear={() => updateLine(l.key, { party_id: '', party_name: '' })}
-            filterFn={(emp, q) =>
-              emp.name.toLowerCase().includes(q) || Boolean(emp.email && emp.email.toLowerCase().includes(q))
-            }
-            getKey={(emp) => emp.id}
-            renderOption={(emp) => <div className="combo-row-main">{emp.name}</div>}
-            placeholder={t('accounting.entry.employeePlaceholder')}
-            emptyText={t('sales.search.noResults')}
-            testId={`line-party-search-${idx}`}
-          />
+      <SearchCombobox
+        items={employees}
+        selectedText={l.party_name}
+        onSelect={(emp) => updateLine(l.key, { party_type: 'EMPLOYEE', party_id: emp.id, party_name: emp.name })}
+        onClear={() => updateLine(l.key, { party_type: 'EMPLOYEE', party_id: '', party_name: '' })}
+        filterFn={(emp, q) =>
+          emp.name.toLowerCase().includes(q) || Boolean(emp.email && emp.email.toLowerCase().includes(q))
+        }
+        getKey={(emp) => emp.id}
+        renderOption={(emp) => (
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 2, padding: '2px 0' }}>
+            <div className="combo-row-main">
+              <span style={{ fontWeight: 800, color: '#0b2142', fontSize: 13 }}>{emp.name}</span>
+            </div>
+            {emp.email && <div className="combo-row-sub" dir="ltr">{emp.email}</div>}
+          </div>
         )}
-      </div>
+        placeholder={t('accounting.entry.employeePlaceholder')}
+        emptyText={t('sales.search.noResults')}
+        testId={`line-party-search-${idx}`}
+      />
     );
   };
 
@@ -562,26 +616,6 @@ export const NewJournalEntryView: React.FC<NewJournalEntryViewProps> = ({
       {error && (
         <div className="alert alert-error" style={{ marginBottom: 14 }} data-testid="entry-error-banner">
           {error}
-        </div>
-      )}
-
-      {hasOtherPartyWarning && (
-        <div
-          className="alert"
-          style={{
-            marginBottom: 14,
-            background: '#fffbeb',
-            border: '1px solid #f59e0b',
-            color: '#92400e',
-            display: 'flex',
-            alignItems: 'center',
-            gap: 8,
-            fontWeight: 700,
-          }}
-          data-testid="other-party-warning-banner"
-        >
-          <AlertTriangle size={16} color="#d97706" />
-          <span>{t('accounting.entry.otherPartyWarning')}</span>
         </div>
       )}
 
@@ -725,12 +759,7 @@ export const NewJournalEntryView: React.FC<NewJournalEntryViewProps> = ({
                           acc.name.toLowerCase().includes(q) || acc.code.toLowerCase().includes(q)
                         }
                         getKey={(acc) => acc.id}
-                        renderOption={(acc) => (
-                          <div className="combo-row-main">
-                            <span>{acc.name}</span>
-                            <span dir="ltr" style={{ fontSize: 12, color: '#0d9488', fontWeight: 700 }}>{acc.code}</span>
-                          </div>
-                        )}
+                        renderOption={renderAccountOption}
                         placeholder={t('accounting.entry.accountSearchPlaceholder')}
                         emptyText={t('sales.search.noResults')}
                         testId={`line-account-${idx}`}
@@ -744,7 +773,7 @@ export const NewJournalEntryView: React.FC<NewJournalEntryViewProps> = ({
                       >
                         {MOVEMENT_TYPES.map((mt) => (
                           <option key={mt} value={mt}>
-                            {t(`accounting.movementTypes.${mt}`)}
+                            {t(`accounting.entry.movements.${mt}`)}
                           </option>
                         ))}
                       </select>
@@ -803,7 +832,7 @@ export const NewJournalEntryView: React.FC<NewJournalEntryViewProps> = ({
           {lines.map((l, idx) => {
             const selectedAcc = l.account_id ? accountById.get(l.account_id) : undefined;
             const reqRole = detectAccountPartyRole(selectedAcc);
-            const showParty = reqRole !== 'NONE' || l.party_type === 'EMPLOYEE';
+            const showParty = reqRole !== 'NONE';
             return (
               <div key={`mob-${l.key}`} className="mobile-data-card" style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
                 <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
@@ -832,12 +861,7 @@ export const NewJournalEntryView: React.FC<NewJournalEntryViewProps> = ({
                       acc.name.toLowerCase().includes(q) || acc.code.toLowerCase().includes(q)
                     }
                     getKey={(acc) => acc.id}
-                    renderOption={(acc) => (
-                      <div className="combo-row-main">
-                        <span>{acc.name}</span>
-                        <span dir="ltr" style={{ fontSize: 12, color: '#0d9488', fontWeight: 700 }}>{acc.code}</span>
-                      </div>
-                    )}
+                    renderOption={renderAccountOption}
                     placeholder={t('accounting.entry.accountSearchPlaceholder')}
                     emptyText={t('sales.search.noResults')}
                   />
