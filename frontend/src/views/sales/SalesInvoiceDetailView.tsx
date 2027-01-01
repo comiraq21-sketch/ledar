@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import {
   ArrowLeft,
+  ArrowRightLeft,
   Calendar,
   CheckCircle2,
   Coins,
@@ -10,6 +11,7 @@ import {
   Receipt,
   RotateCcw,
   User,
+  X,
 } from 'lucide-react';
 import { ApiError, apiRequest } from '../../api/client';
 import type { SalesInvoiceItem } from '../../api/types';
@@ -43,6 +45,39 @@ export const SalesInvoiceDetailView: React.FC<SalesInvoiceDetailViewProps> = ({
   const [error, setError] = useState<string | null>(null);
   const [printMode, setPrintMode] = useState<'A4' | 'THERMAL' | null>(null);
   const [voucherPrintModal, setVoucherPrintModal] = useState<{ title: string; preview: string; print: string } | null>(null);
+  const [returnOpen, setReturnOpen] = useState(false);
+  const [returnSettlement, setReturnSettlement] = useState<'CASH' | 'AR_CREDIT'>('CASH');
+  const [returnQtyMap, setReturnQtyMap] = useState<Record<string, string>>({});
+  const [returnBusy, setReturnBusy] = useState(false);
+
+  const handleSubmitReturnFromDetail = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!invoice) return;
+    const lines = invoice.lines
+      .filter((l) => Number(returnQtyMap[l.id] || '0') > 0)
+      .map((l) => ({ invoice_line_id: l.id, quantity: (returnQtyMap[l.id] || '0').trim() }));
+    if (lines.length === 0) return;
+    setReturnBusy(true);
+    setError(null);
+    try {
+      await apiRequest('/api/v1/sales/returns/', {
+        method: 'POST',
+        body: {
+          invoice_id: invoice.id,
+          return_date: new Date().toISOString().slice(0, 10),
+          settlement_type: returnSettlement,
+          lines,
+        },
+      });
+      setReturnOpen(false);
+      setReturnQtyMap({});
+      await loadInvoice();
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : t('common.error'));
+    } finally {
+      setReturnBusy(false);
+    }
+  };
 
   const loadInvoice = useCallback(async () => {
     setLoading(true);
@@ -126,6 +161,23 @@ export const SalesInvoiceDetailView: React.FC<SalesInvoiceDetailViewProps> = ({
             <ArrowLeft size={15} />
             <span>{t('common.back')}</span>
           </button>
+
+          {canCancel && (invoice.status === 'POSTED' || invoice.status === 'PARTIALLY_RETURNED') && (
+            <button
+              type="button"
+              className="btn-ref-outline"
+              style={{ color: '#d97706', borderColor: '#f59e0b' }}
+              onClick={() => {
+                setReturnQtyMap({});
+                setReturnSettlement(Number(invoice.remaining_amount || 0) > 0 ? 'AR_CREDIT' : 'CASH');
+                setReturnOpen(true);
+              }}
+              data-testid="detail-create-return-btn"
+            >
+              <ArrowRightLeft size={15} />
+              <span>{t('tableActions.createReturn')}</span>
+            </button>
+          )}
 
           {canViewPrices && (
             <>
@@ -243,7 +295,7 @@ export const SalesInvoiceDetailView: React.FC<SalesInvoiceDetailViewProps> = ({
           </div>
           <div>
             <div className="meta-item-label"><Coins size={13} color="#0d9488" /> {t('accounting.entry.currency')}</div>
-            <div className="meta-item-value" dir="ltr">{invoice.currency}</div>
+            <div className="meta-item-value" dir="ltr">{invoice.currency === 'USD' ? '$' : t('common.iqdShort')}</div>
           </div>
           {invoice.journal_entry_number && (
             <div>
@@ -274,7 +326,24 @@ export const SalesInvoiceDetailView: React.FC<SalesInvoiceDetailViewProps> = ({
                 <th>{t('inventory.name')}</th>
                 <th>{t('sales.invoices.unit')}</th>
                 <th>{t('sales.invoices.qty')}</th>
-                {canViewPrices && (
+                {canCancel && (invoice.status === 'POSTED' || invoice.status === 'PARTIALLY_RETURNED') && (
+            <button
+              type="button"
+              className="btn-ref-outline"
+              style={{ color: '#d97706', borderColor: '#f59e0b' }}
+              onClick={() => {
+                setReturnQtyMap({});
+                setReturnSettlement(Number(invoice.remaining_amount || 0) > 0 ? 'AR_CREDIT' : 'CASH');
+                setReturnOpen(true);
+              }}
+              data-testid="detail-create-return-btn"
+            >
+              <ArrowRightLeft size={15} />
+              <span>{t('tableActions.createReturn')}</span>
+            </button>
+          )}
+
+          {canViewPrices && (
                   <>
                     <th>{t('sales.invoices.unitPrice')}</th>
                     <th>{t('sales.invoices.lineDiscount')}</th>
@@ -291,7 +360,24 @@ export const SalesInvoiceDetailView: React.FC<SalesInvoiceDetailViewProps> = ({
                   <td style={{ fontWeight: 700, color: '#0b2142' }}>{l.product_name}</td>
                   <td>{l.uom_name || '—'}</td>
                   <td dir="ltr" className="num-cell">{formatDecimalString(l.quantity, true)}</td>
-                  {canViewPrices && (
+                  {canCancel && (invoice.status === 'POSTED' || invoice.status === 'PARTIALLY_RETURNED') && (
+            <button
+              type="button"
+              className="btn-ref-outline"
+              style={{ color: '#d97706', borderColor: '#f59e0b' }}
+              onClick={() => {
+                setReturnQtyMap({});
+                setReturnSettlement(Number(invoice.remaining_amount || 0) > 0 ? 'AR_CREDIT' : 'CASH');
+                setReturnOpen(true);
+              }}
+              data-testid="detail-create-return-btn"
+            >
+              <ArrowRightLeft size={15} />
+              <span>{t('tableActions.createReturn')}</span>
+            </button>
+          )}
+
+          {canViewPrices && (
                     <>
                       <td dir="ltr" className="num-cell">{formatDecimalString(l.unit_price, true)}</td>
                       <td dir="ltr" className="num-cell">{formatDecimalString(l.line_discount, true)}</td>
@@ -541,9 +627,72 @@ export const SalesInvoiceDetailView: React.FC<SalesInvoiceDetailViewProps> = ({
             <div>
               <div className="kpi-label">{t('sales.invoices.remaining')}</div>
               <div className="kpi-value" style={{ color: '#dc2626' }} dir="ltr">
-                {formatDecimalString(invoice.remaining_amount, true)} {invoice.currency}
+                {formatDecimalString(invoice.remaining_amount, true)} {invoice.currency === 'USD' ? '$' : t('common.iqdShort')}
               </div>
             </div>
+          </div>
+        </div>
+      )}
+
+      {returnOpen && (
+        <div className="modal-backdrop" role="dialog" aria-modal="true" onClick={() => setReturnOpen(false)}>
+          <div className="modal-card" style={{ maxWidth: 620 }} onClick={(e) => e.stopPropagation()} data-testid="detail-return-modal">
+            <div className="ledar-modal-header">
+              <h2 className="card-title" style={{ margin: 0, display: 'flex', alignItems: 'center', gap: 8 }}>
+                <ArrowRightLeft size={18} color="#d97706" /> {t('tableActions.createReturn')} — <span dir="ltr">{invoice.invoice_number}</span>
+              </h2>
+              <button type="button" className="ledar-modal-close-btn" onClick={() => setReturnOpen(false)} aria-label={t('common.close')}>
+                <X size={16} />
+              </button>
+            </div>
+            <form onSubmit={handleSubmitReturnFromDetail} className="modal-scroll-body" style={{ display: 'flex', flexDirection: 'column', gap: 14, paddingTop: 6 }}>
+              <div className="field" style={{ marginBottom: 0 }}>
+                <label className="field-label">{t('sales.returns.settlement')}</label>
+                <select className="select" value={returnSettlement} onChange={(e) => setReturnSettlement(e.target.value as 'CASH' | 'AR_CREDIT')}>
+                  <option value="CASH">{t('sales.returns.settlements.CASH')}</option>
+                  <option value="AR_CREDIT">{t('sales.returns.settlements.AR_CREDIT')}</option>
+                </select>
+              </div>
+              <div className="table-wrap" style={{ marginTop: 0 }}>
+                <table className="navy-table">
+                  <thead>
+                    <tr>
+                      <th>{t('inventory.name')}</th>
+                      <th>{t('sales.invoices.unit')}</th>
+                      <th>{t('sales.invoices.qty')}</th>
+                      <th>{t('sales.returns.returnQty')}</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {invoice.lines.map((l) => (
+                      <tr key={l.id}>
+                        <td style={{ fontWeight: 700 }}>{l.product_name}</td>
+                        <td style={{ fontWeight: 600, color: '#0f766e' }}>{l.uom_name || '—'}</td>
+                        <td dir="ltr" className="num-cell">{formatDecimalString(l.quantity, true)}</td>
+                        <td style={{ width: 120 }}>
+                          <input
+                            className="input"
+                            dir="ltr"
+                            inputMode="decimal"
+                            placeholder="0"
+                            value={returnQtyMap[l.id] ?? ''}
+                            onChange={(e) => setReturnQtyMap((prev) => ({ ...prev, [l.id]: e.target.value }))}
+                          />
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+              <div className="modal-actions">
+                <button type="button" className="btn btn-secondary" onClick={() => setReturnOpen(false)}>
+                  {t('common.cancel')}
+                </button>
+                <button type="submit" className="btn-ref-teal" disabled={returnBusy}>
+                  <CheckCircle2 size={15} /> {returnBusy ? t('common.loading') : t('sales.returns.submit')}
+                </button>
+              </div>
+            </form>
           </div>
         </div>
       )}

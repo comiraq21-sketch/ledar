@@ -99,7 +99,17 @@ export const ProductFormModal: React.FC<ProductFormModalProps> = ({
   );
   const [nameCkb, setNameCkb] = useState(seed?.name_ckb || '');
   const [categoryId, setCategoryId] = useState(seed?.category_id || '');
-  const [baseUnitId, setBaseUnitId] = useState(seed?.base_unit_id || initialUnits?.[0]?.id || '');
+  const findDefaultPieceUnitId = (uoms: UnitOfMeasureItem[]) => {
+    const piece = uoms.find(
+      (u) =>
+        ['PCS', 'PC', 'PIECE', 'UNIT'].includes((u.code || '').toUpperCase()) ||
+        /قطعة|قطعه|piece/i.test(u.name || '')
+    );
+    return piece?.id || uoms[0]?.id || '';
+  };
+  const [baseUnitId, setBaseUnitId] = useState(
+    seed?.base_unit_id || (initialUnits ? findDefaultPieceUnitId(initialUnits) : '')
+  );
 
   const seedPackings: DraftPackingRow[] =
     seed?.packings && seed.packings.length > 0
@@ -183,7 +193,7 @@ export const ProductFormModal: React.FC<ProductFormModalProps> = ({
         .then(([cats, uoms]) => {
           setCategories(cats);
           setUnits(uoms);
-          if (!baseUnitId && uoms.length > 0) setBaseUnitId(uoms[0].id);
+          if (!baseUnitId && uoms.length > 0) setBaseUnitId(findDefaultPieceUnitId(uoms));
         })
         .catch(() => {
           // ignore

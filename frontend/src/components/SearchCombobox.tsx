@@ -164,7 +164,7 @@ export function SearchCombobox<T>({
             <button
               type="button"
               className="search-combo-clear-inline"
-              aria-label="Clear"
+              aria-label="مسح"
               onClick={(e) => {
                 e.stopPropagation();
                 setQuery('');
@@ -211,7 +211,7 @@ export function SearchCombobox<T>({
             <button
               type="button"
               className="search-combo-clear"
-              aria-label="Clear"
+              aria-label="مسح"
               onClick={() => {
                 setQuery('');
                 onClear?.();

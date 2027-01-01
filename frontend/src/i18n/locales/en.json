@@ -1656,7 +1656,7 @@
   },
   "salesDetail": {
     "fromQuotation": "From Quotation",
-    "autosavedAt": "Auto-saved at {time}",
+    "autosavedAt": "Auto-saved at {{time}}",
     "convertQuotationBtn": "Convert Quotation",
     "copyInvoiceBtn": "Copy Invoice",
     "postedSuccess": "Invoice {num} saved & posted successfully.",

@@ -312,8 +312,8 @@ export const SalesInvoicesListView: React.FC<SalesInvoicesListViewProps> = ({
               <label className="field-label">{t('accounting.entry.currency')}</label>
               <select className="select" value={currencyFilter} onChange={(e) => setCurrencyFilter(e.target.value as 'ALL' | 'IQD' | 'USD')}>
                 <option value="ALL">{t('common.all')}</option>
-                <option value="IQD">IQD</option>
-                <option value="USD">USD</option>
+                <option value="IQD">{t('common.iqdShort')}</option>
+                <option value="USD">$</option>
               </select>
             </div>
             <div className="field">
@@ -473,7 +473,7 @@ export const SalesInvoicesListView: React.FC<SalesInvoicesListViewProps> = ({
                       <td className="col-hide-md">{inv.branch_name}</td>
                       {canViewPrices && (
                         <>
-                          <td dir="ltr" className="num-cell">{formatDecimalString(inv.total_amount, true)} {inv.currency}</td>
+                          <td dir="ltr" className="num-cell">{formatDecimalString(inv.total_amount, true)} {inv.currency === 'USD' ? '$' : t('common.iqdShort')}</td>
                           <td dir="ltr" className="num-cell col-hide-sm" style={{ color: '#059669' }}>{formatDecimalString(inv.paid_amount, true)}</td>
                           <td dir="ltr" className="num-cell col-hide-sm" style={{ color: '#dc2626' }}>{formatDecimalString(inv.remaining_amount, true)}</td>
                         </>
@@ -541,7 +541,14 @@ export const SalesInvoicesListView: React.FC<SalesInvoicesListViewProps> = ({
                               icon: <RotateCcw size={14} />,
                               tone: 'amber',
                               hidden: !canCancel || (inv.status !== 'POSTED' && inv.status !== 'PARTIALLY_RETURNED'),
-                              onClick: () => onGoReturns?.(),
+                              onClick: () => {
+                                try {
+                                  sessionStorage.setItem('ledar_pending_return_invoice_id', inv.id);
+                                } catch {
+                                  // ignore
+                                }
+                                onGoReturns?.();
+                              },
                             },
                             {
                               key: 'duplicate',

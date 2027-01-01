@@ -352,10 +352,16 @@ class SalesInvoiceOutputSerializer(serializers.ModelSerializer):
 class SalesReturnLineOutputSerializer(serializers.ModelSerializer):
     product_code = serializers.CharField(source="product.code", read_only=True)
     product_name = serializers.CharField(source="product.name", read_only=True)
+    uom_name = serializers.SerializerMethodField()
+
+    def get_uom_name(self, obj):
+        if obj.invoice_line_id and obj.invoice_line and obj.invoice_line.uom_name:
+            return obj.invoice_line.uom_name
+        return obj.product.base_unit.name if obj.product_id and obj.product.base_unit_id else ""
 
     class Meta:
         model = SalesReturnLine
-        fields = ["id", "invoice_line_id", "product_id", "product_code", "product_name", "quantity", "unit_price", "line_total"]
+        fields = ["id", "invoice_line_id", "product_id", "product_code", "product_name", "uom_name", "quantity", "unit_price", "line_total"]
 
 
 class SalesReturnOutputSerializer(serializers.ModelSerializer):

@@ -634,13 +634,15 @@ export const NewSalesInvoiceView: React.FC<NewSalesInvoiceViewProps> = ({
         ? invObj.lines.map((l) => ({
             code: l.product_code,
             name: l.product_name,
-            qty: l.quantity,
+            qty: l.uom_name ? `${formatDecimalString(l.quantity, true)} ${l.uom_name}` : formatDecimalString(l.quantity, true),
             price: l.unit_price || '0',
             discount: l.line_discount || '0',
             total: l.line_total || '0',
           }))
         : filledLines.map((l) => {
             const p = getProd(l.product_id);
+            const pk = p && l.packing_id ? (p.packings ?? []).find((x) => x.id === l.packing_id) : undefined;
+            const uomLabel = pk ? pk.label : p?.unit_name || '';
             const qS = decimalToScaledBigInt(l.quantity);
             const pS = decimalToScaledBigInt(l.unit_price);
             const dS = computeLineDiscountAmount(l);
@@ -648,7 +650,7 @@ export const NewSalesInvoiceView: React.FC<NewSalesInvoiceViewProps> = ({
               code: p?.code || '',
               barcode: p?.barcode || null,
               name: p?.name || '',
-              qty: l.quantity,
+              qty: uomLabel ? `${formatDecimalString(l.quantity, true)} ${uomLabel}` : formatDecimalString(l.quantity, true),
               price: l.unit_price,
               discount: scaledBigIntToString(dS),
               total: scaledBigIntToString((qS * pS) / 100n - dS),
@@ -1504,24 +1506,8 @@ export const NewSalesInvoiceView: React.FC<NewSalesInvoiceViewProps> = ({
                         renderOption={(prod) => (
                           <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
                             <ProductThumbnail src={prod.image_url} name={prod.name} size="xs" />
-                            <div style={{ flex: 1, minWidth: 0 }}>
-                              <div className="combo-row-main">
-                                <span>{prod.name}</span>
-                                <span dir="ltr" style={{ color: '#0d9488' }}>
-                                  {formatDecimalString(
-                                    priceTier === 'WHOLESALE' ? prod.wholesale_price_iqd : prod.retail_price_iqd,
-                                    true
-                                  )}{' '}
-                                  {t('common.iqdShort')}
-                                </span>
-                              </div>
-                              <div className="combo-row-sub">
-                                <span dir="ltr">{prod.code}</span>
-                                <span>
-                                  {t('sales.invoices.available')}:{' '}
-                                  <strong dir="ltr">{formatDecimalString(prod.available_quantity, true)}</strong>
-                                </span>
-                              </div>
+                            <div style={{ flex: 1, minWidth: 0, fontWeight: 700, color: '#0b2142', fontSize: 13.5 }}>
+                              {prod.name}
                             </div>
                           </div>
                         )}
@@ -1734,10 +1720,7 @@ export const NewSalesInvoiceView: React.FC<NewSalesInvoiceViewProps> = ({
                   renderOption={(prod) => (
                     <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
                       <ProductThumbnail src={prod.image_url} name={prod.name} size="xs" />
-                      <div>
-                        <div className="combo-row-main">{prod.name}</div>
-                        <div className="combo-row-sub" dir="ltr">{prod.code}</div>
-                      </div>
+                      <div style={{ fontWeight: 700, color: '#0b2142', fontSize: 13.5 }}>{prod.name}</div>
                     </div>
                   )}
                   placeholder={t('sales.search.productPlaceholder')}
@@ -2047,7 +2030,8 @@ export const NewSalesInvoiceView: React.FC<NewSalesInvoiceViewProps> = ({
             setExtraChargesOpen(true);
             if (extraCharges.length === 0) {
               const defAcc =
-                catalog?.charge_accounts?.find((a) => a.code.startsWith('4') || a.code.startsWith('5'))?.id ??
+                catalog?.charge_accounts?.find((a) => a.account_type === 'EXPENSE' || a.code.startsWith('5'))?.id ??
+                catalog?.charge_accounts?.find((a) => a.account_type === 'REVENUE' || a.code.startsWith('4'))?.id ??
                 catalog?.charge_accounts?.[0]?.id ??
                 '';
               setExtraCharges([makeEmptyCharge(defAcc)]);

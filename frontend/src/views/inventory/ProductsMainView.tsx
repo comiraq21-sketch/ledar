@@ -471,9 +471,24 @@ export const ProductsMainView: React.FC<ProductsMainViewProps> = ({
                         />
                       </td>
                       <td>
-                        <div style={{ fontWeight: 700, color: '#0b2142', lineHeight: 1.35 }} title={p.name}>
+                        <button
+                          type="button"
+                          onClick={() => setDetailProduct(p)}
+                          style={{
+                            background: 'none',
+                            border: 'none',
+                            padding: 0,
+                            textAlign: 'start',
+                            fontWeight: 700,
+                            color: '#0b2142',
+                            lineHeight: 1.35,
+                            cursor: 'pointer',
+                          }}
+                          title={p.name}
+                          data-testid={`open-product-detail-${p.code}`}
+                        >
                           {p.name}
-                        </div>
+                        </button>
                         {p.barcode && (
                           <div style={{ fontSize: 11.5, color: '#64748b' }} dir="ltr">
                             {p.barcode}

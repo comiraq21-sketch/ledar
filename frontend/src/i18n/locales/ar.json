@@ -1656,7 +1656,7 @@
   },
   "salesDetail": {
     "fromQuotation": "من عرض السعر",
-    "autosavedAt": "حفظ تلقائي للمسودة {time}",
+    "autosavedAt": "حفظ تلقائي للمسودة {{time}}",
     "convertQuotationBtn": "تحويل عرض سعر",
     "copyInvoiceBtn": "نسخ فاتورة سابقة",
     "postedSuccess": "تم حفظ وترحيل الفاتورة {num} بنجاح.",

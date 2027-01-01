@@ -1656,7 +1656,7 @@
   },
   "salesDetail": {
     "fromQuotation": "لە پێشنیاری نرخەوە",
-    "autosavedAt": "پاشەکەوتی خۆکار {time}",
+    "autosavedAt": "پاشەکەوتی خۆکار {{time}}",
     "convertQuotationBtn": "گۆڕینی پێشنیاری نرخ",
     "copyInvoiceBtn": "لەبەرگرتنەوەی پسوولە",
     "postedSuccess": "پسوولەی {num} بە سەرکەوتوویی تۆمارکرا.",

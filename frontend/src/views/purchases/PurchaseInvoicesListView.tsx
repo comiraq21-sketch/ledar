@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import { Banknote, BookOpen, Copy, Eye, FileText, Plus, Printer, RotateCcw, Search, ShoppingBag, SlidersHorizontal, Trash2, Wallet, XCircle } from 'lucide-react';
+import { Banknote, BookOpen, CheckCircle2, Copy, Eye, FileText, Plus, Printer, RotateCcw, Search, ShoppingBag, SlidersHorizontal, Trash2, Wallet, XCircle } from 'lucide-react';
 import { ApiError, apiRequest } from '../../api/client';
 import type { PurchaseInvoiceDetail, PurchaseInvoiceSummary } from '../../api/types';
 import { ConfirmActionDialog, type ConfirmActionConfig } from '../../components/ConfirmActionDialog';
@@ -300,8 +300,8 @@ export const PurchaseInvoicesListView: React.FC<PurchaseInvoicesListViewProps> =
               <label className="field-label">{t('accounting.entry.currency')}</label>
               <select className="select" value={currencyFilter} onChange={(e) => setCurrencyFilter(e.target.value as 'ALL' | 'IQD' | 'USD')}>
                 <option value="ALL">{t('common.all')}</option>
-                <option value="IQD">IQD</option>
-                <option value="USD">USD</option>
+                <option value="IQD">{t('common.iqdShort')}</option>
+                <option value="USD">$</option>
               </select>
             </div>
             <div className="field">
@@ -382,7 +382,7 @@ export const PurchaseInvoicesListView: React.FC<PurchaseInvoicesListViewProps> =
 
       {/* Table */}
       <div className="ref-card">
-        <div className="table-wrap" style={{ marginTop: 0 }}>
+        <div className="table-wrap desktop-table-only" style={{ marginTop: 0 }}>
           <table className="navy-table">
             <thead>
               <tr>
@@ -423,13 +423,13 @@ export const PurchaseInvoicesListView: React.FC<PurchaseInvoicesListViewProps> =
                     <td style={{ fontWeight: 700, color: '#0b2142' }}>{inv.supplier_name}</td>
                     <td className="col-hide-md">{inv.branch_name}</td>
                     <td dir="ltr" className="num-cell" style={{ fontWeight: 700 }}>
-                      {formatDecimalString(inv.total_amount, true)} {inv.currency}
+                      {formatDecimalString(inv.total_amount, true)} {inv.currency === 'USD' ? '$' : t('common.iqdShort')}
                     </td>
                     <td dir="ltr" className="num-cell col-hide-sm" style={{ color: '#059669' }}>
-                      {formatDecimalString(inv.paid_amount, true)} {inv.currency}
+                      {formatDecimalString(inv.paid_amount, true)} {inv.currency === 'USD' ? '$' : t('common.iqdShort')}
                     </td>
                     <td dir="ltr" className="num-cell col-hide-sm" style={{ color: Number(inv.remaining_amount) > 0 ? '#dc2626' : '#059669', fontWeight: 700 }}>
-                      {formatDecimalString(inv.remaining_amount, true)} {inv.currency}
+                      {formatDecimalString(inv.remaining_amount, true)} {inv.currency === 'USD' ? '$' : t('common.iqdShort')}
                     </td>
                     <td className="col-hide-sm">
                       <span className={`pill-badge ${statusBadgeClass(inv.status)}`}>
@@ -446,6 +446,17 @@ export const PurchaseInvoicesListView: React.FC<PurchaseInvoicesListViewProps> =
                             icon: <Eye size={14} />,
                             tone: 'navy',
                             onClick: () => onOpenInvoice(inv.id, inv.invoice_number),
+                          },
+                          {
+                            key: 'postDraft',
+                            label: t('purchases.invoices.postInvoice'),
+                            icon: <CheckCircle2 size={14} />,
+                            tone: 'green',
+                            hidden: !canManage || inv.status !== 'DRAFT',
+                            onClick: async () => {
+                              await apiRequest(`/api/v1/purchases/invoices/${inv.id}/post/`, { method: 'POST' });
+                              await loadInvoices();
+                            },
                           },
                           {
                             key: 'print',
@@ -550,6 +561,76 @@ export const PurchaseInvoicesListView: React.FC<PurchaseInvoicesListViewProps> =
               )}
             </tbody>
           </table>
+        </div>
+
+        {/* Dedicated Compact Mobile Cards (Matches Sales Invoices) */}
+        <div className="mobile-cards-list" data-testid="mobile-purchase-invoices-cards">
+          {loading ? (
+            <div className="mobile-empty">{t('common.loading')}</div>
+          ) : displayedInvoices.length === 0 ? (
+            <div className="mobile-empty">{t('common.noData')}</div>
+          ) : (
+            displayedInvoices.map((inv) => {
+              const curr = inv.currency === 'USD' ? '$' : t('common.iqdShort');
+              return (
+                <div key={inv.id} className="mobile-data-card" data-testid={`mobile-pinv-card-${inv.invoice_number}`}>
+                  <div className="mobile-card-top">
+                    <button
+                      type="button"
+                      className="pill-doc"
+                      style={{ border: 'none', cursor: 'pointer' }}
+                      dir="ltr"
+                      onClick={() => onOpenInvoice(inv.id, inv.invoice_number)}
+                    >
+                      {inv.invoice_number}
+                    </button>
+                    <span className={`pill-badge ${statusBadgeClass(inv.status)}`}>
+                      {t(`purchases.invoices.statuses.${inv.status}`)}
+                    </span>
+                  </div>
+                  <div className="mobile-card-title">{inv.supplier_name}</div>
+                  <div className="mobile-card-grid">
+                    <div>
+                      <span>{t('purchases.invoices.date')}</span>
+                      <strong dir="ltr">{inv.invoice_date}</strong>
+                    </div>
+                    <div>
+                      <span>{t('purchases.invoices.total')}</span>
+                      <strong dir="ltr">{formatDecimalString(inv.total_amount, true)} {curr}</strong>
+                    </div>
+                    <div>
+                      <span>{t('purchases.invoices.remaining')}</span>
+                      <strong dir="ltr" style={{ color: Number(inv.remaining_amount) > 0 ? '#dc2626' : '#059669' }}>
+                        {formatDecimalString(inv.remaining_amount, true)} {curr}
+                      </strong>
+                    </div>
+                  </div>
+                  <div style={{ display: 'flex', justifyContent: 'flex-end', marginTop: 10 }}>
+                    <RowActions
+                      rowTestId={`mob-${inv.invoice_number}`}
+                      actions={[
+                        { key: 'view', label: t('tableActions.view'), icon: <Eye size={14} />, tone: 'navy', onClick: () => onOpenInvoice(inv.id, inv.invoice_number) },
+                        {
+                          key: 'postDraft',
+                          label: t('purchases.invoices.postInvoice'),
+                          icon: <CheckCircle2 size={14} />,
+                          tone: 'green',
+                          hidden: !canManage || inv.status !== 'DRAFT',
+                          onClick: async () => {
+                            await apiRequest(`/api/v1/purchases/invoices/${inv.id}/post/`, { method: 'POST' });
+                            await loadInvoices();
+                          },
+                        },
+                        { key: 'je', label: t('tableActions.openJournal'), icon: <BookOpen size={14} />, tone: 'teal', hidden: !inv.journal_entry_id, onClick: () => inv.journal_entry_id && onOpenJournalEntry?.(inv.journal_entry_id, inv.journal_entry_number ?? undefined) },
+                        { key: 'return', label: t('tableActions.createReturn'), icon: <RotateCcw size={14} />, tone: 'amber', hidden: !canReturn || (inv.status !== 'POSTED' && inv.status !== 'PARTIALLY_RETURNED'), onClick: () => onGoReturns?.() },
+                        { key: 'duplicate', label: t('tableActions.duplicate'), icon: <Copy size={14} />, tone: 'teal', hidden: !canManage, onClick: () => void handleDuplicate(inv) },
+                      ]}
+                    />
+                  </div>
+                </div>
+              );
+            })
+          )}
         </div>
       </div>
       <ConfirmActionDialog config={confirmCfg} onClose={() => setConfirmCfg(null)} />

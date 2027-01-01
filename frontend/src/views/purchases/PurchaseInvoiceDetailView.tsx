@@ -121,14 +121,17 @@ export const PurchaseInvoiceDetailView: React.FC<PurchaseInvoiceDetailViewProps>
       allowances_label: allowNums ? `${t('vouchers.purchasesTitle')} (${allowNums})` : t('vouchers.purchasesTitle'),
       remaining: formatDecimalString(invoice.remaining_amount, true),
       notes: invoice.notes,
-      lines: invoice.lines.map((l) => ({
-        code: l.product_code || '—',
-        name: l.product_name,
-        qty: formatDecimalString(l.quantity, true),
-        price: formatDecimalString(l.unit_cost, true),
-        discount: formatDecimalString(l.line_discount, true),
-        total: formatDecimalString(l.line_total, true),
-      })),
+      lines: invoice.lines.map((l) => {
+        const uom = (l as typeof l & { uom_name?: string }).uom_name || l.unit_name || '';
+        return {
+          code: l.product_code || '—',
+          name: l.product_name,
+          qty: uom ? `${formatDecimalString(l.quantity, true)} ${uom}` : formatDecimalString(l.quantity, true),
+          price: formatDecimalString(l.unit_cost, true),
+          discount: formatDecimalString(l.line_discount, true),
+          total: formatDecimalString(l.line_total, true),
+        };
+      }),
     };
     const labels = {
       invoiceTitle: t('purchases.print.invoiceTitle'),
@@ -361,6 +364,7 @@ export const PurchaseInvoiceDetailView: React.FC<PurchaseInvoiceDetailViewProps>
                 <th>#</th>
                 <th>{t('inventory.code')}</th>
                 <th>{t('inventory.name')}</th>
+                <th>{t('sales.invoices.unit')}</th>
                 <th>{t('sales.invoices.qty')}</th>
                 <th>{t('purchases.invoices.unitCost')}</th>
                 <th>{t('purchases.invoices.lineDiscount')}</th>
@@ -368,17 +372,21 @@ export const PurchaseInvoiceDetailView: React.FC<PurchaseInvoiceDetailViewProps>
               </tr>
             </thead>
             <tbody>
-              {invoice.lines.map((l, idx) => (
+              {invoice.lines.map((l, idx) => {
+                const uom = (l as typeof l & { uom_name?: string }).uom_name || l.unit_name || '—';
+                return (
                 <tr key={l.id}>
                   <td>{idx + 1}</td>
                   <td><span className="pill-doc" dir="ltr">{l.product_code}</span></td>
                   <td style={{ fontWeight: 700, color: '#0b2142' }}>{l.product_name}</td>
+                  <td style={{ fontWeight: 600, color: '#0f766e' }}>{uom}</td>
                   <td dir="ltr" className="num-cell">{formatDecimalString(l.quantity, true)}</td>
                   <td dir="ltr" className="num-cell">{formatDecimalString(l.unit_cost, true)}</td>
                   <td dir="ltr" className="num-cell">{formatDecimalString(l.line_discount, true)}</td>
                   <td dir="ltr" className="num-cell" style={{ fontWeight: 700 }}>{formatDecimalString(l.line_total, true)}</td>
                 </tr>
-              ))}
+                );
+              })}
             </tbody>
           </table>
         </div>

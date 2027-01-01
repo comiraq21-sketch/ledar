@@ -60,7 +60,22 @@ export const SalesReturnsView: React.FC<SalesSubViewNavProps> = ({
         apiRequest<SalesInvoiceItem[]>('/api/v1/sales/invoices/'),
       ]);
       setReturns(r);
-      setInvoices(i.filter((inv) => inv.status !== 'DRAFT' && inv.status !== 'CANCELLED'));
+      const returnable = i.filter((inv) => inv.status !== 'DRAFT' && inv.status !== 'CANCELLED');
+      setInvoices(returnable);
+      try {
+        const pendingId = sessionStorage.getItem('ledar_pending_return_invoice_id');
+        if (pendingId) {
+          sessionStorage.removeItem('ledar_pending_return_invoice_id');
+          const full = await apiRequest<SalesInvoiceItem>(`/api/v1/sales/invoices/${pendingId}/`);
+          if (full) {
+            setSelectedInv(full);
+            setSettlement(Number(full.remaining_amount || 0) > 0 ? 'AR_CREDIT' : 'CASH');
+            setQtyMap({});
+          }
+        }
+      } catch {
+        // ignore
+      }
     } catch {
       // ignore
     } finally {
@@ -194,6 +209,7 @@ export const SalesReturnsView: React.FC<SalesSubViewNavProps> = ({
                 <thead>
                   <tr>
                     <th>{t('inventory.name')}</th>
+                    <th>{t('sales.invoices.unit')}</th>
                     <th>{t('sales.invoices.qty')}</th>
                     <th>{t('sales.returns.returnQty')}</th>
                   </tr>
@@ -202,6 +218,7 @@ export const SalesReturnsView: React.FC<SalesSubViewNavProps> = ({
                   {selectedInv.lines.map((l) => (
                     <tr key={l.id}>
                       <td>{l.product_name}</td>
+                      <td style={{ fontWeight: 600, color: '#0f766e' }}>{l.uom_name || '—'}</td>
                       <td dir="ltr" className="num-cell">{formatDecimalString(l.quantity, true)}</td>
                       <td style={{ width: 140 }}>
                         <input
@@ -474,6 +491,34 @@ export const SalesReturnsView: React.FC<SalesSubViewNavProps> = ({
                   </button>
                 </div>
               </div>
+              {detailReturn.lines && detailReturn.lines.length > 0 && (
+                <div className="table-wrap" style={{ marginTop: 0 }}>
+                  <table className="navy-table">
+                    <thead>
+                      <tr>
+                        <th>{t('inventory.name')}</th>
+                        <th>{t('sales.invoices.unit')}</th>
+                        <th>{t('sales.invoices.qty')}</th>
+                        <th>{t('sales.invoices.unitPrice')}</th>
+                        <th>{t('sales.invoices.lineTotal')}</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {detailReturn.lines.map((ln) => (
+                        <tr key={ln.id}>
+                          <td style={{ fontWeight: 700 }}>{ln.product_name}</td>
+                          <td style={{ fontWeight: 600, color: '#0f766e' }}>
+                            {(ln as typeof ln & { uom_name?: string }).uom_name || '—'}
+                          </td>
+                          <td dir="ltr" className="num-cell">{formatDecimalString(ln.quantity, true)}</td>
+                          <td dir="ltr" className="num-cell">{formatDecimalString(ln.unit_price, true)}</td>
+                          <td dir="ltr" className="num-cell" style={{ fontWeight: 700 }}>{formatDecimalString(ln.line_total, true)}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              )}
               <div className="modal-actions">
                 {detailReturn.journal_entry_id && (
                   <button
@@ -692,20 +737,8 @@ export const QuotationsView: React.FC<{
                           renderOption={(prod) => (
                             <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
                               <ProductThumbnail src={prod.image_url} name={prod.name} size="xs" />
-                              <div style={{ flex: 1, minWidth: 0 }}>
-                                <div className="combo-row-main">
-                                  <span>{prod.name}</span>
-                                  <span dir="ltr" style={{ color: '#0d9488' }}>
-                                    {formatDecimalString(prod.retail_price_iqd, true)} {t('common.iqdShort')}
-                                  </span>
-                                </div>
-                                <div className="combo-row-sub">
-                                  <span dir="ltr">{prod.code}</span>
-                                  <span>
-                                    {t('sales.invoices.available')}:{' '}
-                                    <strong dir="ltr">{formatDecimalString(prod.available_quantity, true)}</strong>
-                                  </span>
-                                </div>
+                              <div style={{ flex: 1, minWidth: 0, fontWeight: 700, color: '#0b2142', fontSize: 13.5 }}>
+                                {prod.name}
                               </div>
                             </div>
                           )}
@@ -1054,6 +1087,7 @@ export const CustomerReceiptsView: React.FC<SalesSubViewNavProps> = ({
   const [notes, setNotes] = useState('');
   const [msg, setMsg] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
   const [lastReceipt, setLastReceipt] = useState<CustomerReceiptItem | null>(null);
+  const [detailReceipt, setDetailReceipt] = useState<CustomerReceiptItem | null>(null);
   const [printModal, setPrintModal] = useState<{ title: string; preview: string; print: string } | null>(null);
 
   const openReceiptPrint = (r: CustomerReceiptItem) => {
@@ -1326,7 +1360,7 @@ export const CustomerReceiptsView: React.FC<SalesSubViewNavProps> = ({
                   <td dir="ltr">{r.invoice_number ?? '—'}</td>
                   <td style={{ fontWeight: 700, color: '#0b2142' }}>{r.customer_name}</td>
                   <td dir="ltr" className="num-cell" style={{ color: '#059669' }}>
-                    {formatDecimalString(r.amount, true)} {r.currency}
+                    {formatDecimalString(r.amount, true)} {r.currency === 'USD' ? '$' : t('common.iqdShort')}
                   </td>
                   <td>
                     {r.journal_entry_number && r.journal_entry_id ? (
@@ -1354,8 +1388,7 @@ export const CustomerReceiptsView: React.FC<SalesSubViewNavProps> = ({
                           label: t('tableActions.view'),
                           icon: <Eye size={14} />,
                           tone: 'navy',
-                          hidden: !r.invoice_id,
-                          onClick: () => r.invoice_id && onOpenInvoice?.(r.invoice_id, r.invoice_number ?? r.receipt_number),
+                          onClick: () => setDetailReceipt(r),
                         },
                         {
                           key: 'je',
@@ -1421,7 +1454,7 @@ export const CustomerReceiptsView: React.FC<SalesSubViewNavProps> = ({
                   <RowActions
                     rowTestId={`mob-${r.receipt_number}`}
                     actions={[
-                      { key: 'view', label: t('tableActions.view'), icon: <Eye size={14} />, tone: 'navy', hidden: !r.invoice_id, onClick: () => r.invoice_id && onOpenInvoice?.(r.invoice_id, r.invoice_number ?? r.receipt_number) },
+                      { key: 'view', label: t('tableActions.view'), icon: <Eye size={14} />, tone: 'navy', onClick: () => setDetailReceipt(r) },
                       { key: 'je', label: t('tableActions.openJournal'), icon: <BookOpen size={14} />, tone: 'teal', hidden: !r.journal_entry_id, onClick: () => r.journal_entry_id && onOpenJournalEntry?.(r.journal_entry_id, r.journal_entry_number ?? undefined) },
                       { key: 'print', label: t('printStudio.vouchers.printVoucherBtn'), icon: <Printer size={14} />, tone: 'blue', onClick: () => openReceiptPrint(r) },
                     ]}
@@ -1432,6 +1465,92 @@ export const CustomerReceiptsView: React.FC<SalesSubViewNavProps> = ({
           })()}
         </div>
       </div>
+      {detailReceipt && (
+        <div className="modal-backdrop" role="dialog" aria-modal="true" onClick={() => setDetailReceipt(null)}>
+          <div className="modal-card" style={{ maxWidth: 520 }} onClick={(e) => e.stopPropagation()} data-testid="receipt-detail-modal">
+            <div className="ledar-modal-header">
+              <h2 className="card-title" style={{ margin: 0 }}>
+                {t('printStudio.vouchers.types.receipt')} — <span dir="ltr">{detailReceipt.receipt_number}</span>
+              </h2>
+              <button type="button" className="ledar-modal-close-btn" onClick={() => setDetailReceipt(null)} aria-label={t('common.close')}>
+                <X size={16} />
+              </button>
+            </div>
+            <div className="modal-scroll-body" style={{ display: 'flex', flexDirection: 'column', gap: 12, paddingTop: 6 }}>
+              <div className="mobile-card-grid" style={{ background: '#f8fafc', padding: 12, borderRadius: 10, border: '1px solid #e2e8f0' }}>
+                <div><span>{t('sales.receipts.number')}</span><strong dir="ltr">{detailReceipt.receipt_number}</strong></div>
+                <div><span>{t('sales.invoices.date')}</span><strong dir="ltr">{detailReceipt.receipt_date}</strong></div>
+                <div><span>{t('sales.invoices.customer')}</span><strong>{detailReceipt.customer_name}</strong></div>
+                <div>
+                  <span>{t('sales.receipts.amount')}</span>
+                  <strong dir="ltr" style={{ color: '#059669' }}>
+                    {formatDecimalString(detailReceipt.amount, true)} {detailReceipt.currency === 'USD' ? '$' : t('common.iqdShort')}
+                  </strong>
+                </div>
+                {detailReceipt.invoice_number && (
+                  <div>
+                    <span>{t('sales.returns.invoice')}</span>
+                    <button
+                      type="button"
+                      className="pill-doc"
+                      style={{ border: 'none', cursor: 'pointer' }}
+                      dir="ltr"
+                      onClick={() => {
+                        const invId = detailReceipt.invoice_id;
+                        const invNum = detailReceipt.invoice_number || detailReceipt.receipt_number;
+                        setDetailReceipt(null);
+                        if (invId) onOpenInvoice?.(invId, invNum);
+                      }}
+                    >
+                      {detailReceipt.invoice_number}
+                    </button>
+                  </div>
+                )}
+                {detailReceipt.journal_entry_number && (
+                  <div>
+                    <span>{t('inventory.movements.journalEntry')}</span>
+                    <button
+                      type="button"
+                      className="pill-badge pill-green"
+                      style={{ border: 'none', cursor: 'pointer' }}
+                      dir="ltr"
+                      onClick={() => {
+                        const jeId = detailReceipt.journal_entry_id;
+                        const jeNum = detailReceipt.journal_entry_number || '';
+                        setDetailReceipt(null);
+                        if (jeId) onOpenJournalEntry?.(jeId, jeNum);
+                      }}
+                    >
+                      {detailReceipt.journal_entry_number}
+                    </button>
+                  </div>
+                )}
+              </div>
+              {detailReceipt.notes && (
+                <div style={{ fontSize: 13, color: '#334155', background: '#f8fafc', padding: 10, borderRadius: 8 }}>
+                  <strong>{t('inventory.transfer.notes')}:</strong> {detailReceipt.notes}
+                </div>
+              )}
+              <div className="modal-actions">
+                <button
+                  type="button"
+                  className="btn-ref-outline"
+                  onClick={() => {
+                    const target = detailReceipt;
+                    setDetailReceipt(null);
+                    openReceiptPrint(target);
+                  }}
+                >
+                  <Printer size={14} /> {t('common.print')}
+                </button>
+                <button type="button" className="btn-ref-teal" onClick={() => setDetailReceipt(null)}>
+                  {t('common.close')}
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
       {printModal && (
         <PrintDocumentModal
           title={printModal.title}

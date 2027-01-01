@@ -306,10 +306,10 @@ class ContactLedgerService:
                             "doc_type": "SALES_RETURN_CASH",
                             "doc_id": str(ret.invoice_id),
                             "doc_number": ret.return_number,
-                            "description": f"{ret.notes or 'مرتجع مبيعات'} — تسوية نقداً ({ret_iqd:,.0f})",
+                            "description": f"{ret.notes or 'مرتجع مبيعات'} ({ret.return_number} — تسوية نقداً)",
                             "currency": inv.currency,
-                            "debit_iqd": ZERO,
-                            "credit_iqd": ZERO,
+                            "debit_iqd": ret_iqd,
+                            "credit_iqd": ret_iqd,
                             "delta_iqd": ZERO,
                             "delta_usd": ZERO,
                             "settlement_note": f"CASH:{ret_iqd}",
@@ -323,7 +323,7 @@ class ContactLedgerService:
                         "date": rcv.receipt_date,
                         "created_at": rcv.created_at,
                         "doc_type": "CUSTOMER_RECEIPT",
-                        "doc_id": str(rcv.journal_entry_id) if rcv.journal_entry_id else (str(rcv.invoice_id) if rcv.invoice_id else str(rcv.id)),
+                        "doc_id": str(rcv.invoice_id) if rcv.invoice_id else (str(rcv.journal_entry_id) if rcv.journal_entry_id else str(rcv.id)),
                         "doc_number": rcv.receipt_number,
                         "description": rcv.notes or f"سند قبض {rcv.receipt_number}",
                         "currency": rcv.currency,
@@ -332,7 +332,7 @@ class ContactLedgerService:
                         "delta_iqd": -rcv.amount_iqd,
                         "delta_usd": -rcv.amount if rcv.currency == Currency.USD else ZERO,
                         "settlement_note": "",
-                        "link_type": "entry" if rcv.journal_entry_id else "invoice",
+                        "link_type": "invoice" if rcv.invoice_id else "entry",
                     }
                 )
             for tv in tr_rcvs:
@@ -341,7 +341,7 @@ class ContactLedgerService:
                         "date": tv.voucher_date,
                         "created_at": tv.created_at,
                         "doc_type": "CUSTOMER_RECEIPT",
-                        "doc_id": str(tv.journal_entry_id) if tv.journal_entry_id else (str(tv.sales_invoice_id) if tv.sales_invoice_id else str(tv.id)),
+                        "doc_id": str(tv.sales_invoice_id) if tv.sales_invoice_id else (str(tv.journal_entry_id) if tv.journal_entry_id else str(tv.id)),
                         "doc_number": tv.voucher_number,
                         "description": tv.description or f"سند قبض {tv.voucher_number}",
                         "currency": tv.currency,
@@ -350,7 +350,7 @@ class ContactLedgerService:
                         "delta_iqd": -tv.amount_iqd,
                         "delta_usd": -tv.amount if tv.currency == Currency.USD else ZERO,
                         "settlement_note": "",
-                        "link_type": "entry" if tv.journal_entry_id else "invoice",
+                        "link_type": "invoice" if tv.sales_invoice_id else "entry",
                     }
                 )
             from apps.contacts.models import AdjustmentVoucher

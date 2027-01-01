@@ -589,16 +589,21 @@ export const NewPurchaseInvoiceView: React.FC<NewPurchaseInvoiceViewProps> = ({
       const currLabel = (invObj?.currency || currency) === 'USD' ? '$' : t('common.iqdShort');
 
       const docLines = invObj
-        ? invObj.lines.map((l) => ({
-            code: l.product_code,
-            name: l.product_name,
-            qty: formatDecimalString(l.quantity, true),
-            price: formatDecimalString(l.unit_cost || '0', true),
-            discount: formatDecimalString(l.line_discount || '0', true),
-            total: formatDecimalString(l.line_total || '0', true),
-          }))
+        ? invObj.lines.map((l) => {
+            const uom = (l as typeof l & { uom_name?: string }).uom_name || l.unit_name || '';
+            return {
+              code: l.product_code,
+              name: l.product_name,
+              qty: uom ? `${formatDecimalString(l.quantity, true)} ${uom}` : formatDecimalString(l.quantity, true),
+              price: formatDecimalString(l.unit_cost || '0', true),
+              discount: formatDecimalString(l.line_discount || '0', true),
+              total: formatDecimalString(l.line_total || '0', true),
+            };
+          })
         : filledLines.map((l) => {
             const p = getProd(l.product_id);
+            const pk = p && l.packing_id ? (p.packings ?? []).find((x) => x.id === l.packing_id) : undefined;
+            const uomLabel = pk ? pk.label : p?.unit_name || '';
             const qS = decimalToScaledBigInt(l.quantity);
             const pS = decimalToScaledBigInt(l.unit_cost);
             const dS = computeLineDiscountAmount(l);
@@ -606,7 +611,7 @@ export const NewPurchaseInvoiceView: React.FC<NewPurchaseInvoiceViewProps> = ({
               code: p?.code || '',
               barcode: p?.barcode || null,
               name: p?.name || '',
-              qty: formatDecimalString(l.quantity, true),
+              qty: uomLabel ? `${formatDecimalString(l.quantity, true)} ${uomLabel}` : formatDecimalString(l.quantity, true),
               price: formatDecimalString(l.unit_cost, true),
               discount: formatDecimalString(scaledBigIntToString(dS), true),
               total: formatDecimalString(scaledBigIntToString((qS * pS) / 100n - dS), true),
@@ -1305,20 +1310,8 @@ export const NewPurchaseInvoiceView: React.FC<NewPurchaseInvoiceViewProps> = ({
                         renderOption={(prod) => (
                           <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
                             <ProductThumbnail src={prod.image_url} name={prod.name} size="xs" />
-                            <div style={{ flex: 1, minWidth: 0 }}>
-                              <div className="combo-row-main">
-                                <span>{prod.name}</span>
-                                <span dir="ltr" style={{ color: '#0d9488' }}>
-                                  {formatDecimalString(prod.last_purchase_cost_iqd, true)} {t('common.iqdShort')}
-                                </span>
-                              </div>
-                              <div className="combo-row-sub">
-                                <span dir="ltr">{prod.code}</span>
-                                <span>
-                                  {t('purchasesDetail.currentStock')}:{' '}
-                                  <strong dir="ltr">{formatDecimalString(prod.available_quantity, true)}</strong>
-                                </span>
-                              </div>
+                            <div style={{ flex: 1, minWidth: 0, fontWeight: 700, color: '#0b2142', fontSize: 13.5 }}>
+                              {prod.name}
                             </div>
                           </div>
                         )}
@@ -1523,18 +1516,7 @@ export const NewPurchaseInvoiceView: React.FC<NewPurchaseInvoiceViewProps> = ({
                   renderOption={(prod) => (
                     <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
                       <ProductThumbnail src={prod.image_url} name={prod.name} size="xs" />
-                      <div style={{ flex: 1, minWidth: 0 }}>
-                        <div className="combo-row-main">
-                          <span>{prod.name}</span>
-                          <span dir="ltr" style={{ color: '#0d9488' }}>
-                            {formatDecimalString(prod.last_purchase_cost_iqd, true)} {t('common.iqdShort')}
-                          </span>
-                        </div>
-                        <div className="combo-row-sub">
-                          <span dir="ltr">{prod.code}</span>
-                          <span>{t('purchasesDetail.currentStock')}: <strong dir="ltr">{formatDecimalString(prod.available_quantity, true)}</strong></span>
-                        </div>
-                      </div>
+                      <div style={{ fontWeight: 700, color: '#0b2142', fontSize: 13.5 }}>{prod.name}</div>
                     </div>
                   )}
                   placeholder={t('purchases.search.productPlaceholder')}
@@ -1852,7 +1834,10 @@ export const NewPurchaseInvoiceView: React.FC<NewPurchaseInvoiceViewProps> = ({
                 className="btn-ref-outline"
                 disabled={Boolean(savedInvoice)}
                 onClick={() => {
-                  const defAcc = catalog?.charge_accounts?.[0]?.id ?? '';
+                  const defAcc =
+                  catalog?.charge_accounts?.find((a) => a.account_type === 'EXPENSE' || a.code.startsWith('5'))?.id ??
+                  catalog?.charge_accounts?.[0]?.id ??
+                  '';
                   setExtraCharges((prev) => [...prev, makeEmptyCharge(defAcc)]);
                 }}
                 data-testid="npi-add-charge-row-btn"
