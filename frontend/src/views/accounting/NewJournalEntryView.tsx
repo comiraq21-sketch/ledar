@@ -82,6 +82,16 @@ function createEmptyLine(idx: number): DraftLine {
   };
 }
 
+function normalizeSearchText(raw: string): string {
+  return (raw || '')
+    .toLowerCase()
+    .replace(/[أإآ]/g, 'ا')
+    .replace(/ة/g, 'ه')
+    .replace(/ى/g, 'ي')
+    .replace(/[٠-٩]/g, (d) => String('٠١٢٣٤٥٦٧٨٩'.indexOf(d)))
+    .trim();
+}
+
 function detectAccountPartyRole(acc?: AccountItem | null): 'CUSTOMER' | 'SUPPLIER' | 'EMPLOYEE' | 'NONE' {
   if (!acc) return 'NONE';
   const sys = (acc.system_code || '').toUpperCase();
@@ -392,6 +402,17 @@ export const NewJournalEntryView: React.FC<NewJournalEntryViewProps> = ({
     const acc = l.account_id ? accountById.get(l.account_id) : undefined;
     return detectAccountPartyRole(acc) !== 'NONE';
   });
+
+  const filterAccountOption = useCallback(
+    (acc: AccountItem, rawQuery: string) => {
+      const q = normalizeSearchText(rawQuery);
+      if (!q) return true;
+      const typeLabel = t(`accounting.chart.types.${acc.account_type}`);
+      const hay = normalizeSearchText(`${acc.code} ${acc.name} ${typeLabel}`);
+      return hay.includes(q);
+    },
+    [t]
+  );
 
   const renderAccountOption = (acc: AccountItem) => {
     const bal = Number(acc.balance_iqd || 0);
@@ -752,9 +773,7 @@ export const NewJournalEntryView: React.FC<NewJournalEntryViewProps> = ({
                         selectedText={selectedAcc ? `${selectedAcc.code} — ${selectedAcc.name}` : ''}
                         onSelect={(acc) => handleSelectAccount(l.key, acc)}
                         onClear={() => handleSelectAccount(l.key, null)}
-                        filterFn={(acc, q) =>
-                          acc.name.toLowerCase().includes(q) || acc.code.toLowerCase().includes(q)
-                        }
+                        filterFn={filterAccountOption}
                         getKey={(acc) => acc.id}
                         renderOption={renderAccountOption}
                         placeholder={t('accounting.entry.accountSearchPlaceholder')}
@@ -854,9 +873,7 @@ export const NewJournalEntryView: React.FC<NewJournalEntryViewProps> = ({
                     selectedText={selectedAcc ? `${selectedAcc.code} — ${selectedAcc.name}` : ''}
                     onSelect={(acc) => handleSelectAccount(l.key, acc)}
                     onClear={() => handleSelectAccount(l.key, null)}
-                    filterFn={(acc, q) =>
-                      acc.name.toLowerCase().includes(q) || acc.code.toLowerCase().includes(q)
-                    }
+                    filterFn={filterAccountOption}
                     getKey={(acc) => acc.id}
                     renderOption={renderAccountOption}
                     placeholder={t('accounting.entry.accountSearchPlaceholder')}
