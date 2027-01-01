@@ -33,11 +33,14 @@ from apps.tenants.subscription_backup import (
 
 def _extract_ip(http_request) -> str:
     if http_request is None:
-        return ""
-    xff = http_request.META.get("HTTP_X_FORWARDED_FOR")
-    if xff:
-        return str(xff).split(",")[0].strip()[:60]
-    return str(http_request.META.get("REMOTE_ADDR") or "").strip()[:60]
+        return "127.0.0.1"
+    for hdr in ("HTTP_CF_CONNECTING_IP", "HTTP_X_REAL_IP", "HTTP_X_FORWARDED_FOR", "REMOTE_ADDR"):
+        val = http_request.META.get(hdr)
+        if val:
+            ip = str(val).split(",")[0].strip()[:60]
+            if ip:
+                return ip
+    return "127.0.0.1"
 
 
 def _parse_decimal(raw) -> Decimal:
@@ -453,6 +456,7 @@ class PlatformSubscriptionService:
 
         audit_entry = SubscriptionAuditEntry.objects.create(
             company=company,
+            company_name_snapshot=company.name,
             subscription=sub,
             action=SubscriptionAuditEntry.Action.EXTEND,
             actor=actor,
@@ -464,6 +468,7 @@ class PlatformSubscriptionService:
             extended_days=d,
             old_expires_at=old_expires,
             new_expires_at=new_expires,
+            ip_address=_extract_ip(http_request),
             note=(note or "").strip(),
         )
 
@@ -1304,12 +1309,17 @@ class PlatformSubscriptionService:
 
     @staticmethod
     def list_platform_admins() -> list[dict]:
+        ps = PlatformSubscriptionService.ensure_platform_settings()
+        roles_map = (ps.manual_payment_instructions or {}).get("_admin_roles", {})
+        if not isinstance(roles_map, dict):
+            roles_map = {}
         qs = User.objects.filter(is_superuser=True).order_by("-created_at")
         return [
             {
                 "id": str(u.id),
                 "email": u.email,
                 "full_name": u.full_name,
+                "platform_role": roles_map.get(str(u.id), "SUPER_OWNER"),
                 "is_active": u.is_active,
                 "last_login": u.last_login.isoformat() if u.last_login else None,
                 "created_at": u.created_at.isoformat(),
@@ -1319,9 +1329,20 @@ class PlatformSubscriptionService:
 
     @staticmethod
     @transaction.atomic
-    def create_platform_admin(*, email: str, full_name: str, password: str, actor) -> dict:
+    def create_platform_admin(
+        *,
+        email: str,
+        full_name: str,
+        password: str,
+        platform_role: str = "SUPER_OWNER",
+        actor,
+        http_request=None,
+    ) -> dict:
         clean_email = (email or "").strip().lower()
         clean_name = (full_name or "").strip()
+        role = (platform_role or "SUPER_OWNER").strip().upper()
+        if role not in ("SUPER_OWNER", "PLATFORM_MANAGER", "PLATFORM_SUPPORT"):
+            role = "SUPER_OWNER"
         if not clean_email or "@" not in clean_email:
             raise ValidationServiceError(code="INVALID_EMAIL", message="البريد الإلكتروني غير صالح.")
         if not clean_name:
@@ -1334,18 +1355,27 @@ class PlatformSubscriptionService:
             raise ValidationServiceError(code="WEAK_PASSWORD", message=" ".join(exc.messages)) from exc
 
         u = User.objects.create_superuser(email=clean_email, password=password, full_name=clean_name)
-        AuditService.log(
-            action=AuditLog.Action.USER_CREATED,
-            actor=actor,
+        ps = PlatformSubscriptionService.ensure_platform_settings()
+        pm = dict(ps.manual_payment_instructions or {})
+        roles_map = dict(pm.get("_admin_roles") or {})
+        roles_map[str(u.id)] = role
+        pm["_admin_roles"] = roles_map
+        ps.manual_payment_instructions = pm
+        ps.save(update_fields=["manual_payment_instructions", "updated_at"])
+
+        SubscriptionAuditEntry.objects.create(
             company=None,
-            target_type="PlatformAdmin",
-            target_id=u.id,
-            metadata={"email": u.email, "full_name": u.full_name},
+            company_name_snapshot="المنصة",
+            action=SubscriptionAuditEntry.Action.SETTINGS_UPDATED,
+            actor=actor,
+            ip_address=_extract_ip(http_request),
+            note=f"إضافة حساب مشرف منصة: {u.email} ({role})",
         )
         return {
             "id": str(u.id),
             "email": u.email,
             "full_name": u.full_name,
+            "platform_role": role,
             "is_active": u.is_active,
             "last_login": None,
             "created_at": u.created_at.isoformat(),
@@ -1353,7 +1383,16 @@ class PlatformSubscriptionService:
 
     @staticmethod
     @transaction.atomic
-    def update_platform_admin(*, user_id, is_active: bool | None = None, full_name: str | None = None, actor) -> dict:
+    def update_platform_admin(
+        *,
+        user_id,
+        is_active: bool | None = None,
+        full_name: str | None = None,
+        platform_role: str | None = None,
+        new_password: str | None = None,
+        actor,
+        http_request=None,
+    ) -> dict:
         u = User.objects.filter(id=user_id, is_superuser=True).first()
         if u is None:
             raise NotFoundServiceError(code="ADMIN_NOT_FOUND", message="حساب مالك المنصة غير موجود.")
@@ -1363,11 +1402,36 @@ class PlatformSubscriptionService:
             u.is_active = bool(is_active)
         if full_name is not None and full_name.strip():
             u.full_name = full_name.strip()
-        u.save(update_fields=["is_active", "full_name", "updated_at"])
+        if new_password and new_password.strip():
+            try:
+                validate_password(new_password.strip())
+            except DjangoValidationError as exc:
+                raise ValidationServiceError(code="WEAK_PASSWORD", message=" ".join(exc.messages)) from exc
+            u.set_password(new_password.strip())
+        u.save()
+
+        ps = PlatformSubscriptionService.ensure_platform_settings()
+        pm = dict(ps.manual_payment_instructions or {})
+        roles_map = dict(pm.get("_admin_roles") or {})
+        if platform_role and platform_role.strip().upper() in ("SUPER_OWNER", "PLATFORM_MANAGER", "PLATFORM_SUPPORT"):
+            roles_map[str(u.id)] = platform_role.strip().upper()
+            pm["_admin_roles"] = roles_map
+            ps.manual_payment_instructions = pm
+            ps.save(update_fields=["manual_payment_instructions", "updated_at"])
+
+        SubscriptionAuditEntry.objects.create(
+            company=None,
+            company_name_snapshot="المنصة",
+            action=SubscriptionAuditEntry.Action.SETTINGS_UPDATED,
+            actor=actor,
+            ip_address=_extract_ip(http_request),
+            note=f"تحديث حساب مشرف منصة: {u.email}",
+        )
         return {
             "id": str(u.id),
             "email": u.email,
             "full_name": u.full_name,
+            "platform_role": roles_map.get(str(u.id), "SUPER_OWNER"),
             "is_active": u.is_active,
             "last_login": u.last_login.isoformat() if u.last_login else None,
             "created_at": u.created_at.isoformat(),

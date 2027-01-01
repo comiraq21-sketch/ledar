@@ -186,6 +186,20 @@ const RootRouter: React.FC = () => {
     return <LandingPage onOpenLogin={() => setUnauthView('login')} />;
   }
 
+  // Live Landing Page preview mode for Platform Owner (?preview-landing=1)
+  if (
+    typeof window !== 'undefined' &&
+    new URLSearchParams(window.location.search).get('preview-landing') === '1'
+  ) {
+    return (
+      <LandingPage
+        onOpenLogin={() => {
+          window.location.href = session.is_platform_owner ? '/platform-admin' : '/';
+        }}
+      />
+    );
+  }
+
   // Dedicated Platform Owner Console (strictly isolated from company accounts)
   if (session.is_platform_owner) {
     return <PlatformConsoleView />;

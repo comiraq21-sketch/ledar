@@ -269,7 +269,9 @@ class PlatformAdminsListCreateView(APIView):
             email=body.get("email", ""),
             full_name=body.get("full_name", ""),
             password=body.get("password", ""),
+            platform_role=body.get("platform_role", "SUPER_OWNER"),
             actor=request.user,
+            http_request=request,
         )
         return Response(res, status=status.HTTP_201_CREATED)
 
@@ -283,7 +285,10 @@ class PlatformAdminDetailView(APIView):
             user_id=user_id,
             is_active=body.get("is_active"),
             full_name=body.get("full_name"),
+            platform_role=body.get("platform_role"),
+            new_password=body.get("new_password"),
             actor=request.user,
+            http_request=request,
         )
         return Response(res, status=status.HTTP_200_OK)
 

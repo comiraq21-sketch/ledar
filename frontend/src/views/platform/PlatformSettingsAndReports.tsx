@@ -5,6 +5,7 @@ import {
   CheckCircle2,
   Crown,
   Download,
+  Edit3,
   ExternalLink,
   Eye,
   EyeOff,
@@ -466,9 +467,28 @@ interface PlatformAdminItem {
   id: string;
   email: string;
   full_name: string;
+  platform_role?: 'SUPER_OWNER' | 'PLATFORM_MANAGER' | 'PLATFORM_SUPPORT';
   is_active: boolean;
   last_login: string | null;
   created_at: string;
+}
+
+const ADMIN_ROLE_LABELS: Record<string, string> = {
+  SUPER_OWNER: 'مالك منصة رئيسي',
+  PLATFORM_MANAGER: 'مدير اشتراكات',
+  PLATFORM_SUPPORT: 'دعم فني',
+};
+
+function mergeNonEmpty(defaults: Record<string, string>, saved?: Record<string, string>): Record<string, string> {
+  const out = { ...defaults };
+  if (saved && typeof saved === 'object') {
+    for (const [k, v] of Object.entries(saved)) {
+      if (typeof v === 'string' && v.trim() !== '') {
+        out[k] = v;
+      }
+    }
+  }
+  return out;
 }
 
 const DEFAULT_LANDING_CMS: Record<'ar' | 'en' | 'ckb', Record<string, string>> = {
@@ -523,8 +543,18 @@ export const PlatformSettingsSection: React.FC = () => {
   const [newAdminName, setNewAdminName] = useState('');
   const [newAdminEmail, setNewAdminEmail] = useState('');
   const [newAdminPass, setNewAdminPass] = useState('');
+  const [newAdminRole, setNewAdminRole] = useState<'SUPER_OWNER' | 'PLATFORM_MANAGER' | 'PLATFORM_SUPPORT'>('SUPER_OWNER');
   const [showPass, setShowPass] = useState(false);
   const [creatingAdmin, setCreatingAdmin] = useState(false);
+
+  // Edit Admin modal
+  const [editAdmin, setEditAdmin] = useState<PlatformAdminItem | null>(null);
+  const [eaName, setEaName] = useState('');
+  const [eaRole, setEaRole] = useState<'SUPER_OWNER' | 'PLATFORM_MANAGER' | 'PLATFORM_SUPPORT'>('SUPER_OWNER');
+  const [eaPass, setEaPass] = useState('');
+  const [eaShowPass, setEaShowPass] = useState(false);
+  const [eaActive, setEaActive] = useState(true);
+  const [savingAdmin, setSavingAdmin] = useState(false);
 
   const loadSettings = useCallback(async () => {
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -544,9 +574,9 @@ export const PlatformSettingsSection: React.FC = () => {
     setPayCash(pm.cash || '');
     const rawLc = res.landing_content || {};
     setLandingContent({
-      ar: { ...DEFAULT_LANDING_CMS.ar, ...(rawLc.ar || {}) },
-      en: { ...DEFAULT_LANDING_CMS.en, ...(rawLc.en || {}) },
-      ckb: { ...DEFAULT_LANDING_CMS.ckb, ...(rawLc.ckb || {}) },
+      ar: mergeNonEmpty(DEFAULT_LANDING_CMS.ar, rawLc.ar),
+      en: mergeNonEmpty(DEFAULT_LANDING_CMS.en, rawLc.en),
+      ckb: mergeNonEmpty(DEFAULT_LANDING_CMS.ckb, rawLc.ckb),
     });
     setSystemHealth(res.system_health || null);
   }, []);
@@ -614,17 +644,49 @@ export const PlatformSettingsSection: React.FC = () => {
       await apiRequest('/api/v1/platform/admins/', {
         method: 'POST',
         silentToast: true,
-        body: { full_name: newAdminName.trim(), email: newAdminEmail.trim(), password: newAdminPass },
+        body: {
+          full_name: newAdminName.trim(),
+          email: newAdminEmail.trim(),
+          password: newAdminPass,
+          platform_role: newAdminRole,
+        },
       });
       emitToast({ kind: 'success', title: 'تم إنشاء حساب مالك منصة', message: newAdminEmail.trim() });
       setNewAdminName('');
       setNewAdminEmail('');
       setNewAdminPass('');
+      setNewAdminRole('SUPER_OWNER');
       await loadAdmins();
     } catch (err) {
       emitToast({ kind: 'error', title: t('common.error'), message: err instanceof ApiError ? err.message : t('common.error') });
     } finally {
       setCreatingAdmin(false);
+    }
+  };
+
+  const handleSaveEditAdmin = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!editAdmin) return;
+    setSavingAdmin(true);
+    try {
+      await apiRequest(`/api/v1/platform/admins/${editAdmin.id}/`, {
+        method: 'PATCH',
+        silentToast: true,
+        body: {
+          full_name: eaName.trim(),
+          platform_role: eaRole,
+          is_active: eaActive,
+          new_password: eaPass.trim() || undefined,
+        },
+      });
+      emitToast({ kind: 'success', title: 'تم تحديث حساب مالك المنصة', message: editAdmin.email });
+      setEditAdmin(null);
+      setEaPass('');
+      await loadAdmins();
+    } catch (err) {
+      emitToast({ kind: 'error', title: t('common.error'), message: err instanceof ApiError ? err.message : t('common.error') });
+    } finally {
+      setSavingAdmin(false);
     }
   };
 
@@ -741,7 +803,7 @@ export const PlatformSettingsSection: React.FC = () => {
                   {lc === 'ar' ? 'العربية' : lc === 'en' ? 'English' : 'کوردی سۆرانی'}
                 </button>
               ))}
-              <a href="/" target="_blank" rel="noreferrer" className="btn-ref-outline" style={{ textDecoration: 'none' }}>
+              <a href="/?preview-landing=1" target="_blank" rel="noreferrer" className="btn-ref-outline" style={{ textDecoration: 'none' }} data-testid="preview-landing-link">
                 <ExternalLink size={14} /> {t('platform.settings.previewLanding')}
               </a>
             </div>
@@ -842,6 +904,14 @@ export const PlatformSettingsSection: React.FC = () => {
                 </button>
               </div>
             </div>
+            <div className="field" style={{ marginBottom: 0 }}>
+              <label className="field-label">الدور *</label>
+              <select className="select" value={newAdminRole} onChange={(e) => setNewAdminRole(e.target.value as 'SUPER_OWNER' | 'PLATFORM_MANAGER' | 'PLATFORM_SUPPORT')}>
+                <option value="SUPER_OWNER">مالك منصة رئيسي</option>
+                <option value="PLATFORM_MANAGER">مدير اشتراكات</option>
+                <option value="PLATFORM_SUPPORT">دعم فني</option>
+              </select>
+            </div>
             <button type="submit" className="btn-ref-teal" disabled={creatingAdmin}>
               <UserPlus size={15} /> إضافة مالك منصة
             </button>
@@ -851,16 +921,37 @@ export const PlatformSettingsSection: React.FC = () => {
             <div className="table-wrap" style={{ marginTop: 0 }}>
               <table className="navy-table">
                 <thead>
-                  <tr><th>الاسم</th><th>البريد الإلكتروني</th><th>الحالة</th><th>إجراءات</th></tr>
+                  <tr><th>الاسم</th><th>البريد الإلكتروني</th><th>الدور</th><th>الحالة</th><th>إجراءات</th></tr>
                 </thead>
                 <tbody>
                   {admins.map((a) => (
                     <tr key={a.id}>
                       <td><strong>{a.full_name}</strong></td>
                       <td dir="ltr">{a.email}</td>
+                      <td>
+                        <span className="pill-badge pill-gold">
+                          {ADMIN_ROLE_LABELS[a.platform_role || 'SUPER_OWNER'] || 'مالك منصة رئيسي'}
+                        </span>
+                      </td>
                       <td><span className={`pill-badge ${a.is_active ? 'pill-green' : 'pill-red'}`}>{a.is_active ? 'نشط' : 'معطّل'}</span></td>
                       <td>
                         <div style={{ display: 'flex', gap: 6 }}>
+                          <button
+                            type="button"
+                            className="btn-ref-outline"
+                            style={{ padding: '4px 8px', fontSize: 12 }}
+                            onClick={() => {
+                              setEditAdmin(a);
+                              setEaName(a.full_name);
+                              setEaRole(a.platform_role || 'SUPER_OWNER');
+                              setEaActive(a.is_active);
+                              setEaPass('');
+                            }}
+                            title="تعديل"
+                            data-testid={`edit-admin-btn-${a.email}`}
+                          >
+                            <Edit3 size={13} /> تعديل
+                          </button>
                           <button type="button" className="btn-ref-outline" style={{ padding: '4px 10px', fontSize: 12 }} onClick={() => void toggleAdminActive(a)}>
                             {a.is_active ? 'تعطيل' : 'تفعيل'}
                           </button>
@@ -875,6 +966,60 @@ export const PlatformSettingsSection: React.FC = () => {
               </table>
             </div>
           </div>
+
+          {editAdmin && (
+            <div className="modal-overlay" role="dialog" aria-modal="true" data-testid="edit-platform-admin-modal">
+              <div className="modal-card" style={{ maxWidth: 460 }}>
+                <div className="modal-header">
+                  <h3 style={{ margin: 0, fontSize: 16, fontWeight: 800 }}>تعديل حساب مالك المنصة</h3>
+                  <button type="button" className="icon-btn" onClick={() => setEditAdmin(null)}><X size={18} /></button>
+                </div>
+                <form onSubmit={handleSaveEditAdmin} className="modal-body" style={{ display: 'flex', flexDirection: 'column', gap: 11 }}>
+                  <div className="field" style={{ marginBottom: 0 }}>
+                    <label className="field-label">الاسم الكامل *</label>
+                    <input className="input" value={eaName} onChange={(e) => setEaName(e.target.value)} required />
+                  </div>
+                  <div className="field" style={{ marginBottom: 0 }}>
+                    <label className="field-label">الدور *</label>
+                    <select className="select" value={eaRole} onChange={(e) => setEaRole(e.target.value as 'SUPER_OWNER' | 'PLATFORM_MANAGER' | 'PLATFORM_SUPPORT')}>
+                      <option value="SUPER_OWNER">مالك منصة رئيسي</option>
+                      <option value="PLATFORM_MANAGER">مدير اشتراكات</option>
+                      <option value="PLATFORM_SUPPORT">دعم فني</option>
+                    </select>
+                  </div>
+                  <div className="field" style={{ marginBottom: 0 }}>
+                    <label className="field-label">كلمة مرور جديدة (اختياري)</label>
+                    <div style={{ position: 'relative' }}>
+                      <input
+                        type={eaShowPass ? 'text' : 'password'}
+                        className="input"
+                        dir="ltr"
+                        style={{ paddingInlineEnd: 36 }}
+                        value={eaPass}
+                        onChange={(e) => setEaPass(e.target.value)}
+                        placeholder="اتركه فارغاً للإبقاء على الحالية"
+                      />
+                      <button
+                        type="button"
+                        onClick={() => setEaShowPass((v) => !v)}
+                        style={{ position: 'absolute', insetInlineEnd: 8, top: '50%', transform: 'translateY(-50%)', border: 'none', background: 'transparent', cursor: 'pointer', color: '#64748b' }}
+                      >
+                        {eaShowPass ? <EyeOff size={16} /> : <Eye size={16} />}
+                      </button>
+                    </div>
+                  </div>
+                  <label style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 13.5, fontWeight: 700 }}>
+                    <input type="checkbox" checked={eaActive} onChange={(e) => setEaActive(e.target.checked)} />
+                    <span>الحساب نشط</span>
+                  </label>
+                  <div className="modal-footer" style={{ paddingInline: 0, paddingBottom: 0 }}>
+                    <button type="button" className="btn-ref-outline" onClick={() => setEditAdmin(null)}>{t('platform.common.cancel')}</button>
+                    <button type="submit" className="btn-ref-teal" disabled={savingAdmin}>{t('platform.common.save')}</button>
+                  </div>
+                </form>
+              </div>
+            </div>
+          )}
         </div>
       )}
     </div>
