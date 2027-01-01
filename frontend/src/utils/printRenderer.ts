@@ -192,16 +192,25 @@ export interface PrintableVoucherThermalLabels {
 export interface PrintableReportSummaryCard {
   label: string;
   value: string;
+  unit?: string;
+  usdEquivalent?: string;
+  icon?: 'coins' | 'wallet' | 'trend' | 'bank' | 'scale' | 'box' | 'users' | 'doc';
+  highlighted?: boolean;
   tone?: 'navy' | 'green' | 'red' | 'amber' | 'blue';
 }
 
 export interface PrintableReportData {
   title: string;
   subtitle?: string;
+  periodLabel?: string;
+  exchangeRate?: number;
+  currencyLabel?: string;
+  formCode?: string;
   statusBadge?: string;
   summaryCards?: PrintableReportSummaryCard[];
   headers: string[];
   rows: (string | number | null | undefined)[][];
+  rowKinds?: Array<'normal' | 'section' | 'subtotal' | 'total'>;
   printDate?: string;
   pageLabel?: string;
 }
@@ -1004,9 +1013,50 @@ export function renderSalesInvoiceDocument(
 </html>`;
 }
 
+function buildMonoCardIconSvg(icon: PrintableReportSummaryCard['icon'], strokeColor: string): string {
+  const s = strokeColor;
+  switch (icon) {
+    case 'wallet':
+      return `<svg width="34" height="34" viewBox="0 0 24 24" fill="none" stroke="${s}" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M19 7V4a1 1 0 0 0-1-1H5a2 2 0 0 0 0 4h15a1 1 0 0 1 1 1v4h-3a2 2 0 0 0 0 4h3a1 1 0 0 0 1-1v-2a1 1 0 0 0-1-1"/><path d="M3 5v14a2 2 0 0 0 2 2h15a1 1 0 0 0 1-1v-4"/></svg>`;
+    case 'trend':
+      return `<svg width="34" height="34" viewBox="0 0 24 24" fill="none" stroke="${s}" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M3 3v18h18"/><path d="M7 15v3"/><path d="M11 12v6"/><path d="M15 9v9"/><path d="M19 5v13"/><path d="m7 10 4-4 3 3 5-5"/></svg>`;
+    case 'bank':
+      return `<svg width="34" height="34" viewBox="0 0 24 24" fill="none" stroke="${s}" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><line x1="3" x2="21" y1="22" y2="22"/><line x1="6" x2="6" y1="18" y2="11"/><line x1="10" x2="10" y1="18" y2="11"/><line x1="14" x2="14" y1="18" y2="11"/><line x1="18" x2="18" y1="18" y2="11"/><polygon points="12 2 20 7 4 7"/></svg>`;
+    case 'scale':
+      return `<svg width="34" height="34" viewBox="0 0 24 24" fill="none" stroke="${s}" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="m16 16 3-8 3 8c-.87.65-1.92 1-3 1s-2.13-.35-3-1Z"/><path d="m2 16 3-8 3 8c-.87.65-1.92 1-3 1s-2.13-.35-3-1Z"/><path d="M7 21h10"/><path d="M12 3v18"/><path d="M3 7h2c2 0 5-1 7-2 2 1 5 2 7 2h2"/></svg>`;
+    case 'box':
+      return `<svg width="34" height="34" viewBox="0 0 24 24" fill="none" stroke="${s}" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M21 8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16Z"/><path d="m3.3 7 8.7 5 8.7-5"/><path d="M12 22V12"/></svg>`;
+    case 'users':
+      return `<svg width="34" height="34" viewBox="0 0 24 24" fill="none" stroke="${s}" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>`;
+    case 'doc':
+      return `<svg width="34" height="34" viewBox="0 0 24 24" fill="none" stroke="${s}" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/></svg>`;
+    case 'coins':
+    default:
+      return `<svg width="34" height="34" viewBox="0 0 24 24" fill="none" stroke="${s}" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><circle cx="8" cy="8" r="6"/><path d="M18.09 10.37A6 6 0 1 1 10.34 18"/><path d="M7 6h1v4"/><path d="m16.71 13.88.7.71-2.82 2.82"/></svg>`;
+  }
+}
+
+function buildMonoCompanyEmblemSvg(): string {
+  return `<svg width="54" height="54" viewBox="0 0 64 64" fill="none" aria-hidden="true">
+    <path d="M32 6L54 19V45L32 58L10 45V19L32 6Z" stroke="#000000" stroke-width="4"/>
+    <path d="M22 42V22H28V36H42V42H22Z" fill="#000000"/>
+    <path d="M36 22H44V30H36V22Z" fill="#000000"/>
+  </svg>`;
+}
+
+function formatDateSlash(iso: string): string {
+  const m = (iso || '').match(/^(\d{4})-(\d{2})-(\d{2})/);
+  if (m) return `${m[3]}/${m[2]}/${m[1]}`;
+  return iso;
+}
+
 /**
- * SINGLE SOURCE OF TRUTH for Reports, Statements & Vouchers rendering (Built-in & External Template).
- * Used identically by PrintStudioView live preview and printTableReport across the entire app!
+ * SINGLE SOURCE OF TRUTH for ALL 13 LEDAR Financial Reports (Print & PDF Preview).
+ * Unified Executive Monochrome Black & White A4 Landscape Design:
+ * - Company logo + name ONCE ONLY at top-start, centered bold title + diamond ornament, bordered 4-row metadata table
+ * - Crisp monochrome KPI summary cards (with primary metric inverted solid black)
+ * - Clean grid table with solid black header, section bars, gray subtotals, solid black grand total
+ * - ZERO charts, ZERO notes, ZERO signatures, ZERO "internal document" stamps, ZERO duplicate company name!
  */
 export function renderReportDocument(
   report: PrintableReportData,
@@ -1018,233 +1068,440 @@ export function renderReportDocument(
   } = {}
 ): string {
   const dir = options.dir || 'rtl';
-  const px = fontSizePx(cfg.font_size);
-  const printDate = report.printDate || new Date().toISOString().slice(0, 10);
-  const pageLabel = report.pageLabel || '1 / 1';
-  const logoHtml = cfg.show_logo ? buildConstrainedLogoHtml(company, cfg.primary_color, false) : '';
+  const isRtl = dir === 'rtl';
+  const printDateIso = report.printDate || new Date().toISOString().slice(0, 10);
+  const printDateDisplay = formatDateSlash(printDateIso);
+  const periodDisplay = report.periodLabel || report.subtitle || (isRtl ? `حتى ${printDateDisplay}` : `Up to ${printDateDisplay}`);
+  const formCode = report.formCode || 'FR-01';
+  const pageLabel = report.pageLabel || (isRtl ? 'صفحة 1 من 1' : 'Page 1 of 1');
+  const rate = report.exchangeRate && report.exchangeRate > 0 ? report.exchangeRate : 1310;
+  const rateFormatted = Math.round(rate).toLocaleString('en-US');
+  const currencyMain = report.currencyLabel || (isRtl ? 'دينار عراقي (IQD) / دولار أمريكي (USD)' : 'IQD / USD');
+  const rateLine = isRtl ? `سعر الصرف: 1 دولار = ${rateFormatted} دينار عراقي` : `Rate: 1 USD = ${rateFormatted} IQD`;
+  const companyDisplayName = company.name || 'LEDAR | ليدار';
 
-  const reportRowsHtml = report.rows
-    .map(
-      (r) =>
-        `<tr>${r
-          .map(
-            (c) =>
-              `<td style="border-bottom:1px solid #e2e8f0;padding:7px 10px;font-variant-numeric:tabular-nums">${escapeHtmlText(
-                c
-              )}</td>`
-          )
-          .join('')}</tr>`
-    )
-    .join('');
+  const rawLogoSrc = resolveAbsoluteLogoUrl(company.logo_data_url || company.logo_url);
+  const logoHtml = rawLogoSrc
+    ? `<img src="${escapeHtmlText(rawLogoSrc)}" alt="" style="max-height:54px;max-width:68px;object-fit:contain;filter:grayscale(100%) contrast(1.2);display:block;" />`
+    : buildMonoCompanyEmblemSvg();
 
+  // Compute cards (up to 4 clean monochrome KPI cards matching the reference design)
+  const cards = (report.summaryCards || []).slice(0, 4);
+  const anyExplicitHighlight = cards.some((c) => c.highlighted);
   const summaryGridHtml =
-    report.summaryCards && report.summaryCards.length > 0
-      ? `<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(135px,1fr));gap:10px;margin-bottom:14px">
-          ${report.summaryCards
-            .map((sc) => {
-              const toneColor =
-                sc.tone === 'green'
-                  ? '#059669'
-                  : sc.tone === 'red'
-                  ? '#dc2626'
-                  : sc.tone === 'amber'
-                  ? '#d97706'
-                  : sc.tone === 'blue'
-                  ? '#2563eb'
-                  : cfg.primary_color;
-              return `<div style="background:#f8fafc;border:1px solid #cbd5e1;border-inline-start:4px solid ${toneColor};border-radius:8px;padding:9px 12px">
-                <div style="font-size:11px;color:#64748b;font-weight:700;margin-bottom:3px">${escapeHtmlText(sc.label)}</div>
-                <div dir="ltr" style="font-size:14px;font-weight:800;color:${toneColor};font-variant-numeric:tabular-nums">${escapeHtmlText(sc.value)}</div>
+    cards.length > 0
+      ? `<div class="kpi-row" style="grid-template-columns:repeat(${cards.length}, minmax(0, 1fr))">
+          ${cards
+            .map((sc, idx) => {
+              const isDark = sc.highlighted || (!anyExplicitHighlight && cards.length >= 3 && idx === 2);
+              const stroke = isDark ? '#ffffff' : '#000000';
+              const iconSvg = buildMonoCardIconSvg(sc.icon || (['coins', 'wallet', 'trend', 'bank'][idx % 4] as PrintableReportSummaryCard['icon']), stroke);
+
+              // Auto-extract USD equivalent if value looks like an IQD amount and usdEquivalent wasn't explicitly set
+              let mainValue = sc.value;
+              let mainUnit = sc.unit ?? '';
+              let usdEq = sc.usdEquivalent ?? '';
+              const iqdMatch = String(sc.value || '').trim().match(/^([+-]?[\d,]+(?:\.\d+)?)\s*(?:د\.ع|IQD)$/i);
+              if (iqdMatch) {
+                mainValue = iqdMatch[1];
+                if (!mainUnit) mainUnit = isRtl ? 'دينار عراقي' : 'IQD';
+                if (!usdEq) {
+                  const num = Number(mainValue.replace(/,/g, ''));
+                  if (Number.isFinite(num)) {
+                    const usdVal = Math.round(num / rate);
+                    usdEq = `${usdVal.toLocaleString('en-US')} USD`;
+                  }
+                }
+              }
+
+              return `<div class="kpi-card ${isDark ? 'kpi-dark' : ''}">
+                <div class="kpi-top">
+                  <div class="kpi-icon">${iconSvg}</div>
+                  <div class="kpi-main">
+                    <div class="kpi-lbl">${escapeHtmlText(sc.label)}</div>
+                    <div class="kpi-val" dir="ltr">${escapeHtmlText(mainValue)}</div>
+                    ${mainUnit ? `<div class="kpi-unit">${escapeHtmlText(mainUnit)}</div>` : ''}
+                  </div>
+                </div>
+                ${
+                  usdEq
+                    ? `<div class="kpi-eq">
+                        <span class="kpi-eq-lbl">${isRtl ? 'ما يعادل' : 'Equivalent'}</span>
+                        <span class="kpi-eq-sep">|</span>
+                        <span class="kpi-eq-val" dir="ltr">${escapeHtmlText(usdEq)}</span>
+                      </div>`
+                    : ''
+                }
               </div>`;
             })
             .join('')}
         </div>`
       : '';
 
-  const tableHtml = `${summaryGridHtml}<table>
-    <thead>
-      <tr>
-        ${report.headers
-          .map(
-            (h) =>
-              `<th style="background:${cfg.primary_color};color:#ffffff;padding:8px 10px;text-align:start;font-weight:700">${escapeHtmlText(
-                h
-              )}</th>`
-          )
-          .join('')}
-      </tr>
-    </thead>
-    <tbody>
-      ${reportRowsHtml}
-    </tbody>
-  </table>`;
+  const rowKinds = report.rowKinds || [];
+  const reportRowsHtml = report.rows
+    .map((r, rIdx) => {
+      const kind = rowKinds[rIdx] || 'normal';
+      const cls =
+        kind === 'total'
+          ? 'row-total'
+          : kind === 'subtotal'
+          ? 'row-subtotal'
+          : kind === 'section'
+          ? 'row-section'
+          : 'row-normal';
+      const cellsHtml = r
+        .map((c, cIdx) => {
+          const text = escapeHtmlText(c);
+          const isNumericCell =
+            kind !== 'section' &&
+            /^[+-]?\(?[\d,]+(?:\.\d+)?\)?(?:\s*(?:USD|IQD|د\.ع|\$|%))?$/i.test(String(c ?? '').trim());
+          return `<td class="${isNumericCell ? 'num-td' : 'txt-td'}${kind === 'section' && cIdx === 0 ? ' sec-accent' : ''}"${isNumericCell ? ' dir="ltr"' : ''}>${text}</td>`;
+        })
+        .join('');
+      return `<tr class="${cls}">${cellsHtml}</tr>`;
+    })
+    .join('');
 
   const repFont = resolveFontFamilyCss(cfg.font_family);
-  const repBg = cfg.background_color || '#ffffff';
-  const repAlign: PrintTextAlign = cfg.text_align || 'start';
-  const repPaper = `${cfg.paper_size || 'A4'} portrait`;
-
-  if (cfg.external_template_enabled && cfg.external_template_html?.trim()) {
-    const repCtx = inspectTablePlaceholderContext(cfg.external_template_html, 'table_html');
-    const logoRawSrc = cfg.show_logo
-      ? resolveAbsoluteLogoUrl(company.logo_data_url || company.logo_url) || buildDefaultLedarLogoDataUri(cfg.primary_color)
-      : '';
-    const effectiveLogoHtml = cfg.show_logo ? logoHtml : '';
-    const hasRepHeaderNoteToken = /\{\{\s*(header_note|header_text)\s*\}\}/i.test(
-      cfg.external_template_html
-    );
-    let rendered = renderExternalTemplate(
-      cfg.external_template_html,
-      {
-        company_name: company.name || 'LEDAR | ليدار',
-        company_logo: effectiveLogoHtml,
-        logo: effectiveLogoHtml,
-        brand_logo: effectiveLogoHtml,
-        company_phone: buildLtrPhoneSpan(company.phone),
-        company_address: company.address || '',
-        report_title: cfg.show_header ? report.title : '',
-        header_note: cfg.show_header ? cfg.header_note || report.subtitle || '' : '',
-        header_text: cfg.show_header ? cfg.header_note || report.subtitle || '' : '',
-        print_date: cfg.show_print_date ? formatLtrIso(printDate) : '',
-        table_html: repCtx.insideTable ? reportRowsHtml : tableHtml,
-        footer_note: cfg.show_footer ? cfg.footer_note || 'LEDAR | ليدار' : '',
-        footer_text: cfg.show_footer ? cfg.footer_note || 'LEDAR | ليدار' : '',
-        page_number: cfg.show_page_numbers ? pageLabel : '',
-      },
-      ['items_table', 'table_html', 'company_logo', 'logo', 'brand_logo', 'company_phone'],
-      logoRawSrc
-    );
-    if (cfg.show_header && cfg.header_note && !hasRepHeaderNoteToken) {
-      rendered = `<div style="text-align:center;font-weight:700;color:${cfg.accent_color};padding:6px 10px;border-bottom:1px dashed #cbd5e1;margin-bottom:8px">${escapeHtmlText(
-        cfg.header_note
-      )}</div>${rendered}`;
-    }
-    const customCss = buildExternalCustomizerCss({
-      primaryColor: cfg.primary_color,
-      accentColor: cfg.accent_color,
-      bgColor: repBg,
-      fontFamily: repFont,
-      fontPx: px + 0.5,
-      textAlign: repAlign,
-      marginMm: Number(cfg.margin_mm) || 12,
-      showLogo: cfg.show_logo,
-    });
-    return buildExternalPreviewDocument(
-      rendered,
-      dir,
-      report.title,
-      cfg.margin_mm,
-      Boolean(options.autoPrint),
-      customCss,
-      repPaper
-    );
-  }
-
-  const marginMm = Number(cfg.margin_mm) || 12;
-  const a4Px = px + 1;
-  const phoneHtml = buildLtrPhoneSpan(company.phone);
-  const addrHtml = company.address ? `<span>${escapeHtmlText(company.address)}</span>` : '';
-  const companyInfoHtml =
-    phoneHtml || addrHtml
-      ? `<div class="rep-note">${[phoneHtml, addrHtml].filter(Boolean).join(' • ')}</div>`
-      : '';
 
   return `<!doctype html>
-<html dir="${dir}">
+<html dir="${dir}" lang="${isRtl ? 'ar' : 'en'}">
 <head>
 <meta charset="utf-8" />
 <title>${escapeHtmlText(report.title)}</title>
 <style>
-  @page { size: ${repPaper}; margin: ${marginMm}mm; }
+  @page { size: A4 landscape; margin: 9mm; }
   * { box-sizing: border-box; }
   html, body {
     margin: 0;
     padding: 0;
     width: 100%;
-    min-height: 100%;
-    background: ${repBg};
+    background: #ffffff;
+    color: #000000;
     font-family: ${repFont};
-    color: #0b2142;
-    font-size: ${a4Px}px;
-    text-align: ${repAlign};
-    line-height: 1.5;
+    font-size: 12.5px;
+    line-height: 1.45;
     -webkit-print-color-adjust: exact;
     print-color-adjust: exact;
   }
   .sheet {
     width: 100%;
-    min-height: 100vh;
-    padding: ${options.autoPrint ? '0' : `${Math.max(16, marginMm + 4)}px`};
-    background: ${repBg};
+    max-width: 1120px;
+    margin: 0 auto;
+    padding: ${options.autoPrint ? '0' : '18px 22px'};
+    background: #ffffff;
     display: flex;
     flex-direction: column;
+    min-height: 100vh;
   }
   @media print {
-    html, body { width: 100%; height: auto; }
     .sheet {
-      width: 100%;
-      min-height: calc(297mm - ${marginMm * 2}mm);
+      max-width: none;
+      min-height: calc(210mm - 18mm);
       padding: 0;
     }
   }
-  .hdr {
-    display: flex;
-    justify-content: space-between;
+
+  /* 1. TOP 3-COLUMN MONOCHROME HEADER */
+  .hdr-grid {
+    display: grid;
+    grid-template-columns: minmax(220px, 1.15fr) minmax(220px, 1.1fr) minmax(250px, 1.15fr);
     align-items: center;
-    gap: 14px;
-    border-bottom: 3px solid ${cfg.primary_color};
+    gap: 16px;
     padding-bottom: 12px;
-    margin-bottom: 16px;
-    flex-wrap: wrap;
+    border-bottom: 2.5px solid #000000;
   }
-  .co-name { font-weight: 800; font-size: ${a4Px + 5}px; color: ${cfg.primary_color}; }
-  .rep-title { font-weight: 700; font-size: ${a4Px + 1.5}px; color: ${cfg.accent_color}; margin-top: 3px; }
-  .rep-note { font-size: ${a4Px - 1.5}px; color: #64748b; margin-top: 3px; }
-  table { width: 100%; border-collapse: collapse; font-size: ${a4Px - 0.5}px; border: 1px solid #cbd5e1; }
-  table th, table td { padding: 9px 10px !important; }
-  tr:nth-child(even) td { background: #f8fafc; }
-  .sheet-spacer { flex: 1; min-height: 20px; }
+  .hdr-subline {
+    height: 3px;
+    border-bottom: 1px solid #888888;
+    margin-bottom: 14px;
+  }
+  .hdr-company {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+  }
+  .hdr-company-name {
+    font-size: 19px;
+    font-weight: 900;
+    color: #000000;
+    line-height: 1.25;
+  }
+  .hdr-center {
+    text-align: center;
+  }
+  .hdr-title {
+    margin: 0;
+    font-size: 27px;
+    font-weight: 900;
+    color: #000000;
+    line-height: 1.2;
+  }
+  .hdr-ornament {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    margin: 6px auto 4px;
+    max-width: 210px;
+  }
+  .hdr-ornament-line {
+    flex: 1;
+    height: 1.5px;
+    background: #000000;
+  }
+  .hdr-ornament-diamond {
+    width: 7px;
+    height: 7px;
+    background: #000000;
+    transform: rotate(45deg);
+    display: inline-block;
+  }
+  .hdr-subtitle {
+    font-size: 13.5px;
+    font-weight: 700;
+    color: #222222;
+  }
+  .meta-box {
+    width: 100%;
+    border-collapse: collapse;
+    border: 1px solid #444444;
+    font-size: 11px;
+  }
+  .meta-box td {
+    border: 1px solid #888888;
+    padding: 4px 8px;
+    vertical-align: middle;
+  }
+  .meta-box td.meta-k {
+    font-weight: 800;
+    background: #f5f5f5;
+    white-space: nowrap;
+    width: 34%;
+    text-align: start;
+  }
+  .meta-box td.meta-v {
+    font-weight: 600;
+    text-align: center;
+    background: #ffffff;
+  }
+  .meta-rate {
+    display: block;
+    font-size: 10px;
+    color: #222222;
+    margin-top: 1px;
+  }
+
+  /* 2. MONOCHROME KPI SUMMARY CARDS */
+  .kpi-row {
+    display: grid;
+    gap: 11px;
+    margin-bottom: 14px;
+  }
+  .kpi-card {
+    border: 1.5px solid #111111;
+    border-radius: 10px;
+    padding: 10px 13px 8px;
+    background: #ffffff;
+    color: #000000;
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    gap: 6px;
+  }
+  .kpi-card.kpi-dark {
+    background: #000000;
+    color: #ffffff;
+    border-color: #000000;
+  }
+  .kpi-top {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+  }
+  .kpi-icon {
+    flex-shrink: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+  }
+  .kpi-main {
+    flex: 1;
+    text-align: center;
+    min-width: 0;
+  }
+  .kpi-lbl {
+    font-size: 12px;
+    font-weight: 700;
+    margin-bottom: 2px;
+  }
+  .kpi-val {
+    font-size: 20px;
+    font-weight: 900;
+    font-variant-numeric: tabular-nums;
+    line-height: 1.2;
+  }
+  .kpi-unit {
+    font-size: 11px;
+    font-weight: 600;
+    opacity: 0.85;
+  }
+  .kpi-eq {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 10px;
+    padding-top: 5px;
+    border-top: 1px solid rgba(128, 128, 128, 0.35);
+    font-size: 11.5px;
+    font-weight: 700;
+    font-variant-numeric: tabular-nums;
+  }
+  .kpi-eq-sep {
+    opacity: 0.45;
+  }
+
+  /* 3. CLEAN GRID DATA TABLE */
+  table.rep-table {
+    width: 100%;
+    border-collapse: collapse;
+    border: 1.5px solid #000000;
+    font-size: 12px;
+  }
+  table.rep-table thead th {
+    background: #000000;
+    color: #ffffff;
+    padding: 8px 10px;
+    font-weight: 800;
+    text-align: center;
+    border: 1px solid #222222;
+  }
+  table.rep-table tbody td {
+    padding: 6.5px 10px;
+    border: 1px solid #bdbdbd;
+    font-variant-numeric: tabular-nums;
+    vertical-align: middle;
+  }
+  table.rep-table td.num-td {
+    text-align: center;
+    font-weight: 600;
+    white-space: nowrap;
+  }
+  table.rep-table td.txt-td {
+    text-align: start;
+  }
+  table.rep-table tr.row-section td {
+    background: #f3f4f6;
+    font-weight: 900;
+    font-size: 12.5px;
+    color: #000000;
+    border-top: 1.2px solid #888888;
+  }
+  table.rep-table tr.row-section td.sec-accent {
+    border-inline-start: 4px solid #000000;
+  }
+  table.rep-table tr.row-subtotal td {
+    background: #eaeaea;
+    font-weight: 800;
+    color: #000000;
+    border-top: 1.3px solid #222222;
+    border-bottom: 1.3px solid #222222;
+  }
+  table.rep-table tr.row-total td {
+    background: #000000;
+    color: #ffffff;
+    font-weight: 900;
+    font-size: 13px;
+    border-color: #000000;
+    padding: 8px 10px;
+  }
+
+  .sheet-spacer { flex: 1; min-height: 14px; }
+
+  /* 4. MINIMAL CLEAN FOOTER (NO SIGNATURES, NO NOTES, NO DUPLICATE COMPANY NAME) */
   .foot {
-    margin-top: 16px;
-    border-top: 1.5px dashed #cbd5e1;
-    padding-top: 9px;
+    margin-top: 12px;
+    border-top: 1.5px solid #222222;
+    padding-top: 7px;
     display: flex;
     justify-content: space-between;
     align-items: center;
-    font-size: ${a4Px - 1.5}px;
-    color: #475569;
+    font-size: 11px;
+    font-weight: 700;
+    color: #222222;
+  }
+  @media (max-width: 780px) {
+    .hdr-grid { grid-template-columns: 1fr; text-align: center; }
+    .hdr-company { justify-content: center; }
+    .kpi-row { grid-template-columns: repeat(2, minmax(0, 1fr)) !important; }
   }
 </style>
 </head>
 <body>
   <div class="sheet">
-    ${
-      cfg.show_header
-        ? `<div class="hdr">
-            <div style="min-width:0;flex:1">
-              <div class="co-name">${escapeHtmlText(company.name || 'LEDAR | ليدار')}</div>
-              <div class="rep-title">${escapeHtmlText(report.title)}${report.statusBadge ? ` <span style="display:inline-block;margin-inline-start:8px;padding:2px 10px;border-radius:999px;font-size:11px;font-weight:800;background:${cfg.primary_color};color:#fff">${escapeHtmlText(report.statusBadge)}</span>` : ''}</div>
-              ${report.subtitle ? `<div class="rep-note" style="font-weight:600;color:#334155">${escapeHtmlText(report.subtitle)}</div>` : ''}
-              ${companyInfoHtml}
-              ${cfg.header_note ? `<div class="rep-note">${escapeHtmlText(cfg.header_note)}</div>` : ''}
-            </div>
-            <div style="display:flex;flex-direction:column;align-items:flex-end;gap:4px;flex-shrink:0">
-              ${logoHtml}
-              ${cfg.show_print_date ? `<span style="font-size:11.5px;color:#64748b;unicode-bidi:isolate" dir="ltr">${escapeHtmlText(printDate)}</span>` : ''}
-            </div>
-          </div>`
-        : ''
-    }
-    ${tableHtml}
+    <div class="hdr-grid">
+      <div class="hdr-company">
+        ${logoHtml}
+        <div class="hdr-company-name">${escapeHtmlText(companyDisplayName)}</div>
+      </div>
+
+      <div class="hdr-center">
+        <h1 class="hdr-title">${escapeHtmlText(report.title)}</h1>
+        <div class="hdr-ornament">
+          <span class="hdr-ornament-line"></span>
+          <span class="hdr-ornament-diamond"></span>
+          <span class="hdr-ornament-line"></span>
+        </div>
+        <div class="hdr-subtitle">${escapeHtmlText(isRtl ? 'بيانات مالية موحدة' : 'Unified Financial Statement')}</div>
+      </div>
+
+      <div>
+        <table class="meta-box">
+          <tr>
+            <td class="meta-k">${isRtl ? 'اسم التقرير:' : 'Report:'}</td>
+            <td class="meta-v">${escapeHtmlText(report.title)}</td>
+          </tr>
+          <tr>
+            <td class="meta-k">${isRtl ? 'الفترة المالية:' : 'Period:'}</td>
+            <td class="meta-v">${escapeHtmlText(periodDisplay)}</td>
+          </tr>
+          <tr>
+            <td class="meta-k">${isRtl ? 'تاريخ الإصدار:' : 'Issue Date:'}</td>
+            <td class="meta-v" dir="ltr">${escapeHtmlText(printDateDisplay)}</td>
+          </tr>
+          <tr>
+            <td class="meta-k">${isRtl ? 'العملة:' : 'Currency:'}</td>
+            <td class="meta-v">
+              ${escapeHtmlText(currencyMain)}
+              <span class="meta-rate">${escapeHtmlText(rateLine)}</span>
+            </td>
+          </tr>
+        </table>
+      </div>
+    </div>
+    <div class="hdr-subline"></div>
+
+    ${summaryGridHtml}
+
+    <table class="rep-table">
+      <thead>
+        <tr>
+          ${report.headers.map((h) => `<th>${escapeHtmlText(h)}</th>`).join('')}
+        </tr>
+      </thead>
+      <tbody>
+        ${reportRowsHtml}
+      </tbody>
+    </table>
+
     <div class="sheet-spacer"></div>
-    ${
-      cfg.show_footer
-        ? `<div class="foot">
-            <span>${escapeHtmlText(cfg.footer_note)}</span>
-            ${cfg.show_page_numbers ? `<span>${escapeHtmlText(pageLabel)}</span>` : ''}
-          </div>`
-        : ''
-    }
+
+    <div class="foot">
+      <span>${isRtl ? 'نموذج رقم:' : 'Form:'} ${escapeHtmlText(formCode)}</span>
+      <span>${isRtl ? 'تقرير مالي — نموذج موحد' : 'Financial Report — Unified Template'}</span>
+      <span>${escapeHtmlText(pageLabel)}</span>
+    </div>
   </div>
   ${options.autoPrint ? '<script>window.onload=function(){window.print();};</script>' : ''}
 </body>

@@ -22,7 +22,9 @@ import { TableToolbarActions } from '../../components/TableToolbarActions';
 import { useAuth } from '../../context/AuthContext';
 import { useI18n } from '../../i18n/I18nContext';
 import { useDataSync } from '../../utils/dataSync';
+import type { PrintableReportSummaryCard } from '../../utils/printRenderer';
 import { exportTableToExcel, exportTableToPdf, printTableReport } from '../../utils/tableExport';
+import type { XlsxRowKind } from '../../utils/xlsxBuilder';
 import { formatDecimalString } from '../accounting/formatters';
 
 import { currencySymbol } from '../../utils/currency';
@@ -100,6 +102,16 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
   const [data, setData] = useState<any>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [exchangeRate, setExchangeRate] = useState<number>(1310);
+
+  useEffect(() => {
+    void apiRequest<{ latest_exchange_rate?: { rate?: string } }>('/api/v1/tenants/company/')
+      .then((res) => {
+        const r = Number(res?.latest_exchange_rate?.rate || 0);
+        if (Number.isFinite(r) && r > 0) setExchangeRate(r);
+      })
+      .catch(() => {});
+  }, [session?.active_company?.id]);
 
   // Drill-down modal/panel for account movements
   const [accMovements, setAccMovements] = useState<AccountMovementsResp | null>(null);
@@ -232,144 +244,461 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
     if (!data) return;
     const companyName = session?.active_company?.name ?? t('brand.name');
     const title = titleMap[kind];
+    const rate = exchangeRate > 0 ? exchangeRate : 1310;
+    const todayIso = new Date().toISOString().slice(0, 10);
+    const fmtSlash = (iso: string) => {
+      const m = (iso || '').match(/^(\d{4})-(\d{2})-(\d{2})/);
+      return m ? `${m[3]}/${m[2]}/${m[1]}` : iso;
+    };
+    const periodLabel =
+      dateFrom || dateTo
+        ? dir === 'rtl'
+          ? `من ${dateFrom ? fmtSlash(dateFrom) : 'البداية'} إلى ${fmtSlash(dateTo || todayIso)}`
+          : `From ${dateFrom ? fmtSlash(dateFrom) : 'Start'} to ${fmtSlash(dateTo || todayIso)}`
+        : dir === 'rtl'
+        ? `كل الفترات حتى ${fmtSlash(todayIso)}`
+        : `All Periods up to ${fmtSlash(todayIso)}`;
+
+    const fmtIqd = (v: string | number | null | undefined) => formatDecimalString(String(v ?? '0'), true);
+    const toUsdStr = (iqdRaw: string | number | null | undefined) => {
+      const n = Number(String(iqdRaw ?? '0').replace(/,/g, ''));
+      if (!Number.isFinite(n)) return '0 USD';
+      return `${Math.round(n / rate).toLocaleString('en-US')} USD`;
+    };
+    const iqdCard = (
+      label: string,
+      iqdRaw: string | number | null | undefined,
+      icon: PrintableReportSummaryCard['icon'],
+      highlighted = false
+    ): PrintableReportSummaryCard => ({
+      label,
+      value: fmtIqd(iqdRaw),
+      unit: dir === 'rtl' ? 'دينار عراقي' : 'IQD',
+      usdEquivalent: toUsdStr(iqdRaw),
+      icon,
+      highlighted,
+    });
+    const countCard = (
+      label: string,
+      val: string | number,
+      icon: PrintableReportSummaryCard['icon'],
+      highlighted = false
+    ): PrintableReportSummaryCard => ({
+      label,
+      value: String(val),
+      icon,
+      highlighted,
+    });
+
+    const formCodeMap: Record<ReportKind, string> = {
+      trial_balance: 'FR-01',
+      pnl: 'FR-02',
+      balance_sheet: 'FR-03',
+      sales: 'FR-04',
+      purchases: 'FR-05',
+      inventory: 'FR-06',
+      cash_banks: 'FR-07',
+      debts: 'FR-08',
+      expenses: 'FR-09',
+      item_movement: 'FR-10',
+      sales_breakdown: 'FR-11',
+      purchases_by_supplier: 'FR-12',
+      cash_flow: 'FR-13',
+    };
+
     let headers: string[] = [];
     let rows: string[][] = [];
-    let summaryCards: Array<{ label: string; value: string; tone?: 'navy' | 'green' | 'red' | 'amber' | 'blue' }> | undefined;
+    let rowKinds: XlsxRowKind[] = [];
+    let summaryCards: PrintableReportSummaryCard[] = [];
 
     if (kind === 'trial_balance') {
-      headers = [t('accounting.chart.code'), t('accounting.chart.name'), t('reports.debitTotal'), t('reports.creditTotal'), t('reports.balanceDebit'), t('reports.balanceCredit')];
+      headers = [
+        'ت',
+        t('accounting.chart.code'),
+        t('accounting.chart.name'),
+        t('reports.debitTotal'),
+        t('reports.creditTotal'),
+        t('reports.balanceDebit'),
+        t('reports.balanceCredit'),
+      ];
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      rows = (data.rows ?? []).map((r: any) => [
-        r.code,
-        r.name,
-        Number(r.debit) > 0 ? formatDecimalString(r.debit, true) : '—',
-        Number(r.credit) > 0 ? formatDecimalString(r.credit, true) : '—',
-        Number(r.balance_debit) > 0 ? formatDecimalString(r.balance_debit, true) : '—',
-        Number(r.balance_credit) > 0 ? formatDecimalString(r.balance_credit, true) : '—',
+      (data.rows ?? []).forEach((r: any, idx: number) => {
+        rows.push([
+          String(idx + 1),
+          r.code,
+          r.name,
+          Number(r.debit) > 0 ? fmtIqd(r.debit) : '0',
+          Number(r.credit) > 0 ? fmtIqd(r.credit) : '0',
+          Number(r.balance_debit) > 0 ? fmtIqd(r.balance_debit) : '0',
+          Number(r.balance_credit) > 0 ? fmtIqd(r.balance_credit) : '0',
+        ]);
+        rowKinds.push('normal');
+      });
+      rows.push([
+        '',
+        '',
+        t('reports.col.total'),
+        fmtIqd(data.totals?.total_debit),
+        fmtIqd(data.totals?.total_credit),
+        fmtIqd(data.totals?.total_balance_debit),
+        fmtIqd(data.totals?.total_balance_credit),
       ]);
-      rows.push(['', t('reports.col.total'), formatDecimalString(data.totals?.total_debit ?? '0', true), formatDecimalString(data.totals?.total_credit ?? '0', true), formatDecimalString(data.totals?.total_balance_debit ?? '0', true), formatDecimalString(data.totals?.total_balance_credit ?? '0', true)]);
+      rowKinds.push('total');
       summaryCards = [
-        { label: t('reports.debitTotal'), value: `${formatDecimalString(data.totals?.total_debit ?? '0', true)} ${data.currency === 'USD' ? '$' : t('common.iqdShort')}`, tone: 'blue' },
-        { label: t('reports.creditTotal'), value: `${formatDecimalString(data.totals?.total_credit ?? '0', true)} ${data.currency === 'USD' ? '$' : t('common.iqdShort')}`, tone: 'navy' },
-        { label: t('reports.difference'), value: `${formatDecimalString(data.totals?.difference ?? '0', true)} (${data.totals?.is_balanced ? t('reports.balanced') : t('reports.unbalanced')})`, tone: data.totals?.is_balanced ? 'green' : 'red' },
+        iqdCard(t('reports.debitTotal'), data.totals?.total_debit, 'coins'),
+        iqdCard(t('reports.creditTotal'), data.totals?.total_credit, 'wallet'),
+        iqdCard(t('reports.balanceDebit'), data.totals?.total_balance_debit, 'scale', true),
+        iqdCard(
+          `${t('reports.difference')} (${data.totals?.is_balanced ? t('reports.balanced') : t('reports.unbalanced')})`,
+          data.totals?.difference,
+          'bank'
+        ),
       ];
     } else if (kind === 'pnl') {
-      headers = [t('accounting.entry.description'), t('treasury.amount')];
-      const currLbl = data.currency === 'USD' ? '$' : t('common.iqdShort');
-      rows = [
-        [t('reports.grossSales'), `${formatDecimalString(data.gross_sales, true)} ${currLbl}`],
-        [t('reports.salesReturns'), `-${formatDecimalString(data.sales_returns, true)} ${currLbl}`],
-        ...(Number(data.sales_allowances ?? 0) !== 0 ? [[t('reports.salesAllowances'), `-${formatDecimalString(data.sales_allowances, true)} ${currLbl}`]] : []),
-        [t('reports.netSales'), `${formatDecimalString(data.net_sales, true)} ${currLbl}`],
-        [t('reports.cogs'), `-${formatDecimalString(data.cogs, true)} ${currLbl}`],
-        ...(Number(data.purchase_allowances ?? 0) !== 0 ? [[t('reports.purchaseAllowances'), `+${formatDecimalString(data.purchase_allowances, true)} ${currLbl}`]] : []),
-        [t('reports.grossProfit'), `${formatDecimalString(data.gross_profit, true)} ${currLbl}`],
-        // eslint-disable-next-line @typescript-eslint/no-explicit-any
-        ...(data.expense_breakdown ?? []).map((e: any) => [`• ${e.category_name}`, `-${formatDecimalString(e.amount, true)} ${currLbl}`]),
-        [t('reports.operatingExpenses'), `-${formatDecimalString(data.total_expenses, true)} ${currLbl}`],
-        [t('reports.netProfit'), `${formatDecimalString(data.net_profit, true)} ${currLbl}`],
-      ];
+      headers = ['ت', t('accounting.entry.description'), 'دينار عراقي (IQD)', 'دولار أمريكي (USD)'];
+      let seq = 1;
+      const pushRow = (desc: string, val: string | number | null | undefined, rk: XlsxRowKind = 'normal', numbered = true) => {
+        rows.push([rk === 'normal' && numbered ? String(seq++) : '', desc, fmtIqd(val), toUsdStr(val)]);
+        rowKinds.push(rk);
+      };
+      const pushSec = (label: string) => {
+        rows.push(['', label, '', '']);
+        rowKinds.push('section');
+      };
+      pushSec(dir === 'rtl' ? 'الإيرادات' : 'Revenues');
+      pushRow(t('reports.grossSales'), data.gross_sales);
+      pushRow(t('reports.salesReturns'), -Math.abs(Number(data.sales_returns ?? 0)));
+      if (Number(data.sales_allowances ?? 0) !== 0) {
+        pushRow(t('reports.salesAllowances'), -Math.abs(Number(data.sales_allowances ?? 0)));
+      }
+      if (Number(data.other_revenue ?? 0) !== 0) {
+        pushRow(t('reports.otherRevenue') || 'إيرادات أخرى', data.other_revenue);
+      }
+      pushRow(t('reports.netSales'), data.net_sales, 'subtotal', false);
+
+      pushSec(dir === 'rtl' ? 'التكاليف والمصروفات' : 'Costs & Expenses');
+      pushRow(t('reports.cogs'), data.cogs);
+      if (Number(data.purchase_allowances ?? 0) !== 0) {
+        pushRow(t('reports.purchaseAllowances'), -Math.abs(Number(data.purchase_allowances ?? 0)));
+      }
+      pushRow(t('reports.grossProfit'), data.gross_profit, 'subtotal', false);
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      (data.expense_breakdown ?? []).forEach((e: any) => {
+        pushRow(e.category_name, e.amount);
+      });
+      pushRow(t('reports.operatingExpenses'), data.total_expenses, 'subtotal', false);
+      pushRow(t('reports.netProfit'), data.net_profit, 'total', false);
+
       summaryCards = [
-        { label: t('reports.netSales'), value: `${formatDecimalString(data.net_sales, true)} ${currLbl}`, tone: 'green' },
-        { label: t('reports.grossProfit'), value: `${formatDecimalString(data.gross_profit, true)} ${currLbl}`, tone: 'blue' },
-        { label: t('reports.operatingExpenses'), value: `${formatDecimalString(data.total_expenses, true)} ${currLbl}`, tone: 'amber' },
-        { label: t('reports.netProfit'), value: `${formatDecimalString(data.net_profit, true)} ${currLbl}`, tone: Number(data.net_profit) >= 0 ? 'green' : 'red' },
+        iqdCard(t('reports.netSales'), data.net_sales, 'coins'),
+        iqdCard(t('reports.operatingExpenses'), data.total_expenses, 'wallet'),
+        iqdCard(t('reports.netProfit'), data.net_profit, 'trend', true),
+        iqdCard(t('reports.grossProfit'), data.gross_profit, 'bank'),
       ];
     } else if (kind === 'balance_sheet') {
-      headers = [t('accounting.chart.code'), t('accounting.chart.name'), t('reports.balanceSheetSection'), t('treasury.amount')];
-      const currLbl = data.currency === 'USD' ? '$' : t('common.iqdShort');
-      rows = [
-        // eslint-disable-next-line @typescript-eslint/no-explicit-any
-        ...(data.assets ?? []).map((a: any) => [a.code, a.name, t('reports.bsAssets'), `${formatDecimalString(a.balance, true)} ${currLbl}`]),
-        ['', t('reports.bsTotalAssets'), t('reports.bsAssets'), `${formatDecimalString(data.totals?.total_assets ?? '0', true)} ${currLbl}`],
-        // eslint-disable-next-line @typescript-eslint/no-explicit-any
-        ...(data.liabilities ?? []).map((l: any) => [l.code, l.name, t('reports.bsLiabilities'), `${formatDecimalString(l.balance, true)} ${currLbl}`]),
-        ['', t('reports.bsTotalLiabilities'), t('reports.bsLiabilities'), `${formatDecimalString(data.totals?.total_liabilities ?? '0', true)} ${currLbl}`],
-        // eslint-disable-next-line @typescript-eslint/no-explicit-any
-        ...(data.equity ?? []).map((e: any) => [e.code, e.name, t('reports.bsEquity'), `${formatDecimalString(e.balance, true)} ${currLbl}`]),
-        ['', t('reports.bsCurrentNetProfit'), t('reports.bsEquity'), `${formatDecimalString(data.current_net_profit ?? '0', true)} ${currLbl}`],
-        ['', t('reports.bsTotalLiabEquity'), t('reports.bsEquity'), `${formatDecimalString(data.totals?.total_liabilities_and_equity ?? '0', true)} ${currLbl}`],
-      ];
+      headers = ['ت', t('accounting.chart.code'), t('accounting.chart.name'), 'دينار عراقي (IQD)', 'دولار أمريكي (USD)'];
+      let seq = 1;
+      rows.push(['', '', t('reports.bsAssets'), '', '']);
+      rowKinds.push('section');
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      (data.assets ?? []).forEach((a: any) => {
+        rows.push([String(seq++), a.code, a.name, fmtIqd(a.balance), toUsdStr(a.balance)]);
+        rowKinds.push('normal');
+      });
+      rows.push(['', '', t('reports.bsTotalAssets'), fmtIqd(data.totals?.total_assets), toUsdStr(data.totals?.total_assets)]);
+      rowKinds.push('subtotal');
+
+      rows.push(['', '', t('reports.bsLiabilities'), '', '']);
+      rowKinds.push('section');
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      (data.liabilities ?? []).forEach((l: any) => {
+        rows.push([String(seq++), l.code, l.name, fmtIqd(l.balance), toUsdStr(l.balance)]);
+        rowKinds.push('normal');
+      });
+      rows.push(['', '', t('reports.bsTotalLiabilities'), fmtIqd(data.totals?.total_liabilities), toUsdStr(data.totals?.total_liabilities)]);
+      rowKinds.push('subtotal');
+
+      rows.push(['', '', t('reports.bsEquity'), '', '']);
+      rowKinds.push('section');
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      (data.equity ?? []).forEach((e: any) => {
+        rows.push([String(seq++), e.code, e.name, fmtIqd(e.balance), toUsdStr(e.balance)]);
+        rowKinds.push('normal');
+      });
+      rows.push([String(seq++), 'P&L', t('reports.bsCurrentNetProfit'), fmtIqd(data.current_net_profit), toUsdStr(data.current_net_profit)]);
+      rowKinds.push('normal');
+      rows.push(['', '', t('reports.bsTotalEquity'), fmtIqd(data.totals?.total_equity), toUsdStr(data.totals?.total_equity)]);
+      rowKinds.push('subtotal');
+
+      rows.push(['', '', t('reports.bsTotalLiabEquity'), fmtIqd(data.totals?.total_liabilities_and_equity), toUsdStr(data.totals?.total_liabilities_and_equity)]);
+      rowKinds.push('total');
+
       summaryCards = [
-        { label: t('reports.bsTotalAssets'), value: `${formatDecimalString(data.totals?.total_assets ?? '0', true)} ${currLbl}`, tone: 'blue' },
-        { label: t('reports.bsTotalLiabilities'), value: `${formatDecimalString(data.totals?.total_liabilities ?? '0', true)} ${currLbl}`, tone: 'amber' },
-        { label: t('reports.bsTotalEquity'), value: `${formatDecimalString(data.totals?.total_equity ?? '0', true)} ${currLbl}`, tone: 'green' },
-        { label: t('reports.difference'), value: `${formatDecimalString(data.totals?.difference ?? '0', true)} (${data.totals?.is_balanced ? t('reports.balanced') : t('reports.unbalanced')})`, tone: data.totals?.is_balanced ? 'green' : 'red' },
+        iqdCard(t('reports.bsTotalAssets'), data.totals?.total_assets, 'bank'),
+        iqdCard(t('reports.bsTotalLiabilities'), data.totals?.total_liabilities, 'wallet'),
+        iqdCard(t('reports.bsTotalEquity'), data.totals?.total_equity, 'scale', true),
+        iqdCard(t('reports.bsCurrentNetProfit'), data.current_net_profit, 'trend'),
       ];
     } else if (kind === 'sales') {
-      headers = [t('reports.col.invoiceNumber'), t('accounting.entry.date'), t('accounting.entry.branch'), t('reports.col.customer'), t('reports.col.invoiceTotal'), t('reports.col.paid'), t('sales.remaining')];
+      headers = ['ت', t('reports.col.invoiceNumber'), t('accounting.entry.date'), t('accounting.entry.branch'), t('reports.col.customer'), t('reports.col.invoiceTotal'), t('reports.col.paid'), t('sales.remaining')];
+      let sumTot = 0, sumPaid = 0, sumRem = 0;
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      rows = (data.invoices ?? []).map((i: any) => [i.invoice_number, i.invoice_date, i.branch_name, i.customer_name, `${i.total_amount} ${currencySymbol(i.currency)}`, `${i.paid_amount} ${currencySymbol(i.currency)}`, `${i.remaining_amount} ${currencySymbol(i.currency)}`]);
+      (data.invoices ?? []).forEach((i: any, idx: number) => {
+        sumTot += Number(i.total_amount ?? 0);
+        sumPaid += Number(i.paid_amount ?? 0);
+        sumRem += Number(i.remaining_amount ?? 0);
+        rows.push([String(idx + 1), i.invoice_number, i.invoice_date, i.branch_name, i.customer_name, fmtIqd(i.total_amount), fmtIqd(i.paid_amount), fmtIqd(i.remaining_amount)]);
+        rowKinds.push('normal');
+      });
       const tIqd = data.totals_by_currency?.IQD;
-      if (tIqd) {
-        summaryCards = [
-          { label: t('reports.grossInvoices'), value: `${formatDecimalString(tIqd.gross, true)} ${t('common.iqdShort')}`, tone: 'blue' },
-          { label: t('reports.returns'), value: `${formatDecimalString(tIqd.returns, true)} ${t('common.iqdShort')}`, tone: 'amber' },
-          ...(Number(tIqd.allowances ?? 0) > 0 ? [{ label: t('reports.salesAllowances'), value: `${formatDecimalString(tIqd.allowances, true)} ${t('common.iqdShort')}`, tone: 'amber' as const }] : []),
-          { label: t('reports.net'), value: `${formatDecimalString(tIqd.net, true)} ${t('common.iqdShort')}`, tone: 'green' },
-          { label: t('sales.remaining'), value: `${formatDecimalString(tIqd.remaining, true)} ${t('common.iqdShort')}`, tone: 'red' },
-        ];
-      }
-    } else if (kind === 'purchases') {
-      headers = [t('reports.col.invoiceNumber'), t('accounting.entry.date'), t('accounting.entry.branch'), t('reports.col.supplier'), t('reports.col.invoiceTotal'), t('reports.paid'), t('sales.remaining')];
-      // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      rows = (data.invoices ?? []).map((i: any) => [i.invoice_number, i.invoice_date, i.branch_name, i.supplier_name, `${i.total_amount} ${currencySymbol(i.currency)}`, `${i.paid_amount} ${currencySymbol(i.currency)}`, `${i.remaining_amount} ${currencySymbol(i.currency)}`]);
-      const pIqd = data.totals_by_currency?.IQD;
-      if (pIqd) {
-        summaryCards = [
-          { label: t('reports.grossInvoices'), value: `${formatDecimalString(pIqd.gross, true)} ${t('common.iqdShort')}`, tone: 'blue' },
-          { label: t('reports.returns'), value: `${formatDecimalString(pIqd.returns, true)} ${t('common.iqdShort')}`, tone: 'amber' },
-          { label: t('reports.net'), value: `${formatDecimalString(pIqd.net, true)} ${t('common.iqdShort')}`, tone: 'green' },
-          { label: t('sales.remaining'), value: `${formatDecimalString(pIqd.remaining, true)} ${t('common.iqdShort')}`, tone: 'red' },
-        ];
-      }
-    } else if (kind === 'inventory') {
-      headers = [t('reports.col.code'), t('reports.col.productName'), t('reports.col.qtyTotal'), t('reports.col.avgCost'), t('reports.totalValue'), t('accounting.entry.status')];
-      // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      rows = (data.products ?? []).map((p: any) => [p.code, p.name, formatDecimalString(p.total_quantity, true), `${p.average_cost_iqd} IQD`, `${p.total_value_iqd} IQD`, t(`inventory.statuses.${p.stock_status}`)]);
-      rows.push(['', t('reports.col.total'), formatDecimalString(data.totals?.total_quantity ?? '0', true), '', `${data.totals?.total_value_iqd ?? '0'} IQD`, '']);
+      rows.push(['', '', '', '', t('reports.col.total'), fmtIqd(tIqd?.gross ?? sumTot), fmtIqd(tIqd?.paid ?? sumPaid), fmtIqd(tIqd?.remaining ?? sumRem)]);
+      rowKinds.push('total');
       summaryCards = [
-        { label: t('inventory.totalProducts'), value: String(data.totals?.product_count ?? 0), tone: 'navy' },
-        { label: t('reports.col.qtyTotal'), value: formatDecimalString(data.totals?.total_quantity ?? '0', true), tone: 'blue' },
-        { label: t('reports.totalValue'), value: `${formatDecimalString(data.totals?.total_value_iqd ?? '0', true)} ${t('common.iqdShort')}`, tone: 'green' },
+        iqdCard(t('reports.grossInvoices'), tIqd?.gross ?? sumTot, 'coins'),
+        iqdCard(t('reports.returns'), Number(tIqd?.returns ?? 0) + Number(tIqd?.allowances ?? 0), 'wallet'),
+        iqdCard(t('reports.net'), tIqd?.net ?? sumTot, 'trend', true),
+        iqdCard(t('sales.remaining'), tIqd?.remaining ?? sumRem, 'bank'),
+      ];
+    } else if (kind === 'purchases') {
+      headers = ['ت', t('reports.col.invoiceNumber'), t('accounting.entry.date'), t('accounting.entry.branch'), t('reports.col.supplier'), t('reports.col.invoiceTotal'), t('reports.paid'), t('sales.remaining')];
+      let sumTot = 0, sumPaid = 0, sumRem = 0;
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      (data.invoices ?? []).forEach((i: any, idx: number) => {
+        sumTot += Number(i.total_amount ?? 0);
+        sumPaid += Number(i.paid_amount ?? 0);
+        sumRem += Number(i.remaining_amount ?? 0);
+        rows.push([String(idx + 1), i.invoice_number, i.invoice_date, i.branch_name, i.supplier_name, fmtIqd(i.total_amount), fmtIqd(i.paid_amount), fmtIqd(i.remaining_amount)]);
+        rowKinds.push('normal');
+      });
+      const pIqd = data.totals_by_currency?.IQD;
+      rows.push(['', '', '', '', t('reports.col.total'), fmtIqd(pIqd?.gross ?? sumTot), fmtIqd(pIqd?.paid ?? sumPaid), fmtIqd(pIqd?.remaining ?? sumRem)]);
+      rowKinds.push('total');
+      summaryCards = [
+        iqdCard(t('reports.grossInvoices'), pIqd?.gross ?? sumTot, 'coins'),
+        iqdCard(t('reports.returns'), Number(pIqd?.returns ?? 0) + Number(pIqd?.allowances ?? 0), 'wallet'),
+        iqdCard(t('reports.net'), pIqd?.net ?? sumTot, 'trend', true),
+        iqdCard(t('sales.remaining'), pIqd?.remaining ?? sumRem, 'bank'),
+      ];
+    } else if (kind === 'inventory') {
+      headers = ['ت', t('reports.col.code'), t('reports.col.productName'), t('reports.col.qtyTotal'), t('reports.col.avgCost'), 'دينار عراقي (IQD)', 'دولار أمريكي (USD)', t('accounting.entry.status')];
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      (data.products ?? []).forEach((p: any, idx: number) => {
+        rows.push([String(idx + 1), p.code, p.name, fmtIqd(p.total_quantity), fmtIqd(p.average_cost_iqd), fmtIqd(p.total_value_iqd), toUsdStr(p.total_value_iqd), t(`inventory.statuses.${p.stock_status}`)]);
+        rowKinds.push('normal');
+      });
+      rows.push(['', '', t('reports.col.total'), fmtIqd(data.totals?.total_quantity), '', fmtIqd(data.totals?.total_value_iqd), toUsdStr(data.totals?.total_value_iqd), '']);
+      rowKinds.push('total');
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      const lowCnt = (data.products ?? []).filter((p: any) => p.stock_status !== 'IN_STOCK').length;
+      summaryCards = [
+        countCard(t('inventory.totalProducts'), data.totals?.product_count ?? 0, 'box'),
+        countCard(t('reports.col.qtyTotal'), fmtIqd(data.totals?.total_quantity), 'doc'),
+        iqdCard(t('reports.totalValue'), data.totals?.total_value_iqd, 'bank', true),
+        countCard(t('inventory.lowStock'), lowCnt, 'scale'),
       ];
     } else if (kind === 'cash_banks') {
-      headers = [t('accounting.chart.code'), t('treasury.cashAccount'), t('accounting.entry.branch'), t('accounting.entry.currency'), t('reports.openingBalance'), t('reports.periodIn'), t('reports.periodOut'), t('reports.closingBalance')];
+      headers = ['ت', t('accounting.chart.code'), t('treasury.cashAccount'), t('accounting.entry.branch'), t('accounting.entry.currency'), t('reports.openingBalance'), t('reports.periodIn'), t('reports.periodOut'), t('reports.closingBalance')];
+      let sumOpen = 0, sumIn = 0, sumOut = 0, sumClose = 0;
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      rows = (data.accounts ?? []).map((a: any) => [a.code, a.name, a.branch_name, a.currency, `${a.opening_balance ?? '0'} ${currencySymbol(a.currency)}`, Number(a.period_in) ? `${a.period_in} ${currencySymbol(a.currency)}` : '—', Number(a.period_out) ? `${a.period_out} ${currencySymbol(a.currency)}` : '—', `${a.closing_balance ?? a.current_balance} ${currencySymbol(a.currency)}`]);
-    } else if (kind === 'debts') {
-      headers = [t('contacts.code'), t('contacts.name'), t('contacts.debts.partyType'), t('contacts.debts.oldestDoc'), t('contacts.debts.dueDate'), t('reports.currentBalance')];
-      // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      rows = (data.debts ?? data.items ?? []).map((d: any) => [d.code, d.name, d.contact_type === 'CUSTOMER' ? t('contacts.customer') : t('contacts.supplier'), d.oldest_doc_number ?? '—', d.due_date ?? '—', `${d.balance_iqd} IQD`]);
-    } else if (kind === 'expenses') {
-      headers = [t('treasury.voucherNumber'), t('treasury.voucherDate'), t('treasury.expenseCategory'), t('treasury.cashAccount'), t('treasury.amount'), t('treasury.description')];
-      // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      rows = (data.expenses ?? []).map((e: any) => [e.voucher_number, e.voucher_date, e.expense_category_name, e.cash_account_name, `${e.amount} ${currencySymbol(e.currency)}`, e.description]);
+      (data.accounts ?? []).forEach((a: any, idx: number) => {
+        const mult = a.currency === 'USD' ? rate : 1;
+        sumOpen += Number(a.opening_balance ?? 0) * mult;
+        sumIn += Number(a.period_in ?? 0) * mult;
+        sumOut += Number(a.period_out ?? 0) * mult;
+        sumClose += Number(a.closing_balance ?? a.current_balance ?? 0) * mult;
+        rows.push([
+          String(idx + 1),
+          a.code,
+          a.name,
+          a.branch_name,
+          a.currency,
+          fmtIqd(a.opening_balance ?? 0),
+          fmtIqd(a.period_in ?? 0),
+          fmtIqd(a.period_out ?? 0),
+          fmtIqd(a.closing_balance ?? a.current_balance ?? 0),
+        ]);
+        rowKinds.push('normal');
+      });
+      rows.push(['', '', t('reports.col.total'), '', 'IQD', fmtIqd(sumOpen), fmtIqd(sumIn), fmtIqd(sumOut), fmtIqd(sumClose)]);
+      rowKinds.push('total');
       summaryCards = [
-        { label: t('reports.operatingExpenses'), value: `${formatDecimalString(data.totals?.total_iqd ?? '0', true)} ${t('common.iqdShort')}`, tone: 'red' },
+        iqdCard(t('reports.openingBalance'), sumOpen, 'wallet'),
+        iqdCard(t('reports.periodIn'), sumIn, 'coins'),
+        iqdCard(t('reports.closingBalance'), sumClose, 'bank', true),
+        iqdCard(t('reports.periodOut'), sumOut, 'trend'),
+      ];
+    } else if (kind === 'debts') {
+      headers = ['ت', t('contacts.code'), t('contacts.name'), t('contacts.debts.partyType'), t('contacts.debts.oldestDoc'), t('contacts.debts.dueDate'), 'دينار عراقي (IQD)', 'دولار أمريكي (USD)'];
+      const list = data.debts ?? data.items ?? [];
+      let custSum = 0, suppSum = 0;
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      list.forEach((d: any, idx: number) => {
+        const b = Number(d.balance_iqd ?? 0);
+        if (d.contact_type === 'CUSTOMER') custSum += b;
+        else suppSum += b;
+        rows.push([String(idx + 1), d.code, d.name, d.contact_type === 'CUSTOMER' ? t('contacts.customer') : t('contacts.supplier'), d.oldest_doc_number ?? '—', d.due_date ?? '—', fmtIqd(b), toUsdStr(b)]);
+        rowKinds.push('normal');
+      });
+      const netDebts = custSum - suppSum;
+      rows.push(['', '', t('reports.col.total'), `${list.length}`, '', '', fmtIqd(custSum + suppSum), toUsdStr(custSum + suppSum)]);
+      rowKinds.push('total');
+      summaryCards = [
+        iqdCard(t('contacts.customer'), custSum, 'users'),
+        iqdCard(t('contacts.supplier'), suppSum, 'wallet'),
+        iqdCard(t('reports.net'), netDebts, 'scale', true),
+        countCard(t('reports.invoicesCount'), list.length, 'doc'),
+      ];
+    } else if (kind === 'expenses') {
+      headers = ['ت', t('treasury.voucherNumber'), t('treasury.voucherDate'), t('treasury.expenseCategory'), t('treasury.cashAccount'), 'دينار عراقي (IQD)', 'دولار أمريكي (USD)', t('treasury.description')];
+      const list = data.expenses ?? [];
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      list.forEach((e: any, idx: number) => {
+        const iqdVal = e.currency === 'USD' ? Number(e.amount ?? 0) * rate : Number(e.amount ?? 0);
+        rows.push([String(idx + 1), e.voucher_number, e.voucher_date, e.expense_category_name, e.cash_account_name, fmtIqd(iqdVal), toUsdStr(iqdVal), e.description || '—']);
+        rowKinds.push('normal');
+      });
+      const totExp = Number(data.totals?.total_iqd ?? 0);
+      rows.push(['', '', '', '', t('reports.col.total'), fmtIqd(totExp), toUsdStr(totExp), '']);
+      rowKinds.push('total');
+      const avgExp = list.length > 0 ? totExp / list.length : 0;
+      summaryCards = [
+        countCard(t('reports.invoicesCount') || 'عدد السندات', list.length, 'doc'),
+        countCard(t('treasury.expenseCategory'), (data.by_category ?? []).length, 'box'),
+        iqdCard(t('reports.operatingExpenses'), totExp, 'wallet', true),
+        iqdCard(dir === 'rtl' ? 'متوسط السند' : 'Avg Voucher', avgExp, 'coins'),
       ];
     } else if (kind === 'item_movement') {
-      headers = [t('accounting.entry.date'), t('reports.col.productName'), t('inventory.warehouse'), t('accounting.entry.number'), t('reports.periodIn'), t('reports.periodOut'), t('contacts.statement.runningBalance')];
+      headers = ['ت', t('accounting.entry.date'), t('reports.col.productName'), t('inventory.warehouse'), t('accounting.entry.number'), t('reports.periodIn'), t('reports.periodOut'), t('contacts.statement.runningBalance')];
+      const list = data.movements ?? [];
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      rows = (data.movements ?? []).map((m: any) => [m.movement_date, m.product_name, m.warehouse_name, m.document_number, m.quantity_in, m.quantity_out, m.running_qty]);
+      list.forEach((m: any, idx: number) => {
+        rows.push([String(idx + 1), m.movement_date, m.product_name, m.warehouse_name, m.document_number, fmtIqd(m.quantity_in), fmtIqd(m.quantity_out), fmtIqd(m.running_qty)]);
+        rowKinds.push('normal');
+      });
+      rows.push(['', '', '', '', t('reports.col.total'), fmtIqd(data.totals?.total_in_qty), fmtIqd(data.totals?.total_out_qty), fmtIqd(data.totals?.net_qty)]);
+      rowKinds.push('total');
+      summaryCards = [
+        countCard(dir === 'rtl' ? 'عدد الحركات' : 'Movements', list.length, 'doc'),
+        countCard(t('reports.periodIn'), fmtIqd(data.totals?.total_in_qty), 'box'),
+        countCard(t('reports.net'), fmtIqd(data.totals?.net_qty), 'trend', true),
+        countCard(t('reports.periodOut'), fmtIqd(data.totals?.total_out_qty), 'scale'),
+      ];
     } else if (kind === 'sales_breakdown') {
-      headers = [t('reports.col.productName'), t('reports.col.qtyTotal'), t('reports.col.total')];
-      // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      rows = (data.by_product ?? []).map((p: any) => [p.name, formatDecimalString(p.qty, true), `${p.total_iqd} IQD`]);
+      headers = ['ت', t('accounting.entry.description'), t('reports.col.qtyTotal'), 'دينار عراقي (IQD)', 'دولار أمريكي (USD)'];
+      let seq = 1;
+      const addGroup = (groupTitle: string, arr: unknown[], isProd: boolean) => {
+        rows.push(['', groupTitle, '', '', '']);
+        rowKinds.push('section');
+        let gSum = 0;
+        // eslint-disable-next-line @typescript-eslint/no-explicit-any
+        arr.forEach((r: any) => {
+          gSum += Number(r.total_iqd ?? 0);
+          rows.push([String(seq++), r.name, isProd ? fmtIqd(r.qty) : String(r.count ?? 0), fmtIqd(r.total_iqd), toUsdStr(r.total_iqd)]);
+          rowKinds.push('normal');
+        });
+        rows.push(['', `${t('reports.col.total')} — ${groupTitle}`, '', fmtIqd(gSum), toUsdStr(gSum)]);
+        rowKinds.push('subtotal');
+      };
+      addGroup(t('reports.byProduct'), data.by_product ?? [], true);
+      addGroup(t('reports.byCustomer'), data.by_customer ?? [], false);
+      if ((data.by_rep ?? []).length > 0) {
+        addGroup(t('reports.byRep'), data.by_rep ?? [], false);
+      }
+      const totSales = Number(data.totals?.total_sales_iqd ?? 0);
+      rows.push(['', t('reports.grossSales'), '', fmtIqd(totSales), toUsdStr(totSales)]);
+      rowKinds.push('total');
+      summaryCards = [
+        countCard(t('inventory.totalProducts'), data.totals?.products_count ?? (data.by_product ?? []).length, 'box'),
+        countCard(t('reports.byCustomer'), (data.by_customer ?? []).length, 'users'),
+        iqdCard(t('reports.grossSales'), totSales, 'trend', true),
+        countCard(t('reports.byRep'), (data.by_rep ?? []).length, 'doc'),
+      ];
     } else if (kind === 'purchases_by_supplier') {
-      headers = [t('reports.col.supplier'), t('reports.invoicesCount'), t('reports.grossInvoices'), t('reports.paid'), t('sales.remaining')];
+      headers = ['ت', t('reports.col.supplier'), t('reports.invoicesCount'), t('reports.grossInvoices'), t('reports.paid'), t('sales.remaining'), 'دولار أمريكي (USD)'];
+      const list = data.suppliers ?? [];
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      rows = (data.suppliers ?? []).map((s: any) => [s.supplier_name, String(s.count), `${s.gross_iqd} IQD`, `${s.paid_iqd} IQD`, `${s.remaining_iqd} IQD`]);
+      list.forEach((s: any, idx: number) => {
+        rows.push([String(idx + 1), s.supplier_name, String(s.count), fmtIqd(s.gross_iqd), fmtIqd(s.paid_iqd), fmtIqd(s.remaining_iqd), toUsdStr(s.gross_iqd)]);
+        rowKinds.push('normal');
+      });
+      const totGross = Number(data.totals?.gross_iqd ?? 0);
+      const totPaid = Number(data.totals?.paid_iqd ?? 0);
+      const totRem = Number(data.totals?.remaining_iqd ?? 0);
+      rows.push(['', t('reports.col.total'), String(list.length), fmtIqd(totGross), fmtIqd(totPaid), fmtIqd(totRem), toUsdStr(totGross)]);
+      rowKinds.push('total');
+      summaryCards = [
+        countCard(t('contacts.supplier'), list.length, 'users'),
+        iqdCard(t('reports.paid'), totPaid, 'wallet'),
+        iqdCard(t('reports.grossInvoices'), totGross, 'coins', true),
+        iqdCard(t('sales.remaining'), totRem, 'bank'),
+      ];
     } else if (kind === 'cash_flow') {
-      headers = [t('accounting.entry.description'), t('treasury.amount')];
+      headers = ['ت', t('accounting.entry.description'), 'دينار عراقي (IQD)', 'دولار أمريكي (USD)'];
+      const cats = data.categories ?? [];
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      rows = (data.categories ?? []).map((c: any) => [c.label, `${c.amount_iqd} IQD`]);
+      const inflows = cats.filter((c: any) => c.direction === 'IN');
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      const outflows = cats.filter((c: any) => c.direction !== 'IN');
+      let seq = 1;
+
+      rows.push(['', t('reports.periodIn'), '', '']);
+      rowKinds.push('section');
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      inflows.forEach((c: any) => {
+        rows.push([String(seq++), c.label, fmtIqd(c.amount_iqd), toUsdStr(c.amount_iqd)]);
+        rowKinds.push('normal');
+      });
+      rows.push(['', t('reports.periodIn'), fmtIqd(data.totals?.inflows_iqd), toUsdStr(data.totals?.inflows_iqd)]);
+      rowKinds.push('subtotal');
+
+      rows.push(['', t('reports.periodOut'), '', '']);
+      rowKinds.push('section');
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      outflows.forEach((c: any) => {
+        rows.push([String(seq++), c.label, fmtIqd(c.amount_iqd), toUsdStr(c.amount_iqd)]);
+        rowKinds.push('normal');
+      });
+      rows.push(['', t('reports.periodOut'), fmtIqd(data.totals?.outflows_iqd), toUsdStr(data.totals?.outflows_iqd)]);
+      rowKinds.push('subtotal');
+
+      const netFlow = Number(data.totals?.inflows_iqd ?? 0) - Number(data.totals?.outflows_iqd ?? 0);
+      rows.push(['', t('reports.closingBalance'), fmtIqd(data.totals?.closing_iqd), toUsdStr(data.totals?.closing_iqd)]);
+      rowKinds.push('total');
+
+      summaryCards = [
+        iqdCard(t('reports.periodIn'), data.totals?.inflows_iqd, 'coins'),
+        iqdCard(t('reports.periodOut'), data.totals?.outflows_iqd, 'wallet'),
+        iqdCard(t('reports.closingBalance'), data.totals?.closing_iqd, 'bank', true),
+        iqdCard(t('reports.net'), netFlow, 'trend'),
+      ];
     }
 
-    const periodSub = `${dateFrom || t('reports.presetAll')} — ${dateTo || new Date().toISOString().slice(0, 10)}`;
-    if (out === 'excel') exportTableToExcel(`ledar-report-${kind}.csv`, headers, rows);
-    else if (out === 'pdf') exportTableToPdf(title, companyName, headers, rows, dir, { subtitle: periodSub, summaryCards });
-    else printTableReport(title, companyName, headers, rows, dir, { subtitle: periodSub, summaryCards });
+    const commonOpts = {
+      periodLabel,
+      exchangeRate: rate,
+      formCode: formCodeMap[kind],
+      summaryCards,
+      rowKinds,
+    };
+
+    if (out === 'excel') {
+      exportTableToExcel(`ledar-report-${kind}.xlsx`, headers, rows, {
+        companyName,
+        title,
+        subtitle: dir === 'rtl' ? 'بيانات مالية موحدة' : 'Unified Financial Report',
+        periodLabel,
+        printDate: fmtSlash(todayIso),
+        exchangeRate: rate,
+        formCode: formCodeMap[kind],
+        summaryCards,
+        rowKinds,
+        dir,
+      });
+    } else if (out === 'pdf') {
+      exportTableToPdf(title, companyName, headers, rows, dir, commonOpts);
+    } else {
+      printTableReport(title, companyName, headers, rows, dir, commonOpts);
+    }
   };
 
   return (

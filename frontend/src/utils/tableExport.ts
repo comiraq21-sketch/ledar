@@ -1,5 +1,5 @@
 import { emitToast } from '../context/ToastContext';
-import { buildXlsxBlob } from './xlsxBuilder';
+import { buildXlsxBlob, type XlsxReportMeta, type XlsxRowKind } from './xlsxBuilder';
 import {
   getStoredCompanyProfile,
   getStoredPrintSettings,
@@ -9,18 +9,24 @@ import {
 
 export interface PrintReportOptions {
   subtitle?: string;
+  periodLabel?: string;
+  exchangeRate?: number;
+  currencyLabel?: string;
+  formCode?: string;
   statusBadge?: string;
   summaryCards?: PrintableReportSummaryCard[];
+  rowKinds?: XlsxRowKind[];
 }
 
 export function exportTableToExcel(
   filename: string,
   headers: string[],
-  rows: (string | number | null | undefined)[][]
+  rows: (string | number | null | undefined)[][],
+  meta?: XlsxReportMeta
 ): void {
   const baseName = filename.replace(/\.(csv|xlsx)$/i, '');
   const finalName = `${baseName}.xlsx`;
-  const blob = buildXlsxBlob('LEDAR', headers, rows);
+  const blob = buildXlsxBlob(meta?.title || 'LEDAR', headers, rows, meta);
   const url = URL.createObjectURL(blob);
   const a = document.createElement('a');
   a.href = url;
@@ -86,12 +92,17 @@ export function buildFormattedReportHtml(
     {
       title,
       subtitle: options.subtitle,
+      periodLabel: options.periodLabel,
+      exchangeRate: options.exchangeRate,
+      currencyLabel: options.currencyLabel,
+      formCode: options.formCode,
       statusBadge: options.statusBadge,
       summaryCards: options.summaryCards,
       headers,
       rows: formattedRows,
+      rowKinds: options.rowKinds,
       printDate: new Date().toISOString().slice(0, 10),
-      pageLabel: '1 / 1',
+      pageLabel: dir === 'rtl' ? 'صفحة 1 من 1' : 'Page 1 of 1',
     },
     { ...company, name: companyName || company.name },
     repCfg,
@@ -107,7 +118,7 @@ export function printTableReport(
   dir: 'rtl' | 'ltr' = 'rtl',
   options: PrintReportOptions = {}
 ): void {
-  const win = window.open('', '_blank', 'width=980,height=720');
+  const win = window.open('', '_blank', 'width=1160,height=780');
   if (!win) return;
   const html = buildFormattedReportHtml(title, companyName, headers, rows, dir, {
     ...options,
@@ -130,7 +141,13 @@ export function exportTableToPdf(
     ...options,
     autoPrint: false,
   });
-  // Download standalone printable HTML/PDF-ready document AND open print-to-PDF preview
+  // Open live A4 Landscape preview window for instant Save-as-PDF AND download standalone HTML
+  const win = window.open('', '_blank', 'width=1160,height=780');
+  if (win) {
+    win.document.open();
+    win.document.write(html);
+    win.document.close();
+  }
   const safeName = `${title.replace(/[^\u0600-\u06FFa-zA-Z0-9_-]+/g, '_')}-${new Date().toISOString().slice(0, 10)}.html`;
   const blob = new Blob(['\uFEFF' + html], { type: 'text/html;charset=utf-8;' });
   const url = URL.createObjectURL(blob);
@@ -143,7 +160,7 @@ export function exportTableToPdf(
   URL.revokeObjectURL(url);
   emitToast({
     kind: 'success',
-    title: 'تم تنزيل نسخة الطباعة / PDF بنجاح',
+    title: 'تم تجهيز التقرير للطباعة / PDF بنجاح',
     message: title,
   });
 }

@@ -466,24 +466,35 @@ export const PrintStudioView: React.FC = () => {
   };
 
   const handleTestPrintReport = () => {
-    const win = window.open('', '_blank', 'width=980,height=720');
+    const win = window.open('', '_blank', 'width=1160,height=780');
     if (!win) return;
     const html = renderReportDocument(
       {
-        title: t('reports.trialBalanceTitle'),
-        headers: [
-          t('accounting.chart.code'),
-          t('accounting.chart.name'),
-          t('reports.debitTotal'),
-          t('reports.creditTotal'),
+        title: t('reports.pnlTitle'),
+        periodLabel: 'من 01/01/2026 إلى 31/12/2026',
+        exchangeRate: 1310,
+        formCode: 'FR-02',
+        summaryCards: [
+          { label: t('reports.netSales'), value: '1,850,000', unit: 'دينار عراقي', usdEquivalent: '1,412 USD', icon: 'coins' },
+          { label: t('reports.operatingExpenses'), value: '1,320,500', unit: 'دينار عراقي', usdEquivalent: '1,008 USD', icon: 'wallet' },
+          { label: t('reports.netProfit'), value: '529,500', unit: 'دينار عراقي', usdEquivalent: '404 USD', icon: 'trend', highlighted: true },
+          { label: t('reports.bsTotalAssets'), value: '3,275,000', unit: 'دينار عراقي', usdEquivalent: '2,500 USD', icon: 'bank' },
         ],
+        headers: ['ت', t('accounting.entry.description'), 'دينار عراقي (IQD)', 'دولار أمريكي (USD)'],
         rows: [
-          ['1101', 'الصندوق', '13,101,000', '3,580,000'],
-          ['1104', 'المخزون', '28,290,000', '1,690,000'],
-          ['', t('reports.col.total'), '45,521,000', '45,521,000'],
+          ['', 'الإيرادات', '', ''],
+          ['1', 'المبيعات / الإيرادات التشغيلية', '1,780,000', '1,359 USD'],
+          ['2', 'إيرادات أخرى', '70,000', '53 USD'],
+          ['', 'إجمالي الإيرادات', '1,850,000', '1,412 USD'],
+          ['', 'المصروفات', '', ''],
+          ['3', 'تكلفة المبيعات', '820,000', '626 USD'],
+          ['4', 'مصروفات تشغيلية وإدارية', '500,500', '382 USD'],
+          ['', 'إجمالي المصروفات', '1,320,500', '1,008 USD'],
+          ['', t('reports.netProfit'), '529,500', '404 USD'],
         ],
+        rowKinds: ['section', 'normal', 'normal', 'subtotal', 'section', 'normal', 'normal', 'subtotal', 'total'],
         printDate: new Date().toISOString().slice(0, 10),
-        pageLabel: t('printStudio.pageOf'),
+        pageLabel: 'صفحة 1 من 1',
       },
       effectiveCompanyProfile,
       repCfg,
@@ -1451,30 +1462,41 @@ export const PrintStudioView: React.FC = () => {
               <strong style={{ color: '#0b2142', fontSize: 13.5 }}>{t('printStudio.reportPreviewTitle')}</strong>
               <div style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
                 {reportExternalRendered && <span className="pill-badge pill-gold">{t('printStudio.externalActiveBadge')}</span>}
-                <span className="pill-badge pill-teal">A4</span>
+                <span className="pill-badge pill-teal">A4 أفقي</span>
               </div>
             </div>
 
             <iframe
               key="iframe-report-a4"
-              title="A4 Report Live Preview"
+              title="A4 Landscape Report Live Preview"
               sandbox=""
               srcDoc={renderReportDocument(
                   {
-                    title: t('reports.trialBalanceTitle'),
-                    headers: [
-                      t('accounting.chart.code'),
-                      t('accounting.chart.name'),
-                      t('reports.debitTotal'),
-                      t('reports.creditTotal'),
+                    title: t('reports.pnlTitle'),
+                    periodLabel: 'من 01/01/2026 إلى 31/12/2026',
+                    exchangeRate: 1310,
+                    formCode: 'FR-02',
+                    summaryCards: [
+                      { label: t('reports.netSales'), value: '1,850,000', unit: 'دينار عراقي', usdEquivalent: '1,412 USD', icon: 'coins' },
+                      { label: t('reports.operatingExpenses'), value: '1,320,500', unit: 'دينار عراقي', usdEquivalent: '1,008 USD', icon: 'wallet' },
+                      { label: t('reports.netProfit'), value: '529,500', unit: 'دينار عراقي', usdEquivalent: '404 USD', icon: 'trend', highlighted: true },
+                      { label: t('reports.bsTotalAssets'), value: '3,275,000', unit: 'دينار عراقي', usdEquivalent: '2,500 USD', icon: 'bank' },
                     ],
+                    headers: ['ت', t('accounting.entry.description'), 'دينار عراقي (IQD)', 'دولار أمريكي (USD)'],
                     rows: [
-                      ['1101', 'الصندوق', '13,101,000', '3,580,000'],
-                      ['1104', 'المخزون', '28,290,000', '1,690,000'],
-                      ['', t('reports.col.total'), '45,521,000', '45,521,000'],
+                      ['', 'الإيرادات', '', ''],
+                      ['1', 'المبيعات / الإيرادات التشغيلية', '1,780,000', '1,359 USD'],
+                      ['2', 'إيرادات أخرى', '70,000', '53 USD'],
+                      ['', 'إجمالي الإيرادات', '1,850,000', '1,412 USD'],
+                      ['', 'المصروفات', '', ''],
+                      ['3', 'تكلفة المبيعات', '820,000', '626 USD'],
+                      ['4', 'مصروفات تشغيلية وإدارية', '500,500', '382 USD'],
+                      ['', 'إجمالي المصروفات', '1,320,500', '1,008 USD'],
+                      ['', t('reports.netProfit'), '529,500', '404 USD'],
                     ],
-                    printDate: '2026-12-22',
-                    pageLabel: t('printStudio.pageOf'),
+                    rowKinds: ['section', 'normal', 'normal', 'subtotal', 'section', 'normal', 'normal', 'subtotal', 'total'],
+                    printDate: '2026-12-27',
+                    pageLabel: 'صفحة 1 من 1',
                   },
                   effectiveCompanyProfile,
                   repCfg,
