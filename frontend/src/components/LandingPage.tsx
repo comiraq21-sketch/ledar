@@ -1,25 +1,15 @@
 import React, { useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
 import {
-  ArrowLeft,
-  ArrowRight,
   BarChart3,
-  BookOpen,
-  Building2,
+  Box,
   Check,
-  ChevronDown,
-  Crown,
-  Globe,
-  Landmark,
-  LogIn,
-  Mail,
-  MessageCircle,
-  Package,
-  Phone,
-  Receipt,
+  FileText,
+  Menu,
+  Scale,
   ShieldCheck,
-  Smartphone,
   Sparkles,
+  Users,
   X,
 } from 'lucide-react';
 import { ApiError, apiRequest } from '../api/client';
@@ -33,39 +23,37 @@ interface LandingPageProps {
   onOpenLogin: () => void;
 }
 
-const FEATURE_ITEMS = [
-  { key: 'f1', icon: <BookOpen size={22} />, color: '#0b2142' },
-  { key: 'f2', icon: <Receipt size={22} />, color: '#0d9488' },
-  { key: 'f3', icon: <Package size={22} />, color: '#2563eb' },
-  { key: 'f4', icon: <Landmark size={22} />, color: '#c99a3b' },
-  { key: 'f5', icon: <BarChart3 size={22} />, color: '#7c3aed' },
-  { key: 'f6', icon: <Sparkles size={22} />, color: '#059669' },
-  { key: 'f7', icon: <Globe size={22} />, color: '#0891b2' },
-  { key: 'f8', icon: <Building2 size={22} />, color: '#d97706' },
-  { key: 'f9', icon: <Smartphone size={22} />, color: '#be185d' },
+const FEATURE_CARDS = [
+  { key: 'f1', icon: <FileText size={20} />, bg: '#e6f7f2', color: '#0f9d8a' },
+  { key: 'f2', icon: <Box size={20} />, bg: '#e8eef7', color: '#0b264a' },
+  { key: 'f3', icon: <Scale size={20} />, bg: '#fbf3df', color: '#c4902b' },
+  { key: 'f4', icon: <BarChart3 size={20} />, bg: '#e8eef7', color: '#0b264a' },
+  { key: 'f5', icon: <Users size={20} />, bg: '#e6f7f2', color: '#0f9d8a' },
+  { key: 'f6', icon: <Sparkles size={20} />, bg: '#fbf3df', color: '#c4902b' },
 ] as const;
 
-const FAQ_INDICES = [1, 2, 3, 4, 5] as const;
+const CHART_BARS = [
+  { pct: 76, color: '#0f9d8a' },
+  { pct: 64, color: '#0b264a' },
+  { pct: 50, color: '#0f9d8a' },
+  { pct: 86, color: '#d4a23e' },
+  { pct: 44, color: '#0b264a' },
+  { pct: 58, color: '#0f9d8a' },
+  { pct: 38, color: '#0f9d8a' },
+];
 
 export const LandingPage: React.FC<LandingPageProps> = ({ onOpenLogin }) => {
   const { t, dir, language } = useI18n();
   const { refreshSession } = useAuth();
 
   const [billingCycle, setBillingCycle] = useState<'MONTHLY' | 'YEARLY'>('MONTHLY');
-  const [openFaq, setOpenFaq] = useState<number | null>(0);
+  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [trialOpen, setTrialOpen] = useState(false);
+  const [selectedPlanCode, setSelectedPlanCode] = useState<'BASIC' | 'PRO' | 'ENTERPRISE'>('PRO');
+
+  // Live DB config from Platform Console
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const [liveCfg, setLiveCfg] = useState<any>(null);
-
-  useEffect(() => {
-    void apiRequest('/api/v1/tenants/public/landing-config/')
-      .then((res) => setLiveCfg(res))
-      .catch(() => {});
-  }, []);
-
-  const cms = (liveCfg?.landing_content && liveCfg.landing_content[language]) || {};
-  const livePhone = liveCfg?.contact_phone || '+964 770 000 0000';
-  const liveEmail = liveCfg?.contact_email || 'sales@ledar.iq';
 
   // Trial registration form
   const [companyName, setCompanyName] = useState('');
@@ -76,6 +64,12 @@ export const LandingPage: React.FC<LandingPageProps> = ({ onOpenLogin }) => {
   const [branchName, setBranchName] = useState('');
   const [submitting, setSubmitting] = useState(false);
   const [trialError, setTrialError] = useState<string | null>(null);
+
+  useEffect(() => {
+    void apiRequest('/api/v1/tenants/public/landing-config/')
+      .then((res) => setLiveCfg(res))
+      .catch(() => {});
+  }, []);
 
   useEffect(() => {
     if (!trialOpen) return;
@@ -91,10 +85,22 @@ export const LandingPage: React.FC<LandingPageProps> = ({ onOpenLogin }) => {
     };
   }, [trialOpen]);
 
-  const formatPriceNum = (raw: string | number) => {
-    const n = Math.round(Number(raw || 0));
-    return n.toLocaleString('en-US');
+  const openTrialWithPlan = (planCode: 'BASIC' | 'PRO' | 'ENTERPRISE' = 'PRO') => {
+    setSelectedPlanCode(planCode);
+    setTrialError(null);
+    setMobileMenuOpen(false);
+    setTrialOpen(true);
   };
+
+  const scrollToSection = (id: string) => {
+    setMobileMenuOpen(false);
+    const el = document.getElementById(id);
+    if (el) {
+      el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }
+  };
+
+  const formatNum = (raw: string | number) => Math.round(Number(raw || 0)).toLocaleString('en-US');
 
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const livePlansByCode: Record<string, any> = {};
@@ -102,94 +108,62 @@ export const LandingPage: React.FC<LandingPageProps> = ({ onOpenLogin }) => {
     for (const lp of liveCfg.plans) livePlansByCode[lp.code] = lp;
   }
 
-  const pickPlan = (
-    code: 'BASIC' | 'PRO' | 'ENTERPRISE',
-    fallback: {
-      name: string;
-      subtitle: string;
-      monthlyNum: number;
-      yearlyNum: number;
-      highlighted: boolean;
-      badge: string;
-      limits: string[];
-      excluded: string[];
-    }
-  ) => {
+  const pickPlanPrice = (code: 'BASIC' | 'PRO' | 'ENTERPRISE', defM: number, defY: number) => {
     const lp = livePlansByCode[code];
-    const mNum = lp ? Number(lp.price_iqd || fallback.monthlyNum) : fallback.monthlyNum;
-    const yNum = lp ? Number(lp.yearly_price_iqd || fallback.yearlyNum) : fallback.yearlyNum;
-    const langFeats =
-      lp && language === 'en'
-        ? lp.features_en
-        : lp && language === 'ckb'
-        ? lp.features_ckb
-        : lp?.features_ar;
+    const m = lp ? Number(lp.price_iqd || defM) : defM;
+    const y = lp ? Number(lp.yearly_price_iqd || defY) : defY;
     return {
-      code,
-      name: (lp && (language === 'en' ? lp.name_en : language === 'ckb' ? lp.name_ckb : lp.name_ar)) || fallback.name,
-      subtitle:
-        (lp && (language === 'en' ? lp.subtitle_en : language === 'ckb' ? lp.subtitle_ckb : lp.subtitle_ar)) ||
-        fallback.subtitle,
-      monthly: formatPriceNum(mNum),
-      yearlyOriginal: formatPriceNum(mNum * 12),
-      yearly: formatPriceNum(yNum),
-      highlighted: fallback.highlighted,
-      badge: fallback.badge,
-      limits: Array.isArray(langFeats) && langFeats.length > 0 ? langFeats : fallback.limits,
-      excluded: lp ? (lp.ai_included ? [] : fallback.excluded) : fallback.excluded,
+      monthly: formatNum(m),
+      yearly: formatNum(y),
+      yearlyOrig: formatNum(m * 12),
     };
   };
 
-  const plans = [
-    pickPlan('BASIC', {
+  const pricingPlans = [
+    {
+      code: 'BASIC' as const,
       name: t('landing.pricing.basicName'),
-      subtitle: t('landing.pricing.basicSub'),
-      monthlyNum: 50000,
-      yearlyNum: 500000,
-      highlighted: false,
-      badge: '',
-      limits: [
+      sub: t('landing.pricing.basicSub'),
+      featured: false,
+      prices: pickPlanPrice('BASIC', 50000, 500000),
+      bullets: [
         t('landing.pricing.basicL1'),
         t('landing.pricing.basicL2'),
         t('landing.pricing.basicL3'),
         t('landing.pricing.basicL4'),
-        t('landing.pricing.basicL5'),
       ],
-      excluded: [t('landing.pricing.basicEx1')],
-    }),
-    pickPlan('PRO', {
+    },
+    {
+      code: 'PRO' as const,
       name: t('landing.pricing.proName'),
-      subtitle: t('landing.pricing.proSub'),
-      monthlyNum: 150000,
-      yearlyNum: 1500000,
-      highlighted: true,
-      badge: t('landing.pricing.proBadge'),
-      limits: [
+      sub: t('landing.pricing.proSub'),
+      featured: true,
+      prices: pickPlanPrice('PRO', 150000, 1500000),
+      bullets: [
         t('landing.pricing.proL1'),
         t('landing.pricing.proL2'),
         t('landing.pricing.proL3'),
         t('landing.pricing.proL4'),
         t('landing.pricing.proL5'),
       ],
-      excluded: [],
-    }),
-    pickPlan('ENTERPRISE', {
+    },
+    {
+      code: 'ENTERPRISE' as const,
       name: t('landing.pricing.entName'),
-      subtitle: t('landing.pricing.entSub'),
-      monthlyNum: 400000,
-      yearlyNum: 4000000,
-      highlighted: false,
-      badge: '',
-      limits: [
+      sub: t('landing.pricing.entSub'),
+      featured: false,
+      prices: pickPlanPrice('ENTERPRISE', 400000, 4000000),
+      bullets: [
         t('landing.pricing.entL1'),
         t('landing.pricing.entL2'),
         t('landing.pricing.entL3'),
         t('landing.pricing.entL4'),
-        t('landing.pricing.entL5'),
       ],
-      excluded: [],
-    }),
+    },
   ];
+
+  const selectedPlanName =
+    pricingPlans.find((p) => p.code === selectedPlanCode)?.name || t('landing.pricing.proName');
 
   const handleTrialSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -205,6 +179,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({ onOpenLogin }) => {
           phone: phone.trim(),
           password,
           branch_name: branchName.trim() || t('landing.trial.defaultBranch'),
+          preferred_plan: selectedPlanCode,
         },
       });
       await refreshSession();
@@ -216,132 +191,220 @@ export const LandingPage: React.FC<LandingPageProps> = ({ onOpenLogin }) => {
   };
 
   return (
-    <div className="landing-page" dir={dir} lang={language} data-testid="public-landing-page">
-      {/* Top Navbar */}
-      <header className="landing-nav">
-        <div className="landing-container landing-nav-inner">
-          <div className="landing-nav-brand">
-            <BrandLogo variant="dark" />
+    <div className="lp-root" dir={dir} lang={language} data-testid="public-landing-page">
+      {/* 1. CLEAN WHITE STICKY TOP NAVBAR */}
+      <header className="lp-navbar">
+        <div className="lp-container lp-navbar-inner">
+          <div className="lp-nav-brand">
+            <BrandLogo variant="light" />
           </div>
 
-          <nav className="landing-nav-links" aria-label={t('landing.nav.aria')}>
-            <a href="#features">{t('landing.nav.features')}</a>
-            <a href="#pricing">{t('landing.nav.pricing')}</a>
-            <a href="#faq">{t('landing.nav.faq')}</a>
-            <a href="#contact">{t('landing.nav.contact')}</a>
+          <nav className="lp-nav-links" aria-label={t('landing.nav.aria')}>
+            <a href="#features" onClick={(e) => { e.preventDefault(); scrollToSection('features'); }}>
+              {t('landing.nav.features')}
+            </a>
+            <a href="#how-it-works" onClick={(e) => { e.preventDefault(); scrollToSection('how-it-works'); }}>
+              {t('landing.nav.howItWorks')}
+            </a>
+            <a href="#pricing" onClick={(e) => { e.preventDefault(); scrollToSection('pricing'); }}>
+              {t('landing.nav.pricing')}
+            </a>
+            <a href="#faq" onClick={(e) => { e.preventDefault(); scrollToSection('faq'); }}>
+              {t('landing.nav.faq')}
+            </a>
           </nav>
 
-          <div className="landing-nav-actions">
-            <LanguageSwitcher />
+          <div className="lp-nav-actions">
+            <LanguageSwitcher compact />
             <button
               type="button"
-              className="landing-btn-outline"
+              className="lp-btn-soft"
               onClick={onOpenLogin}
               data-testid="landing-login-btn"
             >
-              <LogIn size={16} />
-              <span>{t('landing.nav.login')}</span>
+              {t('landing.nav.login')}
             </button>
             <button
               type="button"
-              className="landing-btn-primary"
-              onClick={() => setTrialOpen(true)}
+              className="lp-btn-teal"
+              onClick={() => openTrialWithPlan('PRO')}
               data-testid="landing-start-trial-btn"
             >
-              <span>{t('landing.nav.trialShort')}</span>
-              {dir === 'rtl' ? <ArrowLeft size={16} /> : <ArrowRight size={16} />}
+              {t('landing.nav.startTrial')}
+            </button>
+          </div>
+
+          {/* Mobile Controls */}
+          <div className="lp-mobile-controls">
+            <LanguageSwitcher compact mobileShort />
+            <button
+              type="button"
+              className="lp-mobile-burger"
+              onClick={() => setMobileMenuOpen((v) => !v)}
+              aria-label={t('landing.nav.aria')}
+              data-testid="landing-mobile-menu-btn"
+            >
+              {mobileMenuOpen ? <X size={20} /> : <Menu size={20} />}
             </button>
           </div>
         </div>
+
+        {/* Mobile Dropdown Menu */}
+        {mobileMenuOpen && (
+          <div className="lp-mobile-drawer">
+            <a href="#features" onClick={(e) => { e.preventDefault(); scrollToSection('features'); }}>
+              {t('landing.nav.features')}
+            </a>
+            <a href="#how-it-works" onClick={(e) => { e.preventDefault(); scrollToSection('how-it-works'); }}>
+              {t('landing.nav.howItWorks')}
+            </a>
+            <a href="#pricing" onClick={(e) => { e.preventDefault(); scrollToSection('pricing'); }}>
+              {t('landing.nav.pricing')}
+            </a>
+            <a href="#faq" onClick={(e) => { e.preventDefault(); scrollToSection('faq'); }}>
+              {t('landing.nav.faq')}
+            </a>
+            <div className="lp-mobile-drawer-actions">
+              <button type="button" className="lp-btn-soft" style={{ width: '100%' }} onClick={onOpenLogin}>
+                {t('landing.nav.login')}
+              </button>
+              <button type="button" className="lp-btn-teal" style={{ width: '100%' }} onClick={() => openTrialWithPlan('PRO')}>
+                {t('landing.nav.startTrial')}
+              </button>
+            </div>
+          </div>
+        )}
       </header>
 
-      {/* Hero Section */}
-      <section className="landing-hero">
-        <div className="landing-container landing-hero-grid">
-          <div className="landing-hero-content">
-            <div className="landing-eyebrow">
-              <Crown size={15} />
-              <span>{cms.eyebrow || t('landing.hero.eyebrow')}</span>
+      {/* 2. DEEP NAVY HERO SECTION + FLOATING LEDAR DASHBOARD PREVIEW */}
+      <section className="lp-hero">
+        <div className="lp-container lp-hero-grid">
+          {/* Hero Copy Column */}
+          <div className="lp-hero-copy">
+            <div className="lp-hero-pill">
+              <span className="lp-hero-pill-dot" />
+              <span>{t('landing.hero.eyebrow')}</span>
             </div>
-            <h1 className="landing-hero-title">{cms.hero_title || t('landing.hero.title')}</h1>
-            <p className="landing-hero-subtitle">{cms.hero_subtitle || t('landing.hero.subtitle')}</p>
-            <div className="landing-hero-ctas">
+
+            <h1 className="lp-hero-h1">
+              {t('landing.hero.titleLine1')}{' '}
+              <span className="lp-text-gold">{t('landing.hero.titleGold')}</span>
+              <br />
+              {t('landing.hero.titleLine2')}{' '}
+              <span className="lp-text-teal">{t('landing.hero.titleTeal')}</span>
+            </h1>
+
+            <p className="lp-hero-desc">{t('landing.hero.subtitle')}</p>
+
+            <div className="lp-hero-btns">
               <button
                 type="button"
-                className="landing-btn-gold landing-btn-lg"
-                onClick={() => setTrialOpen(true)}
+                className="lp-btn-teal lp-btn-lg"
+                onClick={() => openTrialWithPlan('PRO')}
                 data-testid="landing-hero-trial-btn"
               >
-                <Sparkles size={18} />
-                <span>{t('landing.hero.startTrial')}</span>
+                {t('landing.hero.startTrial')}
               </button>
               <button
                 type="button"
-                className="landing-btn-glass landing-btn-lg"
-                onClick={onOpenLogin}
-                data-testid="landing-hero-login-btn"
+                className="lp-btn-ghost lp-btn-lg"
+                onClick={() => scrollToSection('pricing')}
+                data-testid="landing-hero-pricing-btn"
               >
-                <LogIn size={18} />
-                <span>{t('landing.hero.login')}</span>
+                {t('landing.hero.seePricing')}
               </button>
             </div>
-            <div className="landing-trust-strip">
-              <span><ShieldCheck size={15} /> {t('landing.hero.trust1')}</span>
-              <span><Check size={15} /> {t('landing.hero.trust2')}</span>
-              <span><Check size={15} /> {t('landing.hero.trust3')}</span>
+
+            <div className="lp-hero-checks">
+              <span><Check size={15} className="lp-check-teal" /> {t('landing.hero.trust1')}</span>
+              <span><Check size={15} className="lp-check-teal" /> {t('landing.hero.trust2')}</span>
+              <span><Check size={15} className="lp-check-teal" /> {t('landing.hero.trust3')}</span>
             </div>
           </div>
 
-          <div className="landing-hero-card">
-            <div className="landing-preview-header">
-              <span className="landing-dot red" />
-              <span className="landing-dot gold" />
-              <span className="landing-dot green" />
-              <span style={{ marginInlineStart: 'auto', fontSize: 12, color: '#94a3b8', fontWeight: 700 }}>
-                LEDAR | ليدار ERP
-              </span>
+          {/* Hero Dashboard Mockup Card */}
+          <div className="lp-hero-mock" aria-hidden="true">
+            <div className="lp-mock-topbar">
+              <div className="lp-mock-dots">
+                <span className="dot-red" />
+                <span className="dot-amber" />
+                <span className="dot-green" />
+              </div>
+              <span className="lp-mock-title">{t('landing.hero.mockTitle')}</span>
+              <span className="lp-mock-live">{t('landing.hero.mockLive')}</span>
             </div>
-            <div className="landing-preview-kpis">
-              <div className="landing-preview-kpi">
-                <span>{t('landing.hero.kpiSales')}</span>
-                <strong dir="ltr">{t('landing.hero.kpiSalesVal')}</strong>
+
+            <div className="lp-mock-body">
+              <div className="lp-mock-sidebar">
+                <div className="lp-mock-nav active">{t('landing.hero.mockMenuHome')}</div>
+                <div className="lp-mock-nav">{t('landing.hero.mockMenuSales')}</div>
+                <div className="lp-mock-nav">{t('landing.hero.mockMenuPurchases')}</div>
+                <div className="lp-mock-nav">{t('landing.hero.mockMenuInventory')}</div>
+                <div className="lp-mock-nav">{t('landing.hero.mockMenuAccounts')}</div>
+                <div className="lp-mock-nav">{t('landing.hero.mockMenuReports')}</div>
               </div>
-              <div className="landing-preview-kpi">
-                <span>{t('landing.hero.kpiCash')}</span>
-                <strong dir="ltr">{t('landing.hero.kpiCashVal')}</strong>
+
+              <div className="lp-mock-main">
+                <div className="lp-mock-kpis">
+                  <div className="lp-mock-kpi">
+                    <span className="lp-mock-kpi-lbl">{t('landing.hero.mockKpiInv')}</span>
+                    <strong dir="ltr">24,600,000</strong>
+                    <span className="lp-mock-kpi-unit">{t('landing.hero.mockCurrency')}</span>
+                  </div>
+                  <div className="lp-mock-kpi">
+                    <span className="lp-mock-kpi-lbl">{t('landing.hero.mockKpiAr')}</span>
+                    <strong dir="ltr">552,000</strong>
+                    <span className="lp-mock-kpi-unit">{t('landing.hero.mockCurrency')}</span>
+                  </div>
+                  <div className="lp-mock-kpi">
+                    <span className="lp-mock-kpi-lbl">{t('landing.hero.mockKpiToday')}</span>
+                    <strong dir="ltr">1,850,000</strong>
+                    <span className="lp-mock-kpi-growth">{t('landing.hero.mockCurrency')} {t('landing.hero.mockKpiGrowth')}</span>
+                  </div>
+                </div>
+
+                <div className="lp-mock-chart-box">
+                  <div className="lp-mock-chart-title">{t('landing.hero.mockChartTitle')}</div>
+                  <div className="lp-mock-bars">
+                    {CHART_BARS.map((b, i) => (
+                      <div key={i} className="lp-mock-bar-col">
+                        <div
+                          className="lp-mock-bar"
+                          style={{ height: `${b.pct}%`, backgroundColor: b.color }}
+                        />
+                      </div>
+                    ))}
+                  </div>
+                </div>
               </div>
-              <div className="landing-preview-kpi">
-                <span>{t('landing.hero.kpiInv')}</span>
-                <strong dir="ltr">{t('landing.hero.kpiInvVal')}</strong>
-              </div>
-              <div className="landing-preview-kpi">
-                <span>{t('landing.hero.kpiAi')}</span>
-                <strong>{t('landing.hero.kpiAiVal')}</strong>
-              </div>
-            </div>
-            <div className="landing-preview-badges">
-              <span>{t('landing.hero.badgeLangs')}</span>
-              <span>{t('landing.hero.badgeCurr')}</span>
-              <span>{t('landing.hero.badgePrint')}</span>
-              <span>{t('landing.hero.badgeDevices')}</span>
             </div>
           </div>
         </div>
       </section>
 
-      {/* Features Section */}
-      <section id="features" className="landing-section">
-        <div className="landing-container">
-          <div className="landing-section-head">
-            <span className="landing-tag">{t('landing.features.tag')}</span>
-            <h2>{t('landing.features.title')}</h2>
-            <p>{t('landing.features.subtitle')}</p>
+      {/* 3. WHITE CAPABILITIES STRIP */}
+      <section className="lp-strip">
+        <div className="lp-container lp-strip-inner">
+          <span>{t('landing.strip.currencies')}</span>
+          <span>{t('landing.strip.languages')}</span>
+          <span>{t('landing.strip.devices')}</span>
+          <span>{t('landing.strip.backups')}</span>
+        </div>
+      </section>
+
+      {/* 4. FEATURES SECTION (6 CARDS IN 3x2 GRID) */}
+      <section id="features" className="lp-section">
+        <div className="lp-container">
+          <div className="lp-sec-head">
+            <span className="lp-sec-eyebrow">{t('landing.features.tag')}</span>
+            <h2 className="lp-sec-title">{t('landing.features.title')}</h2>
+            <p className="lp-sec-sub">{t('landing.features.subtitle')}</p>
           </div>
 
-          <div className="landing-features-grid">
-            {FEATURE_ITEMS.map((f) => (
-              <div key={f.key} className="landing-feature-card">
-                <div className="landing-feature-icon" style={{ backgroundColor: f.color }}>
+          <div className="lp-features-grid">
+            {FEATURE_CARDS.map((f) => (
+              <div key={f.key} className="lp-feature-card">
+                <div className="lp-feature-icon" style={{ backgroundColor: f.bg, color: f.color }}>
                   {f.icon}
                 </div>
                 <h3>{t(`landing.features.${f.key}Title`)}</h3>
@@ -352,15 +415,39 @@ export const LandingPage: React.FC<LandingPageProps> = ({ onOpenLogin }) => {
         </div>
       </section>
 
-      {/* Pricing Section */}
-      <section id="pricing" className="landing-section landing-section-alt">
-        <div className="landing-container">
-          <div className="landing-section-head">
-            <span className="landing-tag">{t('landing.pricing.tag')}</span>
-            <h2>{t('landing.pricing.title')}</h2>
-            <p>{t('landing.pricing.subtitle')}</p>
+      {/* 5. HOW IT WORKS (3 NAVY CARDS) */}
+      <section id="how-it-works" className="lp-section lp-section-tight">
+        <div className="lp-container">
+          <div className="lp-sec-head">
+            <span className="lp-sec-eyebrow">{t('landing.steps.tag')}</span>
+            <h2 className="lp-sec-title">{t('landing.steps.title')}</h2>
+          </div>
 
-            <div className="landing-billing-toggle">
+          <div className="lp-steps-grid">
+            {[
+              { num: '01', tk: 's1Title', dk: 's1Desc' },
+              { num: '02', tk: 's2Title', dk: 's2Desc' },
+              { num: '03', tk: 's3Title', dk: 's3Desc' },
+            ].map((s) => (
+              <div key={s.num} className="lp-step-card">
+                <div className="lp-step-num" dir="ltr">{s.num}</div>
+                <h3>{t(`landing.steps.${s.tk}`)}</h3>
+                <p>{t(`landing.steps.${s.dk}`)}</p>
+              </div>
+            ))}
+          </div>
+        </div>
+      </section>
+
+      {/* 6. PRICING SECTION (50,000 / 150,000 / 400,000 IQD) */}
+      <section id="pricing" className="lp-section">
+        <div className="lp-container">
+          <div className="lp-sec-head">
+            <span className="lp-sec-eyebrow">{t('landing.pricing.tag')}</span>
+            <h2 className="lp-sec-title">{t('landing.pricing.title')}</h2>
+            <p className="lp-sec-sub">{t('landing.pricing.subtitle')}</p>
+
+            <div className="lp-billing-switch" role="group">
               <button
                 type="button"
                 className={billingCycle === 'MONTHLY' ? 'active' : ''}
@@ -374,130 +461,130 @@ export const LandingPage: React.FC<LandingPageProps> = ({ onOpenLogin }) => {
                 onClick={() => setBillingCycle('YEARLY')}
               >
                 {t('landing.pricing.yearly')}{' '}
-                <span className="landing-save-pill">{t('landing.pricing.savePill')}</span>
+                <span className="lp-save-badge">{t('landing.pricing.savePill')}</span>
               </button>
             </div>
           </div>
 
-          <div className="landing-pricing-grid">
-            {plans.map((plan) => (
+          <div className="lp-pricing-grid">
+            {pricingPlans.map((plan) => (
               <div
                 key={plan.code}
-                className={`landing-plan-card ${plan.highlighted ? 'is-featured' : ''}`}
+                className={`lp-plan-card ${plan.featured ? 'is-featured' : ''}`}
                 data-testid={`landing-plan-${plan.code}`}
               >
-                {plan.badge && <div className="landing-plan-badge">{plan.badge}</div>}
-                <h3>{plan.name}</h3>
-                <p className="landing-plan-sub">{plan.subtitle}</p>
-                <div className="landing-plan-price" dir="ltr">
+                {plan.featured && (
+                  <div className="lp-plan-popular-badge">{t('landing.pricing.mostPopular')}</div>
+                )}
+
+                <h3 className="lp-plan-name">{plan.name}</h3>
+                <p className="lp-plan-sub">{plan.sub}</p>
+
+                <div className="lp-plan-price-row">
                   {billingCycle === 'YEARLY' && (
-                    <span
-                      style={{
-                        textDecoration: 'line-through',
-                        color: '#94a3b8',
-                        fontSize: 15,
-                        fontWeight: 700,
-                      }}
-                    >
-                      {plan.yearlyOriginal}
-                    </span>
+                    <span className="lp-plan-orig" dir="ltr">{plan.prices.yearlyOrig}</span>
                   )}
-                  <strong>{billingCycle === 'YEARLY' ? plan.yearly : plan.monthly}</strong>
-                  <span>{billingCycle === 'YEARLY' ? t('landing.pricing.perYear') : t('landing.pricing.perMonth')}</span>
+                  <strong className="lp-plan-amount" dir="ltr">
+                    {billingCycle === 'YEARLY' ? plan.prices.yearly : plan.prices.monthly}
+                  </strong>
+                  <span className="lp-plan-unit">
+                    {billingCycle === 'YEARLY' ? t('landing.pricing.perYear') : t('landing.pricing.perMonth')}
+                  </span>
                 </div>
-                <ul className="landing-plan-list">
-                  {plan.limits.map((item) => (
-                    <li key={item}>
-                      <Check size={16} color="#059669" />
-                      <span>{item}</span>
-                    </li>
-                  ))}
-                  {plan.excluded.map((item) => (
-                    <li key={item} className="is-excluded">
-                      <X size={16} color="#94a3b8" />
-                      <span>{item}</span>
+
+                <ul className="lp-plan-bullets">
+                  {plan.bullets.map((b) => (
+                    <li key={b}>
+                      <Check size={16} className="lp-check-teal" />
+                      <span>{b}</span>
                     </li>
                   ))}
                 </ul>
+
                 <button
                   type="button"
-                  className={plan.highlighted ? 'landing-btn-primary landing-btn-block' : 'landing-btn-outline-dark landing-btn-block'}
-                  onClick={() => setTrialOpen(true)}
+                  className={plan.featured ? 'lp-btn-teal lp-btn-full' : 'lp-btn-soft lp-btn-full'}
+                  onClick={() => openTrialWithPlan(plan.code)}
+                  data-testid={`landing-plan-cta-${plan.code}`}
                 >
                   {t('landing.pricing.cta')}
                 </button>
               </div>
             ))}
           </div>
+
+          <p className="lp-pricing-footnote">{t('landing.pricing.footnote')}</p>
         </div>
       </section>
 
-      {/* FAQ Section */}
-      <section id="faq" className="landing-section">
-        <div className="landing-container landing-faq-wrap">
-          <div className="landing-section-head">
-            <span className="landing-tag">{t('landing.faq.tag')}</span>
-            <h2>{t('landing.faq.title')}</h2>
+      {/* 7. FAQ SECTION (2x2 GRID OF 4 WHITE CARDS) */}
+      <section id="faq" className="lp-section lp-section-tight">
+        <div className="lp-container">
+          <div className="lp-sec-head">
+            <span className="lp-sec-eyebrow">{t('landing.faq.tag')}</span>
+            <h2 className="lp-sec-title">{t('landing.faq.title')}</h2>
           </div>
 
-          <div className="landing-faq-list">
-            {FAQ_INDICES.map((n, idx) => {
-              const isOpen = openFaq === idx;
-              return (
-                <div key={n} className={`landing-faq-item ${isOpen ? 'is-open' : ''}`}>
-                  <button
-                    type="button"
-                    className="landing-faq-q"
-                    onClick={() => setOpenFaq(isOpen ? null : idx)}
-                    aria-expanded={isOpen}
-                  >
-                    <span>{t(`landing.faq.q${n}`)}</span>
-                    <ChevronDown size={18} className="landing-faq-chevron" />
-                  </button>
-                  {isOpen && <div className="landing-faq-a">{t(`landing.faq.a${n}`)}</div>}
-                </div>
-              );
-            })}
+          <div className="lp-faq-grid">
+            {[1, 2, 3, 4].map((n) => (
+              <div key={n} className="lp-faq-card">
+                <h3>{t(`landing.faq.q${n}`)}</h3>
+                <p>{t(`landing.faq.a${n}`)}</p>
+              </div>
+            ))}
           </div>
         </div>
       </section>
 
-      {/* Contact & Footer */}
-      <section id="contact" className="landing-contact-section">
-        <div className="landing-container landing-contact-card">
-          <div>
-            <h2>{cms.contact_title || t('landing.contact.title')}</h2>
-            <p>{cms.contact_subtitle || t('landing.contact.subtitle')}</p>
-          </div>
-          <div className="landing-contact-items">
-            <a href={`tel:${livePhone.replace(/\s+/g, '')}`} className="landing-contact-chip" dir="ltr">
-              <Phone size={16} />
-              <span>{livePhone}</span>
-            </a>
-            <a href={`mailto:${liveEmail}`} className="landing-contact-chip" dir="ltr">
-              <Mail size={16} />
-              <span>{liveEmail}</span>
-            </a>
+      {/* 8. BOTTOM GRADIENT CTA BANNER */}
+      <section className="lp-section lp-cta-section">
+        <div className="lp-container">
+          <div className="lp-cta-banner">
+            <h2>{t('landing.ctaBanner.title')}</h2>
+            <p>{t('landing.ctaBanner.subtitle')}</p>
             <button
               type="button"
-              className="landing-btn-gold"
-              onClick={() => setTrialOpen(true)}
+              className="lp-btn-white"
+              onClick={() => openTrialWithPlan('PRO')}
+              data-testid="landing-bottom-trial-btn"
             >
-              <MessageCircle size={16} />
-              <span>{t('landing.contact.cta')}</span>
+              {t('landing.ctaBanner.button')}
             </button>
           </div>
         </div>
       </section>
 
-      <footer className="landing-footer">
-        <div className="landing-container landing-footer-inner">
-          <BrandLogo variant="dark" />
-          <span>© {new Date().getFullYear()} {t('landing.contact.rights')}</span>
+      {/* 9. DARK NAVY FOOTER */}
+      <footer className="lp-footer">
+        <div className="lp-container lp-footer-inner">
+          <div className="lp-footer-brand">
+            <div className="lp-footer-logo-box">
+              <BrandLogo variant="light" />
+            </div>
+            <div>
+              <div className="lp-footer-title">{t('landing.footer.brandTitle')}</div>
+              <div className="lp-footer-sub">{t('landing.footer.brandSub')}</div>
+            </div>
+          </div>
+
+          <div className="lp-footer-links">
+            <a href="#features" onClick={(e) => { e.preventDefault(); scrollToSection('features'); }}>
+              {t('landing.nav.features')}
+            </a>
+            <a href="#pricing" onClick={(e) => { e.preventDefault(); scrollToSection('pricing'); }}>
+              {t('landing.nav.pricing')}
+            </a>
+            <a href="#faq" onClick={(e) => { e.preventDefault(); scrollToSection('faq'); }}>
+              {t('landing.nav.faq')}
+            </a>
+            <button type="button" className="lp-footer-login-link" onClick={onOpenLogin}>
+              {t('landing.nav.login')}
+            </button>
+          </div>
         </div>
       </footer>
 
-      {/* 14-Day Trial Signup Modal (Centered via Portal, never clipped) */}
+      {/* 14-DAY TRIAL SIGNUP MODAL (Centered via Portal, never clipped) */}
       {trialOpen &&
         createPortal(
           <div
@@ -536,6 +623,27 @@ export const LandingPage: React.FC<LandingPageProps> = ({ onOpenLogin }) => {
               <form onSubmit={handleTrialSubmit} className="trial-modal-form">
                 <div className="trial-modal-body">
                   {trialError && <div className="alert alert-error" style={{ margin: 0 }}>{trialError}</div>}
+
+                  <div
+                    style={{
+                      display: 'flex',
+                      alignItems: 'center',
+                      justifyContent: 'space-between',
+                      padding: '8px 12px',
+                      borderRadius: 10,
+                      background: '#f0fdfa',
+                      border: '1px solid #99f6e4',
+                      fontSize: 12.5,
+                      color: '#0f766e',
+                      fontWeight: 700,
+                    }}
+                    data-testid="trial-selected-plan-banner"
+                  >
+                    <span>{t('landing.trial.selectedPlanBadge')}</span>
+                    <span className="pill-badge pill-gold" style={{ fontWeight: 800 }}>
+                      {selectedPlanName}
+                    </span>
+                  </div>
 
                   <div className="field" style={{ marginBottom: 0 }}>
                     <label className="field-label">{t('landing.trial.companyName')}</label>
@@ -616,7 +724,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({ onOpenLogin }) => {
                   </div>
 
                   <div className="trial-modal-guarantee">
-                    <ShieldCheck size={15} color="#0d9488" />
+                    <ShieldCheck size={15} color="#0f9d8a" />
                     <span>{t('landing.trial.guarantee')}</span>
                   </div>
                 </div>

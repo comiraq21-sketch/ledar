@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
 import { LogOut, ShieldAlert, ArrowRight } from 'lucide-react';
 import { AuthProvider, useAuth } from './context/AuthContext';
 import { I18nProvider, useI18n } from './i18n/I18nContext';
@@ -11,8 +11,6 @@ import { ModalScrollGuard } from './components/ModalScrollGuard';
 import { SplashLoader } from './components/SplashLoader';
 import { ToastViewport } from './context/ToastContext';
 import { PlatformConsoleView } from './views/platform/PlatformConsoleView';
-
-const SPLASH_DURATION_MS = 2200;
 
 function isPlatformAdminPath(): boolean {
   if (typeof window === 'undefined') return false;
@@ -130,13 +128,12 @@ const PlatformAccessDeniedScreen: React.FC<{ onReturnToCompany: () => void }> = 
 
 const RootRouter: React.FC = () => {
   const { session, loading } = useAuth();
-  const [splashActive, setSplashActive] = useState(true);
-  const [splashKey, setSplashKey] = useState(0);
+  const isPreviewLoader =
+    typeof window !== 'undefined' &&
+    new URLSearchParams(window.location.search).get('preview-loader') === '1';
+  const [splashVisible, setSplashVisible] = useState(true);
   const [unauthView, setUnauthView] = useState<'landing' | 'login'>(getInitialUnauthView);
   const [onPlatformRoute, setOnPlatformRoute] = useState<boolean>(isPlatformAdminPath);
-  const wasAuthenticatedRef = useRef<boolean | null>(null);
-
-  const isAuthenticated = Boolean(session?.authenticated);
 
   useEffect(() => {
     const syncPath = () => setOnPlatformRoute(isPlatformAdminPath());
@@ -144,31 +141,16 @@ const RootRouter: React.FC = () => {
     return () => window.removeEventListener('popstate', syncPath);
   }, []);
 
-  useEffect(() => {
-    if (loading) return;
-    if (wasAuthenticatedRef.current === null) {
-      wasAuthenticatedRef.current = isAuthenticated;
-      return;
-    }
-    if (!wasAuthenticatedRef.current && isAuthenticated) {
-      setSplashKey((k) => k + 1);
-      setSplashActive(true);
-    }
-    wasAuthenticatedRef.current = isAuthenticated;
-  }, [loading, isAuthenticated]);
-
   const handleSplashComplete = useCallback(() => {
-    setSplashActive(false);
+    setSplashVisible(false);
   }, []);
 
-  if (splashActive || loading) {
-    return (
-      <SplashLoader
-        key={splashKey}
-        durationMs={SPLASH_DURATION_MS}
-        onComplete={handleSplashComplete}
-      />
-    );
+  if (isPreviewLoader) {
+    return <SplashLoader ready={false} onComplete={() => {}} />;
+  }
+
+  if (splashVisible || loading) {
+    return <SplashLoader ready={!loading} onComplete={handleSplashComplete} />;
   }
 
   if (!session?.authenticated) {
