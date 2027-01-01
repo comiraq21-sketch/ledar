@@ -1,4 +1,5 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
+import { createPortal } from 'react-dom';
 import {
   ArrowLeft,
   BarChart3,
@@ -180,6 +181,20 @@ export const LandingPage: React.FC<LandingPageProps> = ({ onOpenLogin }) => {
   const [branchName, setBranchName] = useState('الفرع الرئيسي');
   const [submitting, setSubmitting] = useState(false);
   const [trialError, setTrialError] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!trialOpen) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setTrialOpen(false);
+    };
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    document.addEventListener('keydown', onKey);
+    return () => {
+      document.body.style.overflow = prevOverflow;
+      document.removeEventListener('keydown', onKey);
+    };
+  }, [trialOpen]);
 
   const handleTrialSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -480,127 +495,148 @@ export const LandingPage: React.FC<LandingPageProps> = ({ onOpenLogin }) => {
         </div>
       </footer>
 
-      {/* 14-Day Trial Signup Modal */}
-      {trialOpen && (
-        <div className="modal-overlay" role="dialog" aria-modal="true" data-testid="trial-register-modal">
-          <div className="modal-card" style={{ maxWidth: 520 }}>
-            <div className="modal-header">
-              <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-                <span className="sales-pro-icon-box" style={{ backgroundColor: '#c99a3b', width: 34, height: 34 }}>
-                  <Sparkles size={17} />
-                </span>
-                <div>
-                  <h3 style={{ margin: 0, fontSize: 16, fontWeight: 800, color: '#0b2142' }}>
-                    بدء تجربة 14 يوماً مجاناً
-                  </h3>
-                  <div style={{ fontSize: 12, color: '#64748b' }}>
-                    على الباقة الاحترافية تلقائياً — بدون بطاقة بنكية
+      {/* 14-Day Trial Signup Modal (Centered via Portal, never clipped) */}
+      {trialOpen &&
+        createPortal(
+          <div
+            className="modal-overlay trial-modal-overlay"
+            role="dialog"
+            aria-modal="true"
+            dir={dir}
+            data-testid="trial-register-modal"
+            onClick={(e) => {
+              if (e.target === e.currentTarget) setTrialOpen(false);
+            }}
+          >
+            <div className="trial-modal-card">
+              <div className="trial-modal-head">
+                <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
+                  <span className="trial-modal-icon">
+                    <Sparkles size={20} />
+                  </span>
+                  <div>
+                    <h3>بدء تجربة 14 يوماً مجاناً</h3>
+                    <p>تفعيل فوري على الباقة الاحترافية — 5 فروع، 15 مستخدماً، وذكاء اصطناعي كامل</p>
                   </div>
                 </div>
-              </div>
-              <button type="button" className="icon-btn" onClick={() => setTrialOpen(false)} aria-label="إغلاق">
-                <X size={18} />
-              </button>
-            </div>
-
-            <form onSubmit={handleTrialSubmit} className="modal-body" style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
-              {trialError && <div className="alert alert-error">{trialError}</div>}
-
-              <div className="field" style={{ marginBottom: 0 }}>
-                <label className="field-label">اسم الشركة *</label>
-                <input
-                  className="input"
-                  value={companyName}
-                  onChange={(e) => setCompanyName(e.target.value)}
-                  placeholder="مثال: شركة النور للتجارة العامة"
-                  required
-                  data-testid="trial-company-name"
-                />
-              </div>
-
-              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10 }}>
-                <div className="field" style={{ marginBottom: 0 }}>
-                  <label className="field-label">الاسم الكامل للمالك *</label>
-                  <input
-                    className="input"
-                    value={fullName}
-                    onChange={(e) => setFullName(e.target.value)}
-                    placeholder="الاسم الكامل"
-                    required
-                    data-testid="trial-full-name"
-                  />
-                </div>
-                <div className="field" style={{ marginBottom: 0 }}>
-                  <label className="field-label">رقم الهاتف</label>
-                  <input
-                    className="input"
-                    dir="ltr"
-                    value={phone}
-                    onChange={(e) => setPhone(e.target.value)}
-                    placeholder="0770xxxxxxx"
-                    data-testid="trial-phone"
-                  />
-                </div>
-              </div>
-
-              <div className="field" style={{ marginBottom: 0 }}>
-                <label className="field-label">البريد الإلكتروني *</label>
-                <input
-                  type="email"
-                  className="input"
-                  dir="ltr"
-                  value={email}
-                  onChange={(e) => setEmail(e.target.value)}
-                  placeholder="owner@company.iq"
-                  required
-                  data-testid="trial-email"
-                />
-              </div>
-
-              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10 }}>
-                <div className="field" style={{ marginBottom: 0 }}>
-                  <label className="field-label">كلمة المرور *</label>
-                  <input
-                    type="password"
-                    className="input"
-                    dir="ltr"
-                    value={password}
-                    onChange={(e) => setPassword(e.target.value)}
-                    placeholder="8 أحرف على الأقل"
-                    minLength={8}
-                    required
-                    data-testid="trial-password"
-                  />
-                </div>
-                <div className="field" style={{ marginBottom: 0 }}>
-                  <label className="field-label">اسم الفرع الرئيسي</label>
-                  <input
-                    className="input"
-                    value={branchName}
-                    onChange={(e) => setBranchName(e.target.value)}
-                    placeholder="الفرع الرئيسي"
-                  />
-                </div>
-              </div>
-
-              <div className="modal-footer" style={{ paddingInline: 0, paddingBottom: 0, marginTop: 6 }}>
-                <button type="button" className="btn-ref-outline" onClick={() => setTrialOpen(false)}>
-                  إلغاء
-                </button>
                 <button
-                  type="submit"
-                  className="btn-ref-teal"
-                  disabled={submitting}
-                  data-testid="trial-submit-btn"
+                  type="button"
+                  className="trial-modal-close"
+                  onClick={() => setTrialOpen(false)}
+                  aria-label="إغلاق"
+                  data-testid="trial-modal-close-btn"
                 >
-                  <Sparkles size={15} />
-                  <span>{submitting ? 'جارٍ إنشاء الشركة...' : 'إنشاء الشركة وبدء التجربة'}</span>
+                  <X size={18} />
                 </button>
               </div>
-            </form>
-          </div>
-        </div>
-      )}
+
+              <form onSubmit={handleTrialSubmit} className="trial-modal-form">
+                <div className="trial-modal-body">
+                  {trialError && <div className="alert alert-error" style={{ margin: 0 }}>{trialError}</div>}
+
+                  <div className="field" style={{ marginBottom: 0 }}>
+                    <label className="field-label">اسم الشركة *</label>
+                    <input
+                      className="input"
+                      value={companyName}
+                      onChange={(e) => setCompanyName(e.target.value)}
+                      placeholder="مثال: شركة النور للتجارة العامة"
+                      required
+                      autoFocus
+                      data-testid="trial-company-name"
+                    />
+                  </div>
+
+                  <div className="trial-form-grid-2">
+                    <div className="field" style={{ marginBottom: 0 }}>
+                      <label className="field-label">الاسم الكامل للمالك *</label>
+                      <input
+                        className="input"
+                        value={fullName}
+                        onChange={(e) => setFullName(e.target.value)}
+                        placeholder="الاسم الكامل"
+                        required
+                        data-testid="trial-full-name"
+                      />
+                    </div>
+                    <div className="field" style={{ marginBottom: 0 }}>
+                      <label className="field-label">رقم الهاتف</label>
+                      <input
+                        className="input"
+                        dir="ltr"
+                        value={phone}
+                        onChange={(e) => setPhone(e.target.value)}
+                        placeholder="0770xxxxxxx"
+                        data-testid="trial-phone"
+                      />
+                    </div>
+                  </div>
+
+                  <div className="field" style={{ marginBottom: 0 }}>
+                    <label className="field-label">البريد الإلكتروني *</label>
+                    <input
+                      type="email"
+                      className="input"
+                      dir="ltr"
+                      value={email}
+                      onChange={(e) => setEmail(e.target.value)}
+                      placeholder="owner@company.iq"
+                      required
+                      data-testid="trial-email"
+                    />
+                  </div>
+
+                  <div className="trial-form-grid-2">
+                    <div className="field" style={{ marginBottom: 0 }}>
+                      <label className="field-label">كلمة المرور *</label>
+                      <input
+                        type="password"
+                        className="input"
+                        dir="ltr"
+                        value={password}
+                        onChange={(e) => setPassword(e.target.value)}
+                        placeholder="8 أحرف على الأقل"
+                        minLength={8}
+                        required
+                        data-testid="trial-password"
+                      />
+                    </div>
+                    <div className="field" style={{ marginBottom: 0 }}>
+                      <label className="field-label">اسم الفرع الرئيسي</label>
+                      <input
+                        className="input"
+                        value={branchName}
+                        onChange={(e) => setBranchName(e.target.value)}
+                        placeholder="الفرع الرئيسي"
+                      />
+                    </div>
+                  </div>
+
+                  <div className="trial-modal-guarantee">
+                    <ShieldCheck size={15} color="#0d9488" />
+                    <span>بدون بطاقة بنكية • فترة سماح 7 أيام بعد الانتهاء • بياناتك محفوظة دائماً</span>
+                  </div>
+                </div>
+
+                <div className="trial-modal-footer">
+                  <button type="button" className="btn-ref-outline" onClick={() => setTrialOpen(false)}>
+                    إلغاء
+                  </button>
+                  <button
+                    type="submit"
+                    className="btn-ref-teal"
+                    disabled={submitting}
+                    data-testid="trial-submit-btn"
+                  >
+                    <Sparkles size={15} />
+                    <span>{submitting ? 'جارٍ إنشاء الشركة...' : 'إنشاء الشركة وبدء التجربة'}</span>
+                  </button>
+                </div>
+              </form>
+            </div>
+          </div>,
+          document.body
+        )}
     </div>
   );
 };
