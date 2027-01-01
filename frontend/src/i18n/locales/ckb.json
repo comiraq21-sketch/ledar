@@ -611,7 +611,9 @@
     "enableSecondaryPacking": "چالاککردنی پێچانەوەی لاوەکی (کارتۆن)",
     "cartonPackingRequired": "تکایە یەکەی لاوەکی هەڵبژێرە و ژمارەی یەکە لە کارتۆنێکدا بنووسە (زیاتر لە سفر).",
     "cartonRetailPrice": "نرخی فرۆشتنی کارتۆن (د.ع)",
-    "cartonPurchasePrice": "نرخی تێچووی کارتۆن (د.ع)"
+    "cartonPurchasePrice": "نرخی تێچووی کارتۆن (د.ع)",
+    "regenerate": "دووبارە دروستکردن",
+    "codeBarcodeRequired": "کۆدی کاڵا و بارکۆد پێویستن و ناکرێت بەتاڵ بن."
   },
   "sales": {
     "toggleSidebar": "کردنەوە/داخستنی لیستی لاوەکی",

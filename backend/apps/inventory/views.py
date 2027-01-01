@@ -177,6 +177,17 @@ class WarehouseListCreateView(APIView):
         )
 
 
+class ProductNextIdentifiersView(APIView):
+    permission_classes = [require_any_tenant_permission("inventory.manage", "inventory.view")]
+
+    def get(self, request):
+        data = ProductService.get_next_identifiers(
+            company=request.tenant_company,
+            membership=request.tenant_membership,
+        )
+        return Response(data)
+
+
 class ProductListCreateView(APIView):
     permission_classes = [require_tenant_permission("inventory.view")]
 

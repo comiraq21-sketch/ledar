@@ -43,7 +43,7 @@ class WarehouseCreateSerializer(serializers.Serializer):
 
 
 class ProductCreateSerializer(serializers.Serializer):
-    code = serializers.CharField(max_length=60)
+    code = serializers.CharField(max_length=60, required=False, allow_blank=True, default="")
     name = serializers.CharField(max_length=200)
     name_en = serializers.CharField(max_length=200, required=False, allow_blank=True, default="")
     name_ckb = serializers.CharField(max_length=200, required=False, allow_blank=True, default="")

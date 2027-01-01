@@ -611,7 +611,9 @@
     "enableSecondaryPacking": "Enable Secondary Packing (Carton)",
     "cartonPackingRequired": "Please select a secondary unit and enter a valid units-per-carton count (> 0).",
     "cartonRetailPrice": "Carton Sale Price (IQD)",
-    "cartonPurchasePrice": "Carton Cost Price (IQD)"
+    "cartonPurchasePrice": "Carton Cost Price (IQD)",
+    "regenerate": "Regenerate",
+    "codeBarcodeRequired": "Product code and barcode are required and cannot be left empty."
   },
   "sales": {
     "toggleSidebar": "Toggle Sidebar",

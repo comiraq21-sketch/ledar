@@ -1,4 +1,6 @@
 from datetime import date
+import random
+import re
 from decimal import Decimal, ROUND_HALF_UP
 from django.db import IntegrityError, transaction
 from django.db.models import Case, DecimalField, F, Q, Sum, Value, When
@@ -510,6 +512,67 @@ class InventoryAnalyticsService:
 
 class ProductService:
     @staticmethod
+    def _ean13_check_digit(twelve_digits: str) -> str:
+        total = 0
+        for idx, ch in enumerate(twelve_digits):
+            d = int(ch)
+            total += d if idx % 2 == 0 else d * 3
+        return str((10 - (total % 10)) % 10)
+
+    @staticmethod
+    def generate_next_code(*, company: Company) -> str:
+        existing = {
+            (c or "").strip().upper()
+            for c in Product.objects.for_company(company).values_list("code", flat=True)
+        }
+        max_num = 0
+        for c in existing:
+            m = re.match(r"^PRD-(\d+)$", c)
+            if m:
+                n = int(m.group(1))
+                if n > max_num:
+                    max_num = n
+        nxt = max_num + 1
+        while True:
+            candidate = f"PRD-{nxt:04d}"
+            if candidate not in existing:
+                return candidate
+            nxt += 1
+
+    @staticmethod
+    def generate_unique_barcode(*, company: Company) -> str:
+        existing = {
+            (b or "").strip()
+            for b in Product.objects.for_company(company).exclude(barcode__isnull=True).values_list("barcode", flat=True)
+            if (b or "").strip()
+        }
+        for _ in range(100):
+            body = f"200{random.randint(100000000, 999999999)}"
+            candidate = body + ProductService._ean13_check_digit(body)
+            if candidate not in existing:
+                return candidate
+        # Deterministic fallback
+        seq = Product.objects.for_company(company).count() + 1
+        while True:
+            body = f"200{seq:09d}"[-12:]
+            candidate = body + ProductService._ean13_check_digit(body)
+            if candidate not in existing:
+                return candidate
+            seq += 1
+
+    @staticmethod
+    def get_next_identifiers(*, company: Company, membership: CompanyMembership) -> dict:
+        if not (
+            membership_has_permission(membership, "inventory.manage")
+            or membership_has_permission(membership, "inventory.view")
+        ):
+            raise PermissionDeniedError(message="Not allowed to access product identifiers.")
+        return {
+            "code": ProductService.generate_next_code(company=company),
+            "barcode": ProductService.generate_unique_barcode(company=company),
+        }
+
+    @staticmethod
     def list_products_with_stock(
         *,
         company: Company,
@@ -672,9 +735,16 @@ class ProductService:
         InventorySetupService.ensure_defaults(company=company)
 
         code = (data.get("code") or "").strip().upper()
+        if not code:
+            code = ProductService.generate_next_code(company=company)
         name = (data.get("name") or "").strip()
-        if not code or not name:
-            raise ValidationServiceError(code="INVALID_PRODUCT", message="Product code and name are required.")
+        if not name:
+            raise ValidationServiceError(code="INVALID_PRODUCT", message="اسم المنتج مطلوب.")
+        if Product.objects.for_company(company).filter(code__iexact=code).exists():
+            raise ValidationServiceError(
+                code="DUPLICATE_PRODUCT_CODE",
+                message="رمز المنتج مستخدم بالفعل لمنتج آخر. يرجى تغييره أو إعادة التوليد.",
+            )
 
         base_unit = UnitOfMeasure.objects.for_company(company).filter(id=data.get("base_unit_id")).first()
         if base_unit is None:
@@ -719,7 +789,14 @@ class ProductService:
         if retail_iqd < ZERO or wholesale_iqd < ZERO or reorder < ZERO_QTY:
             raise ValidationServiceError(code="NEGATIVE_VALUE", message="Prices and reorder level cannot be negative.")
 
-        barcode = (data.get("barcode") or "").strip() or None
+        barcode = (data.get("barcode") or "").strip()
+        if not barcode:
+            barcode = ProductService.generate_unique_barcode(company=company)
+        elif Product.objects.for_company(company).filter(barcode=barcode).exists():
+            raise ValidationServiceError(
+                code="DUPLICATE_PRODUCT_BARCODE",
+                message="الباركود مستخدم بالفعل لمنتج آخر. يرجى تغييره أو إعادة التوليد.",
+            )
         try:
             product = Product.objects.create(
                 company=company,
@@ -798,7 +875,13 @@ class ProductService:
                 raise ValidationServiceError(code="UNIT_NOT_FOUND", message="الوحدة الأساسية غير موجودة.")
             product.base_unit = u
         if "barcode" in data:
-            product.barcode = (data["barcode"] or "").strip() or None
+            new_barcode = (data["barcode"] or "").strip() or None
+            if new_barcode and Product.objects.for_company(company).exclude(id=product.id).filter(barcode=new_barcode).exists():
+                raise ValidationServiceError(
+                    code="DUPLICATE_PRODUCT_BARCODE",
+                    message="الباركود مستخدم بالفعل لمنتج آخر. يرجى تغييره أو إعادة التوليد.",
+                )
+            product.barcode = new_barcode
         if "retail_price_iqd" in data:
             product.retail_price_iqd = to_decimal(data["retail_price_iqd"]).quantize(TWO_PLACES)
         if "wholesale_price_iqd" in data:

@@ -611,7 +611,9 @@
     "enableSecondaryPacking": "تفعيل التعبئة الثانوية (كارتون)",
     "cartonPackingRequired": "يرجى اختيار الوحدة الثانوية وإدخال عدد الوحدات بالكارتون (أكبر من صفر).",
     "cartonRetailPrice": "سعر بيع الكارتون (د.ع)",
-    "cartonPurchasePrice": "سعر تكلفة الكارتون (د.ع)"
+    "cartonPurchasePrice": "سعر تكلفة الكارتون (د.ع)",
+    "regenerate": "إعادة توليد",
+    "codeBarcodeRequired": "رمز المنتج والباركود مطلوبان ولا يمكن تركهما فارغين."
   },
   "sales": {
     "toggleSidebar": "إظهار/إخفاء القائمة الجانبية",
