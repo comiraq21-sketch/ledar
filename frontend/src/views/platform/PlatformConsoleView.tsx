@@ -20,6 +20,7 @@ import {
   LogOut,
   Mail,
   Menu,
+  MessageCircle,
   PauseCircle,
   PlayCircle,
   Plus,
@@ -27,6 +28,7 @@ import {
   RefreshCw,
   RotateCcw,
   Search,
+  Send,
   Settings,
   ShieldAlert,
   ShieldCheck,
@@ -135,7 +137,11 @@ interface PlatformContactItem {
   phone: string;
   subject: string;
   message: string;
-  status: 'PENDING' | 'RESOLVED' | 'REJECTED';
+  status: 'PENDING' | 'REPLIED' | 'RESOLVED' | 'REJECTED';
+  replied_at: string | null;
+  reply_channel: string;
+  reply_subject: string;
+  reply_body: string;
   handled_by_email: string | null;
   handled_at: string | null;
   admin_note: string;
@@ -213,10 +219,19 @@ const STATUS_CLS: Record<string, string> = {
   SUSPENDED: 'pill-red',
   DELETED: 'pill-gray',
   PENDING: 'pill-gold',
+  REPLIED: 'pill-blue',
   APPROVED: 'pill-green',
   RESOLVED: 'pill-green',
   REJECTED: 'pill-red',
 };
+
+function buildWhatsappReplyUrl(phone: string, text: string): string | null {
+  let digits = (phone || '').replace(/[^\d]/g, '');
+  if (!digits) return null;
+  if (digits.startsWith('00')) digits = digits.slice(2);
+  else if (digits.startsWith('0') && digits.length === 11) digits = `964${digits.slice(1)}`;
+  return `https://wa.me/${digits}?text=${encodeURIComponent(text)}`;
+}
 
 function getPasswordStrength(pw: string): { score: number; color: string; labelKey: string } {
   if (!pw) return { score: 0, color: '#cbd5e1', labelKey: '' };
@@ -347,6 +362,9 @@ export const PlatformConsoleView: React.FC = () => {
   const [suspendNote, setSuspendNote] = useState('');
   const [rejectTarget, setRejectTarget] = useState<PlatformRequestItem | null>(null);
   const [rejectNote, setRejectNote] = useState('');
+  const [replyEmailTarget, setReplyEmailTarget] = useState<PlatformContactItem | null>(null);
+  const [replySubject, setReplySubject] = useState('');
+  const [replyBody, setReplyBody] = useState('');
   const [detailData, setDetailData] = useState<{
     company: PlatformCompanyRow;
     audit_entries: PlatformAuditItem[];
@@ -632,6 +650,67 @@ export const PlatformConsoleView: React.FC = () => {
       await refreshAll();
     } catch (err) {
       emitToast({ kind: 'error', title: t('common.error'), message: err instanceof ApiError ? err.message : t('common.error') });
+    }
+  };
+
+  const handleWhatsappReply = async (m: PlatformContactItem) => {
+    const snippet = m.message.length > 220 ? `${m.message.slice(0, 220)}…` : m.message;
+    const greeting = t('platform.contacts.whatsappGreeting', { name: m.name, message: snippet });
+    const waUrl = buildWhatsappReplyUrl(m.phone, greeting);
+    if (!waUrl) {
+      emitToast({ kind: 'warning', title: t('common.error'), message: t('platform.contacts.noPhone') });
+      return;
+    }
+    window.open(waUrl, '_blank', 'noopener,noreferrer');
+    try {
+      await apiRequest(`/api/v1/platform/contacts/${m.id}/reply/`, {
+        method: 'POST',
+        silentToast: true,
+        body: { channel: 'WHATSAPP', reply_body: greeting },
+      });
+      emitToast({ kind: 'success', title: t('platform.contacts.repliedToast'), message: `${m.name} (WhatsApp)` });
+      await refreshAll();
+    } catch {
+      // WhatsApp already opened
+    }
+  };
+
+  const openEmailReplyModal = (m: PlatformContactItem) => {
+    setReplyEmailTarget(m);
+    setReplySubject(
+      m.subject
+        ? `${t('platform.contacts.rePrefix')} ${m.subject}`
+        : `${t('platform.contacts.rePrefix')} LEDAR | ليدار`
+    );
+    setReplyBody('');
+  };
+
+  const handleSendEmailReply = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!replyEmailTarget) return;
+    setBusy(true);
+    try {
+      await apiRequest(`/api/v1/platform/contacts/${replyEmailTarget.id}/reply/`, {
+        method: 'POST',
+        silentToast: true,
+        body: {
+          channel: 'EMAIL',
+          reply_subject: replySubject.trim(),
+          reply_body: replyBody.trim(),
+        },
+      });
+      emitToast({
+        kind: 'success',
+        title: t('platform.contacts.repliedToast'),
+        message: `${replyEmailTarget.name} (${replyEmailTarget.email})`,
+      });
+      setReplyEmailTarget(null);
+      setReplyBody('');
+      await refreshAll();
+    } catch (err) {
+      emitToast({ kind: 'error', title: t('common.error'), message: err instanceof ApiError ? err.message : t('common.error') });
+    } finally {
+      setBusy(false);
     }
   };
 
@@ -1584,6 +1663,7 @@ export const PlatformConsoleView: React.FC = () => {
                   <select className="select" style={{ width: 155 }} value={contactStatusFilter} onChange={(e) => setContactStatusFilter(e.target.value)}>
                     <option value="ALL">{t('platform.common.allStatuses')}</option>
                     <option value="PENDING">{t('platform.status.PENDING')}</option>
+                    <option value="REPLIED">{t('platform.status.REPLIED')}</option>
                     <option value="RESOLVED">{t('platform.status.RESOLVED')}</option>
                     <option value="REJECTED">{t('platform.status.REJECTED')}</option>
                   </select>
@@ -1620,22 +1700,52 @@ export const PlatformConsoleView: React.FC = () => {
                               <div style={{ color: '#475569', whiteSpace: 'pre-wrap' }}>{m.message}</div>
                             </td>
                             <td>
-                              <span className={`pill-badge ${STATUS_CLS[m.status] || 'pill-gray'}`}>
-                                {t(`platform.status.${m.status}`)}
-                              </span>
+                              <div style={{ display: 'flex', flexDirection: 'column', gap: 3, alignItems: 'flex-start' }}>
+                                <span className={`pill-badge ${STATUS_CLS[m.status] || 'pill-gray'}`}>
+                                  {t(`platform.status.${m.status}`)}
+                                </span>
+                                {m.replied_at && (
+                                  <span style={{ fontSize: 11, color: '#475569' }} dir="ltr">
+                                    {m.reply_channel === 'WHATSAPP' ? 'WhatsApp' : 'Email'} • {formatDateTimeShort(m.replied_at)}
+                                  </span>
+                                )}
+                              </div>
                             </td>
                             <td>
-                              <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+                              <div style={{ display: 'flex', gap: 5, flexWrap: 'wrap' }}>
+                                {m.phone && (
+                                  <button
+                                    type="button"
+                                    className="btn-ref-teal"
+                                    style={{ padding: '5px 9px', fontSize: 12, background: '#10b981', borderColor: '#10b981' }}
+                                    onClick={() => void handleWhatsappReply(m)}
+                                    data-testid={`contact-whatsapp-reply-btn-${m.id}`}
+                                  >
+                                    <MessageCircle size={13} /> {t('platform.contacts.whatsappReplyBtn')}
+                                  </button>
+                                )}
+                                {m.email && (
+                                  <button
+                                    type="button"
+                                    className="btn-ref-teal"
+                                    style={{ padding: '5px 9px', fontSize: 12, background: '#0b2142', borderColor: '#0b2142' }}
+                                    onClick={() => openEmailReplyModal(m)}
+                                    data-testid={`contact-email-reply-btn-${m.id}`}
+                                  >
+                                    <Mail size={13} /> {t('platform.contacts.emailReplyBtn')}
+                                  </button>
+                                )}
                                 {m.status === 'PENDING' && (
                                   <>
                                     <button
                                       type="button"
-                                      className="btn-ref-teal"
-                                      style={{ padding: '5px 9px', fontSize: 12 }}
+                                      className="btn-ref-outline"
+                                      style={{ padding: '5px 8px', fontSize: 12, color: '#059669' }}
                                       disabled={busy}
                                       onClick={() => void handleContactAction(m, 'RESOLVE')}
+                                      title={t('platform.contacts.resolveBtn')}
                                     >
-                                      <CheckCircle2 size={13} /> {t('platform.contacts.resolveBtn')}
+                                      <CheckCircle2 size={13} />
                                     </button>
                                     <button
                                       type="button"
@@ -1643,8 +1753,9 @@ export const PlatformConsoleView: React.FC = () => {
                                       style={{ padding: '5px 8px', fontSize: 12, color: '#d97706' }}
                                       disabled={busy}
                                       onClick={() => void handleContactAction(m, 'REJECT')}
+                                      title={t('platform.requests.reject')}
                                     >
-                                      <XCircle size={13} /> {t('platform.requests.reject')}
+                                      <XCircle size={13} />
                                     </button>
                                   </>
                                 )}
@@ -1673,16 +1784,23 @@ export const PlatformConsoleView: React.FC = () => {
                       </div>
                       <div style={{ fontSize: 12, color: '#64748b' }} dir="ltr">{m.phone || '—'} • {m.email || '—'}</div>
                       <div style={{ fontSize: 12.5, color: '#334155' }}>{m.message}</div>
-                      {m.status === 'PENDING' && (
-                        <div style={{ display: 'flex', gap: 6 }}>
-                          <button type="button" className="btn-ref-teal" style={{ flex: 1 }} onClick={() => void handleContactAction(m, 'RESOLVE')}>
-                            {t('platform.contacts.resolveBtn')}
-                          </button>
-                          <button type="button" className="btn-ref-outline" onClick={() => void handleContactAction(m, 'REJECT')}>
-                            {t('platform.requests.reject')}
-                          </button>
+                      {m.replied_at && (
+                        <div style={{ fontSize: 11.5, color: '#0369a1', fontWeight: 700 }} dir="ltr">
+                          {t('platform.status.REPLIED')} ({m.reply_channel === 'WHATSAPP' ? 'WhatsApp' : 'Email'}) • {formatDateTimeShort(m.replied_at)}
                         </div>
                       )}
+                      <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+                        {m.phone && (
+                          <button type="button" className="btn-ref-teal" style={{ flex: 1, background: '#10b981', borderColor: '#10b981' }} onClick={() => void handleWhatsappReply(m)}>
+                            <MessageCircle size={13} /> {t('platform.contacts.whatsappReplyBtn')}
+                          </button>
+                        )}
+                        {m.email && (
+                          <button type="button" className="btn-ref-teal" style={{ flex: 1, background: '#0b2142', borderColor: '#0b2142' }} onClick={() => openEmailReplyModal(m)}>
+                            <Mail size={13} /> {t('platform.contacts.emailReplyBtn')}
+                          </button>
+                        )}
+                      </div>
                     </div>
                   ))}
                 </div>
@@ -2227,6 +2345,71 @@ export const PlatformConsoleView: React.FC = () => {
               <div className="modal-footer" style={{ paddingInline: 0, paddingBottom: 0 }}>
                 <button type="button" className="btn-ref-outline" onClick={() => setSuspendTarget(null)}>{t('platform.common.cancel')}</button>
                 <button type="submit" className="btn-ref-teal" disabled={busy}>{t('platform.common.confirm')}</button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {replyEmailTarget && (
+        <div className="modal-overlay" role="dialog" aria-modal="true" data-testid="contact-email-reply-modal">
+          <div className="modal-card" style={{ maxWidth: 560 }}>
+            <div className="modal-header">
+              <div>
+                <h3 style={{ margin: 0, fontSize: 16.5, fontWeight: 900, color: '#0b2142' }}>
+                  {t('platform.contacts.emailModalTitle')}
+                </h3>
+                <div style={{ fontSize: 12, color: '#64748b' }} dir="ltr">
+                  {replyEmailTarget.name} • {replyEmailTarget.email}
+                </div>
+              </div>
+              <button type="button" className="icon-btn" onClick={() => setReplyEmailTarget(null)}><X size={18} /></button>
+            </div>
+            <form onSubmit={handleSendEmailReply} className="modal-body" style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+              <div className="field" style={{ marginBottom: 0 }}>
+                <label className="field-label">{t('platform.contacts.replySubjectLabel')} *</label>
+                <input
+                  className="input"
+                  value={replySubject}
+                  onChange={(e) => setReplySubject(e.target.value)}
+                  required
+                  data-testid="contact-reply-subject-input"
+                />
+              </div>
+              <div className="field" style={{ marginBottom: 0 }}>
+                <label className="field-label">{t('platform.contacts.replyBodyLabel')} *</label>
+                <textarea
+                  className="input"
+                  rows={4}
+                  value={replyBody}
+                  onChange={(e) => setReplyBody(e.target.value)}
+                  placeholder={t('platform.contacts.replyBodyPlaceholder')}
+                  required
+                  autoFocus
+                  data-testid="contact-reply-body-input"
+                />
+              </div>
+              <div
+                style={{
+                  padding: '10px 14px',
+                  borderRadius: 10,
+                  background: '#f8fafc',
+                  border: '1px solid #e2e8f0',
+                  borderInlineStart: '3px solid #c99a3b',
+                  fontSize: 12.5,
+                  color: '#475569',
+                }}
+              >
+                <div style={{ fontWeight: 800, color: '#0b2142', marginBottom: 4 }}>
+                  {t('platform.contacts.originalMessageLabel')} ({formatDateTimeShort(replyEmailTarget.created_at)})
+                </div>
+                <div style={{ whiteSpace: 'pre-wrap', lineHeight: 1.65 }}>{replyEmailTarget.message}</div>
+              </div>
+              <div className="modal-footer" style={{ paddingInline: 0, paddingBottom: 0 }}>
+                <button type="button" className="btn-ref-outline" onClick={() => setReplyEmailTarget(null)}>{t('platform.common.cancel')}</button>
+                <button type="submit" className="btn-ref-teal" disabled={busy} data-testid="contact-reply-send-btn">
+                  <Send size={14} /> {t('platform.contacts.sendReplyBtn')}
+                </button>
               </div>
             </form>
           </div>

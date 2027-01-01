@@ -2305,7 +2305,8 @@
       "APPROVED": "چالاککرا",
       "REJECTED": "ڕەتکرایەوە",
       "DELETED": "سڕاوەکان",
-      "RESOLVED": "چارەسەرکراو"
+      "RESOLVED": "چارەسەرکراو",
+      "REPLIED": "وەڵام دراوەتەوە"
     },
     "actions": {
       "TRIAL_START": "دەستپێکی تاقیکردنەوەی ١٤ ڕۆژ",
@@ -2457,7 +2458,19 @@
       "empty": "هیچ نامەیەکی پەیوەندی نییە.",
       "resolveBtn": "چارەسەر کرا",
       "resolvedToast": "نامەی پەیوەندی وەک چارەسەرکراو تۆمار کرا",
-      "rejectedToast": "نامەی پەیوەندی ئەرشیف کرا"
+      "rejectedToast": "نامەی پەیوەندی ئەرشیف کرا",
+      "whatsappReplyBtn": "واتساپ",
+      "emailReplyBtn": "وەڵام بە ئیمەیڵ",
+      "whatsappGreeting": "سڵاو {{name}}، سەبارەت بە نامەکەت: «{{message}}» — بەخێربێیت بۆ LEDAR، چۆن دەتوانین یارمەتیت بدەین؟",
+      "noPhone": "هیچ ژمارەی مۆبایلێک بۆ ئەم نێرەرە تۆمار نەکراوە.",
+      "rePrefix": "وەڵام بۆ:",
+      "emailModalTitle": "وەڵامی خێرا بە ئیمەیڵ",
+      "replySubjectLabel": "بابەت",
+      "replyBodyLabel": "وەڵامەکەت",
+      "replyBodyPlaceholder": "وەڵامەکەت لێرە بنووسە...",
+      "originalMessageLabel": "نامە بنەڕەتییەکە",
+      "sendReplyBtn": "ناردنی وەڵام",
+      "repliedToast": "وەڵامەکە بە سەرکەوتوویی نێردرا و تۆمار کرا"
     }
   }
 }

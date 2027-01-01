@@ -2305,7 +2305,8 @@
       "APPROVED": "Approved",
       "REJECTED": "Rejected",
       "DELETED": "Deleted",
-      "RESOLVED": "Resolved"
+      "RESOLVED": "Resolved",
+      "REPLIED": "Replied"
     },
     "actions": {
       "TRIAL_START": "14-Day Trial Started",
@@ -2457,7 +2458,19 @@
       "empty": "No contact messages yet.",
       "resolveBtn": "Mark Resolved",
       "resolvedToast": "Contact message marked resolved",
-      "rejectedToast": "Contact message archived"
+      "rejectedToast": "Contact message archived",
+      "whatsappReplyBtn": "WhatsApp",
+      "emailReplyBtn": "Reply Email",
+      "whatsappGreeting": "Hello {{name}}, regarding your message: \"{{message}}\" — Welcome to LEDAR, how can we help you?",
+      "noPhone": "No phone number is registered for this sender.",
+      "rePrefix": "Re:",
+      "emailModalTitle": "Quick Email Reply",
+      "replySubjectLabel": "Subject",
+      "replyBodyLabel": "Your Reply",
+      "replyBodyPlaceholder": "Write your reply here...",
+      "originalMessageLabel": "Quoted Original Message",
+      "sendReplyBtn": "Send Reply",
+      "repliedToast": "Reply sent and logged successfully"
     }
   }
 }

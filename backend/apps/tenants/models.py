@@ -455,6 +455,7 @@ class PlatformContactMessage(TimeStampedModel):
 
     class Status(models.TextChoices):
         PENDING = "PENDING", "قيد المراجعة"
+        REPLIED = "REPLIED", "تم الرد"
         RESOLVED = "RESOLVED", "تمت المعالجة"
         REJECTED = "REJECTED", "مرفوض / مؤرشف"
 
@@ -465,6 +466,10 @@ class PlatformContactMessage(TimeStampedModel):
     subject = models.CharField(max_length=200, blank=True, default="")
     message = models.TextField()
     status = models.CharField(max_length=20, choices=Status.choices, default=Status.PENDING)
+    replied_at = models.DateTimeField(null=True, blank=True)
+    reply_channel = models.CharField(max_length=20, blank=True, default="")
+    reply_subject = models.CharField(max_length=255, blank=True, default="")
+    reply_body = models.TextField(blank=True, default="")
     handled_by = models.ForeignKey(
         settings.AUTH_USER_MODEL,
         on_delete=models.SET_NULL,

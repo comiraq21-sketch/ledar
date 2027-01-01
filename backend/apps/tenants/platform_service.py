@@ -974,6 +974,10 @@ class PlatformSubscriptionService:
             "subject": msg.subject,
             "message": msg.message,
             "status": msg.status,
+            "replied_at": msg.replied_at.isoformat() if msg.replied_at else None,
+            "reply_channel": msg.reply_channel or "",
+            "reply_subject": msg.reply_subject or "",
+            "reply_body": msg.reply_body or "",
             "handled_by_email": msg.handled_by.email if msg.handled_by else None,
             "handled_at": msg.handled_at.isoformat() if msg.handled_at else None,
             "admin_note": msg.admin_note,
@@ -1064,6 +1068,90 @@ class PlatformSubscriptionService:
             + (f" — {msg.admin_note}" if msg.admin_note else ""),
         )
         return PlatformSubscriptionService._serialize_contact(msg)
+
+    @staticmethod
+    @transaction.atomic
+    def reply_contact_message(
+        *,
+        message_id,
+        channel: str = "EMAIL",
+        reply_subject: str = "",
+        reply_body: str = "",
+        actor,
+        http_request=None,
+    ) -> dict:
+        from django.core.mail import send_mail
+
+        msg = PlatformContactMessage.objects.filter(id=message_id).first()
+        if msg is None:
+            raise NotFoundServiceError(code="CONTACT_NOT_FOUND", message="رسالة التواصل غير موجودة.")
+
+        ch = (channel or "EMAIL").strip().upper()
+        if ch not in ("EMAIL", "WHATSAPP"):
+            raise ValidationServiceError(code="INVALID_CHANNEL", message="قناة الرد غير صالحة.")
+
+        clean_body = (reply_body or "").strip()
+        clean_subj = (reply_subject or "").strip() or f"رداً على رسالتك في LEDAR | ليدار{f' — {msg.subject}' if msg.subject else ''}"
+        email_dispatched = False
+
+        if ch == "EMAIL":
+            if not msg.email:
+                raise ValidationServiceError(code="NO_EMAIL", message="لا يوجد بريد إلكتروني مسجل لهذا المرسل.")
+            if len(clean_body) < 2:
+                raise ValidationServiceError(code="REPLY_REQUIRED", message="يرجى كتابة نص الرد قبل الإرسال.")
+            full_email_text = (
+                f"{clean_body}\n\n"
+                f"────────────────────────────\n"
+                f"الرسالة الأصلية من {msg.name} ({msg.created_at.strftime('%Y-%m-%d %H:%M')}):\n"
+                f"{msg.message}\n"
+                f"────────────────────────────\n"
+                f"فريق LEDAR | ليدار"
+            )
+            from_email = getattr(settings, "DEFAULT_FROM_EMAIL", None) or "noreply@ledar.iq"
+            try:
+                sent = send_mail(
+                    subject=clean_subj,
+                    message=full_email_text,
+                    from_email=from_email,
+                    recipient_list=[msg.email],
+                    fail_silently=False,
+                )
+                email_dispatched = bool(sent)
+            except Exception:
+                email_dispatched = False
+
+        now = timezone.now()
+        msg.status = PlatformContactMessage.Status.REPLIED
+        msg.replied_at = now
+        msg.reply_channel = ch
+        msg.reply_subject = clean_subj[:255] if ch == "EMAIL" else ""
+        msg.reply_body = clean_body[:4000] if clean_body else (f"تواصل مباشر عبر واتساب ({msg.phone})" if ch == "WHATSAPP" else "")
+        msg.handled_by = actor
+        msg.handled_at = now
+        msg.save(
+            update_fields=[
+                "status",
+                "replied_at",
+                "reply_channel",
+                "reply_subject",
+                "reply_body",
+                "handled_by",
+                "handled_at",
+                "updated_at",
+            ]
+        )
+
+        SubscriptionAuditEntry.objects.create(
+            company=None,
+            company_name_snapshot=msg.company_name or msg.name,
+            action=SubscriptionAuditEntry.Action.CONTACT_HANDLED,
+            actor=actor,
+            ip_address=_extract_ip(http_request),
+            note=f"تم الرد عبر {'البريد الإلكتروني' if ch == 'EMAIL' else 'واتساب'} على {msg.name} ({msg.email or msg.phone})",
+        )
+        res = PlatformSubscriptionService._serialize_contact(msg)
+        res["email_dispatched"] = email_dispatched
+        return res
 
     @staticmethod
     @transaction.atomic

@@ -2305,7 +2305,8 @@
       "APPROVED": "تم التفعيل",
       "REJECTED": "مرفوض",
       "DELETED": "المحذوفة",
-      "RESOLVED": "تمت المعالجة"
+      "RESOLVED": "تمت المعالجة",
+      "REPLIED": "تم الرد"
     },
     "actions": {
       "TRIAL_START": "بدء تجربة 14 يوماً",
@@ -2457,7 +2458,19 @@
       "empty": "لا توجد رسائل تواصل حالياً.",
       "resolveBtn": "تمت المعالجة",
       "resolvedToast": "تمت معالجة رسالة التواصل",
-      "rejectedToast": "تمت أرشفة رسالة التواصل"
+      "rejectedToast": "تمت أرشفة رسالة التواصل",
+      "whatsappReplyBtn": "واتساب",
+      "emailReplyBtn": "رد بالإيميل",
+      "whatsappGreeting": "مرحباً {{name}}، بخصوص رسالتك: «{{message}}» — أهلاً بك في ليدار LEDAR، كيف نقدر نساعدك؟",
+      "noPhone": "لا يوجد رقم هاتف مسجل لهذا المرسل.",
+      "rePrefix": "رداً على:",
+      "emailModalTitle": "رد سريع عبر البريد الإلكتروني",
+      "replySubjectLabel": "عنوان الرسالة",
+      "replyBodyLabel": "نص الرد",
+      "replyBodyPlaceholder": "اكتب ردك هنا...",
+      "originalMessageLabel": "الرسالة الأصلية المقتبسة",
+      "sendReplyBtn": "إرسال الرد",
+      "repliedToast": "تم تسجيل وإرسال الرد بنجاح"
     }
   }
 }

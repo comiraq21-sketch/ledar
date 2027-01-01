@@ -204,6 +204,22 @@ class PlatformContactHandleView(APIView):
         return Response(res, status=status.HTTP_200_OK)
 
 
+class PlatformContactReplyView(APIView):
+    permission_classes = [IsPlatformOwner]
+
+    def post(self, request, message_id):
+        body = request.data or {}
+        res = PlatformSubscriptionService.reply_contact_message(
+            message_id=message_id,
+            channel=body.get("channel", "EMAIL"),
+            reply_subject=body.get("reply_subject", ""),
+            reply_body=body.get("reply_body", ""),
+            actor=request.user,
+            http_request=request,
+        )
+        return Response(res, status=status.HTTP_200_OK)
+
+
 class PlatformContactDeleteView(APIView):
     permission_classes = [IsPlatformOwner]
 

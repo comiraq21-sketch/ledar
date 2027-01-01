@@ -278,9 +278,7 @@ class SalesInvoiceOutputSerializer(serializers.ModelSerializer):
 
     def get_returned_amount(self, obj):
         from decimal import Decimal
-        total = obj.returns.filter(status=SalesReturn.Status.POSTED).aggregate(
-            s=models.Sum("total_amount")
-        )["s"]
+        total = obj.returns.aggregate(s=models.Sum("total_amount"))["s"]
         return str((total or Decimal("0.00")).quantize(Decimal("0.01")))
 
     def get_allowance_amount(self, obj):
