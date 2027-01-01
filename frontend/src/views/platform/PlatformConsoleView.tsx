@@ -139,11 +139,15 @@ interface PlatformContactItem {
   phone: string;
   subject: string;
   message: string;
-  status: 'PENDING' | 'REPLIED' | 'RESOLVED' | 'REJECTED';
+  status: 'PENDING' | 'REPLIED' | 'COMPLETED' | 'RESOLVED' | 'REJECTED';
   replied_at: string | null;
   reply_channel: string;
   reply_subject: string;
   reply_body: string;
+  completed_at: string | null;
+  rating: number | null;
+  rating_comment: string;
+  rated_at: string | null;
   handled_by_email: string | null;
   handled_at: string | null;
   admin_note: string;
@@ -244,6 +248,7 @@ const STATUS_CLS: Record<string, string> = {
   DELETED: 'pill-gray',
   PENDING: 'pill-gold',
   REPLIED: 'pill-blue',
+  COMPLETED: 'pill-green',
   APPROVED: 'pill-green',
   RESOLVED: 'pill-green',
   REJECTED: 'pill-red',
@@ -303,8 +308,28 @@ export const PlatformConsoleView: React.FC = () => {
   const { t, dir, language } = useI18n();
   const { session, logout } = useAuth();
 
-  const [activeSection, setActiveSection] = useState<PlatformSectionId>('dashboard');
-  const [openTabs, setOpenTabs] = useState<PlatformSectionId[]>(['dashboard']);
+  const [activeSection, setActiveSection] = useState<PlatformSectionId>(() => {
+    try {
+      const saved = sessionStorage.getItem('ledar_platform_section') as PlatformSectionId | null;
+      if (saved && ['dashboard', 'customers', 'subscriptions', 'requests', 'plans', 'settings', 'audit', 'reports'].includes(saved)) {
+        return saved;
+      }
+    } catch {
+      // ignore
+    }
+    return 'dashboard';
+  });
+  const [openTabs, setOpenTabs] = useState<PlatformSectionId[]>(() => {
+    try {
+      const saved = sessionStorage.getItem('ledar_platform_section') as PlatformSectionId | null;
+      if (saved && saved !== 'dashboard' && ['customers', 'subscriptions', 'requests', 'plans', 'settings', 'audit', 'reports'].includes(saved)) {
+        return ['dashboard', saved];
+      }
+    } catch {
+      // ignore
+    }
+    return ['dashboard'];
+  });
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [loading, setLoading] = useState(true);
@@ -316,7 +341,13 @@ export const PlatformConsoleView: React.FC = () => {
   const [pendingCount, setPendingCount] = useState(0);
   const [contactMessages, setContactMessages] = useState<PlatformContactItem[]>([]);
   const [pendingContactsCount, setPendingContactsCount] = useState(0);
-  const [requestsSubTab, setRequestsSubTab] = useState<'subscriptions' | 'contacts'>('subscriptions');
+  const [requestsSubTab, setRequestsSubTab] = useState<'subscriptions' | 'contacts'>(() => {
+    try {
+      return sessionStorage.getItem('ledar_platform_req_subtab') === 'contacts' ? 'contacts' : 'subscriptions';
+    } catch {
+      return 'subscriptions';
+    }
+  });
   const [contactStatusFilter, setContactStatusFilter] = useState('ALL');
   const [notifications, setNotifications] = useState<PlatformNotificationItem[]>([]);
   const [unreadNotifs, setUnreadNotifs] = useState(0);
@@ -393,6 +424,7 @@ export const PlatformConsoleView: React.FC = () => {
   const [replyEmailTarget, setReplyEmailTarget] = useState<PlatformContactItem | null>(null);
   const [replySubject, setReplySubject] = useState('');
   const [replyBody, setReplyBody] = useState('');
+  const [whatsappConfirmTarget, setWhatsappConfirmTarget] = useState<{ msg: PlatformContactItem; greeting: string } | null>(null);
   const [detailData, setDetailData] = useState<{
     company: PlatformCompanyRow;
     audit_entries: PlatformAuditItem[];
@@ -405,6 +437,20 @@ export const PlatformConsoleView: React.FC = () => {
     setActiveSection(id);
     setOpenTabs((prev) => (prev.includes(id) ? prev : [...prev, id]));
     setMobileMenuOpen(false);
+    try {
+      sessionStorage.setItem('ledar_platform_section', id);
+    } catch {
+      // ignore
+    }
+  };
+
+  const switchRequestsSubTab = (sub: 'subscriptions' | 'contacts') => {
+    setRequestsSubTab(sub);
+    try {
+      sessionStorage.setItem('ledar_platform_req_subtab', sub);
+    } catch {
+      // ignore
+    }
   };
 
   const closeTab = (id: PlatformSectionId) => {
@@ -489,7 +535,7 @@ export const PlatformConsoleView: React.FC = () => {
     const sec: PlatformSectionId = n.target_section || 'dashboard';
     navigateSection(sec);
     if (sec === 'requests') {
-      setRequestsSubTab(n.target_subtab === 'contacts' ? 'contacts' : 'subscriptions');
+      switchRequestsSubTab(n.target_subtab === 'contacts' ? 'contacts' : 'subscriptions');
     }
   };
 
@@ -516,7 +562,7 @@ export const PlatformConsoleView: React.FC = () => {
   const refreshAll = useCallback(async () => {
     setLoading(true);
     try {
-      const [dRes, cRes, delRes] = await Promise.all([
+      const results = await Promise.allSettled([
         apiRequest<PlatformDashboardPayload>('/api/v1/platform/dashboard/'),
         apiRequest<{ companies: PlatformCompanyRow[] }>('/api/v1/platform/companies/'),
         apiRequest<{ companies: PlatformCompanyRow[] }>('/api/v1/platform/companies/?status=DELETED'),
@@ -524,11 +570,13 @@ export const PlatformConsoleView: React.FC = () => {
         loadAudit(),
         loadNotifications(),
       ]);
-      setDash(dRes);
-      setAllCompanies(cRes.companies);
-      setDeletedCompanies(delRes.companies);
-      setPendingCount(dRes.summary.pending_requests_count);
-      setPendingContactsCount(dRes.summary.pending_contacts_count || 0);
+      if (results[0].status === 'fulfilled') {
+        setDash(results[0].value);
+        setPendingCount(results[0].value.summary.pending_requests_count);
+        setPendingContactsCount(results[0].value.summary.pending_contacts_count || 0);
+      }
+      if (results[1].status === 'fulfilled') setAllCompanies(results[1].value.companies);
+      if (results[2].status === 'fulfilled') setDeletedCompanies(results[2].value.companies);
     } catch (err) {
       emitToast({
         kind: 'error',
@@ -750,7 +798,7 @@ export const PlatformConsoleView: React.FC = () => {
     }
   };
 
-  const handleWhatsappReply = async (m: PlatformContactItem) => {
+  const handleWhatsappReply = (m: PlatformContactItem) => {
     const snippet = m.message.length > 220 ? `${m.message.slice(0, 220)}…` : m.message;
     const greeting = t('platform.contacts.whatsappGreeting', { name: m.name, message: snippet });
     const waUrl = buildWhatsappReplyUrl(m.phone, greeting);
@@ -759,16 +807,65 @@ export const PlatformConsoleView: React.FC = () => {
       return;
     }
     window.open(waUrl, '_blank', 'noopener,noreferrer');
+    // Do NOT auto-mark as REPLIED until owner explicitly confirms sending!
+    setWhatsappConfirmTarget({ msg: m, greeting });
+  };
+
+  const confirmWhatsappSent = async () => {
+    if (!whatsappConfirmTarget) return;
+    setBusy(true);
     try {
-      await apiRequest(`/api/v1/platform/contacts/${m.id}/reply/`, {
+      await apiRequest(`/api/v1/platform/contacts/${whatsappConfirmTarget.msg.id}/reply/`, {
         method: 'POST',
         silentToast: true,
-        body: { channel: 'WHATSAPP', reply_body: greeting },
+        body: { channel: 'WHATSAPP', reply_body: whatsappConfirmTarget.greeting },
       });
-      emitToast({ kind: 'success', title: t('platform.contacts.repliedToast'), message: `${m.name} (WhatsApp)` });
+      emitToast({
+        kind: 'success',
+        title: t('platform.contacts.repliedToast'),
+        message: `${whatsappConfirmTarget.msg.name} (WhatsApp)`,
+      });
+      setWhatsappConfirmTarget(null);
       await refreshAll();
-    } catch {
-      // WhatsApp already opened
+    } catch (err) {
+      emitToast({ kind: 'error', title: t('common.error'), message: err instanceof ApiError ? err.message : t('common.error') });
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleFinishContact = async (m: PlatformContactItem) => {
+    setBusy(true);
+    try {
+      const res = await apiRequest<PlatformContactItem & { rating_url?: string; email_sent?: boolean; email_error?: string }>(
+        `/api/v1/platform/contacts/${m.id}/finish/`,
+        {
+          method: 'POST',
+          silentToast: true,
+          body: { base_url: typeof window !== 'undefined' ? window.location.origin : '' },
+        }
+      );
+      const ratingUrl = res.rating_url || `${window.location.origin}/?rate=${m.id}#/rate`;
+      if (m.phone) {
+        const waFinishText = t('platform.contacts.whatsappFinishText', {
+          name: m.name,
+          ratingUrl,
+        });
+        const waUrl = buildWhatsappReplyUrl(m.phone, waFinishText);
+        if (waUrl) window.open(waUrl, '_blank', 'noopener,noreferrer');
+      }
+      emitToast({
+        kind: res.email_error ? 'warning' : 'success',
+        title: t('platform.contacts.finishedToast'),
+        message: res.email_error
+          ? `${m.name} — ${res.email_error}`
+          : `${m.name}${res.email_sent ? ' • ' + t('platform.contacts.emailSentNote') : ''}`,
+      });
+      await refreshAll();
+    } catch (err) {
+      emitToast({ kind: 'error', title: t('common.error'), message: err instanceof ApiError ? err.message : t('common.error') });
+    } finally {
+      setBusy(false);
     }
   };
 
@@ -1860,7 +1957,7 @@ export const PlatformConsoleView: React.FC = () => {
                 <button
                   type="button"
                   className={`platform-tab-btn ${requestsSubTab === 'subscriptions' ? 'active' : ''}`}
-                  onClick={() => setRequestsSubTab('subscriptions')}
+                  onClick={() => switchRequestsSubTab('subscriptions')}
                   data-testid="requests-subtab-subscriptions"
                 >
                   <BellRing size={15} /> {t('platform.requests.title')}
@@ -1869,7 +1966,7 @@ export const PlatformConsoleView: React.FC = () => {
                 <button
                   type="button"
                   className={`platform-tab-btn ${requestsSubTab === 'contacts' ? 'active' : ''}`}
-                  onClick={() => setRequestsSubTab('contacts')}
+                  onClick={() => switchRequestsSubTab('contacts')}
                   data-testid="requests-subtab-contacts"
                 >
                   <Mail size={15} /> {t('platform.contacts.tabTitle')}
@@ -1973,6 +2070,7 @@ export const PlatformConsoleView: React.FC = () => {
                     <option value="ALL">{t('platform.common.allStatuses')}</option>
                     <option value="PENDING">{t('platform.status.PENDING')}</option>
                     <option value="REPLIED">{t('platform.status.REPLIED')}</option>
+                    <option value="COMPLETED">{t('platform.status.COMPLETED')}</option>
                     <option value="RESOLVED">{t('platform.status.RESOLVED')}</option>
                     <option value="REJECTED">{t('platform.status.REJECTED')}</option>
                   </select>
@@ -2018,6 +2116,11 @@ export const PlatformConsoleView: React.FC = () => {
                                     {m.reply_channel === 'WHATSAPP' ? 'WhatsApp' : 'Email'} • {formatDateTimeShort(m.replied_at)}
                                   </span>
                                 )}
+                                {m.rating && (
+                                  <span style={{ fontSize: 11.5, color: '#b45309', fontWeight: 800 }}>
+                                    {'★'.repeat(m.rating)} ({m.rating}/5)
+                                  </span>
+                                )}
                               </div>
                             </td>
                             <td>
@@ -2027,7 +2130,7 @@ export const PlatformConsoleView: React.FC = () => {
                                     type="button"
                                     className="btn-ref-teal"
                                     style={{ padding: '5px 9px', fontSize: 12, background: '#10b981', borderColor: '#10b981' }}
-                                    onClick={() => void handleWhatsappReply(m)}
+                                    onClick={() => handleWhatsappReply(m)}
                                     data-testid={`contact-whatsapp-reply-btn-${m.id}`}
                                   >
                                     <MessageCircle size={13} /> {t('platform.contacts.whatsappReplyBtn')}
@@ -2042,6 +2145,18 @@ export const PlatformConsoleView: React.FC = () => {
                                     data-testid={`contact-email-reply-btn-${m.id}`}
                                   >
                                     <Mail size={13} /> {t('platform.contacts.emailReplyBtn')}
+                                  </button>
+                                )}
+                                {m.status !== 'COMPLETED' && (
+                                  <button
+                                    type="button"
+                                    className="btn-ref-teal"
+                                    style={{ padding: '5px 9px', fontSize: 12, background: '#c99a3b', borderColor: '#c99a3b', color: '#0b2142' }}
+                                    disabled={busy}
+                                    onClick={() => void handleFinishContact(m)}
+                                    data-testid={`contact-finish-btn-${m.id}`}
+                                  >
+                                    <CheckCircle2 size={13} /> {t('platform.contacts.finishBtn')}
                                   </button>
                                 )}
                                 {m.status === 'PENDING' && (
@@ -2100,13 +2215,18 @@ export const PlatformConsoleView: React.FC = () => {
                       )}
                       <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
                         {m.phone && (
-                          <button type="button" className="btn-ref-teal" style={{ flex: 1, background: '#10b981', borderColor: '#10b981' }} onClick={() => void handleWhatsappReply(m)}>
+                          <button type="button" className="btn-ref-teal" style={{ flex: 1, background: '#10b981', borderColor: '#10b981' }} onClick={() => handleWhatsappReply(m)}>
                             <MessageCircle size={13} /> {t('platform.contacts.whatsappReplyBtn')}
                           </button>
                         )}
                         {m.email && (
                           <button type="button" className="btn-ref-teal" style={{ flex: 1, background: '#0b2142', borderColor: '#0b2142' }} onClick={() => openEmailReplyModal(m)}>
                             <Mail size={13} /> {t('platform.contacts.emailReplyBtn')}
+                          </button>
+                        )}
+                        {m.status !== 'COMPLETED' && (
+                          <button type="button" className="btn-ref-teal" style={{ flex: 1, background: '#c99a3b', borderColor: '#c99a3b', color: '#0b2142' }} disabled={busy} onClick={() => void handleFinishContact(m)}>
+                            <CheckCircle2 size={13} /> {t('platform.contacts.finishBtn')}
                           </button>
                         )}
                       </div>
@@ -2656,6 +2776,30 @@ export const PlatformConsoleView: React.FC = () => {
                 <button type="submit" className="btn-ref-teal" disabled={busy}>{t('platform.common.confirm')}</button>
               </div>
             </form>
+          </div>
+        </div>
+      )}
+
+      {whatsappConfirmTarget && (
+        <div className="modal-overlay" role="dialog" aria-modal="true" data-testid="whatsapp-sent-confirm-modal">
+          <div className="modal-card" style={{ maxWidth: 440 }}>
+            <div className="modal-header">
+              <h3 style={{ margin: 0, fontSize: 16, fontWeight: 900, color: '#0b2142' }}>
+                {t('platform.contacts.confirmWaTitle')}
+              </h3>
+              <button type="button" className="icon-btn" onClick={() => setWhatsappConfirmTarget(null)}><X size={18} /></button>
+            </div>
+            <div className="modal-body" style={{ fontSize: 13.5, color: '#334155', lineHeight: 1.7 }}>
+              {t('platform.contacts.confirmWaDesc', { name: whatsappConfirmTarget.msg.name })}
+            </div>
+            <div className="modal-footer">
+              <button type="button" className="btn-ref-outline" onClick={() => setWhatsappConfirmTarget(null)}>
+                {t('platform.contacts.confirmWaNo')}
+              </button>
+              <button type="button" className="btn-ref-teal" disabled={busy} onClick={() => void confirmWhatsappSent()} data-testid="whatsapp-confirm-sent-btn">
+                <CheckCircle2 size={15} /> {t('platform.contacts.confirmWaYes')}
+              </button>
+            </div>
           </div>
         </div>
       )}

@@ -1,5 +1,5 @@
 from django.urls import path
-from apps.tenants.platform_views import PublicContactSubmitView, PublicLandingConfigView
+from apps.tenants.platform_views import PublicContactRateView, PublicContactSubmitView, PublicLandingConfigView
 from apps.tenants.views import (
     BackupDownloadView,
     BackupListCreateView,
@@ -19,6 +19,7 @@ from apps.tenants.views import (
 urlpatterns = [
     path("public/landing-config/", PublicLandingConfigView.as_view(), name="public-landing-config"),
     path("public/contact/", PublicContactSubmitView.as_view(), name="public-contact-submit"),
+    path("public/contact/<uuid:message_id>/rate/", PublicContactRateView.as_view(), name="public-contact-rate"),
     path("company/", CompanySettingsView.as_view(), name="company-settings"),
     path("company/logo/", CompanyLogoView.as_view(), name="company-logo"),
     path("company/print-template/validate/", CompanyPrintTemplateValidateView.as_view(), name="company-print-template-validate"),

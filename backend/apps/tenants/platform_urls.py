@@ -10,6 +10,7 @@ from apps.tenants.platform_views import (
     PlatformCompanyRestoreView,
     PlatformCompanySuspendView,
     PlatformContactDeleteView,
+    PlatformContactFinishView,
     PlatformContactHandleView,
     PlatformContactReplyView,
     PlatformContactsListView,
@@ -27,6 +28,7 @@ from apps.tenants.platform_views import (
     PlatformRequestsArchiveFinishedView,
     PlatformRequestsListView,
     PlatformSettingsView,
+    PlatformSmtpTestView,
 )
 
 urlpatterns = [
@@ -41,6 +43,7 @@ urlpatterns = [
     path("contacts/", PlatformContactsListView.as_view(), name="platform-contacts-list"),
     path("contacts/<uuid:message_id>/handle/", PlatformContactHandleView.as_view(), name="platform-contact-handle"),
     path("contacts/<uuid:message_id>/reply/", PlatformContactReplyView.as_view(), name="platform-contact-reply"),
+    path("contacts/<uuid:message_id>/finish/", PlatformContactFinishView.as_view(), name="platform-contact-finish"),
     path("contacts/<uuid:message_id>/", PlatformContactDeleteView.as_view(), name="platform-contact-delete"),
     path("notifications/", PlatformNotificationsListView.as_view(), name="platform-notifications-list"),
     path("notifications/read-all/", PlatformNotificationsReadAllView.as_view(), name="platform-notifications-read-all"),
@@ -54,6 +57,7 @@ urlpatterns = [
     path("plans/", PlatformPlansListView.as_view(), name="platform-plans-list"),
     path("plans/<str:plan_code>/", PlatformPlanDetailView.as_view(), name="platform-plan-detail"),
     path("settings/", PlatformSettingsView.as_view(), name="platform-settings"),
+    path("settings/test-email/", PlatformSmtpTestView.as_view(), name="platform-settings-test-email"),
     path("admins/", PlatformAdminsListCreateView.as_view(), name="platform-admins-list"),
     path("admins/<uuid:user_id>/", PlatformAdminDetailView.as_view(), name="platform-admin-detail"),
     path("reports/", PlatformReportsView.as_view(), name="platform-reports"),

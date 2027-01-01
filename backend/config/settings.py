@@ -7,7 +7,7 @@ BASE_DIR = Path(__file__).resolve().parent.parent
 load_dotenv(BASE_DIR / ".env")
 
 APP_NAME = "LEDAR | ليدار"
-APP_VERSION = "1.2.2-platform-notifications-center-pro"
+APP_VERSION = "1.2.3-contacts-smtp-finish-notifs-pro"
 BUILD_DATE = "2026-12-27"
 
 DEBUG = os.getenv("DJANGO_DEBUG", "False").lower() == "true"
@@ -160,6 +160,16 @@ CSRF_TRUSTED_ORIGINS = _csrf_list
 LEDAR_LOGIN_MAX_ATTEMPTS = int(os.getenv("LEDAR_LOGIN_MAX_ATTEMPTS", "5"))
 LEDAR_LOGIN_LOCKOUT_MINUTES = int(os.getenv("LEDAR_LOGIN_LOCKOUT_MINUTES", "15"))
 LEDAR_REMEMBER_ME_AGE_SECONDS = 60 * 60 * 24 * 14  # 14 days
+
+# Email / SMTP settings (can also be configured live from Platform Settings -> SMTP)
+EMAIL_BACKEND = os.getenv("EMAIL_BACKEND", "django.core.mail.backends.smtp.EmailBackend")
+EMAIL_HOST = os.getenv("EMAIL_HOST", "")
+EMAIL_PORT = int(os.getenv("EMAIL_PORT", "587"))
+EMAIL_USE_TLS = os.getenv("EMAIL_USE_TLS", "True").lower() == "true"
+EMAIL_USE_SSL = os.getenv("EMAIL_USE_SSL", "False").lower() == "true"
+EMAIL_HOST_USER = os.getenv("EMAIL_HOST_USER", "")
+EMAIL_HOST_PASSWORD = os.getenv("EMAIL_HOST_PASSWORD", "")
+DEFAULT_FROM_EMAIL = os.getenv("DEFAULT_FROM_EMAIL", "LEDAR | ليدار <noreply@ledar.iq>")
 
 REST_FRAMEWORK = {
     "DEFAULT_AUTHENTICATION_CLASSES": [

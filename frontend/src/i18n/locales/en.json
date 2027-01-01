@@ -2252,7 +2252,14 @@
       "valNameRequired": "Please enter your full name (at least 2 characters).",
       "valContactRequired": "Please provide a phone number or email address so we can reach you.",
       "valEmailInvalid": "Please enter a valid email address.",
-      "valMessageRequired": "Please write your message (at least 5 characters)."
+      "valMessageRequired": "Please write your message (at least 5 characters).",
+      "rateTitle": "Rate LEDAR Service Quality",
+      "rateSubtitle": "We'd love your feedback after completing your inquiry with our team.",
+      "rateCommentLabel": "Comment or suggestion (optional)",
+      "rateCommentPlaceholder": "Share your experience with us...",
+      "rateSubmitBtn": "Submit Rating",
+      "rateThanksTitle": "Thank you for your feedback!",
+      "rateThanksDesc": "Your rating has been saved and helps us improve our service."
     }
   },
   "platform": {
@@ -2306,7 +2313,8 @@
       "REJECTED": "Rejected",
       "DELETED": "Deleted",
       "RESOLVED": "Resolved",
-      "REPLIED": "Replied"
+      "REPLIED": "Replied",
+      "COMPLETED": "Completed"
     },
     "actions": {
       "TRIAL_START": "14-Day Trial Started",
@@ -2470,7 +2478,15 @@
       "replyBodyPlaceholder": "Write your reply here...",
       "originalMessageLabel": "Quoted Original Message",
       "sendReplyBtn": "Send Reply",
-      "repliedToast": "Reply sent and logged successfully"
+      "repliedToast": "Reply sent and logged successfully",
+      "finishBtn": "Finish",
+      "finishedToast": "Contact completed successfully",
+      "emailSentNote": "Rating email sent",
+      "whatsappFinishText": "Hello {{name}}, your support conversation with LEDAR has been completed. We'd love your feedback via this rating link: {{ratingUrl}}",
+      "confirmWaTitle": "Confirm WhatsApp Reply Sent",
+      "confirmWaDesc": "WhatsApp chat opened for {{name}}. Did you send your reply so we mark this message as Replied?",
+      "confirmWaYes": "Yes, Reply Sent",
+      "confirmWaNo": "Not Yet"
     },
     "notifications": {
       "title": "Platform Notifications",

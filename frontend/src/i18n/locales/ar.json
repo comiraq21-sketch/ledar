@@ -2252,7 +2252,14 @@
       "valNameRequired": "يرجى إدخال الاسم الكامل (حرفان على الأقل).",
       "valContactRequired": "يرجى إدخال رقم الهاتف أو البريد الإلكتروني للتواصل معك.",
       "valEmailInvalid": "يرجى إدخال بريد إلكتروني صحيح.",
-      "valMessageRequired": "يرجى كتابة رسالتك أو استفسارك (5 أحرف على الأقل)."
+      "valMessageRequired": "يرجى كتابة رسالتك أو استفسارك (5 أحرف على الأقل).",
+      "rateTitle": "تقييم جودة خدمة LEDAR | ليدار",
+      "rateSubtitle": "يسعدنا معرفة رأيك بعد إنهاء التواصل مع فريقنا.",
+      "rateCommentLabel": "ملاحظة أو اقتراح (اختياري)",
+      "rateCommentPlaceholder": "اكتب رأيك بتجربتك معنا...",
+      "rateSubmitBtn": "إرسال التقييم",
+      "rateThanksTitle": "شكراً لتقييمك!",
+      "rateThanksDesc": "تم استلام تقييمك بنجاح وسيساعدنا في تقديم خدمة أفضل دائماً."
     }
   },
   "platform": {
@@ -2306,7 +2313,8 @@
       "REJECTED": "مرفوض",
       "DELETED": "المحذوفة",
       "RESOLVED": "تمت المعالجة",
-      "REPLIED": "تم الرد"
+      "REPLIED": "تم الرد",
+      "COMPLETED": "منتهية"
     },
     "actions": {
       "TRIAL_START": "بدء تجربة 14 يوماً",
@@ -2470,7 +2478,15 @@
       "replyBodyPlaceholder": "اكتب ردك هنا...",
       "originalMessageLabel": "الرسالة الأصلية المقتبسة",
       "sendReplyBtn": "إرسال الرد",
-      "repliedToast": "تم تسجيل وإرسال الرد بنجاح"
+      "repliedToast": "تم تسجيل وإرسال الرد بنجاح",
+      "finishBtn": "إنهاء",
+      "finishedToast": "تم إنهاء التواصل بنجاح",
+      "emailSentNote": "تم إرسال إيميل التقييم",
+      "whatsappFinishText": "مرحباً {{name}}، تم إنهاء التواصل بخصوص استفسارك لدى فريق LEDAR | ليدار. يسعدنا تقييمك لجودة الخدمة عبر الرابط التالي: {{ratingUrl}}",
+      "confirmWaTitle": "تأكيد إرسال رد واتساب",
+      "confirmWaDesc": "تم فتح محادثة واتساب مع {{name}}. هل قمت فعلاً بإرسال ردك حتى نحدّث حالة الرسالة إلى «تم الرد»؟",
+      "confirmWaYes": "نعم، تم الإرسال",
+      "confirmWaNo": "ليس بعد"
     },
     "notifications": {
       "title": "إشعارات المنصة",

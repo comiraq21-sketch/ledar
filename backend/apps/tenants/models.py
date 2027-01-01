@@ -445,6 +445,7 @@ class PlatformSettings(TimeStampedModel):
     enabled_languages = models.JSONField(default=list, blank=True)
     landing_content = models.JSONField(default=dict, blank=True)
     social_links = models.JSONField(default=dict, blank=True)
+    smtp_settings = models.JSONField(default=dict, blank=True)
 
     def __str__(self):
         return self.platform_name
@@ -456,6 +457,7 @@ class PlatformContactMessage(TimeStampedModel):
     class Status(models.TextChoices):
         PENDING = "PENDING", "قيد المراجعة"
         REPLIED = "REPLIED", "تم الرد"
+        COMPLETED = "COMPLETED", "منتهية"
         RESOLVED = "RESOLVED", "تمت المعالجة"
         REJECTED = "REJECTED", "مرفوض / مؤرشف"
 
@@ -470,6 +472,10 @@ class PlatformContactMessage(TimeStampedModel):
     reply_channel = models.CharField(max_length=20, blank=True, default="")
     reply_subject = models.CharField(max_length=255, blank=True, default="")
     reply_body = models.TextField(blank=True, default="")
+    completed_at = models.DateTimeField(null=True, blank=True)
+    rating = models.PositiveSmallIntegerField(null=True, blank=True)
+    rating_comment = models.TextField(blank=True, default="")
+    rated_at = models.DateTimeField(null=True, blank=True)
     handled_by = models.ForeignKey(
         settings.AUTH_USER_MODEL,
         on_delete=models.SET_NULL,
@@ -497,6 +503,7 @@ class PlatformNotification(TimeStampedModel):
         EXPIRED = "EXPIRED", "اشتراك منتهي"
         NEW_TRIAL = "NEW_TRIAL", "طلب نسخة تجريبية"
         SUBSCRIPTION_REQUEST = "SUBSCRIPTION_REQUEST", "طلب تجديد / ترقية اشتراك"
+        SUBSCRIPTION_CANCELLED = "SUBSCRIPTION_CANCELLED", "إيقاف / إلغاء اشتراك"
         NEW_COMPANY = "NEW_COMPANY", "شركة جديدة سجلت"
         PAYMENT_ACTIVATION = "PAYMENT_ACTIVATION", "دفعة / تفعيل اشتراك"
         FAILED_ADMIN_LOGIN = "FAILED_ADMIN_LOGIN", "محاولة دخول فاشلة للوحة المنصة"

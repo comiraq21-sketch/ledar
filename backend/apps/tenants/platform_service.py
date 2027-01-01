@@ -623,6 +623,16 @@ class PlatformSubscriptionService:
             required_permission="subscription.view",
         )
 
+        if act == "SUSPEND":
+            PlatformSubscriptionService.notify_platform(
+                category=PlatformNotification.Category.SUBSCRIPTION_CANCELLED,
+                severity=PlatformNotification.Severity.WARNING,
+                title=f"إيقاف / إلغاء اشتراك — {company.name}",
+                message=sub.suspended_reason[:240],
+                target_section="subscriptions",
+                company=company,
+            )
+
         return {
             "detail": PlatformSubscriptionService.get_company_detail(company_id=company.id),
             "audit_entry": PlatformSubscriptionService._serialize_audit(audit_entry),
@@ -996,6 +1006,10 @@ class PlatformSubscriptionService:
             "reply_channel": msg.reply_channel or "",
             "reply_subject": msg.reply_subject or "",
             "reply_body": msg.reply_body or "",
+            "completed_at": msg.completed_at.isoformat() if msg.completed_at else None,
+            "rating": msg.rating,
+            "rating_comment": msg.rating_comment or "",
+            "rated_at": msg.rated_at.isoformat() if msg.rated_at else None,
             "handled_by_email": msg.handled_by.email if msg.handled_by else None,
             "handled_at": msg.handled_at.isoformat() if msg.handled_at else None,
             "admin_note": msg.admin_note,
@@ -1096,6 +1110,123 @@ class PlatformSubscriptionService:
         return PlatformSubscriptionService._serialize_contact(msg)
 
     @staticmethod
+    def _render_ledar_email_html(
+        *,
+        heading: str,
+        greeting: str,
+        body_html: str,
+        quote_title: str = "",
+        quote_text: str = "",
+        cta_label: str = "",
+        cta_url: str = "",
+    ) -> str:
+        from django.utils.html import escape
+
+        quote_block = ""
+        if quote_text:
+            quote_block = (
+                f'<div style="margin:18px 0;padding:14px 16px;background:#f8fafc;'
+                f'border:1px solid #e2e8f0;border-right:4px solid #c99a3b;border-radius:10px;">'
+                f'<div style="font-size:12px;font-weight:700;color:#0b2142;margin-bottom:6px;">{escape(quote_title)}</div>'
+                f'<div style="font-size:13.5px;color:#475569;line-height:1.7;white-space:pre-line;">{escape(quote_text)}</div>'
+                f'</div>'
+            )
+        cta_block = ""
+        if cta_label and cta_url:
+            cta_block = (
+                f'<div style="text-align:center;margin:24px 0 10px;">'
+                f'<a href="{escape(cta_url)}" style="display:inline-block;background:#0d9488;color:#ffffff;'
+                f'text-decoration:none;padding:12px 26px;border-radius:10px;font-weight:800;font-size:14px;">'
+                f'{escape(cta_label)}</a></div>'
+            )
+        return (
+            '<!DOCTYPE html><html dir="rtl" lang="ar"><body style="margin:0;padding:20px;background:#f1f5f9;'
+            'font-family:Tahoma,Arial,sans-serif;color:#0f172a;">'
+            '<div style="max-width:600px;margin:0 auto;background:#ffffff;border-radius:16px;'
+            'overflow:hidden;border:1px solid #e2e8f0;box-shadow:0 8px 24px rgba(11,33,66,0.08);">'
+            '<div style="background:#0b2142;padding:22px 26px;border-bottom:3px solid #c99a3b;">'
+            '<div style="font-size:20px;font-weight:900;color:#ffffff;letter-spacing:0.5px;">LEDAR | ليدار</div>'
+            f'<div style="font-size:13px;color:#cbd5e1;margin-top:4px;">{escape(heading)}</div>'
+            '</div>'
+            '<div style="padding:24px 26px;line-height:1.8;font-size:14.5px;color:#1e293b;">'
+            f'<p style="margin:0 0 12px;font-weight:800;color:#0b2142;">{escape(greeting)}</p>'
+            f'{body_html}'
+            f'{quote_block}'
+            f'{cta_block}'
+            '</div>'
+            '<div style="background:#f8fafc;padding:14px 26px;border-top:1px solid #e2e8f0;'
+            'font-size:12px;color:#64748b;text-align:center;">'
+            'LEDAR | ليدار — نظام المحاسبة وإدارة الأعمال السحابي المتكامل'
+            '</div></div></body></html>'
+        )
+
+    @staticmethod
+    def _send_platform_email(
+        *,
+        to_email: str,
+        subject: str,
+        text_body: str,
+        html_body: str = "",
+        raise_on_error: bool = True,
+    ) -> tuple[bool, str]:
+        from django.core.mail import EmailMultiAlternatives, get_connection
+
+        ps = PlatformSubscriptionService.ensure_platform_settings()
+        smtp = ps.smtp_settings or {}
+        host = (smtp.get("host") or getattr(settings, "EMAIL_HOST", "") or "").strip()
+        port = int(smtp.get("port") or getattr(settings, "EMAIL_PORT", 587) or 587)
+        username = (smtp.get("username") or getattr(settings, "EMAIL_HOST_USER", "") or "").strip()
+        password = (smtp.get("password") or getattr(settings, "EMAIL_HOST_PASSWORD", "") or "").strip()
+        use_tls = bool(smtp.get("use_tls", getattr(settings, "EMAIL_USE_TLS", True)))
+        use_ssl = bool(smtp.get("use_ssl", getattr(settings, "EMAIL_USE_SSL", False)))
+        from_email = (
+            smtp.get("from_email")
+            or getattr(settings, "DEFAULT_FROM_EMAIL", "")
+            or username
+            or "LEDAR | ليدار <noreply@ledar.iq>"
+        ).strip()
+
+        is_testing = getattr(settings, "IS_TESTING", False)
+        if not is_testing and not host:
+            err = "لم يتم ضبط إعدادات البريد الإلكتروني (SMTP) بعد. يرجى إدخال بيانات SMTP من إعدادات المنصة ← البريد الإلكتروني."
+            if raise_on_error:
+                raise ValidationServiceError(code="SMTP_NOT_CONFIGURED", message=err)
+            return False, err
+
+        try:
+            if is_testing:
+                conn = get_connection()
+            else:
+                conn = get_connection(
+                    backend="django.core.mail.backends.smtp.EmailBackend",
+                    host=host,
+                    port=port,
+                    username=username,
+                    password=password,
+                    use_tls=use_tls and not use_ssl,
+                    use_ssl=use_ssl,
+                    timeout=15,
+                )
+            mail_msg = EmailMultiAlternatives(
+                subject=subject,
+                body=text_body,
+                from_email=from_email,
+                to=[to_email],
+                connection=conn,
+            )
+            if html_body:
+                mail_msg.attach_alternative(html_body, "text/html")
+            sent = mail_msg.send(fail_silently=False)
+            if not sent:
+                raise RuntimeError("SMTP server did not accept the message.")
+            return True, ""
+        except Exception as exc:
+            err = f"تعذّر إرسال البريد الإلكتروني إلى {to_email}: {exc}"
+            if raise_on_error:
+                raise ValidationServiceError(code="EMAIL_SEND_FAILED", message=err) from exc
+            return False, err
+
+    @staticmethod
     @transaction.atomic
     def reply_contact_message(
         *,
@@ -1106,7 +1237,7 @@ class PlatformSubscriptionService:
         actor,
         http_request=None,
     ) -> dict:
-        from django.core.mail import send_mail
+        from django.utils.html import escape
 
         msg = PlatformContactMessage.objects.filter(id=message_id).first()
         if msg is None:
@@ -1126,25 +1257,28 @@ class PlatformSubscriptionService:
             if len(clean_body) < 2:
                 raise ValidationServiceError(code="REPLY_REQUIRED", message="يرجى كتابة نص الرد قبل الإرسال.")
             full_email_text = (
+                f"مرحباً {msg.name}،\n\n"
                 f"{clean_body}\n\n"
                 f"────────────────────────────\n"
-                f"الرسالة الأصلية من {msg.name} ({msg.created_at.strftime('%Y-%m-%d %H:%M')}):\n"
+                f"الرسالة الأصلية ({msg.created_at.strftime('%Y-%m-%d %H:%M')}):\n"
                 f"{msg.message}\n"
                 f"────────────────────────────\n"
                 f"فريق LEDAR | ليدار"
             )
-            from_email = getattr(settings, "DEFAULT_FROM_EMAIL", None) or "noreply@ledar.iq"
-            try:
-                sent = send_mail(
-                    subject=clean_subj,
-                    message=full_email_text,
-                    from_email=from_email,
-                    recipient_list=[msg.email],
-                    fail_silently=False,
-                )
-                email_dispatched = bool(sent)
-            except Exception:
-                email_dispatched = False
+            html_body = PlatformSubscriptionService._render_ledar_email_html(
+                heading=clean_subj,
+                greeting=f"مرحباً {msg.name}،",
+                body_html=f'<div style="white-space:pre-line;">{escape(clean_body)}</div>',
+                quote_title=f"رسالتك الأصلية ({msg.created_at.strftime('%Y-%m-%d %H:%M')})",
+                quote_text=msg.message,
+            )
+            email_dispatched, _ = PlatformSubscriptionService._send_platform_email(
+                to_email=msg.email,
+                subject=clean_subj,
+                text_body=full_email_text,
+                html_body=html_body,
+                raise_on_error=True,
+            )
 
         now = timezone.now()
         msg.status = PlatformContactMessage.Status.REPLIED
@@ -1178,6 +1312,123 @@ class PlatformSubscriptionService:
         res = PlatformSubscriptionService._serialize_contact(msg)
         res["email_dispatched"] = email_dispatched
         return res
+
+    @staticmethod
+    @transaction.atomic
+    def finish_contact_message(
+        *,
+        message_id,
+        base_url: str = "",
+        actor,
+        http_request=None,
+    ) -> dict:
+        msg = PlatformContactMessage.objects.filter(id=message_id).first()
+        if msg is None:
+            raise NotFoundServiceError(code="CONTACT_NOT_FOUND", message="رسالة التواصل غير موجودة.")
+
+        origin = (base_url or "").strip().rstrip("/")
+        if not origin and http_request is not None:
+            origin = http_request.build_absolute_uri("/").rstrip("/")
+        rating_url = f"{origin}/?rate={msg.id}#/rate" if origin else f"/?rate={msg.id}#/rate"
+
+        email_sent = False
+        email_error = ""
+        if msg.email:
+            subj = "تم إنهاء التواصل — يسعدنا تقييمك لخدمة LEDAR | ليدار"
+            text_body = (
+                f"مرحباً {msg.name}،\n\n"
+                f"شكراً لتواصلك مع فريق LEDAR | ليدار. نود إعلامك بأنه تم إنهاء التواصل بخصوص استفسارك.\n"
+                f"رأيك يهمنا جداً! يمكنك تقييم جودة الخدمة خلال ثوانٍ عبر الرابط التالي:\n"
+                f"{rating_url}\n\n"
+                f"نتمنى لك عملاً موفقاً،\nفريق LEDAR | ليدار"
+            )
+            html_body = PlatformSubscriptionService._render_ledar_email_html(
+                heading="تم إنهاء التواصل — تقييم جودة الخدمة",
+                greeting=f"مرحباً {msg.name}،",
+                body_html=(
+                    "<p style='margin:0 0 10px;'>شكراً لتواصلك مع فريق <strong>LEDAR | ليدار</strong>. "
+                    "نود إعلامك بأنه تم إنهاء التواصل بخصوص رسالتك بنجاح.</p>"
+                    "<p style='margin:0;'>نسعد دائماً بتطوير خدماتنا، ويشرّفنا تقييمك لتجربتك معنا عبر الزر أدناه:</p>"
+                ),
+                quote_title="ملخص استفسارك",
+                quote_text=msg.message,
+                cta_label="قيّم جودة الخدمة الآن ★",
+                cta_url=rating_url,
+            )
+            email_sent, email_error = PlatformSubscriptionService._send_platform_email(
+                to_email=msg.email,
+                subject=subj,
+                text_body=text_body,
+                html_body=html_body,
+                raise_on_error=False,
+            )
+
+        now = timezone.now()
+        msg.status = PlatformContactMessage.Status.COMPLETED
+        msg.completed_at = now
+        msg.handled_by = actor
+        msg.handled_at = now
+        msg.save(update_fields=["status", "completed_at", "handled_by", "handled_at", "updated_at"])
+
+        SubscriptionAuditEntry.objects.create(
+            company=None,
+            company_name_snapshot=msg.company_name or msg.name,
+            action=SubscriptionAuditEntry.Action.CONTACT_HANDLED,
+            actor=actor,
+            ip_address=_extract_ip(http_request),
+            note=f"إنهاء التواصل مع {msg.name} وإرسال رابط التقييم" + (" (تم إرسال الإيميل)" if email_sent else ""),
+        )
+        res = PlatformSubscriptionService._serialize_contact(msg)
+        res["rating_url"] = rating_url
+        res["email_sent"] = email_sent
+        res["email_error"] = email_error
+        return res
+
+    @staticmethod
+    @transaction.atomic
+    def submit_public_contact_rating(*, message_id, rating: int, comment: str = "") -> dict:
+        msg = PlatformContactMessage.objects.filter(id=message_id).first()
+        if msg is None:
+            raise NotFoundServiceError(code="CONTACT_NOT_FOUND", message="رابط التقييم غير صالح.")
+        try:
+            r = int(rating)
+        except (ValueError, TypeError) as exc:
+            raise ValidationServiceError(code="INVALID_RATING", message="يرجى اختيار تقييم من 1 إلى 5 نجوم.") from exc
+        if r < 1 or r > 5:
+            raise ValidationServiceError(code="INVALID_RATING", message="التقييم يجب أن يكون بين 1 و 5 نجوم.")
+        msg.rating = r
+        msg.rating_comment = (comment or "").strip()[:1000]
+        msg.rated_at = timezone.now()
+        msg.save(update_fields=["rating", "rating_comment", "rated_at", "updated_at"])
+
+        PlatformSubscriptionService.notify_platform(
+            category=PlatformNotification.Category.NEW_CONTACT,
+            severity=PlatformNotification.Severity.SUCCESS,
+            title=f"تقييم خدمة جديد ({r}/5 ★) من {msg.name}",
+            message=msg.rating_comment or f"قيّم {msg.name} جودة الخدمة بـ {r} من 5 نجوم.",
+            target_section="requests",
+            target_subtab="contacts",
+        )
+        return {"id": str(msg.id), "rating": msg.rating, "rated_at": msg.rated_at.isoformat()}
+
+    @staticmethod
+    def test_smtp_email(*, to_email: str, actor) -> dict:
+        target = (to_email or "").strip() or (actor.email if actor else "")
+        if not target or "@" not in target:
+            raise ValidationServiceError(code="INVALID_EMAIL", message="يرجى إدخال بريد إلكتروني صحيح للاختبار.")
+        html = PlatformSubscriptionService._render_ledar_email_html(
+            heading="اختبار إعدادات البريد الإلكتروني (SMTP)",
+            greeting="مرحباً مالك منصة LEDAR،",
+            body_html="<p style='margin:0;'>تم التحقق من إعدادات البريد الإلكتروني (SMTP) بنجاح. رسائل الرد وإنهاء التواصل ستصل الآن مباشرة إلى بريد عملائك بهوية LEDAR الاحترافية.</p>",
+        )
+        PlatformSubscriptionService._send_platform_email(
+            to_email=target,
+            subject="اختبار البريد الإلكتروني — LEDAR | ليدار",
+            text_body="تم التحقق من إعدادات البريد الإلكتروني (SMTP) لمنصة LEDAR بنجاح.",
+            html_body=html,
+            raise_on_error=True,
+        )
+        return {"sent": True, "to_email": target}
 
     @staticmethod
     @transaction.atomic
@@ -1230,6 +1481,7 @@ class PlatformSubscriptionService:
 
     @staticmethod
     def sync_expiry_notifications() -> None:
+        # 1) Expiring soon / expired active companies
         active_companies = Company.objects.filter(is_active=True)
         for comp in active_companies:
             sub = SubscriptionService.ensure_subscription(company=comp)
@@ -1254,6 +1506,29 @@ class PlatformSubscriptionService:
                     company=comp,
                     dedup_key=f"exp:{comp.id}:SOON:{sub.expires_at.isoformat()}",
                 )
+
+        # 2) Ensure existing pending contact messages & subscription requests are also in notification center
+        for m in PlatformContactMessage.objects.filter(status=PlatformContactMessage.Status.PENDING)[:25]:
+            PlatformSubscriptionService.notify_platform(
+                category=PlatformNotification.Category.NEW_CONTACT,
+                severity=PlatformNotification.Severity.INFO,
+                title=f"رسالة تواصل جديدة من {m.name}",
+                message=(m.subject + " — " if m.subject else "") + m.message[:180],
+                target_section="requests",
+                target_subtab="contacts",
+                dedup_key=f"contact:{m.id}",
+            )
+        for r in SubscriptionRequest.objects.filter(status=SubscriptionRequest.RequestStatus.PENDING).select_related("company")[:25]:
+            PlatformSubscriptionService.notify_platform(
+                category=PlatformNotification.Category.SUBSCRIPTION_REQUEST,
+                severity=PlatformNotification.Severity.WARNING,
+                title=f"طلب {r.get_request_type_display()} — {r.company.name}",
+                message=f"طلبت شركة «{r.company.name}» باقة {r.requested_plan} ({r.billing_cycle}).",
+                target_section="requests",
+                target_subtab="subscriptions",
+                company=r.company,
+                dedup_key=f"subreq:{r.id}",
+            )
 
     @staticmethod
     def list_notifications(*, limit: int = 60) -> dict:
@@ -1641,6 +1916,15 @@ class PlatformSubscriptionService:
             "enabled_languages": obj.enabled_languages or ["ar", "en", "ckb"],
             "landing_content": obj.landing_content or {},
             "social_links": obj.social_links or {},
+            "smtp_settings": {
+                "host": (obj.smtp_settings or {}).get("host", ""),
+                "port": (obj.smtp_settings or {}).get("port", 587),
+                "username": (obj.smtp_settings or {}).get("username", ""),
+                "has_password": bool((obj.smtp_settings or {}).get("password")),
+                "from_email": (obj.smtp_settings or {}).get("from_email", ""),
+                "use_tls": bool((obj.smtp_settings or {}).get("use_tls", True)),
+                "use_ssl": bool((obj.smtp_settings or {}).get("use_ssl", False)),
+            },
             "system_health": {
                 "app_version": getattr(settings, "APP_VERSION", ""),
                 "build_date": getattr(settings, "BUILD_DATE", ""),
@@ -1691,6 +1975,19 @@ class PlatformSubscriptionService:
                 k: str(payload["social_links"].get(k) or "").strip()[:300]
                 for k in allowed_social
             }
+        if "smtp_settings" in payload and isinstance(payload["smtp_settings"], dict):
+            s = payload["smtp_settings"]
+            cur_smtp = dict(obj.smtp_settings or {})
+            new_pw = str(s.get("password") or "").strip()
+            obj.smtp_settings = {
+                "host": str(s.get("host") or "").strip()[:200],
+                "port": int(s.get("port") or 587),
+                "username": str(s.get("username") or "").strip()[:200],
+                "password": new_pw if new_pw else cur_smtp.get("password", ""),
+                "from_email": str(s.get("from_email") or "").strip()[:200],
+                "use_tls": bool(s.get("use_tls", True)),
+                "use_ssl": bool(s.get("use_ssl", False)),
+            }
 
         obj.save()
         SubscriptionAuditEntry.objects.create(
@@ -1724,6 +2021,15 @@ class PlatformSubscriptionService:
             "enabled_languages": obj.enabled_languages or ["ar", "en", "ckb"],
             "landing_content": obj.landing_content or {},
             "social_links": obj.social_links or {},
+            "smtp_settings": {
+                "host": (obj.smtp_settings or {}).get("host", ""),
+                "port": (obj.smtp_settings or {}).get("port", 587),
+                "username": (obj.smtp_settings or {}).get("username", ""),
+                "has_password": bool((obj.smtp_settings or {}).get("password")),
+                "from_email": (obj.smtp_settings or {}).get("from_email", ""),
+                "use_tls": bool((obj.smtp_settings or {}).get("use_tls", True)),
+                "use_ssl": bool((obj.smtp_settings or {}).get("use_ssl", False)),
+            },
             "plans": get_live_plans_catalog(),
         }
 

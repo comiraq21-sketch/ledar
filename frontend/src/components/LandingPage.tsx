@@ -80,6 +80,37 @@ export const LandingPage: React.FC<LandingPageProps> = ({ onOpenLogin }) => {
   const [submitting, setSubmitting] = useState(false);
   const [trialError, setTrialError] = useState<string | null>(null);
 
+  // Public Service Rating (?rate=<message_id>)
+  const [rateMsgId, setRateMsgId] = useState<string | null>(() => {
+    if (typeof window === 'undefined') return null;
+    const sp = new URLSearchParams(window.location.search);
+    return sp.get('rate');
+  });
+  const [rateStars, setRateStars] = useState(5);
+  const [rateComment, setRateComment] = useState('');
+  const [rateSending, setRateSending] = useState(false);
+  const [rateDone, setRateDone] = useState(false);
+  const [rateErr, setRateErr] = useState<string | null>(null);
+
+  const handleSubmitRating = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!rateMsgId) return;
+    setRateErr(null);
+    setRateSending(true);
+    try {
+      await apiRequest(`/api/v1/tenants/public/contact/${rateMsgId}/rate/`, {
+        method: 'POST',
+        silentToast: true,
+        body: { rating: rateStars, comment: rateComment.trim() },
+      });
+      setRateDone(true);
+    } catch (err) {
+      setRateErr(err instanceof ApiError ? err.message : t('common.error'));
+    } finally {
+      setRateSending(false);
+    }
+  };
+
   const navigateLegal = (slug: LegalPageSlug | null) => {
     setActiveLegalPage(slug);
     setMobileMenuOpen(false);
@@ -666,6 +697,84 @@ export const LandingPage: React.FC<LandingPageProps> = ({ onOpenLogin }) => {
       <FloatingLandingWidgets
         backToTopLabel={t('landing.legal.backToTop')}
       />
+
+      {/* Public Service Rating Modal (?rate=<message_id>) */}
+      {rateMsgId &&
+        createPortal(
+          <div
+            className="modal-overlay trial-modal-overlay"
+            role="dialog"
+            aria-modal="true"
+            dir={dir}
+            lang={language}
+            data-testid="public-service-rating-modal"
+            onClick={(e) => {
+              if (e.target === e.currentTarget) setRateMsgId(null);
+            }}
+          >
+            <div className="trial-modal-card" style={{ maxWidth: 460 }}>
+              <div className="trial-modal-head">
+                <div>
+                  <h3 style={{ margin: 0 }}>{t('landing.legal.rateTitle')}</h3>
+                  <p style={{ margin: '4px 0 0' }}>{t('landing.legal.rateSubtitle')}</p>
+                </div>
+                <button type="button" className="trial-modal-close" onClick={() => setRateMsgId(null)}>
+                  <X size={18} />
+                </button>
+              </div>
+              <div className="trial-modal-body" style={{ padding: 20 }}>
+                {rateDone ? (
+                  <div style={{ textAlign: 'center', padding: '16px 8px', display: 'flex', flexDirection: 'column', gap: 10, alignItems: 'center' }}>
+                    <div style={{ fontSize: 36, color: '#c99a3b' }}>{'★'.repeat(rateStars)}</div>
+                    <strong style={{ fontSize: 16, color: '#0b2142' }}>{t('landing.legal.rateThanksTitle')}</strong>
+                    <p style={{ margin: 0, fontSize: 13.5, color: '#475569' }}>{t('landing.legal.rateThanksDesc')}</p>
+                    <button type="button" className="lp-btn-teal" onClick={() => setRateMsgId(null)}>
+                      {t('landing.legal.backHome')}
+                    </button>
+                  </div>
+                ) : (
+                  <form onSubmit={handleSubmitRating} style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
+                    {rateErr && <div className="alert alert-error" style={{ margin: 0 }}>{rateErr}</div>}
+                    <div style={{ display: 'flex', justifyContent: 'center', gap: 10, fontSize: 34 }}>
+                      {[1, 2, 3, 4, 5].map((st) => (
+                        <button
+                          key={st}
+                          type="button"
+                          onClick={() => setRateStars(st)}
+                          style={{
+                            background: 'none',
+                            border: 'none',
+                            cursor: 'pointer',
+                            color: st <= rateStars ? '#c99a3b' : '#cbd5e1',
+                            fontSize: 36,
+                            padding: 2,
+                          }}
+                          aria-label={`${st} / 5`}
+                        >
+                          ★
+                        </button>
+                      ))}
+                    </div>
+                    <div className="field" style={{ marginBottom: 0 }}>
+                      <label className="field-label">{t('landing.legal.rateCommentLabel')}</label>
+                      <textarea
+                        className="input"
+                        rows={3}
+                        value={rateComment}
+                        onChange={(e) => setRateComment(e.target.value)}
+                        placeholder={t('landing.legal.rateCommentPlaceholder')}
+                      />
+                    </div>
+                    <button type="submit" className="lp-btn-teal" style={{ width: '100%', justifyContent: 'center' }} disabled={rateSending}>
+                      {rateSending ? t('landing.trial.submitting') : t('landing.legal.rateSubmitBtn')}
+                    </button>
+                  </form>
+                )}
+              </div>
+            </div>
+          </div>,
+          document.body
+        )}
 
       {/* 14-DAY TRIAL SIGNUP MODAL (Centered via Portal, never clipped) */}
       {trialOpen &&

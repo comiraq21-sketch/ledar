@@ -606,6 +606,16 @@ export const PlatformSettingsSection: React.FC = () => {
   const [socWhatsapp, setSocWhatsapp] = useState('');
   const [socX, setSocX] = useState('');
   const [socLinkedin, setSocLinkedin] = useState('');
+  const [smtpHost, setSmtpHost] = useState('');
+  const [smtpPort, setSmtpPort] = useState('587');
+  const [smtpUser, setSmtpUser] = useState('');
+  const [smtpPass, setSmtpPass] = useState('');
+  const [smtpHasPass, setSmtpHasPass] = useState(false);
+  const [smtpFrom, setSmtpFrom] = useState('');
+  const [smtpTls, setSmtpTls] = useState(true);
+  const [smtpSsl, setSmtpSsl] = useState(false);
+  const [smtpTestEmail, setSmtpTestEmail] = useState('');
+  const [testingSmtp, setTestingSmtp] = useState(false);
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const [systemHealth, setSystemHealth] = useState<any>(null);
 
@@ -657,6 +667,15 @@ export const PlatformSettingsSection: React.FC = () => {
     setSocWhatsapp(sl.whatsapp || '');
     setSocX(sl.x || '');
     setSocLinkedin(sl.linkedin || '');
+    const smtp = res.smtp_settings || {};
+    setSmtpHost(smtp.host || '');
+    setSmtpPort(String(smtp.port ?? 587));
+    setSmtpUser(smtp.username || '');
+    setSmtpPass('');
+    setSmtpHasPass(Boolean(smtp.has_password));
+    setSmtpFrom(smtp.from_email || '');
+    setSmtpTls(smtp.use_tls !== false);
+    setSmtpSsl(Boolean(smtp.use_ssl));
     const rawLc = res.landing_content || {};
     setLandingContent({
       ar: mergeNonEmpty(DEFAULT_LANDING_CMS.ar, rawLc.ar),
@@ -742,6 +761,15 @@ export const PlatformSettingsSection: React.FC = () => {
             whatsapp: socWhatsapp.trim(),
             x: socX.trim(),
             linkedin: socLinkedin.trim(),
+          },
+          smtp_settings: {
+            host: smtpHost.trim(),
+            port: Number(smtpPort || 587),
+            username: smtpUser.trim(),
+            password: smtpPass.trim(),
+            from_email: smtpFrom.trim(),
+            use_tls: smtpTls,
+            use_ssl: smtpSsl,
           },
           landing_content: landingContent,
         },
@@ -939,6 +967,74 @@ export const PlatformSettingsSection: React.FC = () => {
               <label className="field-label">LinkedIn</label>
               <input className="input" dir="ltr" value={socLinkedin} onChange={(e) => setSocLinkedin(e.target.value)} placeholder="https://linkedin.com/company/ledar" />
             </div>
+          </div>
+
+          <h4 style={{ margin: '6px 0 0', fontSize: 14, fontWeight: 800, color: '#0b2142' }}>إعدادات البريد الإلكتروني (SMTP) — لإرسال الردود وإنهاء التواصل للعملاء</h4>
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(210px, 1fr))', gap: 12 }}>
+            <div className="field" style={{ marginBottom: 0 }}>
+              <label className="field-label">SMTP Host</label>
+              <input className="input" dir="ltr" value={smtpHost} onChange={(e) => setSmtpHost(e.target.value)} placeholder="smtp.gmail.com" data-testid="smtp-host-input" />
+            </div>
+            <div className="field" style={{ marginBottom: 0 }}>
+              <label className="field-label">Port</label>
+              <input type="number" className="input" dir="ltr" value={smtpPort} onChange={(e) => setSmtpPort(e.target.value)} placeholder="587" />
+            </div>
+            <div className="field" style={{ marginBottom: 0 }}>
+              <label className="field-label">اسم المستخدم (Username / Email)</label>
+              <input className="input" dir="ltr" value={smtpUser} onChange={(e) => setSmtpUser(e.target.value)} placeholder="support@ledar.iq" />
+            </div>
+            <div className="field" style={{ marginBottom: 0 }}>
+              <label className="field-label">كلمة مرور التطبيق (App Password)</label>
+              <input type="password" className="input" dir="ltr" value={smtpPass} onChange={(e) => setSmtpPass(e.target.value)} placeholder={smtpHasPass ? '•••••••• (محفوظة)' : 'App Password'} />
+            </div>
+            <div className="field" style={{ marginBottom: 0 }}>
+              <label className="field-label">البريد المرسل (From Email)</label>
+              <input className="input" dir="ltr" value={smtpFrom} onChange={(e) => setSmtpFrom(e.target.value)} placeholder="LEDAR | ليدار <support@ledar.iq>" />
+            </div>
+            <div className="field" style={{ marginBottom: 0, display: 'flex', alignItems: 'center', gap: 14, paddingTop: 22 }}>
+              <label style={{ display: 'inline-flex', alignItems: 'center', gap: 6, fontSize: 13, fontWeight: 700 }}>
+                <input type="checkbox" checked={smtpTls} onChange={(e) => { setSmtpTls(e.target.checked); if (e.target.checked) setSmtpSsl(false); }} />
+                TLS (587)
+              </label>
+              <label style={{ display: 'inline-flex', alignItems: 'center', gap: 6, fontSize: 13, fontWeight: 700 }}>
+                <input type="checkbox" checked={smtpSsl} onChange={(e) => { setSmtpSsl(e.target.checked); if (e.target.checked) setSmtpTls(false); }} />
+                SSL (465)
+              </label>
+            </div>
+          </div>
+          <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center', padding: 10, borderRadius: 10, background: '#f8fafc', border: '1px solid #e2e8f0' }}>
+            <input
+              type="email"
+              className="input"
+              dir="ltr"
+              style={{ flex: '1 1 220px', maxWidth: 320 }}
+              value={smtpTestEmail}
+              onChange={(e) => setSmtpTestEmail(e.target.value)}
+              placeholder="بريد لاختبار الإرسال (مثال: you@gmail.com)"
+            />
+            <button
+              type="button"
+              className="btn-ref-outline"
+              disabled={testingSmtp}
+              onClick={async () => {
+                setTestingSmtp(true);
+                try {
+                  await apiRequest('/api/v1/platform/settings/test-email/', {
+                    method: 'POST',
+                    silentToast: true,
+                    body: { to_email: smtpTestEmail.trim() },
+                  });
+                  emitToast({ kind: 'success', title: 'تم إرسال بريد الاختبار بنجاح!', message: smtpTestEmail.trim() || 'تحقق من صندوق الوارد' });
+                } catch (err) {
+                  emitToast({ kind: 'error', title: t('common.error'), message: err instanceof ApiError ? err.message : t('common.error') });
+                } finally {
+                  setTestingSmtp(false);
+                }
+              }}
+              data-testid="smtp-test-send-btn"
+            >
+              اختبار إرسال إيميل
+            </button>
           </div>
 
           <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 10 }}>

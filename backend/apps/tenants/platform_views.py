@@ -40,6 +40,19 @@ class PublicContactSubmitView(APIView):
         return Response(res, status=status.HTTP_201_CREATED)
 
 
+class PublicContactRateView(APIView):
+    permission_classes = [AllowAny]
+
+    def post(self, request, message_id):
+        body = request.data or {}
+        res = PlatformSubscriptionService.submit_public_contact_rating(
+            message_id=message_id,
+            rating=body.get("rating", 5),
+            comment=body.get("comment", ""),
+        )
+        return Response(res, status=status.HTTP_200_OK)
+
+
 class PlatformDashboardView(APIView):
     permission_classes = [IsPlatformOwner]
 
@@ -216,6 +229,32 @@ class PlatformContactReplyView(APIView):
             reply_body=body.get("reply_body", ""),
             actor=request.user,
             http_request=request,
+        )
+        return Response(res, status=status.HTTP_200_OK)
+
+
+class PlatformContactFinishView(APIView):
+    permission_classes = [IsPlatformOwner]
+
+    def post(self, request, message_id):
+        body = request.data or {}
+        res = PlatformSubscriptionService.finish_contact_message(
+            message_id=message_id,
+            base_url=body.get("base_url", ""),
+            actor=request.user,
+            http_request=request,
+        )
+        return Response(res, status=status.HTTP_200_OK)
+
+
+class PlatformSmtpTestView(APIView):
+    permission_classes = [IsPlatformOwner]
+
+    def post(self, request):
+        body = request.data or {}
+        res = PlatformSubscriptionService.test_smtp_email(
+            to_email=body.get("to_email", ""),
+            actor=request.user,
         )
         return Response(res, status=status.HTTP_200_OK)
 
