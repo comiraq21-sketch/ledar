@@ -14,6 +14,7 @@ import {
   Users,
 } from 'lucide-react';
 import { ApiError, apiRequest } from '../../api/client';
+import { MoneyInput } from '../../components/MoneyInput';
 import { emitToast } from '../../context/ToastContext';
 import { currencySymbol } from '../../utils/currency';
 import { exportTableToExcel } from '../../utils/tableExport';
@@ -115,33 +116,35 @@ export const PlatformPlansSection: React.FC = () => {
           const d = drafts[p.code] || p;
           return (
             <div key={p.code} className="ref-card ref-card-pad" style={{ display: 'flex', flexDirection: 'column', gap: 12 }} data-testid={`platform-plan-editor-${p.code}`}>
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
                 <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
                   <Crown size={17} color="#c99a3b" />
                   <strong style={{ fontSize: 16, color: '#0b2142' }}>{d.name_ar}</strong>
                 </div>
-                <span className="pill-badge pill-blue" dir="ltr">{p.code}</span>
+                <span className="pill-badge pill-green" dir="ltr" style={{ fontWeight: 800 }}>
+                  {formatDecimalString(d.price_iqd, true)} {currencySymbol('IQD')} / شهرياً
+                </span>
               </div>
 
               <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10 }}>
                 <div className="field" style={{ marginBottom: 0 }}>
                   <label className="field-label">السعر الشهري (د.ع)</label>
-                  <input
-                    type="number"
+                  <MoneyInput
                     className="input"
-                    dir="ltr"
+                    currency="IQD"
                     value={d.price_iqd}
-                    onChange={(e) => updateDraft(p.code, { price_iqd: e.target.value })}
+                    onValueChange={(raw) => updateDraft(p.code, { price_iqd: raw })}
+                    data-testid={`plan-monthly-input-${p.code}`}
                   />
                 </div>
                 <div className="field" style={{ marginBottom: 0 }}>
                   <label className="field-label">السعر السنوي (د.ع)</label>
-                  <input
-                    type="number"
+                  <MoneyInput
                     className="input"
-                    dir="ltr"
+                    currency="IQD"
                     value={d.yearly_price_iqd}
-                    onChange={(e) => updateDraft(p.code, { yearly_price_iqd: e.target.value })}
+                    onValueChange={(raw) => updateDraft(p.code, { yearly_price_iqd: raw })}
+                    data-testid={`plan-yearly-input-${p.code}`}
                   />
                 </div>
                 <div className="field" style={{ marginBottom: 0 }}>
