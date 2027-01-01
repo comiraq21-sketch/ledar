@@ -142,14 +142,15 @@ export const RowActions: React.FC<RowActionsProps> = ({ actions, rowTestId, butt
         style={
           buttonVariant === 'pill'
             ? {
-                width: '100%',
-                minHeight: 40,
+                minHeight: 38,
+                padding: '6px 14px',
                 justifyContent: 'center',
                 fontWeight: 700,
-                fontSize: 13.5,
+                fontSize: 13,
                 background: '#f8fafc',
                 borderColor: '#cbd5e1',
                 color: '#0b2142',
+                whiteSpace: 'nowrap',
               }
             : undefined
         }

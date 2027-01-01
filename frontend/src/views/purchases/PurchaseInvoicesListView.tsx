@@ -635,47 +635,53 @@ export const PurchaseInvoicesListView: React.FC<PurchaseInvoicesListViewProps> =
                     <strong style={{ color: '#0b2142', fontSize: 14 }}>{inv.supplier_name}</strong>
                     <span dir="ltr" style={{ fontSize: 12, color: '#64748b' }}>{inv.invoice_date}</span>
                   </div>
-                  <div className="mobile-card-grid">
-                    <div>
-                      <span>{t('purchases.invoices.total')}</span>
-                      <strong dir="ltr">{formatDecimalString(inv.total_amount, true)} {curr}</strong>
-                    </div>
-                    <div>
-                      <span>{t('purchases.invoices.paid')}</span>
-                      <strong dir="ltr" style={{ color: '#059669' }}>{formatDecimalString(inv.paid_amount, true)}</strong>
-                    </div>
-                    <div>
-                      <span>{t('purchases.invoices.remaining')}</span>
-                      <strong dir="ltr" style={{ color: Number(inv.remaining_amount) > 0 ? '#dc2626' : '#059669' }}>
-                        {formatDecimalString(inv.remaining_amount, true)}
-                      </strong>
-                    </div>
-                  </div>
                   <div
-                    style={{ marginTop: 8 }}
-                    onClick={(e) => e.stopPropagation()}
+                    style={{
+                      display: 'flex',
+                      alignItems: 'center',
+                      justifyContent: 'space-between',
+                      gap: 8,
+                    }}
                   >
-                    <RowActions
-                      rowTestId={`mob-${inv.invoice_number}`}
-                      buttonVariant="pill"
-                      actions={[
-                        { key: 'view', label: t('tableActions.view'), icon: <Eye size={14} />, tone: 'navy', onClick: () => onOpenInvoice(inv.id, inv.invoice_number) },
-                        {
-                          key: 'postDraft',
-                          label: t('purchases.invoices.postInvoice'),
-                          icon: <CheckCircle2 size={14} />,
-                          tone: 'green',
-                          hidden: !canManage || inv.status !== 'DRAFT',
-                          onClick: async () => {
-                            await apiRequest(`/api/v1/purchases/invoices/${inv.id}/post/`, { method: 'POST' });
-                            await loadInvoices();
+                    <div className="mobile-card-grid" style={{ flex: 1, marginBottom: 0 }}>
+                      <div>
+                        <span>{t('purchases.invoices.total')}</span>
+                        <strong dir="ltr">{formatDecimalString(inv.total_amount, true)} {curr}</strong>
+                      </div>
+                      <div>
+                        <span>{t('purchases.invoices.paid')}</span>
+                        <strong dir="ltr" style={{ color: '#059669' }}>{formatDecimalString(inv.paid_amount, true)}</strong>
+                      </div>
+                      <div>
+                        <span>{t('purchases.invoices.remaining')}</span>
+                        <strong dir="ltr" style={{ color: Number(inv.remaining_amount) > 0 ? '#dc2626' : '#059669' }}>
+                          {formatDecimalString(inv.remaining_amount, true)}
+                        </strong>
+                      </div>
+                    </div>
+                    <div onClick={(e) => e.stopPropagation()} style={{ flexShrink: 0 }}>
+                      <RowActions
+                        rowTestId={`mob-${inv.invoice_number}`}
+                        buttonVariant="pill"
+                        actions={[
+                          { key: 'view', label: t('tableActions.view'), icon: <Eye size={14} />, tone: 'navy', onClick: () => onOpenInvoice(inv.id, inv.invoice_number) },
+                          {
+                            key: 'postDraft',
+                            label: t('purchases.invoices.postInvoice'),
+                            icon: <CheckCircle2 size={14} />,
+                            tone: 'green',
+                            hidden: !canManage || inv.status !== 'DRAFT',
+                            onClick: async () => {
+                              await apiRequest(`/api/v1/purchases/invoices/${inv.id}/post/`, { method: 'POST' });
+                              await loadInvoices();
+                            },
                           },
-                        },
-                        { key: 'je', label: t('tableActions.openJournal'), icon: <BookOpen size={14} />, tone: 'teal', hidden: !inv.journal_entry_id, onClick: () => inv.journal_entry_id && onOpenJournalEntry?.(inv.journal_entry_id, inv.journal_entry_number ?? undefined) },
-                        { key: 'return', label: t('tableActions.createReturn'), icon: <RotateCcw size={14} />, tone: 'amber', hidden: !canReturn || (inv.status !== 'POSTED' && inv.status !== 'PARTIALLY_RETURNED'), onClick: () => onGoReturns?.() },
-                        { key: 'duplicate', label: t('tableActions.duplicate'), icon: <Copy size={14} />, tone: 'teal', hidden: !canManage, onClick: () => void handleDuplicate(inv) },
-                      ]}
-                    />
+                          { key: 'je', label: t('tableActions.openJournal'), icon: <BookOpen size={14} />, tone: 'teal', hidden: !inv.journal_entry_id, onClick: () => inv.journal_entry_id && onOpenJournalEntry?.(inv.journal_entry_id, inv.journal_entry_number ?? undefined) },
+                          { key: 'return', label: t('tableActions.createReturn'), icon: <RotateCcw size={14} />, tone: 'amber', hidden: !canReturn || (inv.status !== 'POSTED' && inv.status !== 'PARTIALLY_RETURNED'), onClick: () => onGoReturns?.() },
+                          { key: 'duplicate', label: t('tableActions.duplicate'), icon: <Copy size={14} />, tone: 'teal', hidden: !canManage, onClick: () => void handleDuplicate(inv) },
+                        ]}
+                      />
+                    </div>
                   </div>
                 </div>
               );
