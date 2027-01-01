@@ -47,7 +47,7 @@ class ExtraReportsService:
         _assert_reports(membership)
         qs = (
             StockMovement.objects.for_company(company)
-            .select_related("product", "warehouse", "warehouse__branch", "document")
+            .select_related("product", "warehouse", "warehouse__branch", "document", "document__journal_entry")
             .order_by("movement_date", "created_at")
         )
         if product_id:
@@ -61,13 +61,28 @@ class ExtraReportsService:
         if date_to:
             qs = qs.filter(movement_date__lte=date_to)
 
+        mvs = list(qs[:400])
+        doc_nums = {
+            (mv.document.document_number if mv.document_id else (mv.source_reference or "")).strip()
+            for mv in mvs
+        }
+        doc_nums.discard("")
+        sales_by_num = {
+            s.invoice_number: str(s.id)
+            for s in SalesInvoice.objects.for_company(company).filter(invoice_number__in=doc_nums)
+        }
+        purch_by_num = {
+            p.invoice_number: str(p.id)
+            for p in PurchaseInvoice.objects.for_company(company).filter(invoice_number__in=doc_nums)
+        }
+
         running = ZERO
         total_in = ZERO
         total_out = ZERO
         total_in_val = ZERO
         total_out_val = ZERO
         rows = []
-        for mv in qs[:400]:
+        for mv in mvs:
             qin = mv.quantity_in or ZERO
             qout = mv.quantity_out or ZERO
             running += qin - qout
@@ -78,6 +93,19 @@ class ExtraReportsService:
                 total_in_val += cost
             else:
                 total_out_val += cost
+            doc_num = mv.document.document_number if mv.document_id else (mv.source_reference or "—")
+            target_type = None
+            target_id = None
+            if doc_num in sales_by_num:
+                target_type = "sales_invoice"
+                target_id = sales_by_num[doc_num]
+            elif doc_num in purch_by_num:
+                target_type = "purchase_invoice"
+                target_id = purch_by_num[doc_num]
+            elif mv.document_id and mv.document.journal_entry_id:
+                target_type = "journal_entry"
+                target_id = str(mv.document.journal_entry_id)
+
             rows.append(
                 {
                     "id": str(mv.id),
@@ -88,7 +116,9 @@ class ExtraReportsService:
                     "warehouse_name": mv.warehouse.name,
                     "branch_name": mv.warehouse.branch.name,
                     "movement_type": mv.movement_type,
-                    "document_number": mv.document.document_number if mv.document_id else (mv.source_reference or "—"),
+                    "document_number": doc_num,
+                    "target_type": target_type,
+                    "target_id": target_id,
                     "quantity_in": _q2(qin),
                     "quantity_out": _q2(qout),
                     "running_qty": _q2(running),

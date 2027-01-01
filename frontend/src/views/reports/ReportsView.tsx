@@ -1079,12 +1079,16 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
           )}
 
           <ReportChart
-            title={t('reports.trialBalanceTitle')}
-            unit={data.currency === 'USD' ? '$' : t('common.iqdShort')}
-            items={[
-              { label: t('reports.debitTotal'), value: Number(data.totals?.total_debit ?? 0), color: '#2563eb' },
-              { label: t('reports.creditTotal'), value: Number(data.totals?.total_credit ?? 0), color: '#0d9488' },
-            ]}
+            title={t('reports.cashBanksInOutChart')}
+            primaryLabel={t('reports.periodIn')}
+            secondaryLabel={t('reports.periodOut')}
+            // eslint-disable-next-line @typescript-eslint/no-explicit-any
+            items={(data.accounts ?? []).map((a: any) => ({
+              label: `${a.name} (${a.currency})`,
+              value: Number(a.period_in ?? 0),
+              secondaryValue: Number(a.period_out ?? 0),
+              color: '#059669',
+            }))}
           />
 
           <div className="ref-card">
@@ -1230,7 +1234,31 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
                           {d.contact_type === 'CUSTOMER' ? t('contacts.debts.customer') : t('contacts.debts.supplier')}
                         </span>
                       </td>
-                      <td dir="ltr">{d.oldest_doc_number ?? '—'}</td>
+                      <td>
+                        {d.oldest_doc_id && d.oldest_doc_number ? (
+                          <button
+                            type="button"
+                            className="pill-doc"
+                            dir="ltr"
+                            style={{ cursor: 'pointer', border: 'none' }}
+                            onClick={(ev) => {
+                              ev.stopPropagation();
+                              const num = String(d.oldest_doc_number).toUpperCase();
+                              if (num.startsWith('INV-') || num.startsWith('POS-')) {
+                                onOpenSalesInvoice?.(d.oldest_doc_id, d.oldest_doc_number);
+                              } else if (num.startsWith('PINV-')) {
+                                onOpenPurchaseInvoice?.(d.oldest_doc_id, d.oldest_doc_number);
+                              } else {
+                                onOpenJournalEntry?.(d.oldest_doc_id, d.oldest_doc_number);
+                              }
+                            }}
+                          >
+                            {d.oldest_doc_number}
+                          </button>
+                        ) : (
+                          <span dir="ltr">{d.oldest_doc_number ?? '—'}</span>
+                        )}
+                      </td>
                       <td dir="ltr">{d.due_date ?? '—'}</td>
                       <td dir="ltr" className="num-cell" style={{ fontWeight: 800, color: d.contact_type === 'CUSTOMER' ? '#059669' : '#dc2626' }}>
                         {formatDecimalString(d.balance_iqd, true)} {t('common.iqdShort')}
@@ -1354,7 +1382,29 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
       )}
 
       {/* 9) ITEM MOVEMENT REPORT */}
-      {kind === 'item_movement' && data && (
+      {kind === 'item_movement' && data && (() => {
+        const byProd: Record<string, { inQty: number; outQty: number }> = {};
+        // eslint-disable-next-line @typescript-eslint/no-explicit-any
+        for (const m of data.movements ?? []) {
+          const k = m.product_name || '—';
+          if (!byProd[k]) byProd[k] = { inQty: 0, outQty: 0 };
+          byProd[k].inQty += Number(m.quantity_in ?? 0);
+          byProd[k].outQty += Number(m.quantity_out ?? 0);
+        }
+        const mvChartItems = Object.entries(byProd).map(([label, v]) => ({
+          label,
+          value: v.inQty,
+          secondaryValue: v.outQty,
+          color: '#059669',
+        }));
+        // eslint-disable-next-line @typescript-eslint/no-explicit-any
+        const openMovementDoc = (m: any) => {
+          if (!m.target_id || !m.target_type) return;
+          if (m.target_type === 'sales_invoice') onOpenSalesInvoice?.(m.target_id, m.document_number);
+          else if (m.target_type === 'purchase_invoice') onOpenPurchaseInvoice?.(m.target_id, m.document_number);
+          else if (m.target_type === 'journal_entry') onOpenJournalEntry?.(m.target_id, m.document_number);
+        };
+        return (
         <>
           <div className="sales-pro-kpi-strip" style={{ marginBottom: 16 }}>
             <div className="sales-pro-kpi">
@@ -1379,6 +1429,14 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
               </div>
             </div>
           </div>
+
+          <ReportChart
+            title={t('nav.sub.reports_item_movement')}
+            primaryLabel={t('reports.periodIn')}
+            secondaryLabel={t('reports.periodOut')}
+            items={mvChartItems}
+          />
+
           <div className="ref-card">
             <div className="table-wrap desktop-table-only" style={{ marginTop: 0 }}>
               <table className="navy-table">
@@ -1396,7 +1454,11 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
                 <tbody>
                   {/* eslint-disable-next-line @typescript-eslint/no-explicit-any */}
                   {(data.movements ?? []).map((m: any) => (
-                    <tr key={m.id}>
+                    <tr
+                      key={m.id}
+                      style={{ cursor: m.target_id ? 'pointer' : 'default' }}
+                      onClick={() => openMovementDoc(m)}
+                    >
                       <td dir="ltr">{m.movement_date}</td>
                       <td style={{ fontWeight: 700 }}>{m.product_name}</td>
                       <td>{m.warehouse_name}</td>
@@ -1412,7 +1474,7 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
             <div className="mobile-cards-list">
               {/* eslint-disable-next-line @typescript-eslint/no-explicit-any */}
               {(data.movements ?? []).map((m: any) => (
-                <div key={m.id} className="mobile-data-card">
+                <div key={m.id} className="mobile-data-card" onClick={() => openMovementDoc(m)}>
                   <div className="mobile-card-top"><strong>{m.product_name}</strong><span className="pill-doc" dir="ltr">{m.document_number}</span></div>
                   <div className="mobile-card-grid">
                     <div><span>{t('accounting.entry.date')}</span><strong dir="ltr">{m.movement_date}</strong></div>
@@ -1423,7 +1485,8 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
             </div>
           </div>
         </>
-      )}
+        );
+      })()}
 
       {/* 10) SALES BREAKDOWN (BY PRODUCT / CUSTOMER / REP) */}
       {kind === 'sales_breakdown' && data && (
@@ -1444,6 +1507,26 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
               </div>
             </div>
           </div>
+          <ReportChart
+            title={t('reports.byProduct')}
+            unit={t('common.iqdShort')}
+            // eslint-disable-next-line @typescript-eslint/no-explicit-any
+            items={(data.by_product ?? []).slice(0, 8).map((r: any) => ({
+              label: r.name,
+              value: Number(r.total_iqd ?? 0),
+              color: '#0d9488',
+            }))}
+          />
+          <ReportChart
+            title={t('reports.byCustomer')}
+            unit={t('common.iqdShort')}
+            // eslint-disable-next-line @typescript-eslint/no-explicit-any
+            items={(data.by_customer ?? []).slice(0, 8).map((r: any) => ({
+              label: r.name,
+              value: Number(r.total_iqd ?? 0),
+              color: '#2563eb',
+            }))}
+          />
           {[
             { title: t('reports.byProduct'), rows: data.by_product ?? [], isProd: true },
             { title: t('reports.byCustomer'), rows: data.by_customer ?? [], isProd: false },
@@ -1499,6 +1582,16 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
               </div>
             </div>
           </div>
+          <ReportChart
+            title={t('nav.sub.reports_purchases_by_supplier')}
+            unit={t('common.iqdShort')}
+            // eslint-disable-next-line @typescript-eslint/no-explicit-any
+            items={(data.suppliers ?? []).slice(0, 8).map((s: any) => ({
+              label: s.supplier_name,
+              value: Number(s.gross_iqd ?? 0),
+              color: '#c99a3b',
+            }))}
+          />
           <div className="ref-card">
             <div className="table-wrap" style={{ marginTop: 0 }}>
               <table className="navy-table">
@@ -1562,6 +1655,16 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
               </div>
             </div>
           </div>
+          <ReportChart
+            title={t('nav.sub.reports_cash_flow')}
+            unit={t('common.iqdShort')}
+            // eslint-disable-next-line @typescript-eslint/no-explicit-any
+            items={(data.categories ?? []).map((c: any) => ({
+              label: c.label,
+              value: Number(c.amount_iqd ?? 0),
+              color: c.direction === 'IN' ? '#059669' : '#dc2626',
+            }))}
+          />
           <div className="ref-card">
             <div className="table-wrap" style={{ marginTop: 0 }}>
               <table className="navy-table">

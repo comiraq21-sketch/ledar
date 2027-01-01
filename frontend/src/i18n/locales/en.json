@@ -1058,7 +1058,8 @@
       "d61_90": "Overdue 61-90d",
       "d90Plus": "Overdue 90+d"
     },
-    "discountsAllowances": "Discounts & Allowances"
+    "discountsAllowances": "Discounts & Allowances",
+    "cashBanksInOutChart": "Cash & Banks Inflows / Outflows"
   },
   "mobile": {
     "home": "Home",

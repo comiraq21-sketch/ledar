@@ -1058,7 +1058,8 @@
       "d61_90": "متأخر 61 - 90 يوم",
       "d90Plus": "متأخر +90 يوم"
     },
-    "discountsAllowances": "تخفيضات وسماحات"
+    "discountsAllowances": "تخفيضات وسماحات",
+    "cashBanksInOutChart": "وارد/صادر الصناديق والبنوك"
   },
   "mobile": {
     "home": "الرئيسية",
