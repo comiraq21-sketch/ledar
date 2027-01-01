@@ -78,14 +78,14 @@
     "closeMenu": "إغلاق القائمة",
     "sub": {
       "sales_invoices": "فواتير المبيعات",
-      "sales_new_invoice": "فاتورة بيع جديدة",
+      "sales_new_invoice": "فاتورة بيع جديدة فارغة",
       "sales_pos": "الكاشير POS",
       "sales_returns": "مرتجع مبيعات",
       "sales_quotes": "عروض الأسعار",
       "sales_receipts": "مقبوضات العملاء",
       "sales_reports": "تقارير المبيعات",
       "purchases_invoices": "فواتير المشتريات",
-      "purchases_new_invoice": "فاتورة شراء جديدة",
+      "purchases_new_invoice": "فاتورة شراء جديدة فارغة",
       "purchases_returns": "مرتجع مشتريات",
       "purchases_payments": "مدفوعات الموردين",
       "purchases_reports": "تقارير المشتريات",
@@ -1723,7 +1723,9 @@
     "saveAndPrintBtn": "حفظ وطباعة",
     "pickerSearchPlaceholder": "ابحث بالرقم أو اسم العميل...",
     "itemsCount": "بنود",
-    "noOpenQuotations": "لا توجد عروض أسعار مفتوحة حالياً."
+    "noOpenQuotations": "لا توجد عروض أسعار مفتوحة حالياً.",
+    "newBlankInvoice": "فاتورة جديدة فارغة",
+    "resumeDraftBtn": "استئناف المسودة ({{time}})"
   },
   "audit": {
     "actions": {

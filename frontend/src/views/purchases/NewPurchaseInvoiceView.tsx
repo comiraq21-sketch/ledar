@@ -177,6 +177,7 @@ export const NewPurchaseInvoiceView: React.FC<NewPurchaseInvoiceViewProps> = ({
   const [error, setError] = useState<string | null>(null);
   const [savedInvoice, setSavedInvoice] = useState<PurchaseInvoiceDetail | null>(null);
   const [lastAutosavedAt, setLastAutosavedAt] = useState<string | null>(null);
+  const [pendingDraft, setPendingDraft] = useState<{ savedAt: string; data: Record<string, unknown> } | null>(null);
   const referenceKeyRef = useRef<string>(`PINV-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`);
   const submitLockRef = useRef(false);
 
@@ -244,36 +245,94 @@ export const NewPurchaseInvoiceView: React.FC<NewPurchaseInvoiceViewProps> = ({
     }
   }, [canCreditPurchase, paymentMode]);
 
-  // Restore draft from localStorage on mount if present
+  const applyDraft = useCallback((parsed: Record<string, unknown>) => {
+    setSupplierName(String(parsed.supplierName || ''));
+    setSupplierInvoiceNumber(String(parsed.supplierInvoiceNumber || ''));
+    setInvoiceDate(String(parsed.invoiceDate || new Date().toISOString().slice(0, 10)));
+    if (parsed.dueDate) setDueDate(String(parsed.dueDate));
+    if (parsed.currency === 'USD' || parsed.currency === 'IQD') setCurrency(parsed.currency);
+    if (parsed.exchangeRate) setExchangeRate(String(parsed.exchangeRate));
+    if (parsed.paymentMode === 'CASH' || parsed.paymentMode === 'CREDIT' || parsed.paymentMode === 'PARTIAL') {
+      setPaymentMode(parsed.paymentMode);
+    }
+    if (parsed.discountInput !== undefined) setDiscountInput(String(parsed.discountInput));
+    if (parsed.discountMode === 'AMOUNT' || parsed.discountMode === 'PERCENT') setDiscountMode(parsed.discountMode);
+    if (parsed.paidInput !== undefined) setPaidInput(String(parsed.paidInput));
+    if (parsed.notes !== undefined) setNotes(String(parsed.notes));
+    if (parsed.internalNotes !== undefined) setInternalNotes(String(parsed.internalNotes));
+    if (Array.isArray(parsed.extraCharges)) {
+      setExtraCharges(parsed.extraCharges as ExtraChargeRow[]);
+      if (parsed.extraCharges.length > 0) setExtraChargesOpen(true);
+    }
+    if (Array.isArray(parsed.lines) && parsed.lines.length > 0) {
+      setLines(parsed.lines as DraftPurchaseLine[]);
+    }
+    if (parsed.savedAt) setLastAutosavedAt(String(parsed.savedAt));
+    setPendingDraft(null);
+  }, []);
+
+  // Check for saved draft on mount: NEVER auto-restore silently; only restore if user clicked Resume Draft
   useEffect(() => {
     try {
       const raw = localStorage.getItem(autosaveKey);
-      if (!raw) return;
+      if (!raw) {
+        setPendingDraft(null);
+        return;
+      }
       const parsed = JSON.parse(raw);
-      if (parsed && Array.isArray(parsed.lines) && parsed.lines.some((l: DraftPurchaseLine) => l.product_id)) {
-        setSupplierName(parsed.supplierName || '');
-        setSupplierInvoiceNumber(parsed.supplierInvoiceNumber || '');
-        setInvoiceDate(parsed.invoiceDate || new Date().toISOString().slice(0, 10));
-        if (parsed.dueDate) setDueDate(parsed.dueDate);
-        if (parsed.currency === 'USD' || parsed.currency === 'IQD') setCurrency(parsed.currency);
-        if (parsed.exchangeRate) setExchangeRate(parsed.exchangeRate);
-        if (parsed.paymentMode) setPaymentMode(parsed.paymentMode);
-        if (parsed.discountInput !== undefined) setDiscountInput(parsed.discountInput);
-        if (parsed.discountMode) setDiscountMode(parsed.discountMode);
-        if (parsed.paidInput !== undefined) setPaidInput(parsed.paidInput);
-        if (parsed.notes !== undefined) setNotes(parsed.notes);
-        if (parsed.internalNotes !== undefined) setInternalNotes(parsed.internalNotes);
-        if (Array.isArray(parsed.extraCharges)) {
-          setExtraCharges(parsed.extraCharges);
-          if (parsed.extraCharges.length > 0) setExtraChargesOpen(true);
-        }
-        setLines(parsed.lines);
-        if (parsed.savedAt) setLastAutosavedAt(parsed.savedAt);
+      const hasContent =
+        parsed &&
+        ((Array.isArray(parsed.lines) && parsed.lines.some((l: DraftPurchaseLine) => l.product_id)) ||
+          Boolean(parsed.supplierName && String(parsed.supplierName).trim()));
+      if (!hasContent) {
+        setPendingDraft(null);
+        return;
+      }
+      const shouldResume = sessionStorage.getItem('ledar_resume_purchase_draft') === '1';
+      if (shouldResume) {
+        sessionStorage.removeItem('ledar_resume_purchase_draft');
+        applyDraft(parsed);
+      } else {
+        setPendingDraft({ savedAt: String(parsed.savedAt || ''), data: parsed });
       }
     } catch {
-      // ignore corrupted draft
+      setPendingDraft(null);
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [autosaveKey]);
+
+  // Listen for explicit "Blank Invoice" event from sidebar/list when tab is already open
+  useEffect(() => {
+    const handler = () => {
+      try {
+        const raw = localStorage.getItem(autosaveKey);
+        if (raw) {
+          const parsed = JSON.parse(raw);
+          const hasContent =
+            parsed &&
+            ((Array.isArray(parsed.lines) && parsed.lines.some((l: DraftPurchaseLine) => l.product_id)) ||
+              Boolean(parsed.supplierName && String(parsed.supplierName).trim()));
+          setPendingDraft(hasContent ? { savedAt: String(parsed.savedAt || ''), data: parsed } : null);
+        }
+      } catch {
+        // ignore
+      }
+      setSavedInvoice(null);
+      setSupplierName('');
+      setSupplierInvoiceNumber('');
+      setLines([makeEmptyLine()]);
+      setDiscountInput('0');
+      setPaidInput('0');
+      setNotes('');
+      setInternalNotes('');
+      setExtraCharges([]);
+      setExtraChargesOpen(false);
+      setError(null);
+      setLastAutosavedAt(null);
+      referenceKeyRef.current = `PINV-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+    };
+    window.addEventListener('ledar:blank-purchase-invoice', handler);
+    return () => window.removeEventListener('ledar:blank-purchase-invoice', handler);
   }, [autosaveKey]);
 
   // Unified Supplier search list (combining structured supplier contacts & historical supplier names)
@@ -961,6 +1020,41 @@ export const NewPurchaseInvoiceView: React.FC<NewPurchaseInvoiceViewProps> = ({
         </div>
 
         <div className="nsi-header-actions">
+          {pendingDraft && !savedInvoice && (
+            <button
+              type="button"
+              className="nsi-ghost-btn"
+              style={{ background: 'rgba(245, 158, 11, 0.22)', borderColor: '#f59e0b', color: '#fef3c7' }}
+              onClick={() => applyDraft(pendingDraft.data)}
+              data-testid="npi-resume-draft-btn"
+            >
+              <FileCheck2 size={15} />
+              <span>{t('salesDetail.resumeDraftBtn', { time: pendingDraft.savedAt || '' })}</span>
+            </button>
+          )}
+          <button
+            type="button"
+            className="nsi-ghost-btn"
+            onClick={() => {
+              setSavedInvoice(null);
+              setSupplierName('');
+              setSupplierInvoiceNumber('');
+              setLines([makeEmptyLine()]);
+              setDiscountInput('0');
+              setPaidInput('0');
+              setNotes('');
+              setInternalNotes('');
+              setExtraCharges([]);
+              setExtraChargesOpen(false);
+              setError(null);
+              setLastAutosavedAt(null);
+              referenceKeyRef.current = `PINV-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+            }}
+            data-testid="npi-new-blank-btn"
+          >
+            <Plus size={15} />
+            <span>{t('salesDetail.newBlankInvoice')}</span>
+          </button>
           <button
             type="button"
             className="nsi-ghost-btn"
@@ -2081,6 +2175,14 @@ export const NewPurchaseInvoiceView: React.FC<NewPurchaseInvoiceViewProps> = ({
               type="button"
               className="btn btn-secondary"
               onClick={() => {
+                try {
+                  localStorage.removeItem(autosaveKey);
+                  sessionStorage.removeItem('ledar_resume_purchase_draft');
+                } catch {
+                  // ignore
+                }
+                setPendingDraft(null);
+                setLastAutosavedAt(null);
                 if (onCancel) onCancel();
                 else resetForNewInvoice();
               }}

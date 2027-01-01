@@ -78,14 +78,14 @@
     "closeMenu": "Close Menu",
     "sub": {
       "sales_invoices": "Sales Invoices",
-      "sales_new_invoice": "New Sales Invoice",
+      "sales_new_invoice": "New Blank Sales Invoice",
       "sales_pos": "POS Cashier",
       "sales_returns": "Sales Returns",
       "sales_quotes": "Quotations",
       "sales_receipts": "Customer Receipts",
       "sales_reports": "Sales Reports",
       "purchases_invoices": "Purchase Invoices",
-      "purchases_new_invoice": "New Purchase Invoice",
+      "purchases_new_invoice": "New Blank Purchase Invoice",
       "purchases_returns": "Purchase Returns",
       "purchases_payments": "Supplier Payments",
       "purchases_reports": "Purchase Reports",
@@ -1723,7 +1723,9 @@
     "saveAndPrintBtn": "Save & Print",
     "pickerSearchPlaceholder": "Search by number or customer...",
     "itemsCount": "items",
-    "noOpenQuotations": "No open quotations available."
+    "noOpenQuotations": "No open quotations available.",
+    "newBlankInvoice": "New Blank Invoice",
+    "resumeDraftBtn": "Resume Draft ({{time}})"
   },
   "audit": {
     "actions": {

@@ -78,14 +78,14 @@
     "closeMenu": "داخستنی لیست",
     "sub": {
       "sales_invoices": "پسوولەکانی فرۆشتن",
-      "sales_new_invoice": "پسوولەی فرۆشتنی نوێ",
+      "sales_new_invoice": "فاتوورەی فرۆشتنی نوێی بەتاڵ",
       "sales_pos": "کاشێر POS",
       "sales_returns": "گەڕاوەی فرۆشتن",
       "sales_quotes": "پێشنیاری نرخ",
       "sales_receipts": "وەرگیراوەکانی کڕیاران",
       "sales_reports": "ڕاپۆرتەکانی فرۆشتن",
       "purchases_invoices": "پسوولەکانی کڕین",
-      "purchases_new_invoice": "پسوولەی کڕینی نوێ",
+      "purchases_new_invoice": "فاتوورەی کڕینی نوێی بەتاڵ",
       "purchases_returns": "گەڕاوەی کڕین",
       "purchases_payments": "پارەدانی دابینکەران",
       "purchases_reports": "ڕاپۆرتەکانی کڕین",
@@ -1723,7 +1723,9 @@
     "saveAndPrintBtn": "پاشەکەوت و چاپکردن",
     "pickerSearchPlaceholder": "گەڕان بە ژمارە یان ناوی کڕیار...",
     "itemsCount": "بەند",
-    "noOpenQuotations": "هیچ پێشنیارێکی نرخی کراوە نییە."
+    "noOpenQuotations": "هیچ پێشنیارێکی نرخی کراوە نییە.",
+    "newBlankInvoice": "فاتوورەی نوێی بەتاڵ",
+    "resumeDraftBtn": "بەردەوامبوون لە ڕەشنووس ({{time}})"
   },
   "audit": {
     "actions": {

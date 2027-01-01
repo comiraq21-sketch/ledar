@@ -422,6 +422,15 @@ export const AppShell: React.FC = () => {
     });
     setActiveTabId(canonId);
     setMobileMenuOpen(false);
+    try {
+      if (canonId === 'sales.new_invoice' && sessionStorage.getItem('ledar_resume_sales_draft') !== '1') {
+        window.dispatchEvent(new CustomEvent('ledar:blank-sales-invoice'));
+      } else if (canonId === 'purchases.new_invoice' && sessionStorage.getItem('ledar_resume_purchase_draft') !== '1') {
+        window.dispatchEvent(new CustomEvent('ledar:blank-purchase-invoice'));
+      }
+    } catch {
+      // ignore
+    }
   }, [activeTabId, canonicalizeTabId, dirtyTabs]);
 
   const openEntryDetailTab = useCallback(

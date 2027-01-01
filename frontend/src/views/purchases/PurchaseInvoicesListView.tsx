@@ -247,17 +247,62 @@ export const PurchaseInvoicesListView: React.FC<PurchaseInvoicesListViewProps> =
             onPrintPdf={() => handleExport('print')}
             testIdPrefix="purchase-invoices"
           />
-          {canManage && (
-            <button
-              type="button"
-              className="btn-ref-teal"
-              onClick={onNewInvoice}
-              data-testid="new-purchase-invoice-btn"
-            >
-              <Plus size={15} />
-              <span>{t('purchases.invoices.newInvoice')}</span>
-            </button>
-          )}
+          {canManage && (() => {
+            let draftTime = '';
+            try {
+              const raw = localStorage.getItem(`ledar_npi_draft_${session?.active_company?.id ?? 'default'}`);
+              if (raw) {
+                const parsed = JSON.parse(raw);
+                const hasContent =
+                  parsed &&
+                  ((Array.isArray(parsed.lines) && parsed.lines.some((l: { product_id?: string }) => l.product_id)) ||
+                    Boolean(parsed.supplierName && String(parsed.supplierName).trim()));
+                if (hasContent) draftTime = String(parsed.savedAt || '');
+              }
+            } catch {
+              // ignore
+            }
+            return (
+              <>
+                {draftTime && (
+                  <button
+                    type="button"
+                    className="btn-ref-outline"
+                    style={{ background: '#fffbeb', borderColor: '#f59e0b', color: '#b45309' }}
+                    onClick={() => {
+                      try {
+                        sessionStorage.setItem('ledar_resume_purchase_draft', '1');
+                      } catch {
+                        // ignore
+                      }
+                      onNewInvoice();
+                    }}
+                    data-testid="purchase-resume-draft-btn"
+                  >
+                    <RotateCcw size={15} />
+                    <span>{t('salesDetail.resumeDraftBtn', { time: draftTime })}</span>
+                  </button>
+                )}
+                <button
+                  type="button"
+                  className="btn-ref-teal"
+                  onClick={() => {
+                    try {
+                      sessionStorage.removeItem('ledar_resume_purchase_draft');
+                    } catch {
+                      // ignore
+                    }
+                    window.dispatchEvent(new CustomEvent('ledar:blank-purchase-invoice'));
+                    onNewInvoice();
+                  }}
+                  data-testid="new-purchase-invoice-btn"
+                >
+                  <Plus size={15} />
+                  <span>{t('salesDetail.newBlankInvoice')}</span>
+                </button>
+              </>
+            );
+          })()}
         </div>
       </div>
 

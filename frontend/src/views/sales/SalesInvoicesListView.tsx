@@ -275,12 +275,62 @@ export const SalesInvoicesListView: React.FC<SalesInvoicesListViewProps> = ({
             testIdPrefix="sales-invoices"
           />
 
-          {canManage && (
-            <button type="button" className="btn-ref-teal" onClick={onNewInvoice}>
-              <Plus size={16} />
-              <span>{t('sales.invoices.newInvoice')}</span>
-            </button>
-          )}
+          {canManage && (() => {
+            let draftTime = '';
+            try {
+              const raw = localStorage.getItem(`ledar_nsi_draft_${session?.active_company?.id ?? 'default'}`);
+              if (raw) {
+                const parsed = JSON.parse(raw);
+                const hasContent =
+                  parsed &&
+                  ((Array.isArray(parsed.lines) && parsed.lines.some((l: { product_id?: string }) => l.product_id)) ||
+                    Boolean(parsed.customerName && String(parsed.customerName).trim()));
+                if (hasContent) draftTime = String(parsed.savedAt || '');
+              }
+            } catch {
+              // ignore
+            }
+            return (
+              <>
+                {draftTime && (
+                  <button
+                    type="button"
+                    className="btn-ref-outline"
+                    style={{ background: '#fffbeb', borderColor: '#f59e0b', color: '#b45309' }}
+                    onClick={() => {
+                      try {
+                        sessionStorage.setItem('ledar_resume_sales_draft', '1');
+                      } catch {
+                        // ignore
+                      }
+                      onNewInvoice();
+                    }}
+                    data-testid="sales-resume-draft-btn"
+                  >
+                    <RotateCcw size={15} />
+                    <span>{t('salesDetail.resumeDraftBtn', { time: draftTime })}</span>
+                  </button>
+                )}
+                <button
+                  type="button"
+                  className="btn-ref-teal"
+                  onClick={() => {
+                    try {
+                      sessionStorage.removeItem('ledar_resume_sales_draft');
+                    } catch {
+                      // ignore
+                    }
+                    window.dispatchEvent(new CustomEvent('ledar:blank-sales-invoice'));
+                    onNewInvoice();
+                  }}
+                  data-testid="sales-new-blank-invoice-btn"
+                >
+                  <Plus size={16} />
+                  <span>{t('salesDetail.newBlankInvoice')}</span>
+                </button>
+              </>
+            );
+          })()}
         </div>
       </div>
 
