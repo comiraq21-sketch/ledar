@@ -1,22 +1,29 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   AlertTriangle,
+  BarChart3,
   BellRing,
   Building2,
   CalendarClock,
   CheckCircle2,
   Clock,
+  CreditCard,
   Crown,
   Eye,
   FileCheck2,
+  Layers,
+  LayoutDashboard,
   LogOut,
+  Menu,
   PauseCircle,
   PlayCircle,
   PlusCircle,
   RefreshCw,
   Search,
+  Settings,
   ShieldAlert,
   ShieldCheck,
+  Users,
   X,
   XCircle,
 } from 'lucide-react';
@@ -28,6 +35,21 @@ import { emitToast } from '../../context/ToastContext';
 import { useI18n } from '../../i18n/I18nContext';
 import { currencySymbol } from '../../utils/currency';
 import { formatDecimalString } from '../accounting/formatters';
+import {
+  PlatformPlansSection,
+  PlatformReportsSection,
+  PlatformSettingsSection,
+} from './PlatformSettingsAndReports';
+
+type PlatformSectionId =
+  | 'dashboard'
+  | 'customers'
+  | 'subscriptions'
+  | 'requests'
+  | 'plans'
+  | 'settings'
+  | 'audit'
+  | 'reports';
 
 interface PlatformCompanyRow {
   id: string;
@@ -118,15 +140,34 @@ interface PlatformAuditItem {
   created_at: string;
 }
 
-interface PlatformSummary {
-  total_companies: number;
-  active_count: number;
-  trial_count: number;
-  grace_count: number;
-  expired_count: number;
-  suspended_count: number;
-  pending_requests_count: number;
+interface PlatformDashboardPayload {
+  summary: {
+    total_companies: number;
+    active_count: number;
+    trial_count: number;
+    grace_count: number;
+    expired_count: number;
+    suspended_count: number;
+    pending_requests_count: number;
+    monthly_recurring_iqd: string;
+    yearly_recurring_iqd: string;
+    collected_total_iqd: string;
+  };
+  expiring_soon: PlatformCompanyRow[];
+  pending_requests: PlatformRequestItem[];
+  recent_audits: PlatformAuditItem[];
 }
+
+const SIDEBAR_ITEMS: { id: PlatformSectionId; label: string; icon: React.ReactNode; color: string }[] = [
+  { id: 'dashboard', label: 'لوحة تحكم المنصة', icon: <LayoutDashboard size={17} />, color: '#0d9488' },
+  { id: 'customers', label: 'إدارة العملاء', icon: <Users size={17} />, color: '#2563eb' },
+  { id: 'subscriptions', label: 'إدارة الاشتراكات', icon: <CreditCard size={17} />, color: '#c99a3b' },
+  { id: 'requests', label: 'طلبات الترقية والتجديد', icon: <BellRing size={17} />, color: '#d97706' },
+  { id: 'plans', label: 'إدارة الباقات', icon: <Layers size={17} />, color: '#7c3aed' },
+  { id: 'settings', label: 'إعدادات المنصة', icon: <Settings size={17} />, color: '#0891b2' },
+  { id: 'audit', label: 'سجل تدقيق المنصة', icon: <FileCheck2 size={17} />, color: '#475569' },
+  { id: 'reports', label: 'تقارير المنصة', icon: <BarChart3 size={17} />, color: '#059669' },
+];
 
 const STATUS_META: Record<string, { label: string; cls: string }> = {
   ACTIVE: { label: 'فعال', cls: 'pill-green' },
@@ -180,9 +221,12 @@ export const PlatformConsoleView: React.FC = () => {
   const { dir } = useI18n();
   const { session, logout } = useAuth();
 
-  const [tab, setTab] = useState<'companies' | 'requests' | 'audit'>('companies');
+  const [activeSection, setActiveSection] = useState<PlatformSectionId>('dashboard');
+  const [openTabs, setOpenTabs] = useState<PlatformSectionId[]>(['dashboard']);
+  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [loading, setLoading] = useState(true);
-  const [summary, setSummary] = useState<PlatformSummary | null>(null);
+
+  const [dash, setDash] = useState<PlatformDashboardPayload | null>(null);
   const [companies, setCompanies] = useState<PlatformCompanyRow[]>([]);
   const [requests, setRequests] = useState<PlatformRequestItem[]>([]);
   const [pendingCount, setPendingCount] = useState(0);
@@ -199,7 +243,6 @@ export const PlatformConsoleView: React.FC = () => {
   const [activateTarget, setActivateTarget] = useState<{
     company: { id: string; name: string; code: string; plan_code: 'BASIC' | 'PRO' | 'ENTERPRISE' };
     requestId?: string;
-    initialCycle?: 'MONTHLY' | 'YEARLY';
   } | null>(null);
   const [actPlan, setActPlan] = useState<'BASIC' | 'PRO' | 'ENTERPRISE'>('PRO');
   const [actCycle, setActCycle] = useState<'MONTHLY' | 'YEARLY' | 'CUSTOM'>('MONTHLY');
@@ -224,8 +267,24 @@ export const PlatformConsoleView: React.FC = () => {
 
   const [rejectTarget, setRejectTarget] = useState<PlatformRequestItem | null>(null);
   const [rejectNote, setRejectNote] = useState('');
-
   const [busy, setBusy] = useState(false);
+
+  const navigateSection = (id: PlatformSectionId) => {
+    setActiveSection(id);
+    setOpenTabs((prev) => (prev.includes(id) ? prev : [...prev, id]));
+    setMobileMenuOpen(false);
+  };
+
+  const closeTab = (id: PlatformSectionId) => {
+    if (id === 'dashboard') return;
+    setOpenTabs((prev) => {
+      const next = prev.filter((x) => x !== id);
+      if (activeSection === id) {
+        setActiveSection(next[next.length - 1] || 'dashboard');
+      }
+      return next;
+    });
+  };
 
   const loadCompanies = useCallback(async () => {
     const params = new URLSearchParams();
@@ -233,10 +292,9 @@ export const PlatformConsoleView: React.FC = () => {
     if (statusFilter !== 'ALL') params.set('status', statusFilter);
     if (planFilter !== 'ALL') params.set('plan', planFilter);
     if (expiryFilter !== 'ALL') params.set('expiry', expiryFilter);
-    const res = await apiRequest<{ summary: PlatformSummary; companies: PlatformCompanyRow[] }>(
+    const res = await apiRequest<{ summary: PlatformDashboardPayload['summary']; companies: PlatformCompanyRow[] }>(
       `/api/v1/platform/companies/?${params.toString()}`
     );
-    setSummary(res.summary);
     setCompanies(res.companies);
     setPendingCount(res.summary.pending_requests_count);
   }, [search, statusFilter, planFilter, expiryFilter]);
@@ -250,15 +308,18 @@ export const PlatformConsoleView: React.FC = () => {
     setRequests(res.requests);
   }, [reqStatusFilter]);
 
-  const loadAudit = useCallback(async () => {
-    const res = await apiRequest<{ entries: PlatformAuditItem[] }>('/api/v1/platform/audit/');
-    setAuditEntries(res.entries);
-  }, []);
-
   const refreshAll = useCallback(async () => {
     setLoading(true);
     try {
-      await Promise.all([loadCompanies(), loadRequests(), loadAudit()]);
+      const [dRes, aRes] = await Promise.all([
+        apiRequest<PlatformDashboardPayload>('/api/v1/platform/dashboard/'),
+        apiRequest<{ entries: PlatformAuditItem[] }>('/api/v1/platform/audit/'),
+        loadCompanies(),
+        loadRequests(),
+      ]);
+      setDash(dRes);
+      setAuditEntries(aRes.entries);
+      setPendingCount(dRes.summary.pending_requests_count);
     } catch (err) {
       emitToast({
         kind: 'error',
@@ -268,7 +329,7 @@ export const PlatformConsoleView: React.FC = () => {
     } finally {
       setLoading(false);
     }
-  }, [loadCompanies, loadRequests, loadAudit]);
+  }, [loadCompanies, loadRequests]);
 
   useEffect(() => {
     void refreshAll();
@@ -281,7 +342,7 @@ export const PlatformConsoleView: React.FC = () => {
     requestId?: string
   ) => {
     const p = prefillPlan || company.plan_code || 'PRO';
-    setActivateTarget({ company, requestId, initialCycle: prefillCycle });
+    setActivateTarget({ company, requestId });
     setActPlan(p);
     setActCycle(prefillCycle);
     setActMonths(prefillCycle === 'YEARLY' ? '12' : '1');
@@ -348,20 +409,12 @@ export const PlatformConsoleView: React.FC = () => {
         method: 'POST',
         body: { days: Number(extendDays || 7), note: extendNote.trim() },
       });
-      emitToast({
-        kind: 'success',
-        title: 'تم تمديد الاشتراك بنجاح',
-        message: `${extendTarget.name} (+${extendDays} يوم)`,
-      });
+      emitToast({ kind: 'success', title: 'تم تمديد الاشتراك بنجاح', message: `${extendTarget.name} (+${extendDays} يوم)` });
       setExtendTarget(null);
       setExtendNote('');
       await refreshAll();
     } catch (err) {
-      emitToast({
-        kind: 'error',
-        title: 'تعذّر التمديد',
-        message: err instanceof ApiError ? err.message : 'حدث خطأ',
-      });
+      emitToast({ kind: 'error', title: 'تعذّر التمديد', message: err instanceof ApiError ? err.message : 'حدث خطأ' });
     } finally {
       setBusy(false);
     }
@@ -375,10 +428,7 @@ export const PlatformConsoleView: React.FC = () => {
     try {
       await apiRequest(`/api/v1/platform/companies/${suspendTarget.id}/suspend/`, {
         method: 'POST',
-        body: {
-          action: isCurrentlySuspended ? 'REACTIVATE' : 'SUSPEND',
-          note: suspendNote.trim(),
-        },
+        body: { action: isCurrentlySuspended ? 'REACTIVATE' : 'SUSPEND', note: suspendNote.trim() },
       });
       emitToast({
         kind: 'success',
@@ -389,11 +439,7 @@ export const PlatformConsoleView: React.FC = () => {
       setSuspendNote('');
       await refreshAll();
     } catch (err) {
-      emitToast({
-        kind: 'error',
-        title: 'تعذّر تنفيذ الإجراء',
-        message: err instanceof ApiError ? err.message : 'حدث خطأ',
-      });
+      emitToast({ kind: 'error', title: 'تعذّر تنفيذ الإجراء', message: err instanceof ApiError ? err.message : 'حدث خطأ' });
     } finally {
       setBusy(false);
     }
@@ -408,20 +454,12 @@ export const PlatformConsoleView: React.FC = () => {
         method: 'POST',
         body: { admin_note: rejectNote.trim() },
       });
-      emitToast({
-        kind: 'success',
-        title: 'تم رفض الطلب',
-        message: rejectTarget.company_name,
-      });
+      emitToast({ kind: 'success', title: 'تم رفض الطلب', message: rejectTarget.company_name });
       setRejectTarget(null);
       setRejectNote('');
       await refreshAll();
     } catch (err) {
-      emitToast({
-        kind: 'error',
-        title: 'تعذّر رفض الطلب',
-        message: err instanceof ApiError ? err.message : 'حدث خطأ',
-      });
+      emitToast({ kind: 'error', title: 'تعذّر رفض الطلب', message: err instanceof ApiError ? err.message : 'حدث خطأ' });
     } finally {
       setBusy(false);
     }
@@ -436,257 +474,425 @@ export const PlatformConsoleView: React.FC = () => {
       }>(`/api/v1/platform/companies/${companyId}/`);
       setDetailData(res);
     } catch (err) {
-      emitToast({
-        kind: 'error',
-        title: 'تعذّر فتح بطاقة الشركة',
-        message: err instanceof ApiError ? err.message : 'حدث خطأ',
-      });
+      emitToast({ kind: 'error', title: 'تعذّر فتح بطاقة العميل', message: err instanceof ApiError ? err.message : 'حدث خطأ' });
     }
   };
 
+  const currentNavItem = SIDEBAR_ITEMS.find((x) => x.id === activeSection) || SIDEBAR_ITEMS[0];
+
+  const renderCompaniesFilterBar = () => (
+    <div className="ref-card-pad" style={{ display: 'flex', gap: 10, flexWrap: 'wrap', alignItems: 'center', borderBottom: '1px solid var(--ledar-border)' }}>
+      <div style={{ position: 'relative', flex: '1 1 220px' }}>
+        <Search size={15} style={{ position: 'absolute', insetInlineStart: 12, top: '50%', transform: 'translateY(-50%)', color: '#64748b' }} />
+        <input
+          className="input"
+          style={{ paddingInlineStart: 36 }}
+          value={search}
+          onChange={(e) => setSearch(e.target.value)}
+          placeholder="بحث باسم العميل أو الشركة أو الرمز أو الهاتف..."
+          data-testid="platform-search-input"
+        />
+      </div>
+      <select className="select" style={{ width: 145 }} value={statusFilter} onChange={(e) => setStatusFilter(e.target.value)} data-testid="platform-status-filter">
+        <option value="ALL">كل الحالات</option>
+        <option value="ACTIVE">فعال</option>
+        <option value="TRIAL">تجربة</option>
+        <option value="GRACE">فترة سماح</option>
+        <option value="EXPIRED">منتهي</option>
+        <option value="SUSPENDED">موقوف</option>
+      </select>
+      <select className="select" style={{ width: 155 }} value={planFilter} onChange={(e) => setPlanFilter(e.target.value)} data-testid="platform-plan-filter">
+        <option value="ALL">كل الباقات</option>
+        <option value="BASIC">الباقة الأساسية</option>
+        <option value="PRO">الباقة الاحترافية</option>
+        <option value="ENTERPRISE">باقة الشركات</option>
+      </select>
+      <select className="select" style={{ width: 165 }} value={expiryFilter} onChange={(e) => setExpiryFilter(e.target.value)} data-testid="platform-expiry-filter">
+        <option value="ALL">كل تواريخ الانتهاء</option>
+        <option value="EXPIRING_7">تنتهي خلال 7 أيام</option>
+        <option value="EXPIRING_30">تنتهي خلال 30 يوماً</option>
+        <option value="EXPIRED">منتهية الصلاحية</option>
+      </select>
+    </div>
+  );
+
   return (
-    <div className="platform-console-shell" dir={dir} data-testid="platform-console-view">
-      {/* Dedicated Platform Owner Top Header */}
-      <header className="platform-topbar">
-        <div className="platform-topbar-inner">
-          <div style={{ display: 'flex', alignItems: 'center', gap: 14 }}>
-            <BrandLogo variant="dark" />
-            <span className="pill-badge pill-gold" style={{ fontWeight: 800 }}>
-              <Crown size={13} /> لوحة اشتراكات المنصة
-            </span>
+    <div className="platform-app-layout" dir={dir} data-testid="platform-console-view">
+      {/* Mobile Sidebar Backdrop */}
+      {mobileMenuOpen && (
+        <div className="platform-sidebar-backdrop" onClick={() => setMobileMenuOpen(false)} />
+      )}
+
+      {/* Executive Platform Sidebar (8 Independent Sections) */}
+      <aside className={`platform-sidebar ${mobileMenuOpen ? 'is-open' : ''}`} data-testid="platform-sidebar">
+        <div className="platform-sidebar-head">
+          <BrandLogo variant="dark" />
+          <span className="pill-badge pill-gold" style={{ fontSize: 11, fontWeight: 800 }}>
+            <Crown size={12} /> مالك المنصة
+          </span>
+        </div>
+
+        <nav className="platform-sidebar-nav" aria-label="قائمة لوحة مالك المنصة">
+          {SIDEBAR_ITEMS.map((item) => {
+            const isActive = activeSection === item.id;
+            return (
+              <button
+                key={item.id}
+                type="button"
+                className={`platform-nav-item ${isActive ? 'active' : ''}`}
+                onClick={() => navigateSection(item.id)}
+                data-testid={`platform-nav-${item.id}`}
+              >
+                <span className="platform-nav-icon" style={{ backgroundColor: isActive ? item.color : 'rgba(255,255,255,0.08)' }}>
+                  {item.icon}
+                </span>
+                <span className="platform-nav-label">{item.label}</span>
+                {item.id === 'requests' && pendingCount > 0 && (
+                  <span className="platform-tab-badge" style={{ marginInlineStart: 'auto' }}>
+                    {pendingCount}
+                  </span>
+                )}
+              </button>
+            );
+          })}
+        </nav>
+
+        <div className="platform-sidebar-foot">
+          <div style={{ fontSize: 12.5, fontWeight: 700, color: '#ffffff' }}>
+            {session?.user?.full_name || 'مالك منصة LEDAR'}
+          </div>
+          <div style={{ fontSize: 11.5, color: '#94a3b8' }} dir="ltr">
+            {session?.user?.email}
+          </div>
+          <button
+            type="button"
+            className="landing-btn-outline"
+            style={{ width: '100%', justifyContent: 'center', marginTop: 10 }}
+            onClick={() => void logout()}
+            data-testid="platform-logout-btn"
+          >
+            <LogOut size={15} />
+            <span>تسجيل الخروج</span>
+          </button>
+        </div>
+      </aside>
+
+      {/* Main Workspace */}
+      <div className="platform-workspace">
+        {/* Topbar */}
+        <header className="platform-workspace-topbar">
+          <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+            <button
+              type="button"
+              className="icon-btn platform-mobile-menu-btn"
+              onClick={() => setMobileMenuOpen((v) => !v)}
+              aria-label="القائمة"
+            >
+              <Menu size={20} color="#0b2142" />
+            </button>
+            <div>
+              <div style={{ fontSize: 11.5, color: '#64748b', fontWeight: 700 }}>لوحة مالك منصة LEDAR</div>
+              <h1 style={{ margin: 0, fontSize: 17, fontWeight: 900, color: '#0b2142' }}>{currentNavItem.label}</h1>
+            </div>
           </div>
 
-          <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
-            <button type="button" className="landing-btn-outline" onClick={() => void refreshAll()} disabled={loading}>
-              <RefreshCw size={15} />
+          <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+            <button type="button" className="btn-ref-outline" onClick={() => void refreshAll()} disabled={loading}>
+              <RefreshCw size={14} />
               <span>تحديث</span>
             </button>
             <LanguageSwitcher />
-            <span style={{ fontSize: 13, color: '#cbd5e1', fontWeight: 600 }}>
-              {session?.user?.full_name || session?.user?.email}
-            </span>
-            <button
-              type="button"
-              className="landing-btn-outline"
-              onClick={() => void logout()}
-              data-testid="platform-logout-btn"
-            >
-              <LogOut size={15} />
-              <span>خروج</span>
-            </button>
           </div>
-        </div>
-      </header>
+        </header>
 
-      <main className="platform-main">
-        {/* Pending Requests Alert Banner */}
-        {pendingCount > 0 && (
-          <div className="platform-pending-alert" data-testid="platform-pending-requests-alert">
-            <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-              <BellRing size={19} color="#b45309" />
-              <strong>
-                يوجد {pendingCount} طلب ترقية/تجديد بانتظار المراجعة والتفعيل اليدوي
-              </strong>
-            </div>
-            <button
-              type="button"
-              className="btn-ref-teal"
-              onClick={() => setTab('requests')}
-              data-testid="platform-jump-requests-btn"
-            >
-              مراجعة الطلبات ({pendingCount})
-            </button>
-          </div>
-        )}
-
-        {/* Executive KPI Strip */}
-        {summary && (
-          <div className="sales-pro-kpi-strip" style={{ marginBottom: 18 }}>
-            <div className="sales-pro-kpi">
-              <span className="sales-pro-kpi-icon" style={{ backgroundColor: '#0b2142' }}>
-                <Building2 size={18} />
-              </span>
-              <div className="sales-pro-kpi-meta">
-                <span className="sales-pro-kpi-label">إجمالي الشركات</span>
-                <span className="sales-pro-kpi-value" data-testid="kpi-total-companies">{summary.total_companies}</span>
+        {/* Open Tabs Bar */}
+        <div className="platform-open-tabs">
+          {openTabs.map((tid) => {
+            const item = SIDEBAR_ITEMS.find((x) => x.id === tid);
+            if (!item) return null;
+            return (
+              <div
+                key={tid}
+                className={`platform-open-tab ${activeSection === tid ? 'active' : ''}`}
+                onClick={() => setActiveSection(tid)}
+              >
+                <span>{item.label}</span>
+                {tid !== 'dashboard' && (
+                  <button
+                    type="button"
+                    className="platform-open-tab-close"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      closeTab(tid);
+                    }}
+                    aria-label="إغلاق"
+                  >
+                    <X size={12} />
+                  </button>
+                )}
               </div>
-            </div>
-            <div className="sales-pro-kpi">
-              <span className="sales-pro-kpi-icon" style={{ backgroundColor: '#059669' }}>
-                <CheckCircle2 size={18} />
-              </span>
-              <div className="sales-pro-kpi-meta">
-                <span className="sales-pro-kpi-label">فعال</span>
-                <span className="sales-pro-kpi-value">{summary.active_count}</span>
-              </div>
-            </div>
-            <div className="sales-pro-kpi">
-              <span className="sales-pro-kpi-icon" style={{ backgroundColor: '#2563eb' }}>
-                <Clock size={18} />
-              </span>
-              <div className="sales-pro-kpi-meta">
-                <span className="sales-pro-kpi-label">تجربة 14 يوماً</span>
-                <span className="sales-pro-kpi-value">{summary.trial_count}</span>
-              </div>
-            </div>
-            <div className="sales-pro-kpi">
-              <span className="sales-pro-kpi-icon" style={{ backgroundColor: '#d97706' }}>
-                <AlertTriangle size={18} />
-              </span>
-              <div className="sales-pro-kpi-meta">
-                <span className="sales-pro-kpi-label">فترة سماح</span>
-                <span className="sales-pro-kpi-value">{summary.grace_count}</span>
-              </div>
-            </div>
-            <div className="sales-pro-kpi">
-              <span className="sales-pro-kpi-icon" style={{ backgroundColor: '#dc2626' }}>
-                <ShieldAlert size={18} />
-              </span>
-              <div className="sales-pro-kpi-meta">
-                <span className="sales-pro-kpi-label">منتهي / موقوف</span>
-                <span className="sales-pro-kpi-value">{summary.expired_count + summary.suspended_count}</span>
-              </div>
-            </div>
-            <div className="sales-pro-kpi">
-              <span className="sales-pro-kpi-icon" style={{ backgroundColor: '#c99a3b' }}>
-                <BellRing size={18} />
-              </span>
-              <div className="sales-pro-kpi-meta">
-                <span className="sales-pro-kpi-label">طلبات معلقة</span>
-                <span className="sales-pro-kpi-value" data-testid="kpi-pending-requests">{summary.pending_requests_count}</span>
-              </div>
-            </div>
-          </div>
-        )}
-
-        {/* Navigation Tabs */}
-        <div className="platform-tabs" role="tablist">
-          <button
-            type="button"
-            className={`platform-tab-btn ${tab === 'companies' ? 'active' : ''}`}
-            onClick={() => setTab('companies')}
-            data-testid="platform-tab-companies"
-          >
-            <Building2 size={16} />
-            <span>الشركات والاشتراكات</span>
-          </button>
-          <button
-            type="button"
-            className={`platform-tab-btn ${tab === 'requests' ? 'active' : ''}`}
-            onClick={() => setTab('requests')}
-            data-testid="platform-tab-requests"
-          >
-            <BellRing size={16} />
-            <span>طلبات الترقية والتجديد</span>
-            {pendingCount > 0 && <span className="platform-tab-badge">{pendingCount}</span>}
-          </button>
-          <button
-            type="button"
-            className={`platform-tab-btn ${tab === 'audit' ? 'active' : ''}`}
-            onClick={() => setTab('audit')}
-            data-testid="platform-tab-audit"
-          >
-            <FileCheck2 size={16} />
-            <span>سجل التفعيلات والتدقيق</span>
-          </button>
+            );
+          })}
         </div>
 
-        {/* TAB 1: COMPANIES */}
-        {tab === 'companies' && (
-          <div className="ref-card">
-            <div className="ref-card-pad" style={{ display: 'flex', gap: 10, flexWrap: 'wrap', alignItems: 'center', borderBottom: '1px solid var(--ledar-border)' }}>
-              <div style={{ position: 'relative', flex: '1 1 220px' }}>
-                <Search size={15} style={{ position: 'absolute', insetInlineStart: 12, top: '50%', transform: 'translateY(-50%)', color: '#64748b' }} />
-                <input
-                  className="input"
-                  style={{ paddingInlineStart: 36 }}
-                  value={search}
-                  onChange={(e) => setSearch(e.target.value)}
-                  placeholder="بحث باسم الشركة أو الرمز أو الهاتف..."
-                  data-testid="platform-search-input"
-                />
+        {/* Content Body */}
+        <main className="platform-content-body">
+          {pendingCount > 0 && activeSection !== 'requests' && (
+            <div className="platform-pending-alert" data-testid="platform-pending-requests-alert">
+              <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+                <BellRing size={19} color="#b45309" />
+                <strong>يوجد {pendingCount} طلب ترقية/تجديد بانتظار المراجعة والتفعيل اليدوي</strong>
               </div>
-              <select className="select" style={{ width: 155 }} value={statusFilter} onChange={(e) => setStatusFilter(e.target.value)} data-testid="platform-status-filter">
-                <option value="ALL">كل الحالات</option>
-                <option value="ACTIVE">فعال</option>
-                <option value="TRIAL">تجربة</option>
-                <option value="GRACE">فترة سماح</option>
-                <option value="EXPIRED">منتهي</option>
-                <option value="SUSPENDED">موقوف</option>
-              </select>
-              <select className="select" style={{ width: 165 }} value={planFilter} onChange={(e) => setPlanFilter(e.target.value)} data-testid="platform-plan-filter">
-                <option value="ALL">كل الباقات</option>
-                <option value="BASIC">الباقة الأساسية</option>
-                <option value="PRO">الباقة الاحترافية</option>
-                <option value="ENTERPRISE">باقة الشركات</option>
-              </select>
-              <select className="select" style={{ width: 175 }} value={expiryFilter} onChange={(e) => setExpiryFilter(e.target.value)} data-testid="platform-expiry-filter">
-                <option value="ALL">كل تواريخ الانتهاء</option>
-                <option value="EXPIRING_7">تنتهي خلال 7 أيام</option>
-                <option value="EXPIRING_30">تنتهي خلال 30 يوماً</option>
-                <option value="EXPIRED">منتهية الصلاحية</option>
-              </select>
+              <button type="button" className="btn-ref-teal" onClick={() => navigateSection('requests')}>
+                مراجعة الطلبات ({pendingCount})
+              </button>
             </div>
+          )}
 
-            {/* Desktop Table */}
-            <div className="table-wrap desktop-table-only" style={{ marginTop: 0 }}>
-              <table className="navy-table" data-testid="platform-companies-table">
-                <thead>
-                  <tr>
-                    <th>الشركة</th>
-                    <th>الباقة</th>
-                    <th>البدء / الانتهاء</th>
-                    <th>الأيام المتبقية</th>
-                    <th>الحالة</th>
-                    <th>الفروع / المستخدمون</th>
-                    <th>آخر دخول</th>
-                    <th style={{ width: 250 }}>إجراءات التفعيل</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {companies.length === 0 ? (
+          {/* SECTION 1: PLATFORM DASHBOARD */}
+          {activeSection === 'dashboard' && dash && (
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 18 }} data-testid="platform-dashboard-section">
+              <div className="sales-pro-kpi-strip">
+                <div className="sales-pro-kpi">
+                  <span className="sales-pro-kpi-icon" style={{ backgroundColor: '#0b2142' }}><Building2 size={18} /></span>
+                  <div className="sales-pro-kpi-meta">
+                    <span className="sales-pro-kpi-label">إجمالي الشركات</span>
+                    <span className="sales-pro-kpi-value" data-testid="kpi-total-companies">{dash.summary.total_companies}</span>
+                  </div>
+                </div>
+                <div className="sales-pro-kpi">
+                  <span className="sales-pro-kpi-icon" style={{ backgroundColor: '#059669' }}><CheckCircle2 size={18} /></span>
+                  <div className="sales-pro-kpi-meta">
+                    <span className="sales-pro-kpi-label">الشركات الفعالة</span>
+                    <span className="sales-pro-kpi-value">{dash.summary.active_count}</span>
+                  </div>
+                </div>
+                <div className="sales-pro-kpi">
+                  <span className="sales-pro-kpi-icon" style={{ backgroundColor: '#2563eb' }}><Clock size={18} /></span>
+                  <div className="sales-pro-kpi-meta">
+                    <span className="sales-pro-kpi-label">تجربة 14 يوماً</span>
+                    <span className="sales-pro-kpi-value">{dash.summary.trial_count}</span>
+                  </div>
+                </div>
+                <div className="sales-pro-kpi">
+                  <span className="sales-pro-kpi-icon" style={{ backgroundColor: '#dc2626' }}><ShieldAlert size={18} /></span>
+                  <div className="sales-pro-kpi-meta">
+                    <span className="sales-pro-kpi-label">منتهية / موقوفة</span>
+                    <span className="sales-pro-kpi-value">{dash.summary.expired_count + dash.summary.suspended_count}</span>
+                  </div>
+                </div>
+                <div className="sales-pro-kpi">
+                  <span className="sales-pro-kpi-icon" style={{ backgroundColor: '#0d9488' }}><CreditCard size={18} /></span>
+                  <div className="sales-pro-kpi-meta">
+                    <span className="sales-pro-kpi-label">إيرادات الاشتراكات الشهرية</span>
+                    <span className="sales-pro-kpi-value" dir="ltr" style={{ fontSize: 15 }}>
+                      {formatDecimalString(dash.summary.monthly_recurring_iqd, true)} {currencySymbol('IQD')}
+                    </span>
+                  </div>
+                </div>
+                <div className="sales-pro-kpi">
+                  <span className="sales-pro-kpi-icon" style={{ backgroundColor: '#c99a3b' }}><Crown size={18} /></span>
+                  <div className="sales-pro-kpi-meta">
+                    <span className="sales-pro-kpi-label">إيرادات الاشتراكات السنوية</span>
+                    <span className="sales-pro-kpi-value" dir="ltr" style={{ fontSize: 15 }}>
+                      {formatDecimalString(dash.summary.yearly_recurring_iqd, true)} {currencySymbol('IQD')}
+                    </span>
+                  </div>
+                </div>
+              </div>
+
+              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(340px, 1fr))', gap: 16 }}>
+                <div className="ref-card">
+                  <div className="ref-card-pad" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', borderBottom: '1px solid var(--ledar-border)' }}>
+                    <h3 className="card-title" style={{ margin: 0 }}>
+                      <AlertTriangle size={15} color="#d97706" style={{ verticalAlign: 'middle', marginInlineEnd: 6 }} />
+                      شركات تنتهي قريباً ({dash.expiring_soon.length})
+                    </h3>
+                    <button type="button" className="btn-ref-outline" style={{ padding: '4px 10px', fontSize: 12 }} onClick={() => navigateSection('subscriptions')}>
+                      عرض الكل
+                    </button>
+                  </div>
+                  <div className="ref-card-pad">
+                    {dash.expiring_soon.length === 0 ? (
+                      <div style={{ color: '#64748b', fontSize: 13 }}>لا توجد شركات تنتهي خلال 14 يوماً.</div>
+                    ) : (
+                      dash.expiring_soon.map((c) => (
+                        <div key={c.id} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '8px 0', borderBottom: '1px solid #f1f5f9' }}>
+                          <div>
+                            <strong style={{ color: '#0b2142', fontSize: 13.5 }}>{c.name}</strong>
+                            <div style={{ fontSize: 12, color: '#64748b' }}>تنتهي في {c.expires_at} ({c.days_remaining} يوم)</div>
+                          </div>
+                          <button type="button" className="btn-ref-teal" style={{ padding: '4px 10px', fontSize: 12 }} onClick={() => openActivateModal(c)}>
+                            تجديد
+                          </button>
+                        </div>
+                      ))
+                    )}
+                  </div>
+                </div>
+
+                <div className="ref-card">
+                  <div className="ref-card-pad" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', borderBottom: '1px solid var(--ledar-border)' }}>
+                    <h3 className="card-title" style={{ margin: 0 }}>آخر التفعيلات والعمليات</h3>
+                    <button type="button" className="btn-ref-outline" style={{ padding: '4px 10px', fontSize: 12 }} onClick={() => navigateSection('audit')}>
+                      سجل التدقيق
+                    </button>
+                  </div>
+                  <div className="ref-card-pad">
+                    {dash.recent_audits.length === 0 ? (
+                      <div style={{ color: '#64748b', fontSize: 13 }}>لا توجد عمليات مسجلة بعد.</div>
+                    ) : (
+                      dash.recent_audits.slice(0, 6).map((a) => (
+                        <div key={a.id} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '8px 0', borderBottom: '1px solid #f1f5f9', gap: 8 }}>
+                          <div>
+                            <strong style={{ fontSize: 13, color: '#0b2142' }}>{a.company_name}</strong>
+                            <div style={{ fontSize: 11.5, color: '#64748b' }}>
+                              {ACTION_LABELS[a.action] || a.action} • {a.new_plan_name_ar}
+                            </div>
+                          </div>
+                          <span dir="ltr" style={{ fontSize: 12, fontWeight: 700, color: '#059669' }}>
+                            {Number(a.amount_received) > 0 ? `${formatDecimalString(a.amount_received, true)} ${currencySymbol(a.currency)}` : a.new_expires_at}
+                          </span>
+                        </div>
+                      ))
+                    )}
+                  </div>
+                </div>
+              </div>
+            </div>
+          )}
+
+          {/* SECTION 2: CUSTOMERS MANAGEMENT */}
+          {activeSection === 'customers' && (
+            <div className="ref-card" data-testid="platform-customers-section">
+              {renderCompaniesFilterBar()}
+              <div className="table-wrap desktop-table-only" style={{ marginTop: 0 }}>
+                <table className="navy-table" data-testid="platform-customers-table">
+                  <thead>
                     <tr>
-                      <td colSpan={8} style={{ textAlign: 'center', padding: 28, color: '#64748b' }}>
-                        لا توجد شركات مطابقة للفلتر الحالي.
-                      </td>
+                      <th>اسم العميل والشركة</th>
+                      <th>البريد والهاتف</th>
+                      <th>الباقة والحالة</th>
+                      <th>التفعيل / الانتهاء</th>
+                      <th>الأيام المتبقية</th>
+                      <th>الفروع / المستخدمون</th>
+                      <th>آخر دخول</th>
+                      <th>بطاقة العميل</th>
                     </tr>
-                  ) : (
-                    companies.map((c) => {
+                  </thead>
+                  <tbody>
+                    {companies.map((c) => {
+                      const sm = STATUS_META[c.status] || { label: c.status, cls: 'pill-gray' };
+                      return (
+                        <tr key={c.id}>
+                          <td>
+                            <div style={{ fontWeight: 800, color: '#0b2142' }}>{c.owner_name || 'مالك الشركة'}</div>
+                            <div style={{ fontSize: 12.5, color: '#0d9488', fontWeight: 700 }}>{c.name}</div>
+                            <div style={{ fontSize: 11, color: '#64748b' }} dir="ltr">{c.code}</div>
+                          </td>
+                          <td dir="ltr" style={{ fontSize: 12 }}>
+                            <div>{c.owner_email || '—'}</div>
+                            <div style={{ color: '#64748b' }}>{c.phone || '—'}</div>
+                          </td>
+                          <td>
+                            <div style={{ display: 'flex', flexDirection: 'column', gap: 4, alignItems: 'flex-start' }}>
+                              <span className="pill-badge pill-gold">{c.plan.name_ar}</span>
+                              <span className={`pill-badge ${sm.cls}`}>{sm.label}</span>
+                            </div>
+                          </td>
+                          <td dir="ltr" style={{ fontSize: 12 }}>
+                            <div>{c.starts_at}</div>
+                            <div style={{ fontWeight: 700 }}>{c.expires_at}</div>
+                          </td>
+                          <td>
+                            <strong style={{ color: c.days_remaining < 0 ? '#dc2626' : c.days_remaining <= 7 ? '#d97706' : '#059669' }}>
+                              {c.days_remaining >= 0 ? `${c.days_remaining} يوم` : `منتهي (${Math.abs(c.days_remaining)} يوم)`}
+                            </strong>
+                          </td>
+                          <td dir="ltr" style={{ fontSize: 12, fontWeight: 700 }}>
+                            <div>فروع: {c.active_branches} / {c.max_branches}</div>
+                            <div>مستخدمون: {c.active_users} / {c.max_users}</div>
+                          </td>
+                          <td dir="ltr" style={{ fontSize: 11.5, color: '#475569' }}>{formatDateTimeShort(c.last_login_at)}</td>
+                          <td>
+                            <button type="button" className="btn-ref-outline" style={{ padding: '5px 10px', fontSize: 12 }} onClick={() => void openCompanyDetail(c.id)}>
+                              <Eye size={13} /> بطاقة العميل
+                            </button>
+                          </td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
+              <div className="mobile-cards-list" style={{ padding: 12 }}>
+                {companies.map((c) => {
+                  const sm = STATUS_META[c.status] || { label: c.status, cls: 'pill-gray' };
+                  return (
+                    <div key={`mcust-${c.id}`} className="mobile-data-card" style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+                      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start' }}>
+                        <div>
+                          <strong style={{ color: '#0b2142' }}>{c.owner_name || 'مالك الشركة'}</strong>
+                          <div style={{ fontSize: 13, color: '#0d9488', fontWeight: 700 }}>{c.name}</div>
+                        </div>
+                        <span className={`pill-badge ${sm.cls}`}>{sm.label}</span>
+                      </div>
+                      <div style={{ fontSize: 12, color: '#475569' }} dir="ltr">{c.owner_email} • {c.phone || '—'}</div>
+                      <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 6, fontSize: 12.5 }}>
+                        <div><strong>الباقة:</strong> {c.plan.name_ar}</div>
+                        <div><strong>الانتهاء:</strong> <span dir="ltr">{c.expires_at}</span></div>
+                        <div><strong>الفروع:</strong> <span dir="ltr">{c.active_branches}/{c.max_branches}</span></div>
+                        <div><strong>المستخدمون:</strong> <span dir="ltr">{c.active_users}/{c.max_users}</span></div>
+                      </div>
+                      <button type="button" className="btn-ref-outline" onClick={() => void openCompanyDetail(c.id)}>
+                        <Eye size={14} /> فتح بطاقة العميل الكاملة
+                      </button>
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+          )}
+
+          {/* SECTION 3: SUBSCRIPTIONS MANAGEMENT */}
+          {activeSection === 'subscriptions' && (
+            <div className="ref-card" data-testid="platform-subscriptions-section">
+              {renderCompaniesFilterBar()}
+              <div className="table-wrap desktop-table-only" style={{ marginTop: 0 }}>
+                <table className="navy-table" data-testid="platform-companies-table">
+                  <thead>
+                    <tr>
+                      <th>الشركة</th>
+                      <th>الباقة</th>
+                      <th>البدء / الانتهاء</th>
+                      <th>الأيام المتبقية</th>
+                      <th>الحالة</th>
+                      <th>الفروع / المستخدمون</th>
+                      <th style={{ width: 260 }}>إجراءات الاشتراك</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {companies.map((c) => {
                       const sm = STATUS_META[c.status] || { label: c.status, cls: 'pill-gray' };
                       return (
                         <tr key={c.id} data-testid={`platform-company-row-${c.code}`}>
                           <td>
                             <div style={{ fontWeight: 800, color: '#0b2142' }}>{c.name}</div>
-                            <div style={{ fontSize: 11.5, color: '#64748b' }} dir="ltr">
-                              {c.code} {c.owner_email ? `• ${c.owner_email}` : ''}
-                            </div>
+                            <div style={{ fontSize: 11.5, color: '#64748b' }} dir="ltr">{c.code}</div>
                           </td>
-                          <td>
-                            <span className="pill-badge pill-gold">{c.plan.name_ar}</span>
-                          </td>
+                          <td><span className="pill-badge pill-gold">{c.plan.name_ar}</span></td>
                           <td dir="ltr" style={{ fontSize: 12.5 }}>
                             <div>{c.starts_at}</div>
-                            <div style={{ fontWeight: 700, color: '#0b2142' }}>{c.expires_at}</div>
+                            <div style={{ fontWeight: 700 }}>{c.expires_at}</div>
                           </td>
                           <td>
-                            <span
-                              style={{
-                                fontWeight: 800,
-                                color: c.days_remaining < 0 ? '#dc2626' : c.days_remaining <= 7 ? '#d97706' : '#059669',
-                              }}
-                            >
-                              {c.days_remaining >= 0 ? `${c.days_remaining} يوم` : `منتهي منذ ${Math.abs(c.days_remaining)} يوم`}
-                            </span>
+                            <strong style={{ color: c.days_remaining < 0 ? '#dc2626' : c.days_remaining <= 7 ? '#d97706' : '#059669' }}>
+                              {c.days_remaining >= 0 ? `${c.days_remaining} يوم` : `منتهي (${Math.abs(c.days_remaining)} يوم)`}
+                            </strong>
                           </td>
-                          <td>
-                            <span className={`pill-badge ${sm.cls}`}>{sm.label}</span>
-                          </td>
-                          <td dir="ltr" style={{ fontSize: 12.5, fontWeight: 700 }}>
-                            <div>فروع: {c.active_branches} / {c.max_branches}</div>
-                            <div>مستخدمون: {c.active_users} / {c.max_users}</div>
-                          </td>
-                          <td dir="ltr" style={{ fontSize: 12, color: '#475569' }}>
-                            {formatDateTimeShort(c.last_login_at)}
+                          <td><span className={`pill-badge ${sm.cls}`}>{sm.label}</span></td>
+                          <td dir="ltr" style={{ fontSize: 12, fontWeight: 700 }}>
+                            {c.active_branches}/{c.max_branches} فروع • {c.active_users}/{c.max_users} مستخدمين
                           </td>
                           <td>
                             <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
@@ -697,7 +903,7 @@ export const PlatformConsoleView: React.FC = () => {
                                 onClick={() => openActivateModal(c)}
                                 data-testid={`platform-activate-btn-${c.code}`}
                               >
-                                <Crown size={13} /> تفعيل / ترقية
+                                <Crown size={13} /> تفعيل / تجديد
                               </button>
                               <button
                                 type="button"
@@ -717,328 +923,265 @@ export const PlatformConsoleView: React.FC = () => {
                               >
                                 {c.status === 'SUSPENDED' ? <PlayCircle size={13} /> : <PauseCircle size={13} />}
                               </button>
-                              <button
-                                type="button"
-                                className="btn-ref-outline"
-                                style={{ padding: '5px 8px', fontSize: 12 }}
-                                onClick={() => void openCompanyDetail(c.id)}
-                                title="بطاقة الشركة والسجل"
-                              >
-                                <Eye size={13} />
-                              </button>
                             </div>
                           </td>
                         </tr>
                       );
-                    })
-                  )}
-                </tbody>
-              </table>
-            </div>
-
-            {/* Mobile Cards */}
-            <div className="mobile-cards-list" style={{ padding: 12 }}>
-              {companies.map((c) => {
-                const sm = STATUS_META[c.status] || { label: c.status, cls: 'pill-gray' };
-                return (
-                  <div key={`mob-${c.id}`} className="mobile-data-card" style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
-                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 8 }}>
-                      <div>
-                        <div style={{ fontWeight: 800, color: '#0b2142', fontSize: 14.5 }}>{c.name}</div>
-                        <div style={{ fontSize: 12, color: '#64748b' }} dir="ltr">{c.code}</div>
+                    })}
+                  </tbody>
+                </table>
+              </div>
+              <div className="mobile-cards-list" style={{ padding: 12 }}>
+                {companies.map((c) => {
+                  const sm = STATUS_META[c.status] || { label: c.status, cls: 'pill-gray' };
+                  return (
+                    <div key={`msub-${c.id}`} className="mobile-data-card" style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+                      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                        <strong>{c.name}</strong>
+                        <span className={`pill-badge ${sm.cls}`}>{sm.label}</span>
                       </div>
-                      <span className={`pill-badge ${sm.cls}`}>{sm.label}</span>
+                      <div style={{ fontSize: 12.5 }}>{c.plan.name_ar} • الانتهاء: <span dir="ltr">{c.expires_at}</span></div>
+                      <div style={{ display: 'flex', gap: 8 }}>
+                        <button type="button" className="btn-ref-teal" style={{ flex: 1 }} onClick={() => openActivateModal(c)}>تفعيل / تجديد</button>
+                        <button type="button" className="btn-ref-outline" onClick={() => setExtendTarget(c)}>تمديد</button>
+                        <button type="button" className="btn-ref-outline" onClick={() => setSuspendTarget(c)}>
+                          {c.status === 'SUSPENDED' ? 'تفعيل' : 'إيقاف'}
+                        </button>
+                      </div>
                     </div>
-                    <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8, fontSize: 12.5 }}>
-                      <div><strong>الباقة:</strong> {c.plan.name_ar}</div>
-                      <div><strong>الانتهاء:</strong> <span dir="ltr">{c.expires_at}</span></div>
-                      <div><strong>الفروع:</strong> <span dir="ltr">{c.active_branches}/{c.max_branches}</span></div>
-                      <div><strong>المستخدمون:</strong> <span dir="ltr">{c.active_users}/{c.max_users}</span></div>
-                    </div>
-                    <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-                      <button type="button" className="btn-ref-teal" style={{ flex: 1 }} onClick={() => openActivateModal(c)}>
-                        تفعيل / ترقية
-                      </button>
-                      <button type="button" className="btn-ref-outline" onClick={() => setExtendTarget(c)}>
-                        تمديد
-                      </button>
-                      <button type="button" className="btn-ref-outline" onClick={() => void openCompanyDetail(c.id)}>
-                        بطاقة
-                      </button>
-                    </div>
-                  </div>
-                );
-              })}
+                  );
+                })}
+              </div>
             </div>
-          </div>
-        )}
+          )}
 
-        {/* TAB 2: REQUESTS */}
-        {tab === 'requests' && (
-          <div className="ref-card">
-            <div className="ref-card-pad" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 10, borderBottom: '1px solid var(--ledar-border)' }}>
-              <h2 className="card-title" style={{ margin: 0 }}>طلبات الترقية والتجديد من الشركات</h2>
-              <select className="select" style={{ width: 170 }} value={reqStatusFilter} onChange={(e) => setReqStatusFilter(e.target.value)}>
-                <option value="ALL">كل الطلبات</option>
-                <option value="PENDING">قيد المراجعة</option>
-                <option value="APPROVED">تمت الموافقة</option>
-                <option value="REJECTED">مرفوضة</option>
-              </select>
-            </div>
-            <div className="table-wrap desktop-table-only" style={{ marginTop: 0 }}>
-              <table className="navy-table" data-testid="platform-requests-table">
-                <thead>
-                  <tr>
-                    <th>التاريخ</th>
-                    <th>الشركة</th>
-                    <th>النوع</th>
-                    <th>الباقة المطلوبة</th>
-                    <th>الدورة</th>
-                    <th>الهاتف / الملاحظة</th>
-                    <th>الحالة</th>
-                    <th>إجراء</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {requests.length === 0 ? (
+          {/* SECTION 4: REQUESTS */}
+          {activeSection === 'requests' && (
+            <div className="ref-card" data-testid="platform-requests-section">
+              <div className="ref-card-pad" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 10, borderBottom: '1px solid var(--ledar-border)' }}>
+                <h2 className="card-title" style={{ margin: 0 }}>طلبات الترقية والتجديد الواردة</h2>
+                <select className="select" style={{ width: 170 }} value={reqStatusFilter} onChange={(e) => setReqStatusFilter(e.target.value)}>
+                  <option value="ALL">كل الطلبات</option>
+                  <option value="PENDING">قيد المراجعة</option>
+                  <option value="APPROVED">تمت الموافقة</option>
+                  <option value="REJECTED">مرفوضة</option>
+                </select>
+              </div>
+              <div className="table-wrap desktop-table-only" style={{ marginTop: 0 }}>
+                <table className="navy-table" data-testid="platform-requests-table">
+                  <thead>
                     <tr>
-                      <td colSpan={8} style={{ textAlign: 'center', padding: 28, color: '#64748b' }}>
-                        لا توجد طلبات حالياً.
-                      </td>
+                      <th>التاريخ</th>
+                      <th>الشركة</th>
+                      <th>النوع</th>
+                      <th>الباقة المطلوبة</th>
+                      <th>الدورة</th>
+                      <th>الهاتف / الملاحظة</th>
+                      <th>الحالة</th>
+                      <th>إجراء</th>
                     </tr>
-                  ) : (
-                    requests.map((r) => (
-                      <tr key={r.id} data-testid={`platform-req-row-${r.id}`}>
-                        <td dir="ltr" style={{ fontSize: 12 }}>{formatDateTimeShort(r.created_at)}</td>
-                        <td>
-                          <div style={{ fontWeight: 800, color: '#0b2142' }}>{r.company_name}</div>
-                          <div style={{ fontSize: 11.5, color: '#64748b' }} dir="ltr">{r.company_code}</div>
-                        </td>
-                        <td>{r.request_type === 'RENEW' ? 'تجديد' : 'ترقية'}</td>
-                        <td>
-                          <span className="pill-badge pill-gold">{r.requested_plan_name_ar}</span>
-                        </td>
-                        <td>{r.billing_cycle === 'YEARLY' ? 'سنوي' : 'شهري'}</td>
-                        <td>
-                          <div dir="ltr" style={{ fontSize: 12 }}>{r.contact_phone || '—'}</div>
-                          {r.note && <div style={{ fontSize: 12, color: '#475569' }}>{r.note}</div>}
-                        </td>
-                        <td>
-                          <span
-                            className={`pill-badge ${
-                              r.status === 'APPROVED' ? 'pill-green' : r.status === 'REJECTED' ? 'pill-red' : 'pill-gold'
-                            }`}
-                          >
-                            {r.status === 'APPROVED' ? 'تم التفعيل' : r.status === 'REJECTED' ? 'مرفوض' : 'قيد المراجعة'}
-                          </span>
-                        </td>
-                        <td>
-                          {r.status === 'PENDING' ? (
-                            <div style={{ display: 'flex', gap: 6 }}>
-                              <button
-                                type="button"
-                                className="btn-ref-teal"
-                                style={{ padding: '5px 10px', fontSize: 12 }}
-                                onClick={() =>
-                                  openActivateModal(
-                                    { id: r.company_id, name: r.company_name, code: r.company_code, plan_code: r.requested_plan },
-                                    r.requested_plan,
-                                    r.billing_cycle,
-                                    r.id
-                                  )
-                                }
-                                data-testid={`approve-req-btn-${r.id}`}
-                              >
-                                <CheckCircle2 size={13} /> اعتماد وتفعيل
-                              </button>
-                              <button
-                                type="button"
-                                className="btn-ref-outline"
-                                style={{ padding: '5px 8px', fontSize: 12, color: '#dc2626' }}
-                                onClick={() => setRejectTarget(r)}
-                              >
-                                <XCircle size={13} /> رفض
-                              </button>
-                            </div>
-                          ) : (
-                            <span style={{ fontSize: 12, color: '#64748b' }}>{r.handled_by_email || '—'}</span>
-                          )}
-                        </td>
-                      </tr>
-                    ))
-                  )}
-                </tbody>
-              </table>
-            </div>
-            <div className="mobile-cards-list" style={{ padding: 12 }}>
-              {requests.map((r) => (
-                <div key={`mreq-${r.id}`} className="mobile-data-card" style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                    <strong>{r.company_name}</strong>
-                    <span className={`pill-badge ${r.status === 'APPROVED' ? 'pill-green' : r.status === 'REJECTED' ? 'pill-red' : 'pill-gold'}`}>
-                      {r.status === 'APPROVED' ? 'تم التفعيل' : r.status === 'REJECTED' ? 'مرفوض' : 'قيد المراجعة'}
-                    </span>
-                  </div>
-                  <div style={{ fontSize: 13 }}>
-                    {r.request_type === 'RENEW' ? 'تجديد' : 'ترقية'} ← <strong>{r.requested_plan_name_ar}</strong> ({r.billing_cycle === 'YEARLY' ? 'سنوي' : 'شهري'})
-                  </div>
-                  {r.note && <div style={{ fontSize: 12, color: '#475569' }}>{r.note}</div>}
-                  {r.status === 'PENDING' && (
-                    <div style={{ display: 'flex', gap: 8 }}>
-                      <button
-                        type="button"
-                        className="btn-ref-teal"
-                        style={{ flex: 1 }}
-                        onClick={() =>
-                          openActivateModal(
-                            { id: r.company_id, name: r.company_name, code: r.company_code, plan_code: r.requested_plan },
-                            r.requested_plan,
-                            r.billing_cycle,
-                            r.id
-                          )
-                        }
-                      >
-                        اعتماد وتفعيل
-                      </button>
-                      <button type="button" className="btn-ref-outline" onClick={() => setRejectTarget(r)}>
-                        رفض
-                      </button>
+                  </thead>
+                  <tbody>
+                    {requests.length === 0 ? (
+                      <tr><td colSpan={8} style={{ textAlign: 'center', padding: 28, color: '#64748b' }}>لا توجد طلبات حالياً.</td></tr>
+                    ) : (
+                      requests.map((r) => (
+                        <tr key={r.id}>
+                          <td dir="ltr" style={{ fontSize: 12 }}>{formatDateTimeShort(r.created_at)}</td>
+                          <td>
+                            <strong>{r.company_name}</strong>
+                            <div style={{ fontSize: 11, color: '#64748b' }} dir="ltr">{r.company_code}</div>
+                          </td>
+                          <td>{r.request_type === 'RENEW' ? 'تجديد' : 'ترقية'}</td>
+                          <td><span className="pill-badge pill-gold">{r.requested_plan_name_ar}</span></td>
+                          <td>{r.billing_cycle === 'YEARLY' ? 'سنوي' : 'شهري'}</td>
+                          <td>
+                            <div dir="ltr" style={{ fontSize: 12 }}>{r.contact_phone || '—'}</div>
+                            {r.note && <div style={{ fontSize: 12, color: '#475569' }}>{r.note}</div>}
+                          </td>
+                          <td>
+                            <span className={`pill-badge ${r.status === 'APPROVED' ? 'pill-green' : r.status === 'REJECTED' ? 'pill-red' : 'pill-gold'}`}>
+                              {r.status === 'APPROVED' ? 'تم التفعيل' : r.status === 'REJECTED' ? 'مرفوض' : 'قيد المراجعة'}
+                            </span>
+                          </td>
+                          <td>
+                            {r.status === 'PENDING' ? (
+                              <div style={{ display: 'flex', gap: 6 }}>
+                                <button
+                                  type="button"
+                                  className="btn-ref-teal"
+                                  style={{ padding: '5px 10px', fontSize: 12 }}
+                                  onClick={() =>
+                                    openActivateModal(
+                                      { id: r.company_id, name: r.company_name, code: r.company_code, plan_code: r.requested_plan },
+                                      r.requested_plan,
+                                      r.billing_cycle,
+                                      r.id
+                                    )
+                                  }
+                                >
+                                  <CheckCircle2 size={13} /> اعتماد وتفعيل
+                                </button>
+                                <button type="button" className="btn-ref-outline" style={{ padding: '5px 8px', fontSize: 12, color: '#dc2626' }} onClick={() => setRejectTarget(r)}>
+                                  <XCircle size={13} /> رفض
+                                </button>
+                              </div>
+                            ) : (
+                              <span style={{ fontSize: 12, color: '#64748b' }}>{r.handled_by_email || '—'}</span>
+                            )}
+                          </td>
+                        </tr>
+                      ))
+                    )}
+                  </tbody>
+                </table>
+              </div>
+              <div className="mobile-cards-list" style={{ padding: 12 }}>
+                {requests.map((r) => (
+                  <div key={`mreq-${r.id}`} className="mobile-data-card" style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                      <strong>{r.company_name}</strong>
+                      <span className={`pill-badge ${r.status === 'APPROVED' ? 'pill-green' : r.status === 'REJECTED' ? 'pill-red' : 'pill-gold'}`}>
+                        {r.status === 'APPROVED' ? 'تم التفعيل' : r.status === 'REJECTED' ? 'مرفوض' : 'قيد المراجعة'}
+                      </span>
                     </div>
-                  )}
-                </div>
-              ))}
+                    <div style={{ fontSize: 13 }}>
+                      {r.request_type === 'RENEW' ? 'تجديد' : 'ترقية'} ← <strong>{r.requested_plan_name_ar}</strong> ({r.billing_cycle === 'YEARLY' ? 'سنوي' : 'شهري'})
+                    </div>
+                    {r.status === 'PENDING' && (
+                      <div style={{ display: 'flex', gap: 8 }}>
+                        <button
+                          type="button"
+                          className="btn-ref-teal"
+                          style={{ flex: 1 }}
+                          onClick={() =>
+                            openActivateModal(
+                              { id: r.company_id, name: r.company_name, code: r.company_code, plan_code: r.requested_plan },
+                              r.requested_plan,
+                              r.billing_cycle,
+                              r.id
+                            )
+                          }
+                        >
+                          اعتماد وتفعيل
+                        </button>
+                        <button type="button" className="btn-ref-outline" onClick={() => setRejectTarget(r)}>رفض</button>
+                      </div>
+                    )}
+                  </div>
+                ))}
+              </div>
             </div>
-          </div>
-        )}
+          )}
 
-        {/* TAB 3: AUDIT LOG */}
-        {tab === 'audit' && (
-          <div className="ref-card">
-            <div className="ref-card-pad" style={{ borderBottom: '1px solid var(--ledar-border)' }}>
-              <h2 className="card-title" style={{ margin: 0 }}>سجل التدقيق الكامل لعمليات الاشتراك</h2>
-            </div>
-            <div className="table-wrap desktop-table-only" style={{ marginTop: 0 }}>
-              <table className="navy-table" data-testid="platform-audit-table">
-                <thead>
-                  <tr>
-                    <th>التاريخ</th>
-                    <th>الشركة</th>
-                    <th>العملية</th>
-                    <th>المنفّذ</th>
-                    <th>الباقة والمدة</th>
-                    <th>تاريخ الانتهاء الجديد</th>
-                    <th>المبلغ المستلم</th>
-                    <th>طريقة الدفع</th>
-                    <th>ملاحظة</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {auditEntries.length === 0 ? (
+          {/* SECTION 5: PLANS MANAGEMENT */}
+          {activeSection === 'plans' && <PlatformPlansSection />}
+
+          {/* SECTION 6: PLATFORM SETTINGS + LANDING CMS + ADMINS */}
+          {activeSection === 'settings' && <PlatformSettingsSection />}
+
+          {/* SECTION 7: PLATFORM AUDIT LOG */}
+          {activeSection === 'audit' && (
+            <div className="ref-card" data-testid="platform-audit-section">
+              <div className="ref-card-pad" style={{ borderBottom: '1px solid var(--ledar-border)' }}>
+                <h2 className="card-title" style={{ margin: 0 }}>سجل تدقيق المنصة (غير قابل للتعديل)</h2>
+              </div>
+              <div className="table-wrap desktop-table-only" style={{ marginTop: 0 }}>
+                <table className="navy-table" data-testid="platform-audit-table">
+                  <thead>
                     <tr>
-                      <td colSpan={9} style={{ textAlign: 'center', padding: 28, color: '#64748b' }}>
-                        لا توجد عمليات مسجلة بعد.
-                      </td>
+                      <th>التاريخ</th>
+                      <th>الشركة</th>
+                      <th>العملية</th>
+                      <th>المنفّذ</th>
+                      <th>الباقة والمدة</th>
+                      <th>تاريخ الانتهاء</th>
+                      <th>المبلغ المستلم</th>
+                      <th>طريقة الدفع</th>
+                      <th>ملاحظة</th>
                     </tr>
-                  ) : (
-                    auditEntries.map((a) => (
-                      <tr key={a.id}>
-                        <td dir="ltr" style={{ fontSize: 12 }}>{formatDateTimeShort(a.created_at)}</td>
-                        <td>
-                          <strong>{a.company_name}</strong>
-                          <div style={{ fontSize: 11, color: '#64748b' }} dir="ltr">{a.company_code}</div>
-                        </td>
-                        <td><span className="pill-badge pill-blue">{ACTION_LABELS[a.action] || a.action}</span></td>
-                        <td style={{ fontSize: 12.5 }}>{a.actor_name || a.actor_email || '—'}</td>
-                        <td>
-                          {a.new_plan_name_ar}
-                          {a.duration_months > 0 && ` (${a.duration_months} شهر)`}
-                          {a.extended_days > 0 && ` (+${a.extended_days} يوم)`}
-                        </td>
-                        <td dir="ltr" style={{ fontWeight: 700 }}>{a.new_expires_at || '—'}</td>
-                        <td dir="ltr" style={{ fontWeight: 700 }}>
-                          {Number(a.amount_received) > 0
-                            ? `${formatDecimalString(a.amount_received, true)} ${currencySymbol(a.currency)}`
-                            : '—'}
-                        </td>
-                        <td>{PAYMENT_METHOD_LABELS[a.payment_method] || a.payment_method}</td>
-                        <td style={{ fontSize: 12, color: '#475569' }}>{a.note || '—'}</td>
-                      </tr>
-                    ))
-                  )}
-                </tbody>
-              </table>
-            </div>
-            <div className="mobile-cards-list" style={{ padding: 12 }} data-testid="platform-audit-mobile-list">
-              {auditEntries.length === 0 ? (
-                <div style={{ textAlign: 'center', padding: 20, color: '#64748b', fontSize: 13 }}>
-                  لا توجد عمليات مسجلة بعد.
-                </div>
-              ) : (
-                auditEntries.map((a) => (
+                  </thead>
+                  <tbody>
+                    {auditEntries.length === 0 ? (
+                      <tr><td colSpan={9} style={{ textAlign: 'center', padding: 28, color: '#64748b' }}>لا توجد عمليات مسجلة بعد.</td></tr>
+                    ) : (
+                      auditEntries.map((a) => (
+                        <tr key={a.id}>
+                          <td dir="ltr" style={{ fontSize: 12 }}>{formatDateTimeShort(a.created_at)}</td>
+                          <td>
+                            <strong>{a.company_name}</strong>
+                            <div style={{ fontSize: 11, color: '#64748b' }} dir="ltr">{a.company_code}</div>
+                          </td>
+                          <td><span className="pill-badge pill-blue">{ACTION_LABELS[a.action] || a.action}</span></td>
+                          <td style={{ fontSize: 12.5 }}>{a.actor_name || a.actor_email || '—'}</td>
+                          <td>
+                            {a.new_plan_name_ar}
+                            {a.duration_months > 0 && ` (${a.duration_months} شهر)`}
+                            {a.extended_days > 0 && ` (+${a.extended_days} يوم)`}
+                          </td>
+                          <td dir="ltr" style={{ fontWeight: 700 }}>{a.new_expires_at || '—'}</td>
+                          <td dir="ltr" style={{ fontWeight: 700 }}>
+                            {Number(a.amount_received) > 0
+                              ? `${formatDecimalString(a.amount_received, true)} ${currencySymbol(a.currency)}`
+                              : '—'}
+                          </td>
+                          <td>{PAYMENT_METHOD_LABELS[a.payment_method] || a.payment_method}</td>
+                          <td style={{ fontSize: 12, color: '#475569' }}>{a.note || '—'}</td>
+                        </tr>
+                      ))
+                    )}
+                  </tbody>
+                </table>
+              </div>
+              <div className="mobile-cards-list" style={{ padding: 12 }}>
+                {auditEntries.map((a) => (
                   <div key={`maud-${a.id}`} className="mobile-data-card" style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
-                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
-                      <strong style={{ color: '#0b2142', fontSize: 14 }}>{a.company_name}</strong>
+                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                      <strong>{a.company_name}</strong>
                       <span className="pill-badge pill-blue">{ACTION_LABELS[a.action] || a.action}</span>
                     </div>
                     <div style={{ fontSize: 12, color: '#64748b' }} dir="ltr">
-                      {formatDateTimeShort(a.created_at)} • {a.actor_name || a.actor_email || '—'}
+                      {formatDateTimeShort(a.created_at)} • {a.actor_name || a.actor_email}
                     </div>
-                    <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 6, fontSize: 12.5 }}>
-                      <div>
-                        <strong>الباقة:</strong> {a.new_plan_name_ar}
-                        {a.duration_months > 0 ? ` (${a.duration_months} شهر)` : ''}
-                        {a.extended_days > 0 ? ` (+${a.extended_days} يوم)` : ''}
-                      </div>
-                      <div><strong>الانتهاء:</strong> <span dir="ltr">{a.new_expires_at || '—'}</span></div>
-                      <div>
-                        <strong>المبلغ:</strong>{' '}
-                        <span dir="ltr">
-                          {Number(a.amount_received) > 0
-                            ? `${formatDecimalString(a.amount_received, true)} ${currencySymbol(a.currency)}`
-                            : '—'}
-                        </span>
-                      </div>
-                      <div><strong>الدفع:</strong> {PAYMENT_METHOD_LABELS[a.payment_method] || a.payment_method}</div>
+                    <div style={{ fontSize: 12.5 }}>
+                      {a.new_plan_name_ar} • الانتهاء: <span dir="ltr">{a.new_expires_at || '—'}</span>
                     </div>
+                    {Number(a.amount_received) > 0 && (
+                      <div style={{ fontSize: 12.5, fontWeight: 700, color: '#059669' }} dir="ltr">
+                        {formatDecimalString(a.amount_received, true)} {currencySymbol(a.currency)} ({PAYMENT_METHOD_LABELS[a.payment_method] || a.payment_method})
+                      </div>
+                    )}
                     {a.note && <div style={{ fontSize: 12, color: '#475569' }}>{a.note}</div>}
                   </div>
-                ))
-              )}
+                ))}
+              </div>
             </div>
-          </div>
-        )}
-      </main>
+          )}
 
-      {/* MODAL 1: MANUAL ACTIVATE / UPGRADE / RENEW */}
+          {/* SECTION 8: PLATFORM REPORTS */}
+          {activeSection === 'reports' && <PlatformReportsSection />}
+        </main>
+      </div>
+
+      {/* MODALS (Activate, Extend, Suspend, Reject, Customer Full Card) */}
       {activateTarget && (
         <div className="modal-overlay" role="dialog" aria-modal="true" data-testid="platform-activate-modal">
           <div className="modal-card" style={{ maxWidth: 540 }}>
             <div className="modal-header">
               <div>
-                <h3 style={{ margin: 0, fontSize: 16, fontWeight: 800, color: '#0b2142' }}>
-                  تفعيل / ترقية / تجديد اشتراك
-                </h3>
-                <div style={{ fontSize: 12.5, color: '#64748b' }}>
-                  {activateTarget.company.name} ({activateTarget.company.code})
-                </div>
+                <h3 style={{ margin: 0, fontSize: 16, fontWeight: 800, color: '#0b2142' }}>تفعيل / ترقية / تجديد اشتراك</h3>
+                <div style={{ fontSize: 12.5, color: '#64748b' }}>{activateTarget.company.name} ({activateTarget.company.code})</div>
               </div>
-              <button type="button" className="icon-btn" onClick={() => setActivateTarget(null)}>
-                <X size={18} />
-              </button>
+              <button type="button" className="icon-btn" onClick={() => setActivateTarget(null)}><X size={18} /></button>
             </div>
             <form onSubmit={handleActivateSubmit} className="modal-body" style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
               <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10 }}>
                 <div className="field" style={{ marginBottom: 0 }}>
                   <label className="field-label">الباقة *</label>
-                  <select
-                    className="select"
-                    value={actPlan}
-                    onChange={(e) => setActPlan(e.target.value as 'BASIC' | 'PRO' | 'ENTERPRISE')}
-                    data-testid="act-plan-select"
-                  >
-                    <option value="BASIC">الباقة الأساسية (1 فرع / 3 مستخدمين / بلا AI)</option>
-                    <option value="PRO">الباقة الاحترافية (5 فروع / 15 مستخدماً / مع AI)</option>
-                    <option value="ENTERPRISE">باقة الشركات (50 فرعاً / 200 مستخدم / AI متقدم)</option>
+                  <select className="select" value={actPlan} onChange={(e) => setActPlan(e.target.value as 'BASIC' | 'PRO' | 'ENTERPRISE')} data-testid="act-plan-select">
+                    <option value="BASIC">الباقة الأساسية (50,000 د.ع)</option>
+                    <option value="PRO">الباقة الاحترافية (150,000 د.ع)</option>
+                    <option value="ENTERPRISE">باقة الشركات (400,000 د.ع)</option>
                   </select>
                 </div>
                 <div className="field" style={{ marginBottom: 0 }}>
@@ -1052,31 +1195,27 @@ export const PlatformConsoleView: React.FC = () => {
                       if (next === 'MONTHLY') setActMonths('1');
                       if (next === 'YEARLY') setActMonths('12');
                     }}
-                    data-testid="act-cycle-select"
                   >
                     <option value="MONTHLY">شهري (1 شهر)</option>
                     <option value="YEARLY">سنوي (12 شهراً)</option>
-                    <option value="CUSTOM">مدة مخصصة بالأشهر</option>
+                    <option value="CUSTOM">مدة مخصصة</option>
                   </select>
                 </div>
               </div>
-
               {actCycle === 'CUSTOM' && (
                 <div className="field" style={{ marginBottom: 0 }}>
                   <label className="field-label">عدد الأشهر</label>
                   <input type="number" min={1} max={60} className="input" value={actMonths} onChange={(e) => setActMonths(e.target.value)} />
                 </div>
               )}
-
               <div className="alert" style={{ background: '#f0fdfa', borderColor: '#99f6e4', color: '#0f766e', margin: 0, display: 'flex', alignItems: 'center', gap: 8 }}>
                 <CalendarClock size={16} />
                 <span>تاريخ الانتهاء المحسوب: <strong dir="ltr">{calculatedExpiryPreview}</strong></span>
               </div>
-
-              <div style={{ display: 'grid', gridTemplateColumns: '1fr 110px 1fr', gap: 10 }}>
+              <div style={{ display: 'grid', gridTemplateColumns: '1fr 90px 1fr', gap: 10 }}>
                 <div className="field" style={{ marginBottom: 0 }}>
                   <label className="field-label">المبلغ المستلم</label>
-                  <input type="number" min={0} step="any" className="input" dir="ltr" value={actAmount} onChange={(e) => setActAmount(e.target.value)} data-testid="act-amount-input" />
+                  <input type="number" min={0} step="any" className="input" dir="ltr" value={actAmount} onChange={(e) => setActAmount(e.target.value)} />
                 </div>
                 <div className="field" style={{ marginBottom: 0 }}>
                   <label className="field-label">العملة</label>
@@ -1086,8 +1225,8 @@ export const PlatformConsoleView: React.FC = () => {
                   </select>
                 </div>
                 <div className="field" style={{ marginBottom: 0 }}>
-                  <label className="field-label">طريقة الدفع اليدوية</label>
-                  <select className="select" value={actMethod} onChange={(e) => setActMethod(e.target.value)} data-testid="act-method-select">
+                  <label className="field-label">طريقة الدفع</label>
+                  <select className="select" value={actMethod} onChange={(e) => setActMethod(e.target.value)}>
                     <option value="CASH">نقداً</option>
                     <option value="ZAINCASH">زين كاش</option>
                     <option value="MASTERCARD">ماستر كارد / كي كارد</option>
@@ -1096,12 +1235,10 @@ export const PlatformConsoleView: React.FC = () => {
                   </select>
                 </div>
               </div>
-
               <div className="field" style={{ marginBottom: 0 }}>
                 <label className="field-label">ملاحظة التدقيق</label>
-                <textarea className="input" rows={2} value={actNote} onChange={(e) => setActNote(e.target.value)} placeholder="رقم وصل الدفع أو ملاحظة..." data-testid="act-note-input" />
+                <textarea className="input" rows={2} value={actNote} onChange={(e) => setActNote(e.target.value)} placeholder="رقم وصل الدفع أو ملاحظة..." />
               </div>
-
               <div className="modal-footer" style={{ paddingInline: 0, paddingBottom: 0 }}>
                 <button type="button" className="btn-ref-outline" onClick={() => setActivateTarget(null)}>إلغاء</button>
                 <button type="submit" className="btn-ref-teal" disabled={busy} data-testid="act-confirm-btn">
@@ -1113,7 +1250,6 @@ export const PlatformConsoleView: React.FC = () => {
         </div>
       )}
 
-      {/* MODAL 2: EXTEND DAYS */}
       {extendTarget && (
         <div className="modal-overlay" role="dialog" aria-modal="true">
           <div className="modal-card" style={{ maxWidth: 440 }}>
@@ -1124,9 +1260,7 @@ export const PlatformConsoleView: React.FC = () => {
             <form onSubmit={handleExtendSubmit} className="modal-body" style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
               <div style={{ display: 'flex', gap: 8 }}>
                 {['7', '14', '30'].map((d) => (
-                  <button key={d} type="button" className={extendDays === d ? 'btn-ref-teal' : 'btn-ref-outline'} onClick={() => setExtendDays(d)}>
-                    +{d} يوم
-                  </button>
+                  <button key={d} type="button" className={extendDays === d ? 'btn-ref-teal' : 'btn-ref-outline'} onClick={() => setExtendDays(d)}>+{d} يوم</button>
                 ))}
               </div>
               <div className="field" style={{ marginBottom: 0 }}>
@@ -1135,7 +1269,7 @@ export const PlatformConsoleView: React.FC = () => {
               </div>
               <div className="field" style={{ marginBottom: 0 }}>
                 <label className="field-label">ملاحظة</label>
-                <input className="input" value={extendNote} onChange={(e) => setExtendNote(e.target.value)} placeholder="سبب التمديد..." />
+                <input className="input" value={extendNote} onChange={(e) => setExtendNote(e.target.value)} />
               </div>
               <div className="modal-footer" style={{ paddingInline: 0, paddingBottom: 0 }}>
                 <button type="button" className="btn-ref-outline" onClick={() => setExtendTarget(null)}>إلغاء</button>
@@ -1146,7 +1280,6 @@ export const PlatformConsoleView: React.FC = () => {
         </div>
       )}
 
-      {/* MODAL 3: SUSPEND / REACTIVATE */}
       {suspendTarget && (
         <div className="modal-overlay" role="dialog" aria-modal="true">
           <div className="modal-card" style={{ maxWidth: 440 }}>
@@ -1159,12 +1292,12 @@ export const PlatformConsoleView: React.FC = () => {
             <form onSubmit={handleSuspendSubmit} className="modal-body" style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
               <p style={{ margin: 0, fontSize: 13.5, color: '#334155' }}>
                 {suspendTarget.status === 'SUSPENDED'
-                  ? `سيتم إعادة تفعيل شركة «${suspendTarget.name}» وفق تاريخ انتهاء اشتراكها الحالي.`
-                  : `سيتم تحويل شركة «${suspendTarget.name}» إلى وضع الإيقاف (القراءة فقط) دون حذف أي بيانات.`}
+                  ? `سيتم إعادة تفعيل شركة «${suspendTarget.name}» وفق تاريخ انتهاء اشتراكها.`
+                  : `سيتم إيقاف شركة «${suspendTarget.name}» وتحويلها لوضع القراءة فقط دون حذف أي بيانات.`}
               </p>
               <div className="field" style={{ marginBottom: 0 }}>
-                <label className="field-label">ملاحظة / السبب</label>
-                <input className="input" value={suspendNote} onChange={(e) => setSuspendNote(e.target.value)} placeholder="السبب..." />
+                <label className="field-label">السبب / الملاحظة</label>
+                <input className="input" value={suspendNote} onChange={(e) => setSuspendNote(e.target.value)} />
               </div>
               <div className="modal-footer" style={{ paddingInline: 0, paddingBottom: 0 }}>
                 <button type="button" className="btn-ref-outline" onClick={() => setSuspendTarget(null)}>إلغاء</button>
@@ -1175,7 +1308,6 @@ export const PlatformConsoleView: React.FC = () => {
         </div>
       )}
 
-      {/* MODAL 4: REJECT REQUEST */}
       {rejectTarget && (
         <div className="modal-overlay" role="dialog" aria-modal="true">
           <div className="modal-card" style={{ maxWidth: 440 }}>
@@ -1185,8 +1317,8 @@ export const PlatformConsoleView: React.FC = () => {
             </div>
             <form onSubmit={handleRejectSubmit} className="modal-body" style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
               <div className="field" style={{ marginBottom: 0 }}>
-                <label className="field-label">ملاحظة للعميل</label>
-                <textarea className="input" rows={3} value={rejectNote} onChange={(e) => setRejectNote(e.target.value)} placeholder="سبب الرفض أو تعليمات التواصل..." />
+                <label className="field-label">سبب الرفض</label>
+                <textarea className="input" rows={3} value={rejectNote} onChange={(e) => setRejectNote(e.target.value)} required />
               </div>
               <div className="modal-footer" style={{ paddingInline: 0, paddingBottom: 0 }}>
                 <button type="button" className="btn-ref-outline" onClick={() => setRejectTarget(null)}>إلغاء</button>
@@ -1197,17 +1329,16 @@ export const PlatformConsoleView: React.FC = () => {
         </div>
       )}
 
-      {/* MODAL 5: COMPANY DETAIL CARD */}
       {detailData && (
         <div className="modal-overlay" role="dialog" aria-modal="true" data-testid="platform-company-detail-modal">
-          <div className="modal-card" style={{ maxWidth: 760 }}>
+          <div className="modal-card" style={{ maxWidth: 780 }}>
             <div className="modal-header">
               <div>
                 <h3 style={{ margin: 0, fontSize: 17, fontWeight: 800, color: '#0b2142' }}>
-                  بطاقة الشركة — {detailData.company.name}
+                  بطاقة العميل — {detailData.company.owner_name || 'مالك الشركة'} ({detailData.company.name})
                 </h3>
                 <div style={{ fontSize: 12, color: '#64748b' }} dir="ltr">
-                  {detailData.company.code} • {detailData.company.owner_email}
+                  {detailData.company.code} • {detailData.company.owner_email} • {detailData.company.phone || '—'}
                 </div>
               </div>
               <button type="button" className="icon-btn" onClick={() => setDetailData(null)}><X size={18} /></button>
@@ -1235,42 +1366,27 @@ export const PlatformConsoleView: React.FC = () => {
               <div>
                 <h4 style={{ margin: '0 0 8px', fontSize: 14, fontWeight: 800, color: '#0b2142' }}>
                   <ShieldCheck size={15} style={{ verticalAlign: 'middle', marginInlineEnd: 6 }} />
-                  سجل التفعيلات والتعديلات ({detailData.audit_entries.length})
+                  تاريخ الاشتراكات والدفعات ({detailData.audit_entries.length})
                 </h4>
-                {detailData.audit_entries.length === 0 ? (
-                  <p style={{ fontSize: 13, color: '#64748b' }}>لا توجد عمليات مسجلة لهذه الشركة.</p>
-                ) : (
-                  <div className="table-wrap" style={{ marginTop: 0 }}>
-                    <table className="navy-table">
-                      <thead>
-                        <tr>
-                          <th>التاريخ</th>
-                          <th>الإجراء</th>
-                          <th>الباقة</th>
-                          <th>المبلغ</th>
-                          <th>الدفع</th>
-                          <th>المنفّذ</th>
+                <div className="table-wrap" style={{ marginTop: 0 }}>
+                  <table className="navy-table">
+                    <thead>
+                      <tr><th>التاريخ</th><th>العملية</th><th>الباقة</th><th>المبلغ</th><th>الدفع</th><th>المنفّذ</th></tr>
+                    </thead>
+                    <tbody>
+                      {detailData.audit_entries.map((a) => (
+                        <tr key={a.id}>
+                          <td dir="ltr" style={{ fontSize: 12 }}>{formatDateTimeShort(a.created_at)}</td>
+                          <td>{ACTION_LABELS[a.action] || a.action}</td>
+                          <td>{a.new_plan_name_ar}</td>
+                          <td dir="ltr">{Number(a.amount_received) > 0 ? `${formatDecimalString(a.amount_received, true)} ${currencySymbol(a.currency)}` : '—'}</td>
+                          <td>{PAYMENT_METHOD_LABELS[a.payment_method] || a.payment_method}</td>
+                          <td>{a.actor_email || '—'}</td>
                         </tr>
-                      </thead>
-                      <tbody>
-                        {detailData.audit_entries.map((a) => (
-                          <tr key={a.id}>
-                            <td dir="ltr" style={{ fontSize: 12 }}>{formatDateTimeShort(a.created_at)}</td>
-                            <td>{ACTION_LABELS[a.action] || a.action}</td>
-                            <td>{a.new_plan_name_ar}</td>
-                            <td dir="ltr">
-                              {Number(a.amount_received) > 0
-                                ? `${formatDecimalString(a.amount_received, true)} ${currencySymbol(a.currency)}`
-                                : '—'}
-                            </td>
-                            <td>{PAYMENT_METHOD_LABELS[a.payment_method] || a.payment_method}</td>
-                            <td>{a.actor_email || '—'}</td>
-                          </tr>
-                        ))}
-                      </tbody>
-                    </table>
-                  </div>
-                )}
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
               </div>
             </div>
             <div className="modal-footer">
@@ -1284,7 +1400,7 @@ export const PlatformConsoleView: React.FC = () => {
                   openActivateModal(target);
                 }}
               >
-                <Crown size={15} /> تفعيل / ترقية
+                <Crown size={15} /> تفعيل / تجديد
               </button>
             </div>
           </div>

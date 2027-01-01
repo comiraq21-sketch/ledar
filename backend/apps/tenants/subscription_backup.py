@@ -18,6 +18,8 @@ from apps.tenants.models import (
     CompanyMembership,
     CompanySubscription,
     ExchangeRate,
+    PlatformPlan,
+    PlatformSettings,
     SubscriptionAuditEntry,
     SubscriptionRequest,
 )
@@ -29,43 +31,184 @@ PLANS_CATALOG = [
         "name_ar": "الباقة الأساسية",
         "name_en": "Basic Plan",
         "name_ckb": "پاکێجی بنەڕەتی",
+        "subtitle_ar": "مثالية للمتاجر والمشاريع الصغيرة",
+        "subtitle_en": "Ideal for shops and small businesses",
+        "subtitle_ckb": "گونجاو بۆ فرۆشگا و پرۆژە بچووکەکان",
         "price_iqd": "50000.00",
         "yearly_price_iqd": "500000.00",
         "max_branches": 1,
         "max_users": 3,
         "ai_included": False,
         "ai_level": "NONE",
+        "is_featured": False,
+        "sort_order": 1,
         "features": ["branch_1", "users_3", "accounting", "inventory", "sales_pos", "reports_basic"],
+        "features_ar": [
+            "فرع واحد (1 فرع)",
+            "حتى 3 مستخدمين",
+            "المحاسبة والمبيعات والمشتريات والمخزون",
+            "الصندوق والبنوك والتقارير الأساسية",
+            "طباعة A4 وحرارية ونسخ احتياطي",
+        ],
+        "features_en": [
+            "1 branch included",
+            "Up to 3 users",
+            "Accounting, sales, purchases & inventory",
+            "Cashboxes, banks & essential reports",
+            "A4 & thermal printing + backups",
+        ],
+        "features_ckb": [
+            "١ لق (تاکە لق)",
+            "تا ٣ بەکارهێنەر",
+            "ژمێریاری و فرۆشتن و کڕین و کۆگا",
+            "سندووق و بانک و ڕاپۆرتە سەرەکییەکان",
+            "چاپی A4 و 80mm و پاڵپشتی داتا",
+        ],
     },
     {
         "code": CompanySubscription.PlanCode.PRO,
         "name_ar": "الباقة الاحترافية",
         "name_en": "Professional Plan",
         "name_ckb": "پاکێجی پرۆفیشناڵ",
+        "subtitle_ar": "الأكثر اختياراً للشركات النامية",
+        "subtitle_en": "Most popular for growing companies",
+        "subtitle_ckb": "زۆرترین هەڵبژێردراو بۆ کۆمپانیا گەشەکردووەکان",
         "price_iqd": "150000.00",
         "yearly_price_iqd": "1500000.00",
         "max_branches": 5,
         "max_users": 15,
         "ai_included": True,
         "ai_level": "STANDARD",
+        "is_featured": True,
+        "sort_order": 2,
         "features": ["branches_5", "users_15", "all_modules", "full_reports", "backups", "audit_log", "ai_assistant"],
+        "features_ar": [
+            "حتى 5 فروع",
+            "حتى 15 مستخدماً بصلاحيات مخصصة",
+            "جميع الأقسام والتقارير الكاملة وسجل التدقيق",
+            "الذكاء الاصطناعي (مساعد التقارير + قراءة الفواتير + التنبيهات)",
+            "نسخ احتياطي دوري وتصدير Excel وPDF",
+        ],
+        "features_en": [
+            "Up to 5 branches",
+            "Up to 15 users with custom permissions",
+            "All modules, full reports & audit log",
+            "Built-in AI (Report Assistant + Invoice OCR + Smart Alerts)",
+            "Scheduled backups & Excel / PDF export",
+        ],
+        "features_ckb": [
+            "تا ٥ لق",
+            "تا ١٥ بەکارهێنەر بە دەسەڵاتی تایبەت",
+            "هەموو بەشەکان و ڕاپۆرتە تەواوەکان و تۆماری وردبینی",
+            "زیرەکی دەستکرد (یاریدەدەری ڕاپۆرت + خوێندنەوەی پسوولە + ئاگادارکردنەوە)",
+            "پاڵپشتی خۆکار و هەناردەکردنی Excel و PDF",
+        ],
     },
     {
         "code": CompanySubscription.PlanCode.ENTERPRISE,
         "name_ar": "باقة الشركات",
         "name_en": "Enterprise Plan",
         "name_ckb": "پاکێجی کۆمپانیاکان",
+        "subtitle_ar": "للمؤسسات والشركات متعددة الفروع",
+        "subtitle_en": "Built for large multi-branch organizations",
+        "subtitle_ckb": "بۆ دامەزراوە و کۆمپانیا فرە-لقەکان",
         "price_iqd": "400000.00",
         "yearly_price_iqd": "4000000.00",
         "max_branches": 50,
         "max_users": 200,
         "ai_included": True,
         "ai_level": "ADVANCED",
+        "is_featured": False,
+        "sort_order": 3,
         "features": ["branches_50", "users_200", "all_modules", "priority_support", "daily_backups", "audit_log", "ai_advanced"],
+        "features_ar": [
+            "حتى 50 فرعاً",
+            "حتى 200 مستخدم بصلاحيات متقدمة",
+            "ذكاء اصطناعي متقدم بحدود استخدام عالية",
+            "نسخ احتياطي يومي وأولوية في الدعم الفني",
+            "عزل كامل للبيانات وسجل تدقيق شامل",
+        ],
+        "features_en": [
+            "Up to 50 branches",
+            "Up to 200 users with advanced RBAC",
+            "Advanced AI with high monthly limits",
+            "Daily backups & priority support",
+            "Full tenant isolation & complete audit trail",
+        ],
+        "features_ckb": [
+            "تا ٥٠ لق",
+            "تا ٢٠٠ بەکارهێنەر بە دەسەڵاتی پێشکەوتوو",
+            "زیرەکی دەستکردی پێشکەوتوو بە سنووری بەرز",
+            "پاڵپشتی ڕۆژانە و ئەولەویەتی پشتگیری تەکنیکی",
+            "جیاکردنەوەی تەواوی داتا و تۆماری وردبینی گشتگیر",
+        ],
     },
 ]
 
 PLANS_BY_CODE = {p["code"]: p for p in PLANS_CATALOG}
+
+
+def get_live_plans_catalog() -> list[dict]:
+    """Return DB-backed plans (auto-seeding defaults on first call without altering agreed prices)."""
+    try:
+        existing = list(PlatformPlan.objects.filter(is_active=True).order_by("sort_order", "code"))
+        if not existing:
+            for item in PLANS_CATALOG:
+                PlatformPlan.objects.get_or_create(
+                    code=item["code"],
+                    defaults={
+                        "name_ar": item["name_ar"],
+                        "name_en": item["name_en"],
+                        "name_ckb": item["name_ckb"],
+                        "subtitle_ar": item["subtitle_ar"],
+                        "subtitle_en": item["subtitle_en"],
+                        "subtitle_ckb": item["subtitle_ckb"],
+                        "monthly_price_iqd": item["price_iqd"],
+                        "yearly_price_iqd": item["yearly_price_iqd"],
+                        "max_branches": item["max_branches"],
+                        "max_users": item["max_users"],
+                        "ai_included": item["ai_included"],
+                        "ai_level": item["ai_level"],
+                        "features_ar": item["features_ar"],
+                        "features_en": item["features_en"],
+                        "features_ckb": item["features_ckb"],
+                        "is_featured": item["is_featured"],
+                        "sort_order": item["sort_order"],
+                    },
+                )
+            existing = list(PlatformPlan.objects.filter(is_active=True).order_by("sort_order", "code"))
+        return [
+            {
+                "code": p.code,
+                "name_ar": p.name_ar,
+                "name_en": p.name_en,
+                "name_ckb": p.name_ckb,
+                "subtitle_ar": p.subtitle_ar,
+                "subtitle_en": p.subtitle_en,
+                "subtitle_ckb": p.subtitle_ckb,
+                "price_iqd": f"{p.monthly_price_iqd:.2f}",
+                "yearly_price_iqd": f"{p.yearly_price_iqd:.2f}",
+                "max_branches": p.max_branches,
+                "max_users": p.max_users,
+                "ai_included": p.ai_included,
+                "ai_level": p.ai_level,
+                "is_featured": p.is_featured,
+                "sort_order": p.sort_order,
+                "features_ar": p.features_ar or [],
+                "features_en": p.features_en or [],
+                "features_ckb": p.features_ckb or [],
+                "features": PLANS_BY_CODE.get(p.code, {}).get("features", []),
+            }
+            for p in existing
+        ]
+    except Exception:
+        return PLANS_CATALOG
+
+
+def get_live_plan_by_code(plan_code: str) -> dict:
+    catalog = get_live_plans_catalog()
+    by_code = {p["code"]: p for p in catalog}
+    return by_code.get(plan_code) or by_code.get(CompanySubscription.PlanCode.PRO) or PLANS_CATALOG[1]
 
 
 class SubscriptionService:
@@ -214,7 +357,8 @@ class SubscriptionService:
     @staticmethod
     def get_overview(*, company: Company) -> dict:
         sub = SubscriptionService.ensure_subscription(company=company)
-        plan = PLANS_BY_CODE.get(sub.plan_code, PLANS_BY_CODE[CompanySubscription.PlanCode.PRO])
+        live_plans = get_live_plans_catalog()
+        plan = get_live_plan_by_code(sub.plan_code)
         eff_status, days_remaining, grace_until, expiring_soon = SubscriptionService._effective_status(sub)
         if eff_status != sub.status:
             sub.status = eff_status
@@ -263,7 +407,7 @@ class SubscriptionService:
                 "ai_included": plan["ai_included"],
                 "ai_level": plan["ai_level"],
             },
-            "plans": PLANS_CATALOG,
+            "plans": live_plans,
             "requests": [
                 {
                     "id": str(r.id),
@@ -286,7 +430,7 @@ class SubscriptionService:
     @staticmethod
     def assert_within_branch_limit(*, company: Company) -> None:
         sub = SubscriptionService.ensure_subscription(company=company)
-        plan = PLANS_BY_CODE.get(sub.plan_code, PLANS_BY_CODE[CompanySubscription.PlanCode.PRO])
+        plan = get_live_plan_by_code(sub.plan_code)
         active_branches = Branch.objects.for_company(company).filter(is_active=True).count()
         if active_branches >= plan["max_branches"]:
             raise ValidationServiceError(
@@ -297,7 +441,7 @@ class SubscriptionService:
     @staticmethod
     def assert_within_user_limit(*, company: Company) -> None:
         sub = SubscriptionService.ensure_subscription(company=company)
-        plan = PLANS_BY_CODE.get(sub.plan_code, PLANS_BY_CODE[CompanySubscription.PlanCode.PRO])
+        plan = get_live_plan_by_code(sub.plan_code)
         active_users = CompanyMembership.objects.for_company(company).filter(is_active=True).count()
         if active_users >= plan["max_users"]:
             raise ValidationServiceError(
@@ -308,7 +452,7 @@ class SubscriptionService:
     @staticmethod
     def assert_ai_allowed(*, company: Company) -> dict:
         sub = SubscriptionService.ensure_subscription(company=company)
-        plan = PLANS_BY_CODE.get(sub.plan_code, PLANS_BY_CODE[CompanySubscription.PlanCode.PRO])
+        plan = get_live_plan_by_code(sub.plan_code)
         if not plan.get("ai_included"):
             raise PermissionDeniedError(
                 code="AI_PLAN_REQUIRED",

@@ -384,6 +384,59 @@ class SubscriptionRequest(TimeStampedModel):
         return f"{self.company.code} -> {self.requested_plan} ({self.status})"
 
 
+class PlatformPlan(TimeStampedModel):
+    """Editable subscription plan managed from the Platform Owner Console."""
+
+    code = models.CharField(
+        max_length=20,
+        choices=CompanySubscription.PlanCode.choices,
+        unique=True,
+    )
+    name_ar = models.CharField(max_length=120)
+    name_en = models.CharField(max_length=120)
+    name_ckb = models.CharField(max_length=120)
+    subtitle_ar = models.CharField(max_length=240, blank=True, default="")
+    subtitle_en = models.CharField(max_length=240, blank=True, default="")
+    subtitle_ckb = models.CharField(max_length=240, blank=True, default="")
+    monthly_price_iqd = models.DecimalField(max_digits=18, decimal_places=2)
+    yearly_price_iqd = models.DecimalField(max_digits=18, decimal_places=2)
+    max_branches = models.PositiveIntegerField(default=1)
+    max_users = models.PositiveIntegerField(default=3)
+    ai_included = models.BooleanField(default=False)
+    ai_level = models.CharField(max_length=20, default="NONE")
+    features_ar = models.JSONField(default=list, blank=True)
+    features_en = models.JSONField(default=list, blank=True)
+    features_ckb = models.JSONField(default=list, blank=True)
+    is_featured = models.BooleanField(default=False)
+    is_active = models.BooleanField(default=True)
+    sort_order = models.PositiveSmallIntegerField(default=1)
+
+    class Meta:
+        ordering = ["sort_order", "code"]
+
+    def __str__(self):
+        return f"{self.code} ({self.monthly_price_iqd} IQD)"
+
+
+class PlatformSettings(TimeStampedModel):
+    """Singleton platform-wide & public landing page configuration."""
+
+    singleton_key = models.CharField(max_length=32, unique=True, default="default")
+    platform_name = models.CharField(max_length=120, default="LEDAR | ليدار")
+    contact_phone = models.CharField(max_length=60, default="+964 770 000 0000")
+    contact_email = models.EmailField(default="sales@ledar.iq")
+    whatsapp_number = models.CharField(max_length=60, default="+9647700000000")
+    manual_payment_instructions = models.JSONField(default=dict, blank=True)
+    trial_days = models.PositiveSmallIntegerField(default=14)
+    grace_days = models.PositiveSmallIntegerField(default=7)
+    expiry_alert_days = models.JSONField(default=list, blank=True)
+    enabled_languages = models.JSONField(default=list, blank=True)
+    landing_content = models.JSONField(default=dict, blank=True)
+
+    def __str__(self):
+        return self.platform_name
+
+
 class CompanyBackup(TenantModel):
     class BackupType(models.TextChoices):
         MANUAL = "MANUAL", "يدوي"

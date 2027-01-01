@@ -54,6 +54,18 @@ export const LandingPage: React.FC<LandingPageProps> = ({ onOpenLogin }) => {
   const [billingCycle, setBillingCycle] = useState<'MONTHLY' | 'YEARLY'>('MONTHLY');
   const [openFaq, setOpenFaq] = useState<number | null>(0);
   const [trialOpen, setTrialOpen] = useState(false);
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const [liveCfg, setLiveCfg] = useState<any>(null);
+
+  useEffect(() => {
+    void apiRequest('/api/v1/tenants/public/landing-config/')
+      .then((res) => setLiveCfg(res))
+      .catch(() => {});
+  }, []);
+
+  const cms = (liveCfg?.landing_content && liveCfg.landing_content[language]) || {};
+  const livePhone = liveCfg?.contact_phone || '+964 770 000 0000';
+  const liveEmail = liveCfg?.contact_email || 'sales@ledar.iq';
 
   // Trial registration form
   const [companyName, setCompanyName] = useState('');
@@ -79,14 +91,61 @@ export const LandingPage: React.FC<LandingPageProps> = ({ onOpenLogin }) => {
     };
   }, [trialOpen]);
 
+  const formatPriceNum = (raw: string | number) => {
+    const n = Math.round(Number(raw || 0));
+    return n.toLocaleString('en-US');
+  };
+
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const livePlansByCode: Record<string, any> = {};
+  if (Array.isArray(liveCfg?.plans)) {
+    for (const lp of liveCfg.plans) livePlansByCode[lp.code] = lp;
+  }
+
+  const pickPlan = (
+    code: 'BASIC' | 'PRO' | 'ENTERPRISE',
+    fallback: {
+      name: string;
+      subtitle: string;
+      monthlyNum: number;
+      yearlyNum: number;
+      highlighted: boolean;
+      badge: string;
+      limits: string[];
+      excluded: string[];
+    }
+  ) => {
+    const lp = livePlansByCode[code];
+    const mNum = lp ? Number(lp.price_iqd || fallback.monthlyNum) : fallback.monthlyNum;
+    const yNum = lp ? Number(lp.yearly_price_iqd || fallback.yearlyNum) : fallback.yearlyNum;
+    const langFeats =
+      lp && language === 'en'
+        ? lp.features_en
+        : lp && language === 'ckb'
+        ? lp.features_ckb
+        : lp?.features_ar;
+    return {
+      code,
+      name: (lp && (language === 'en' ? lp.name_en : language === 'ckb' ? lp.name_ckb : lp.name_ar)) || fallback.name,
+      subtitle:
+        (lp && (language === 'en' ? lp.subtitle_en : language === 'ckb' ? lp.subtitle_ckb : lp.subtitle_ar)) ||
+        fallback.subtitle,
+      monthly: formatPriceNum(mNum),
+      yearlyOriginal: formatPriceNum(mNum * 12),
+      yearly: formatPriceNum(yNum),
+      highlighted: fallback.highlighted,
+      badge: fallback.badge,
+      limits: Array.isArray(langFeats) && langFeats.length > 0 ? langFeats : fallback.limits,
+      excluded: lp ? (lp.ai_included ? [] : fallback.excluded) : fallback.excluded,
+    };
+  };
+
   const plans = [
-    {
-      code: 'BASIC',
+    pickPlan('BASIC', {
       name: t('landing.pricing.basicName'),
       subtitle: t('landing.pricing.basicSub'),
-      monthly: '50,000',
-      yearlyOriginal: '600,000',
-      yearly: '500,000',
+      monthlyNum: 50000,
+      yearlyNum: 500000,
       highlighted: false,
       badge: '',
       limits: [
@@ -97,14 +156,12 @@ export const LandingPage: React.FC<LandingPageProps> = ({ onOpenLogin }) => {
         t('landing.pricing.basicL5'),
       ],
       excluded: [t('landing.pricing.basicEx1')],
-    },
-    {
-      code: 'PRO',
+    }),
+    pickPlan('PRO', {
       name: t('landing.pricing.proName'),
       subtitle: t('landing.pricing.proSub'),
-      monthly: '150,000',
-      yearlyOriginal: '1,800,000',
-      yearly: '1,500,000',
+      monthlyNum: 150000,
+      yearlyNum: 1500000,
       highlighted: true,
       badge: t('landing.pricing.proBadge'),
       limits: [
@@ -115,14 +172,12 @@ export const LandingPage: React.FC<LandingPageProps> = ({ onOpenLogin }) => {
         t('landing.pricing.proL5'),
       ],
       excluded: [],
-    },
-    {
-      code: 'ENTERPRISE',
+    }),
+    pickPlan('ENTERPRISE', {
       name: t('landing.pricing.entName'),
       subtitle: t('landing.pricing.entSub'),
-      monthly: '400,000',
-      yearlyOriginal: '4,800,000',
-      yearly: '4,000,000',
+      monthlyNum: 400000,
+      yearlyNum: 4000000,
       highlighted: false,
       badge: '',
       limits: [
@@ -133,7 +188,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({ onOpenLogin }) => {
         t('landing.pricing.entL5'),
       ],
       excluded: [],
-    },
+    }),
   ];
 
   const handleTrialSubmit = async (e: React.FormEvent) => {
@@ -206,10 +261,10 @@ export const LandingPage: React.FC<LandingPageProps> = ({ onOpenLogin }) => {
           <div className="landing-hero-content">
             <div className="landing-eyebrow">
               <Crown size={15} />
-              <span>{t('landing.hero.eyebrow')}</span>
+              <span>{cms.eyebrow || t('landing.hero.eyebrow')}</span>
             </div>
-            <h1 className="landing-hero-title">{t('landing.hero.title')}</h1>
-            <p className="landing-hero-subtitle">{t('landing.hero.subtitle')}</p>
+            <h1 className="landing-hero-title">{cms.hero_title || t('landing.hero.title')}</h1>
+            <p className="landing-hero-subtitle">{cms.hero_subtitle || t('landing.hero.subtitle')}</p>
             <div className="landing-hero-ctas">
               <button
                 type="button"
@@ -411,17 +466,17 @@ export const LandingPage: React.FC<LandingPageProps> = ({ onOpenLogin }) => {
       <section id="contact" className="landing-contact-section">
         <div className="landing-container landing-contact-card">
           <div>
-            <h2>{t('landing.contact.title')}</h2>
-            <p>{t('landing.contact.subtitle')}</p>
+            <h2>{cms.contact_title || t('landing.contact.title')}</h2>
+            <p>{cms.contact_subtitle || t('landing.contact.subtitle')}</p>
           </div>
           <div className="landing-contact-items">
-            <a href="tel:+9647700000000" className="landing-contact-chip" dir="ltr">
+            <a href={`tel:${livePhone.replace(/\s+/g, '')}`} className="landing-contact-chip" dir="ltr">
               <Phone size={16} />
-              <span>+964 770 000 0000</span>
+              <span>{livePhone}</span>
             </a>
-            <a href="mailto:sales@ledar.iq" className="landing-contact-chip" dir="ltr">
+            <a href={`mailto:${liveEmail}`} className="landing-contact-chip" dir="ltr">
               <Mail size={16} />
-              <span>sales@ledar.iq</span>
+              <span>{liveEmail}</span>
             </a>
             <button
               type="button"

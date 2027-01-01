@@ -1,21 +1,34 @@
 from datetime import timedelta
 from decimal import Decimal, InvalidOperation
+from django.conf import settings
+from django.contrib.auth.password_validation import validate_password
+from django.core.exceptions import ValidationError as DjangoValidationError
 from django.db import transaction
 from django.db.models import Max, Q
 from django.utils import timezone
+from apps.accounts.models import User
 from apps.audit.models import AuditLog, Notification
 from apps.audit.services import AuditService
 from apps.core.exceptions import NotFoundServiceError, ValidationServiceError
 from apps.tenants.models import (
     Branch,
     Company,
+    CompanyBackup,
     CompanyMembership,
     CompanySubscription,
     Currency,
+    PlatformPlan,
+    PlatformSettings,
     SubscriptionAuditEntry,
     SubscriptionRequest,
 )
-from apps.tenants.subscription_backup import PLANS_BY_CODE, PLANS_CATALOG, SubscriptionService
+from apps.tenants.subscription_backup import (
+    PLANS_BY_CODE,
+    PLANS_CATALOG,
+    SubscriptionService,
+    get_live_plan_by_code,
+    get_live_plans_catalog,
+)
 
 
 def _parse_decimal(raw) -> Decimal:
@@ -217,7 +230,7 @@ class PlatformSubscriptionService:
         return {
             "summary": summary,
             "companies": filtered,
-            "plans": PLANS_CATALOG,
+            "plans": get_live_plans_catalog(),
         }
 
     @staticmethod
@@ -604,3 +617,354 @@ class PlatformSubscriptionService:
     def list_audit_entries(*, limit: int = 100) -> list[dict]:
         qs = SubscriptionAuditEntry.objects.select_related("company", "actor").order_by("-created_at")[:limit]
         return [PlatformSubscriptionService._serialize_audit(a) for a in qs]
+
+    @staticmethod
+    def get_dashboard() -> dict:
+        comp_data = PlatformSubscriptionService.list_companies()
+        summary = comp_data["summary"]
+        companies = comp_data["companies"]
+
+        monthly_revenue_iqd = Decimal("0.00")
+        yearly_revenue_iqd = Decimal("0.00")
+        for r in companies:
+            if r["status"] == CompanySubscription.Status.ACTIVE:
+                plan = r["plan"]
+                if r["billing_cycle"] == CompanySubscription.BillingCycle.YEARLY:
+                    yearly_revenue_iqd += Decimal(str(plan.get("yearly_price_iqd") or "0"))
+                else:
+                    monthly_revenue_iqd += Decimal(str(plan.get("price_iqd") or "0"))
+
+        collected_total_iqd = Decimal("0.00")
+        for entry in SubscriptionAuditEntry.objects.filter(currency=Currency.IQD).only("amount_received"):
+            collected_total_iqd += entry.amount_received or Decimal("0.00")
+
+        expiring_soon = [
+            r for r in companies if 0 <= r["days_remaining"] <= 14 or r["status"] == CompanySubscription.Status.GRACE
+        ]
+        expiring_soon.sort(key=lambda x: x["days_remaining"])
+
+        recent_audits = PlatformSubscriptionService.list_audit_entries(limit=12)
+        pending_reqs = PlatformSubscriptionService.list_requests(status_filter="PENDING")
+
+        return {
+            "summary": {
+                **summary,
+                "monthly_recurring_iqd": f"{monthly_revenue_iqd:.2f}",
+                "yearly_recurring_iqd": f"{yearly_revenue_iqd:.2f}",
+                "collected_total_iqd": f"{collected_total_iqd:.2f}",
+            },
+            "expiring_soon": expiring_soon[:15],
+            "pending_requests": pending_reqs["requests"][:10],
+            "recent_audits": recent_audits,
+        }
+
+    @staticmethod
+    def list_plans() -> list[dict]:
+        return get_live_plans_catalog()
+
+    @staticmethod
+    @transaction.atomic
+    def update_plan(*, plan_code: str, payload: dict, actor) -> dict:
+        get_live_plans_catalog()  # ensure seeded
+        code = (plan_code or "").strip().upper()
+        plan = PlatformPlan.objects.filter(code=code).first()
+        if plan is None:
+            raise NotFoundServiceError(code="PLAN_NOT_FOUND", message="الباقة غير موجودة.")
+
+        for field in ("name_ar", "name_en", "name_ckb", "subtitle_ar", "subtitle_en", "subtitle_ckb"):
+            if field in payload and payload[field] is not None:
+                setattr(plan, field, str(payload[field]).strip())
+
+        if "monthly_price_iqd" in payload or "price_iqd" in payload:
+            raw_m = payload.get("monthly_price_iqd", payload.get("price_iqd"))
+            plan.monthly_price_iqd = _parse_decimal(raw_m)
+        if "yearly_price_iqd" in payload:
+            plan.yearly_price_iqd = _parse_decimal(payload["yearly_price_iqd"])
+
+        if "max_branches" in payload:
+            mb = int(payload["max_branches"])
+            if mb < 1 or mb > 1000:
+                raise ValidationServiceError(code="INVALID_LIMIT", message="حد الفروع غير صالح.")
+            plan.max_branches = mb
+        if "max_users" in payload:
+            mu = int(payload["max_users"])
+            if mu < 1 or mu > 10000:
+                raise ValidationServiceError(code="INVALID_LIMIT", message="حد المستخدمين غير صالح.")
+            plan.max_users = mu
+
+        if "ai_included" in payload:
+            plan.ai_included = bool(payload["ai_included"])
+        if "ai_level" in payload:
+            lvl = str(payload["ai_level"]).strip().upper()
+            if lvl in ("NONE", "STANDARD", "ADVANCED"):
+                plan.ai_level = lvl
+                plan.ai_included = lvl != "NONE"
+
+        for fkey in ("features_ar", "features_en", "features_ckb"):
+            if fkey in payload and isinstance(payload[fkey], list):
+                setattr(plan, fkey, [str(x).strip() for x in payload[fkey] if str(x).strip()])
+
+        plan.save()
+        AuditService.log(
+            action=AuditLog.Action.SUBSCRIPTION_UPDATED,
+            actor=actor,
+            company=None,
+            target_type="PlatformPlan",
+            target_id=plan.id,
+            metadata={
+                "event": "PLATFORM_PLAN_UPDATED",
+                "code": plan.code,
+                "monthly_price_iqd": str(plan.monthly_price_iqd),
+                "yearly_price_iqd": str(plan.yearly_price_iqd),
+                "max_branches": plan.max_branches,
+                "max_users": plan.max_users,
+                "ai_level": plan.ai_level,
+            },
+        )
+        return get_live_plan_by_code(plan.code)
+
+    @staticmethod
+    def ensure_platform_settings() -> PlatformSettings:
+        obj, _created = PlatformSettings.objects.get_or_create(
+            singleton_key="default",
+            defaults={
+                "platform_name": "LEDAR | ليدار",
+                "contact_phone": "+964 770 000 0000",
+                "contact_email": "sales@ledar.iq",
+                "whatsapp_number": "+9647700000000",
+                "manual_payment_instructions": {
+                    "zaincash": "زين كاش: 0780 000 0000",
+                    "mastercard": "ماستر كارد / كي كارد: متاح عند التواصل",
+                    "bank_transfer": "تحويل بنكي: متاح للشركات",
+                    "cash": "دفع نقدي مباشر عبر مندوب المبيعات",
+                },
+                "trial_days": 14,
+                "grace_days": 7,
+                "expiry_alert_days": [7, 3, 1],
+                "enabled_languages": ["ar", "en", "ckb"],
+                "landing_content": {},
+            },
+        )
+        return obj
+
+    @staticmethod
+    def serialize_platform_settings(obj: PlatformSettings) -> dict:
+        return {
+            "platform_name": obj.platform_name,
+            "contact_phone": obj.contact_phone,
+            "contact_email": obj.contact_email,
+            "whatsapp_number": obj.whatsapp_number,
+            "manual_payment_instructions": obj.manual_payment_instructions or {},
+            "trial_days": obj.trial_days,
+            "grace_days": obj.grace_days,
+            "expiry_alert_days": obj.expiry_alert_days or [7, 3, 1],
+            "enabled_languages": obj.enabled_languages or ["ar", "en", "ckb"],
+            "landing_content": obj.landing_content or {},
+            "system_health": {
+                "app_version": getattr(settings, "APP_VERSION", ""),
+                "build_date": getattr(settings, "BUILD_DATE", ""),
+                "total_companies": Company.objects.count(),
+                "total_users": User.objects.count(),
+                "total_backups": CompanyBackup.objects.count(),
+                "status": "HEALTHY",
+            },
+        }
+
+    @staticmethod
+    def get_settings() -> dict:
+        return PlatformSubscriptionService.serialize_platform_settings(
+            PlatformSubscriptionService.ensure_platform_settings()
+        )
+
+    @staticmethod
+    @transaction.atomic
+    def update_settings(*, payload: dict, actor) -> dict:
+        obj = PlatformSubscriptionService.ensure_platform_settings()
+        for field in ("platform_name", "contact_phone", "contact_email", "whatsapp_number"):
+            if field in payload and payload[field] is not None:
+                setattr(obj, field, str(payload[field]).strip())
+
+        if "trial_days" in payload:
+            td = int(payload["trial_days"])
+            if td < 1 or td > 90:
+                raise ValidationServiceError(code="INVALID_TRIAL_DAYS", message="مدة التجربة يجب أن تكون بين 1 و 90 يوماً.")
+            obj.trial_days = td
+        if "grace_days" in payload:
+            gd = int(payload["grace_days"])
+            if gd < 0 or gd > 60:
+                raise ValidationServiceError(code="INVALID_GRACE_DAYS", message="فترة السماح يجب أن تكون بين 0 و 60 يوماً.")
+            obj.grace_days = gd
+        if "manual_payment_instructions" in payload and isinstance(payload["manual_payment_instructions"], dict):
+            obj.manual_payment_instructions = payload["manual_payment_instructions"]
+        if "expiry_alert_days" in payload and isinstance(payload["expiry_alert_days"], list):
+            obj.expiry_alert_days = sorted({int(x) for x in payload["expiry_alert_days"] if int(x) > 0}, reverse=True)
+        if "enabled_languages" in payload and isinstance(payload["enabled_languages"], list):
+            valid_langs = [x for x in payload["enabled_languages"] if x in ("ar", "en", "ckb")]
+            if valid_langs:
+                obj.enabled_languages = valid_langs
+        if "landing_content" in payload and isinstance(payload["landing_content"], dict):
+            obj.landing_content = payload["landing_content"]
+
+        obj.save()
+        AuditService.log(
+            action=AuditLog.Action.SUBSCRIPTION_UPDATED,
+            actor=actor,
+            company=None,
+            target_type="PlatformSettings",
+            target_id=obj.id,
+            metadata={"event": "PLATFORM_SETTINGS_UPDATED", "platform_name": obj.platform_name},
+        )
+        return PlatformSubscriptionService.serialize_platform_settings(obj)
+
+    @staticmethod
+    def get_public_landing_config() -> dict:
+        obj = PlatformSubscriptionService.ensure_platform_settings()
+        return {
+            "platform_name": obj.platform_name,
+            "contact_phone": obj.contact_phone,
+            "contact_email": obj.contact_email,
+            "whatsapp_number": obj.whatsapp_number,
+            "trial_days": obj.trial_days,
+            "grace_days": obj.grace_days,
+            "enabled_languages": obj.enabled_languages or ["ar", "en", "ckb"],
+            "landing_content": obj.landing_content or {},
+            "plans": get_live_plans_catalog(),
+        }
+
+    @staticmethod
+    def list_platform_admins() -> list[dict]:
+        qs = User.objects.filter(is_superuser=True).order_by("-created_at")
+        return [
+            {
+                "id": str(u.id),
+                "email": u.email,
+                "full_name": u.full_name,
+                "is_active": u.is_active,
+                "last_login": u.last_login.isoformat() if u.last_login else None,
+                "created_at": u.created_at.isoformat(),
+            }
+            for u in qs
+        ]
+
+    @staticmethod
+    @transaction.atomic
+    def create_platform_admin(*, email: str, full_name: str, password: str, actor) -> dict:
+        clean_email = (email or "").strip().lower()
+        clean_name = (full_name or "").strip()
+        if not clean_email or "@" not in clean_email:
+            raise ValidationServiceError(code="INVALID_EMAIL", message="البريد الإلكتروني غير صالح.")
+        if not clean_name:
+            raise ValidationServiceError(code="INVALID_NAME", message="الاسم الكامل مطلوب.")
+        if User.objects.filter(email=clean_email).exists():
+            raise ValidationServiceError(code="EMAIL_EXISTS", message="هذا البريد مستخدم مسبقاً.")
+        try:
+            validate_password(password)
+        except DjangoValidationError as exc:
+            raise ValidationServiceError(code="WEAK_PASSWORD", message=" ".join(exc.messages)) from exc
+
+        u = User.objects.create_superuser(email=clean_email, password=password, full_name=clean_name)
+        AuditService.log(
+            action=AuditLog.Action.USER_CREATED,
+            actor=actor,
+            company=None,
+            target_type="PlatformAdmin",
+            target_id=u.id,
+            metadata={"email": u.email, "full_name": u.full_name},
+        )
+        return {
+            "id": str(u.id),
+            "email": u.email,
+            "full_name": u.full_name,
+            "is_active": u.is_active,
+            "last_login": None,
+            "created_at": u.created_at.isoformat(),
+        }
+
+    @staticmethod
+    @transaction.atomic
+    def update_platform_admin(*, user_id, is_active: bool | None = None, full_name: str | None = None, actor) -> dict:
+        u = User.objects.filter(id=user_id, is_superuser=True).first()
+        if u is None:
+            raise NotFoundServiceError(code="ADMIN_NOT_FOUND", message="حساب مالك المنصة غير موجود.")
+        if is_active is False and str(u.id) == str(actor.id):
+            raise ValidationServiceError(code="CANNOT_DISABLE_SELF", message="لا يمكنك تعطيل حسابك الشخصي الحالي.")
+        if is_active is not None:
+            u.is_active = bool(is_active)
+        if full_name is not None and full_name.strip():
+            u.full_name = full_name.strip()
+        u.save(update_fields=["is_active", "full_name", "updated_at"])
+        return {
+            "id": str(u.id),
+            "email": u.email,
+            "full_name": u.full_name,
+            "is_active": u.is_active,
+            "last_login": u.last_login.isoformat() if u.last_login else None,
+            "created_at": u.created_at.isoformat(),
+        }
+
+    @staticmethod
+    def get_reports() -> dict:
+        entries = SubscriptionAuditEntry.objects.select_related("company").order_by("created_at")
+        rev_by_month: dict[str, dict] = {}
+        rev_by_plan: dict[str, dict] = {}
+
+        for e in entries:
+            mkey = e.created_at.strftime("%Y-%m")
+            if mkey not in rev_by_month:
+                rev_by_month[mkey] = {"month": mkey, "revenue_iqd": Decimal("0.00"), "activations": 0}
+            if e.action in (
+                SubscriptionAuditEntry.Action.ACTIVATE,
+                SubscriptionAuditEntry.Action.UPGRADE,
+                SubscriptionAuditEntry.Action.RENEW,
+            ):
+                rev_by_month[mkey]["activations"] += 1
+                if e.currency == Currency.IQD:
+                    rev_by_month[mkey]["revenue_iqd"] += e.amount_received or Decimal("0.00")
+
+                pcode = e.new_plan or "PRO"
+                if pcode not in rev_by_plan:
+                    pinfo = get_live_plan_by_code(pcode)
+                    rev_by_plan[pcode] = {
+                        "plan_code": pcode,
+                        "plan_name_ar": pinfo["name_ar"],
+                        "revenue_iqd": Decimal("0.00"),
+                        "count": 0,
+                    }
+                rev_by_plan[pcode]["count"] += 1
+                if e.currency == Currency.IQD:
+                    rev_by_plan[pcode]["revenue_iqd"] += e.amount_received or Decimal("0.00")
+
+        companies_data = PlatformSubscriptionService.list_companies()["companies"]
+        new_by_month: dict[str, int] = {}
+        expired_count = 0
+        for c in companies_data:
+            mk = c["created_at"][:7]
+            new_by_month[mk] = new_by_month.get(mk, 0) + 1
+            if c["status"] in (CompanySubscription.Status.EXPIRED, CompanySubscription.Status.SUSPENDED):
+                expired_count += 1
+
+        return {
+            "revenue_by_month": [
+                {
+                    "month": k,
+                    "revenue_iqd": f"{v['revenue_iqd']:.2f}",
+                    "activations": v["activations"],
+                    "new_companies": new_by_month.get(k, 0),
+                }
+                for k, v in sorted(rev_by_month.items())
+            ],
+            "revenue_by_plan": [
+                {
+                    "plan_code": v["plan_code"],
+                    "plan_name_ar": v["plan_name_ar"],
+                    "revenue_iqd": f"{v['revenue_iqd']:.2f}",
+                    "count": v["count"],
+                }
+                for v in rev_by_plan.values()
+            ],
+            "totals": {
+                "total_companies": len(companies_data),
+                "expired_or_suspended": expired_count,
+                "total_revenue_iqd": f"{sum((v['revenue_iqd'] for v in rev_by_month.values()), Decimal('0.00')):.2f}",
+            },
+        }
