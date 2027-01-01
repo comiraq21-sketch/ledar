@@ -22,6 +22,7 @@ import { useI18n } from '../../i18n/I18nContext';
 import { buildFormattedReportHtml } from '../../utils/tableExport';
 import { formatDecimalString } from './formatters';
 
+import { currencySymbol } from '../../utils/currency';
 interface JournalEntryDetailViewProps {
   entryId: string;
   onBack: () => void;
@@ -341,7 +342,7 @@ export const JournalEntryDetailView: React.FC<JournalEntryDetailViewProps> = ({
             <div className="meta-item-value">
               <span>{isUsd ? t('common.usdFull') : t('common.iqdFull')}</span>
               <span className="pill-badge pill-slate" style={{ fontSize: 11, padding: '2px 7px' }}>
-                {entry.currency}
+                {currencySymbol(entry.currency)}
               </span>
             </div>
           </div>

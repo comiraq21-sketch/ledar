@@ -22,6 +22,7 @@ import { buildVoucherPrintDocs } from '../../utils/voucherPrintRenderer';
 import { formatDecimalString } from '../accounting/formatters';
 import { PrintInvoiceModal } from './PrintInvoiceModal';
 
+import { currencySymbol } from '../../utils/currency';
 interface SalesInvoiceDetailViewProps {
   invoiceId: string;
   onBack: () => void;
@@ -429,7 +430,7 @@ export const SalesInvoiceDetailView: React.FC<SalesInvoiceDetailViewProps> = ({
                     <td>{t(`vouchers.kinds.${av.voucher_kind}`)}</td>
                     <td dir="ltr">{av.voucher_date}</td>
                     <td dir="ltr" className="num-cell" style={{ fontWeight: 700, color: av.balance_direction === '-' ? '#059669' : '#dc2626' }}>
-                      {av.balance_direction} {formatDecimalString(av.amount, true)} {av.currency}
+                      {av.balance_direction} {formatDecimalString(av.amount, true)} {currencySymbol(av.currency)}
                     </td>
                     <td>{av.reason}</td>
                     <td>
@@ -521,7 +522,7 @@ export const SalesInvoiceDetailView: React.FC<SalesInvoiceDetailViewProps> = ({
             >
               <span style={{ fontWeight: 800, color: '#0b2142' }}>{t('invoices.linkedReceiptsTitle')}</span>
               <span className="pill-badge pill-green" dir="ltr" data-testid="sales-invoice-linked-receipts-total">
-                {formatDecimalString(String(linkedSum), true)} {invoice.currency}
+                {formatDecimalString(String(linkedSum), true)} {currencySymbol(invoice.currency)}
               </span>
             </div>
             <div className="table-wrap" style={{ marginTop: 0 }}>
@@ -544,7 +545,7 @@ export const SalesInvoiceDetailView: React.FC<SalesInvoiceDetailViewProps> = ({
                       <td dir="ltr">{r.date}</td>
                       <td>{r.cash_account_name}</td>
                       <td dir="ltr" className="num-cell" style={{ fontWeight: 700, color: '#059669' }}>
-                        {formatDecimalString(r.amount, true)} {r.currency}
+                        {formatDecimalString(r.amount, true)} {currencySymbol(r.currency)}
                       </td>
                       <td>
                         <span className={`pill-badge ${r.status === 'CANCELLED' ? 'pill-red' : 'pill-green'}`}>
@@ -615,7 +616,7 @@ export const SalesInvoiceDetailView: React.FC<SalesInvoiceDetailViewProps> = ({
             <div>
               <div className="kpi-label">{t('sales.invoices.subtotal')}</div>
               <div className="kpi-value" dir="ltr">
-                {formatDecimalString(invoice.subtotal, true)} {invoice.currency}
+                {formatDecimalString(invoice.subtotal, true)} {currencySymbol(invoice.currency)}
               </div>
             </div>
           </div>
@@ -623,7 +624,7 @@ export const SalesInvoiceDetailView: React.FC<SalesInvoiceDetailViewProps> = ({
             <div>
               <div className="kpi-label">{t('sales.invoices.total')}</div>
               <div className="kpi-value" dir="ltr">
-                {formatDecimalString(invoice.total_amount, true)} {invoice.currency}
+                {formatDecimalString(invoice.total_amount, true)} {currencySymbol(invoice.currency)}
               </div>
             </div>
           </div>
@@ -631,7 +632,7 @@ export const SalesInvoiceDetailView: React.FC<SalesInvoiceDetailViewProps> = ({
             <div>
               <div className="kpi-label">{t('sales.invoices.paid')}</div>
               <div className="kpi-value" style={{ color: '#059669' }} dir="ltr">
-                {formatDecimalString(invoice.paid_amount, true)} {invoice.currency}
+                {formatDecimalString(invoice.paid_amount, true)} {currencySymbol(invoice.currency)}
               </div>
             </div>
           </div>

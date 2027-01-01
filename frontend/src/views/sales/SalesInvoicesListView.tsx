@@ -29,6 +29,7 @@ import { exportTableToExcel, printTableReport } from '../../utils/tableExport';
 import { formatDecimalString } from '../accounting/formatters';
 import { PrintInvoiceModal } from './PrintInvoiceModal';
 
+import { currencySymbol } from '../../utils/currency';
 interface SalesInvoicesListViewProps {
   onOpenInvoice: (invoiceId: string, invoiceNumber: string) => void;
   onNewInvoice: () => void;
@@ -158,7 +159,7 @@ export const SalesInvoicesListView: React.FC<SalesInvoicesListViewProps> = ({
       inv.invoice_date,
       inv.customer_name,
       inv.branch_name,
-      ...(canViewPrices ? [`${inv.total_amount ?? '0'} ${inv.currency}`, `${inv.paid_amount ?? '0'} ${inv.currency}`, `${inv.remaining_amount ?? '0'} ${inv.currency}`] : []),
+      ...(canViewPrices ? [`${inv.total_amount ?? '0'} ${currencySymbol(inv.currency)}`, `${inv.paid_amount ?? '0'} ${currencySymbol(inv.currency)}`, `${inv.remaining_amount ?? '0'} ${currencySymbol(inv.currency)}`] : []),
       t(`sales.invoices.statuses.${inv.status}`),
     ]);
     if (mode === 'excel') {

@@ -28,6 +28,7 @@ import {
   scaledBigIntToString,
 } from '../accounting/formatters';
 
+import { currencySymbol } from '../../utils/currency';
 interface SalesSubViewNavProps {
   onOpenInvoice?: (invoiceId: string, invoiceNumber: string) => void;
   onOpenJournalEntry?: (entryId: string, label?: string) => void;
@@ -190,7 +191,7 @@ export const SalesReturnsView: React.FC<SalesSubViewNavProps> = ({
                       <span dir="ltr">{inv.invoice_date}</span>
                       <span dir="ltr">
                         {t('sales.invoices.total')}: {formatDecimalString(inv.total_amount, true)} |{' '}
-                        {t('sales.invoices.remaining')}: {formatDecimalString(inv.remaining_amount, true)} {inv.currency}
+                        {t('sales.invoices.remaining')}: {formatDecimalString(inv.remaining_amount, true)} {currencySymbol(inv.currency)}
                       </span>
                     </div>
                   </div>
@@ -945,7 +946,7 @@ export const QuotationsView: React.FC<{
               exportTableToExcel(
                 'ledar-quotations.csv',
                 [t('sales.quotations.number'), t('sales.invoices.date'), t('sales.invoices.customer'), t('sales.invoices.total'), t('accounting.entry.status')],
-                filtered.map((q) => [q.quotation_number, q.quotation_date, q.customer_name, `${formatDecimalString(q.total_amount, true)} ${q.currency}`, t(`sales.quotations.statuses.${q.status}`)])
+                filtered.map((q) => [q.quotation_number, q.quotation_date, q.customer_name, `${formatDecimalString(q.total_amount, true)} ${currencySymbol(q.currency)}`, t(`sales.quotations.statuses.${q.status}`)])
               );
             }}
             onPrintPdf={() => {
@@ -954,7 +955,7 @@ export const QuotationsView: React.FC<{
                 t('sales.quotations.title'),
                 session?.active_company?.name ?? t('brand.name'),
                 [t('sales.quotations.number'), t('sales.invoices.date'), t('sales.invoices.customer'), t('sales.invoices.total'), t('accounting.entry.status')],
-                filtered.map((q) => [q.quotation_number, q.quotation_date, q.customer_name, `${formatDecimalString(q.total_amount, true)} ${q.currency}`, t(`sales.quotations.statuses.${q.status}`)]),
+                filtered.map((q) => [q.quotation_number, q.quotation_date, q.customer_name, `${formatDecimalString(q.total_amount, true)} ${currencySymbol(q.currency)}`, t(`sales.quotations.statuses.${q.status}`)]),
                 dir
               );
             }}
@@ -990,7 +991,7 @@ export const QuotationsView: React.FC<{
                   <td><span className="pill-doc" dir="ltr">{q.quotation_number}</span></td>
                   <td dir="ltr">{q.quotation_date}</td>
                   <td style={{ fontWeight: 700, color: '#0b2142' }}>{q.customer_name}</td>
-                  <td dir="ltr" className="num-cell">{formatDecimalString(q.total_amount, true)} {q.currency}</td>
+                  <td dir="ltr" className="num-cell">{formatDecimalString(q.total_amount, true)} {currencySymbol(q.currency)}</td>
                   <td><span className={`pill-badge ${q.status === 'CONVERTED' ? 'pill-green' : 'pill-blue'}`}>{t(`sales.quotations.statuses.${q.status}`)}</span></td>
                   <td>
                     <RowActions
@@ -1024,7 +1025,7 @@ export const QuotationsView: React.FC<{
                               `${t('sales.quotations.title')} ${q.quotation_number}`,
                               session?.active_company?.name ?? t('brand.name'),
                               [t('sales.quotations.number'), t('sales.invoices.date'), t('sales.invoices.customer'), t('sales.invoices.total')],
-                              [[q.quotation_number, q.quotation_date, q.customer_name, `${formatDecimalString(q.total_amount, true)} ${q.currency}`]],
+                              [[q.quotation_number, q.quotation_date, q.customer_name, `${formatDecimalString(q.total_amount, true)} ${currencySymbol(q.currency)}`]],
                               dir
                             ),
                         },
@@ -1056,7 +1057,7 @@ export const QuotationsView: React.FC<{
                 <div className="mobile-card-title">{q.customer_name}</div>
                 <div className="mobile-card-grid">
                   <div><span>{t('sales.invoices.date')}</span><strong dir="ltr">{q.quotation_date}</strong></div>
-                  <div><span>{t('sales.invoices.total')}</span><strong dir="ltr">{formatDecimalString(q.total_amount, true)} {q.currency}</strong></div>
+                  <div><span>{t('sales.invoices.total')}</span><strong dir="ltr">{formatDecimalString(q.total_amount, true)} {currencySymbol(q.currency)}</strong></div>
                 </div>
                 <div style={{ display: 'flex', justifyContent: 'flex-end', marginTop: 8 }}>
                   <RowActions
@@ -1064,7 +1065,7 @@ export const QuotationsView: React.FC<{
                     actions={[
                       { key: 'convert', label: t('tableActions.convertToInvoice'), icon: <ArrowRightLeft size={14} />, tone: 'teal', hidden: !canManage || q.status !== 'OPEN', onClick: () => void handleConvert(q.id) },
                       { key: 'viewInv', label: t('tableActions.view'), icon: <Eye size={14} />, tone: 'navy', hidden: !q.converted_invoice_id, onClick: () => q.converted_invoice_id && onOpenInvoice?.(q.converted_invoice_id, q.converted_invoice_number ?? q.quotation_number) },
-                      { key: 'print', label: t('tableActions.printPdf'), icon: <Printer size={14} />, tone: 'blue', onClick: () => printTableReport(`${t('sales.quotations.title')} ${q.quotation_number}`, session?.active_company?.name ?? t('brand.name'), [t('sales.quotations.number'), t('sales.invoices.date'), t('sales.invoices.customer'), t('sales.invoices.total')], [[q.quotation_number, q.quotation_date, q.customer_name, `${formatDecimalString(q.total_amount, true)} ${q.currency}`]], dir) },
+                      { key: 'print', label: t('tableActions.printPdf'), icon: <Printer size={14} />, tone: 'blue', onClick: () => printTableReport(`${t('sales.quotations.title')} ${q.quotation_number}`, session?.active_company?.name ?? t('brand.name'), [t('sales.quotations.number'), t('sales.invoices.date'), t('sales.invoices.customer'), t('sales.invoices.total')], [[q.quotation_number, q.quotation_date, q.customer_name, `${formatDecimalString(q.total_amount, true)} ${currencySymbol(q.currency)}`]], dir) },
                     ]}
                   />
                 </div>
@@ -1179,7 +1180,7 @@ export const CustomerReceiptsView: React.FC<SalesSubViewNavProps> = ({
         emitToast({
           kind: 'success',
           title: 'تم حفظ سند القبض وترحيله',
-          message: `${created.receipt_number} — ${created.customer_name} — ${formatDecimalString(created.amount, true)} ${created.currency}`,
+          message: `${created.receipt_number} — ${created.customer_name} — ${formatDecimalString(created.amount, true)} ${currencySymbol(created.currency)}`,
           action: {
             label: t('printStudio.vouchers.printVoucherBtn'),
             onClick: () => openReceiptPrint(created),
@@ -1267,7 +1268,7 @@ export const CustomerReceiptsView: React.FC<SalesSubViewNavProps> = ({
                     <div className="combo-row-sub">
                       <span dir="ltr">{inv.invoice_date}</span>
                       <span dir="ltr" style={{ color: '#dc2626', fontWeight: 700 }}>
-                        {t('sales.invoices.remaining')}: {formatDecimalString(inv.remaining_amount, true)} {inv.currency}
+                        {t('sales.invoices.remaining')}: {formatDecimalString(inv.remaining_amount, true)} {currencySymbol(inv.currency)}
                       </span>
                     </div>
                   </div>
@@ -1315,7 +1316,7 @@ export const CustomerReceiptsView: React.FC<SalesSubViewNavProps> = ({
               exportTableToExcel(
                 'ledar-customer-receipts.csv',
                 [t('sales.receipts.number'), t('sales.invoices.date'), t('sales.returns.invoice'), t('sales.invoices.customer'), t('sales.receipts.amount'), t('inventory.movements.journalEntry')],
-                filtered.map((r) => [r.receipt_number, r.receipt_date, r.invoice_number ?? '—', r.customer_name, `${formatDecimalString(r.amount, true)} ${r.currency}`, r.journal_entry_number ?? '—'])
+                filtered.map((r) => [r.receipt_number, r.receipt_date, r.invoice_number ?? '—', r.customer_name, `${formatDecimalString(r.amount, true)} ${currencySymbol(r.currency)}`, r.journal_entry_number ?? '—'])
               );
             }}
             onPrintPdf={() => {
@@ -1326,7 +1327,7 @@ export const CustomerReceiptsView: React.FC<SalesSubViewNavProps> = ({
                 t('sales.receipts.title'),
                 session?.active_company?.name ?? t('brand.name'),
                 [t('sales.receipts.number'), t('sales.invoices.date'), t('sales.returns.invoice'), t('sales.invoices.customer'), t('sales.receipts.amount'), t('inventory.movements.journalEntry')],
-                filtered.map((r) => [r.receipt_number, r.receipt_date, r.invoice_number ?? '—', r.customer_name, `${formatDecimalString(r.amount, true)} ${r.currency}`, r.journal_entry_number ?? '—']),
+                filtered.map((r) => [r.receipt_number, r.receipt_date, r.invoice_number ?? '—', r.customer_name, `${formatDecimalString(r.amount, true)} ${currencySymbol(r.currency)}`, r.journal_entry_number ?? '—']),
                 dir
               );
             }}
@@ -1450,7 +1451,7 @@ export const CustomerReceiptsView: React.FC<SalesSubViewNavProps> = ({
               <div key={r.id} className="mobile-data-card">
                 <div className="mobile-card-top">
                   <span className="pill-doc" dir="ltr">{r.receipt_number}</span>
-                  <strong dir="ltr" style={{ color: '#059669' }}>{formatDecimalString(r.amount, true)} {r.currency}</strong>
+                  <strong dir="ltr" style={{ color: '#059669' }}>{formatDecimalString(r.amount, true)} {currencySymbol(r.currency)}</strong>
                 </div>
                 <div className="mobile-card-title">{r.customer_name}</div>
                 <div className="mobile-card-grid">

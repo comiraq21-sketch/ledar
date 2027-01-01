@@ -50,6 +50,7 @@ import {
   QuickAddProductModal,
 } from './SalesInvoiceQuickModals';
 
+import { currencySymbol } from '../../utils/currency';
 interface DraftLine {
   key: string;
   product_id: string;
@@ -1002,9 +1003,9 @@ export const NewSalesInvoiceView: React.FC<NewSalesInvoiceViewProps> = ({
       `${t('sales.print.invoiceTitle')}: ${inv.invoice_number}`,
       `${t('sales.invoices.date')}: ${inv.invoice_date}`,
       `${t('sales.invoices.customer')}: ${inv.customer_name}`,
-      `${t('sales.invoices.total')}: ${formatDecimalString(inv.total_amount, true)} ${inv.currency}`,
-      `${t('sales.invoices.paid')}: ${formatDecimalString(inv.paid_amount, true)} ${inv.currency}`,
-      `${t('sales.invoices.remaining')}: ${formatDecimalString(inv.remaining_amount, true)} ${inv.currency}`,
+      `${t('sales.invoices.total')}: ${formatDecimalString(inv.total_amount, true)} ${currencySymbol(inv.currency)}`,
+      `${t('sales.invoices.paid')}: ${formatDecimalString(inv.paid_amount, true)} ${currencySymbol(inv.currency)}`,
+      `${t('sales.invoices.remaining')}: ${formatDecimalString(inv.remaining_amount, true)} ${currencySymbol(inv.currency)}`,
     ].join('\n');
     const url = phone
       ? `https://wa.me/${phone}?text=${encodeURIComponent(msg)}`
@@ -1122,7 +1123,7 @@ export const NewSalesInvoiceView: React.FC<NewSalesInvoiceViewProps> = ({
               <CheckCircle2 size={22} color="#059669" />
               <div>
                 <strong style={{ color: '#065f46', fontSize: 15 }}>
-                  {savedInvoice.invoice_number} — {formatDecimalString(savedInvoice.total_amount, true)} {savedInvoice.currency}
+                  {savedInvoice.invoice_number} — {formatDecimalString(savedInvoice.total_amount, true)} {currencySymbol(savedInvoice.currency)}
                 </strong>
                 <div style={{ fontSize: 12.5, color: '#047857' }}>
                   {savedInvoice.journal_entry_number ? `${t('accounting.entry.title')}: ${savedInvoice.journal_entry_number}` : t('sales.invoices.statuses.DRAFT')}
@@ -1519,7 +1520,7 @@ export const NewSalesInvoiceView: React.FC<NewSalesInvoiceViewProps> = ({
                       {lp && (
                         <div style={{ fontSize: 11.5, color: '#0f766e', marginTop: 4 }}>
                           {t('salesDetail.lastCustomerPrice')}:{' '}
-                          <strong dir="ltr">{formatDecimalString(lp.unit_price, true)} {lp.currency}</strong> ({lp.invoice_number})
+                          <strong dir="ltr">{formatDecimalString(lp.unit_price, true)} {currencySymbol(lp.currency)}</strong> ({lp.invoice_number})
                         </div>
                       )}
                     </td>
@@ -1820,7 +1821,7 @@ export const NewSalesInvoiceView: React.FC<NewSalesInvoiceViewProps> = ({
                     <div className="nsi-field" style={{ justifyContent: 'flex-end' }}>
                       <label className="nsi-label">{t('sales.invoices.lineTotal')}</label>
                       <div dir="ltr" style={{ fontWeight: 800, fontSize: 15, color: '#0b2142', padding: '7px 0' }}>
-                        {formatDecimalString(ltStr, true)} {currency}
+                        {formatDecimalString(ltStr, true)} {currencySymbol(currency)}
                       </div>
                     </div>
                   </div>
@@ -1854,15 +1855,15 @@ export const NewSalesInvoiceView: React.FC<NewSalesInvoiceViewProps> = ({
           <div className="nsi-card-body">
             <div className="nsi-summary-row">
               <span>{t('sales.invoices.subtotal')}</span>
-              <strong dir="ltr">{formatDecimalString(calc.grossStr, true)} {currency}</strong>
+              <strong dir="ltr">{formatDecimalString(calc.grossStr, true)} {currencySymbol(currency)}</strong>
             </div>
             <div className="nsi-summary-row">
               <span>{t('salesDetail.lineDiscountsTotal')}</span>
-              <strong dir="ltr" style={{ color: '#d97706' }}>-{formatDecimalString(calc.lineDiscStr, true)} {currency}</strong>
+              <strong dir="ltr" style={{ color: '#d97706' }}>-{formatDecimalString(calc.lineDiscStr, true)} {currencySymbol(currency)}</strong>
             </div>
             <div className="nsi-summary-row" data-testid="nsi-summary-extra-charges">
               <span>{t('salesDetail.extraCharges')}</span>
-              <strong dir="ltr" style={{ color: '#0f766e' }}>+{formatDecimalString(calc.extraChargesStr, true)} {currency}</strong>
+              <strong dir="ltr" style={{ color: '#0f766e' }}>+{formatDecimalString(calc.extraChargesStr, true)} {currencySymbol(currency)}</strong>
             </div>
             <div className="nsi-summary-row" style={{ alignItems: 'center' }}>
               <span>{t('salesDetail.invoiceExtraDiscount')}</span>
@@ -1912,7 +1913,7 @@ export const NewSalesInvoiceView: React.FC<NewSalesInvoiceViewProps> = ({
             <div className="nsi-summary-grand" data-testid="nsi-grand-total">
               <span style={{ fontSize: 15, fontWeight: 800 }}>{t('sales.invoices.total')}</span>
               <span dir="ltr" style={{ fontSize: 22, fontWeight: 900, color: '#fde68a' }}>
-                {formatDecimalString(calc.totalStr, true)} {currency}
+                {formatDecimalString(calc.totalStr, true)} {currencySymbol(currency)}
               </span>
             </div>
           </div>
@@ -1988,7 +1989,7 @@ export const NewSalesInvoiceView: React.FC<NewSalesInvoiceViewProps> = ({
                   }}
                   data-testid="nsi-remaining-amount"
                 >
-                  {formatDecimalString(calc.remainingStr, true)} {currency}
+                  {formatDecimalString(calc.remainingStr, true)} {currencySymbol(currency)}
                 </div>
               </div>
             </div>
@@ -2044,7 +2045,7 @@ export const NewSalesInvoiceView: React.FC<NewSalesInvoiceViewProps> = ({
           <span>{t('salesDetail.extraChargesBtn')}</span>
           {Number(calc.extraChargesStr) > 0 && (
             <span className="pill-badge pill-green" dir="ltr">
-              +{formatDecimalString(calc.extraChargesStr, true)} {currency}
+              +{formatDecimalString(calc.extraChargesStr, true)} {currencySymbol(currency)}
             </span>
           )}
         </button>
@@ -2097,7 +2098,7 @@ export const NewSalesInvoiceView: React.FC<NewSalesInvoiceViewProps> = ({
                     />
                   </div>
                   <div className="nsi-field">
-                    <label className="nsi-label">{t('treasury.amount')} ({currency})</label>
+                    <label className="nsi-label">{t('treasury.amount')} ({currencySymbol(currency)})</label>
                     <MoneyInput
                       className="input"
                       currency={currency}
@@ -2269,7 +2270,7 @@ export const NewSalesInvoiceView: React.FC<NewSalesInvoiceViewProps> = ({
             {salesRepName && Number(calc.commissionStr) > 0 && (
               <div style={{ fontSize: 12.5, color: '#0f766e', fontWeight: 700 }}>
                 {t('salesDetail.computedCommission')}:{' '}
-                <span dir="ltr">{formatDecimalString(calc.commissionStr, true)} {currency}</span>
+                <span dir="ltr">{formatDecimalString(calc.commissionStr, true)} {currencySymbol(currency)}</span>
               </div>
             )}
 
@@ -2314,7 +2315,7 @@ export const NewSalesInvoiceView: React.FC<NewSalesInvoiceViewProps> = ({
             <span style={{ fontSize: 13, color: '#475569', fontWeight: 700 }}>
               {t('sales.invoices.total')}:{' '}
               <strong dir="ltr" style={{ fontSize: 16, color: '#0b2142' }}>
-                {formatDecimalString(calc.totalStr, true)} {currency}
+                {formatDecimalString(calc.totalStr, true)} {currencySymbol(currency)}
               </strong>
             </span>
             <span style={{ fontSize: 12, color: '#64748b' }}>
@@ -2446,7 +2447,7 @@ export const NewSalesInvoiceView: React.FC<NewSalesInvoiceViewProps> = ({
                         <div style={{ fontSize: 11.5, color: '#64748b' }}>{q.quotation_date} • {q.lines.length} {t('salesDetail.itemsCount')}</div>
                       </div>
                       <strong dir="ltr" style={{ color: '#0d9488' }}>
-                        {formatDecimalString(q.total_amount, true)} {q.currency}
+                        {formatDecimalString(q.total_amount, true)} {currencySymbol(q.currency)}
                       </strong>
                     </button>
                   ))
@@ -2471,7 +2472,7 @@ export const NewSalesInvoiceView: React.FC<NewSalesInvoiceViewProps> = ({
                         <div style={{ fontSize: 11.5, color: '#64748b' }}>{inv.invoice_date}</div>
                       </div>
                       <strong dir="ltr" style={{ color: '#0b2142' }}>
-                        {formatDecimalString(inv.total_amount, true)} {inv.currency}
+                        {formatDecimalString(inv.total_amount, true)} {currencySymbol(inv.currency)}
                       </strong>
                     </button>
                   ))

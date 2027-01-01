@@ -7,6 +7,7 @@ import { useAuth } from '../../context/AuthContext';
 import { useI18n } from '../../i18n/I18nContext';
 import { PermissionMatrixEditor } from './PermissionMatrixEditor';
 
+import { currencySymbol } from '../../utils/currency';
 interface CatalogResponse {
   branches: Array<{ id: string; code: string; name: string }>;
   warehouses: Array<{ id: string; code: string; name: string; branch_id: string }>;
@@ -315,7 +316,7 @@ export const UserPermissionsPanel: React.FC<UserPermissionsPanelProps> = ({
                   disabled={isLocked}
                   onChange={() => toggleId(setCashIds, c.id)}
                 />
-                {c.name} ({c.currency})
+                {c.name} ({currencySymbol(c.currency)})
               </label>
             ))}
           </div>

@@ -10,6 +10,7 @@ import { useI18n } from '../../i18n/I18nContext';
 import { exportTableToExcel, printTableReport } from '../../utils/tableExport';
 import { formatDecimalString } from './formatters';
 
+import { currencySymbol } from '../../utils/currency';
 interface JournalEntriesListViewProps {
   onOpenEntry: (entryId: string) => void;
   onNewEntry: () => void;
@@ -70,7 +71,7 @@ export const JournalEntriesListView: React.FC<JournalEntriesListViewProps> = ({
       e.branch_name,
       t(`accounting.entry.types.${e.entry_type}`),
       e.currency,
-      `${e.total_debit} ${e.currency}`,
+      `${e.total_debit} ${currencySymbol(e.currency)}`,
       t(`accounting.entry.statuses.${e.status}`),
       e.description || '',
     ]);
@@ -229,9 +230,9 @@ export const JournalEntriesListView: React.FC<JournalEntriesListViewProps> = ({
                       <td dir="ltr" className="col-hide-sm">{e.entry_date}</td>
                       <td className="col-hide-md">{e.branch_name}</td>
                       <td className="col-hide-sm">{t(`accounting.entry.types.${e.entry_type}`)}</td>
-                      <td dir="ltr" className="col-hide-md">{e.currency}</td>
+                      <td dir="ltr" className="col-hide-md">{currencySymbol(e.currency)}</td>
                       <td dir="ltr" className="num-cell">
-                        {formatDecimalString(e.total_debit, true)} {e.currency}
+                        {formatDecimalString(e.total_debit, true)} {currencySymbol(e.currency)}
                       </td>
                       <td>
                         <span className={`pill-badge ${statusCls}`}>
@@ -260,7 +261,7 @@ export const JournalEntriesListView: React.FC<JournalEntriesListViewProps> = ({
                                   `${t('accounting.entry.title')} ${e.entry_number}`,
                                   session?.active_company?.name ?? t('brand.name'),
                                   [t('accounting.entry.date'), t('accounting.entry.branch'), t('accounting.entry.totals'), t('accounting.entry.description')],
-                                  [[e.entry_date, e.branch_name, `${e.total_debit} ${e.currency}`, e.description || '']],
+                                  [[e.entry_date, e.branch_name, `${e.total_debit} ${currencySymbol(e.currency)}`, e.description || '']],
                                   dir
                                 ),
                             },

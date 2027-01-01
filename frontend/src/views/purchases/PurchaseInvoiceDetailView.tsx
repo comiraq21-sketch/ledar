@@ -14,6 +14,7 @@ import {
 import { buildVoucherPrintDocs } from '../../utils/voucherPrintRenderer';
 import { formatDecimalString } from '../accounting/formatters';
 
+import { currencySymbol } from '../../utils/currency';
 interface PurchaseInvoiceDetailViewProps {
   invoiceId: string;
   onBack: () => void;
@@ -440,16 +441,16 @@ export const PurchaseInvoiceDetailView: React.FC<PurchaseInvoiceDetailViewProps>
           )}
           <div>
             <span style={{ color: 'var(--ledar-muted)', marginInlineEnd: 6 }}>{t('purchases.invoices.total')}:</span>
-            <strong dir="ltr" style={{ color: '#0b2142' }}>{formatDecimalString(invoice.total_amount, true)} {invoice.currency}</strong>
+            <strong dir="ltr" style={{ color: '#0b2142' }}>{formatDecimalString(invoice.total_amount, true)} {currencySymbol(invoice.currency)}</strong>
           </div>
           <div>
             <span style={{ color: 'var(--ledar-muted)', marginInlineEnd: 6 }}>{t('purchases.invoices.paid')}:</span>
-            <strong dir="ltr" style={{ color: '#059669' }}>{formatDecimalString(invoice.paid_amount, true)} {invoice.currency}</strong>
+            <strong dir="ltr" style={{ color: '#059669' }}>{formatDecimalString(invoice.paid_amount, true)} {currencySymbol(invoice.currency)}</strong>
           </div>
           <div>
             <span style={{ color: 'var(--ledar-muted)', marginInlineEnd: 6 }}>{t('purchases.invoices.remaining')}:</span>
             <strong dir="ltr" style={{ color: Number(invoice.remaining_amount) > 0 ? '#dc2626' : '#059669' }}>
-              {formatDecimalString(invoice.remaining_amount, true)} {invoice.currency}
+              {formatDecimalString(invoice.remaining_amount, true)} {currencySymbol(invoice.currency)}
             </strong>
           </div>
         </div>
@@ -468,7 +469,7 @@ export const PurchaseInvoiceDetailView: React.FC<PurchaseInvoiceDetailViewProps>
                 {invoice.extra_charges_json.map((ch, i) => (
                   <span key={`${ch.account_id}-${i}`} className="pill-badge pill-amber" style={{ gap: 6 }}>
                     <span>{ch.description || ch.account_name || t('salesDetail.extraCharges')}</span>
-                    <strong dir="ltr">{formatDecimalString(ch.amount, true)} {invoice.currency}</strong>
+                    <strong dir="ltr">{formatDecimalString(ch.amount, true)} {currencySymbol(invoice.currency)}</strong>
                   </span>
                 ))}
               </div>
@@ -559,7 +560,7 @@ export const PurchaseInvoiceDetailView: React.FC<PurchaseInvoiceDetailViewProps>
                     <td>{t(`vouchers.kinds.${av.voucher_kind}`)}</td>
                     <td dir="ltr">{av.voucher_date}</td>
                     <td dir="ltr" className="num-cell" style={{ fontWeight: 700, color: av.balance_direction === '-' ? '#059669' : '#dc2626' }}>
-                      {av.balance_direction} {formatDecimalString(av.amount, true)} {av.currency}
+                      {av.balance_direction} {formatDecimalString(av.amount, true)} {currencySymbol(av.currency)}
                     </td>
                     <td>{av.reason}</td>
                     <td>
@@ -672,7 +673,7 @@ export const PurchaseInvoiceDetailView: React.FC<PurchaseInvoiceDetailViewProps>
                   ),
                   true
                 )}{' '}
-                {invoice.currency}
+                {currencySymbol(invoice.currency)}
               </span>
             </div>
             <div className="table-wrap" style={{ marginTop: 0 }}>
@@ -703,7 +704,7 @@ export const PurchaseInvoiceDetailView: React.FC<PurchaseInvoiceDetailViewProps>
                           <td dir="ltr">{p.payment_date}</td>
                           <td>{ext.cash_account_name || '—'}</td>
                           <td dir="ltr" className="num-cell" style={{ color: '#059669', fontWeight: 700 }}>
-                            {formatDecimalString(p.amount, true)} {p.currency}
+                            {formatDecimalString(p.amount, true)} {currencySymbol(p.currency)}
                           </td>
                           <td>
                             {ext.journal_entry_id && onOpenJournalEntry ? (

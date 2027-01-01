@@ -13,6 +13,7 @@ import { useI18n } from '../../i18n/I18nContext';
 import { exportTableToExcel, printTableReport } from '../../utils/tableExport';
 import { formatDecimalString } from '../accounting/formatters';
 
+import { currencySymbol } from '../../utils/currency';
 interface PurchaseInvoicesListViewProps {
   onOpenInvoice: (invoiceId: string, invoiceNumber: string) => void;
   onNewInvoice: () => void;
@@ -108,9 +109,9 @@ export const PurchaseInvoicesListView: React.FC<PurchaseInvoicesListViewProps> =
       inv.invoice_date,
       inv.supplier_name,
       inv.branch_name,
-      `${formatDecimalString(inv.total_amount, true)} ${inv.currency}`,
-      `${formatDecimalString(inv.paid_amount, true)} ${inv.currency}`,
-      `${formatDecimalString(inv.remaining_amount, true)} ${inv.currency}`,
+      `${formatDecimalString(inv.total_amount, true)} ${currencySymbol(inv.currency)}`,
+      `${formatDecimalString(inv.paid_amount, true)} ${currencySymbol(inv.currency)}`,
+      `${formatDecimalString(inv.remaining_amount, true)} ${currencySymbol(inv.currency)}`,
       t(`purchases.invoices.statuses.${inv.status}`),
     ]);
     if (mode === 'excel') {
@@ -468,7 +469,7 @@ export const PurchaseInvoicesListView: React.FC<PurchaseInvoicesListViewProps> =
                                 `${t('purchases.print.invoiceTitle')} ${inv.invoice_number}`,
                                 session?.active_company?.name ?? t('brand.name'),
                                 [t('purchases.invoices.supplier'), t('purchases.invoices.date'), t('purchases.invoices.total'), t('purchases.invoices.paid'), t('purchases.invoices.remaining')],
-                                [[inv.supplier_name, inv.invoice_date, `${formatDecimalString(inv.total_amount, true)} ${inv.currency}`, `${formatDecimalString(inv.paid_amount, true)} ${inv.currency}`, `${formatDecimalString(inv.remaining_amount, true)} ${inv.currency}`]],
+                                [[inv.supplier_name, inv.invoice_date, `${formatDecimalString(inv.total_amount, true)} ${currencySymbol(inv.currency)}`, `${formatDecimalString(inv.paid_amount, true)} ${currencySymbol(inv.currency)}`, `${formatDecimalString(inv.remaining_amount, true)} ${currencySymbol(inv.currency)}`]],
                                 dir,
                                 { statusBadge: t(`purchases.invoices.statuses.${inv.status}`) }
                               ),

@@ -15,6 +15,7 @@ import { buildVoucherPrintDocs, type VoucherDesignKey } from '../../utils/vouche
 import { exportTableToExcel, printTableReport } from '../../utils/tableExport';
 import { formatDecimalString } from '../accounting/formatters';
 
+import { currencySymbol } from '../../utils/currency';
 interface CashBanksViewProps {
   kind: 'CASHBOX' | 'BANK';
   initialAction?: 'FX' | 'TRANSFER';
@@ -169,7 +170,7 @@ export const CashBanksView: React.FC<CashBanksViewProps> = ({ kind, initialActio
         emitToast({
           kind: 'success',
           title: 'تم حفظ سند التحويل وترحيله',
-          message: `${created.voucher_number} — ${formatDecimalString(created.amount, true)} ${created.currency}`,
+          message: `${created.voucher_number} — ${formatDecimalString(created.amount, true)} ${currencySymbol(created.currency)}`,
           action: {
             label: t('printStudio.vouchers.printVoucherBtn'),
             onClick: () => openTransferVoucherPrint(created),
@@ -368,7 +369,7 @@ export const CashBanksView: React.FC<CashBanksViewProps> = ({ kind, initialActio
                 <div>
                   <div className="kpi-label">{acc.name}</div>
                   <div className="kpi-value" dir="ltr" data-testid={`treasury-bal-${acc.code}`}>
-                    {formatDecimalString(acc.balance, true)} {acc.currency}
+                    {formatDecimalString(acc.balance, true)} {currencySymbol(acc.currency)}
                   </div>
                   <div className="kpi-sub-pill" dir="ltr">
                     {acc.code} {acc.account_number ? `• ${acc.account_number}` : ''}
@@ -404,7 +405,7 @@ export const CashBanksView: React.FC<CashBanksViewProps> = ({ kind, initialActio
               <div style={{ fontSize: 12.5, color: '#64748b', marginTop: 2 }} dir="ltr">
                 {t('treasury.totalIn')}: <strong style={{ color: '#059669' }}>{formatDecimalString(statement.total_in, true)}</strong> •{' '}
                 {t('treasury.totalOut')}: <strong style={{ color: '#dc2626' }}>{formatDecimalString(statement.total_out, true)}</strong> •{' '}
-                {t('treasury.currentBalance')}: <strong style={{ color: '#0b2142' }}>{formatDecimalString(statement.balance, true)} {statement.account.currency}</strong>
+                {t('treasury.currentBalance')}: <strong style={{ color: '#0b2142' }}>{formatDecimalString(statement.balance, true)} {currencySymbol(statement.account.currency)}</strong>
               </div>
             </div>
             <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
@@ -514,7 +515,7 @@ export const CashBanksView: React.FC<CashBanksViewProps> = ({ kind, initialActio
                     </div>
                     <div>
                       <span>{t('contacts.statement.runningBalance')}</span>
-                      <strong dir="ltr" style={{ color: '#0b2142' }}>{formatDecimalString(l.running_balance, true)} {statement.account.currency}</strong>
+                      <strong dir="ltr" style={{ color: '#0b2142' }}>{formatDecimalString(l.running_balance, true)} {currencySymbol(statement.account.currency)}</strong>
                     </div>
                   </div>
                 </div>
@@ -552,7 +553,7 @@ export const CashBanksView: React.FC<CashBanksViewProps> = ({ kind, initialActio
                     <td>{tr.cash_account_name}</td>
                     <td>{tr.destination_cash_account_name || '—'}</td>
                     <td dir="ltr" className="num-cell" style={{ fontWeight: 800, color: '#0b2142' }}>
-                      {formatDecimalString(tr.amount, true)} {tr.currency}
+                      {formatDecimalString(tr.amount, true)} {currencySymbol(tr.currency)}
                     </td>
                     <td>{tr.description || '—'}</td>
                     <td className="col-actions">
@@ -587,7 +588,7 @@ export const CashBanksView: React.FC<CashBanksViewProps> = ({ kind, initialActio
               <div key={`mob-tr-${tr.id}`} className="mobile-data-card">
                 <div className="mobile-card-top">
                   <span className="pill-doc" dir="ltr">{tr.voucher_number}</span>
-                  <strong dir="ltr">{formatDecimalString(tr.amount, true)} {tr.currency}</strong>
+                  <strong dir="ltr">{formatDecimalString(tr.amount, true)} {currencySymbol(tr.currency)}</strong>
                 </div>
                 <div style={{ fontSize: 13, fontWeight: 700, color: '#0b2142', marginTop: 4 }}>
                   {tr.cash_account_name} → {tr.destination_cash_account_name || '—'}
@@ -671,15 +672,15 @@ export const CashBanksView: React.FC<CashBanksViewProps> = ({ kind, initialActio
                 <label className="field-label">{t('treasury.sourceAccount')} *</label>
                 <SearchCombobox<CashBankAccountItem>
                   items={allAccounts}
-                  selectedText={srcAccObj ? `${srcAccObj.name} (${formatDecimalString(srcAccObj.balance, true)} ${srcAccObj.currency})` : ''}
+                  selectedText={srcAccObj ? `${srcAccObj.name} (${formatDecimalString(srcAccObj.balance, true)} ${currencySymbol(srcAccObj.currency)})` : ''}
                   onSelect={(a) => setSrcId(a.id)}
                   onClear={() => setSrcId('')}
                   filterFn={(a, q) => a.name.toLowerCase().includes(q) || a.code.toLowerCase().includes(q)}
                   getKey={(a) => a.id}
                   renderOption={(a) => (
                     <div className="scb-opt">
-                      <div className="scb-opt-top"><span className="scb-opt-title">{a.name}</span><span dir="ltr">{a.currency}</span></div>
-                      <div className="scb-opt-meta"><span dir="ltr">{a.code}</span><strong dir="ltr">{formatDecimalString(a.balance, true)} {a.currency}</strong></div>
+                      <div className="scb-opt-top"><span className="scb-opt-title">{a.name}</span><span dir="ltr">{currencySymbol(a.currency)}</span></div>
+                      <div className="scb-opt-meta"><span dir="ltr">{a.code}</span><strong dir="ltr">{formatDecimalString(a.balance, true)} {currencySymbol(a.currency)}</strong></div>
                     </div>
                   )}
                   placeholder={t('treasury.searchAccountPlaceholder')}
@@ -690,15 +691,15 @@ export const CashBanksView: React.FC<CashBanksViewProps> = ({ kind, initialActio
                 <label className="field-label">{t('treasury.destAccount')} *</label>
                 <SearchCombobox<CashBankAccountItem>
                   items={allAccounts.filter((a) => a.id !== srcId && (!srcAccObj || a.currency === srcAccObj.currency))}
-                  selectedText={dstAccObj ? `${dstAccObj.name} (${dstAccObj.currency})` : ''}
+                  selectedText={dstAccObj ? `${dstAccObj.name} (${currencySymbol(dstAccObj.currency)})` : ''}
                   onSelect={(a) => setDstId(a.id)}
                   onClear={() => setDstId('')}
                   filterFn={(a, q) => a.name.toLowerCase().includes(q) || a.code.toLowerCase().includes(q)}
                   getKey={(a) => a.id}
                   renderOption={(a) => (
                     <div className="scb-opt">
-                      <div className="scb-opt-top"><span className="scb-opt-title">{a.name}</span><span dir="ltr">{a.currency}</span></div>
-                      <div className="scb-opt-meta"><span dir="ltr">{a.code}</span><strong dir="ltr">{formatDecimalString(a.balance, true)} {a.currency}</strong></div>
+                      <div className="scb-opt-top"><span className="scb-opt-title">{a.name}</span><span dir="ltr">{currencySymbol(a.currency)}</span></div>
+                      <div className="scb-opt-meta"><span dir="ltr">{a.code}</span><strong dir="ltr">{formatDecimalString(a.balance, true)} {currencySymbol(a.currency)}</strong></div>
                     </div>
                   )}
                   placeholder={t('treasury.searchAccountPlaceholder')}

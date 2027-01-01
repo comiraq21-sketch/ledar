@@ -19,6 +19,7 @@ import {
   scaledBigIntToString,
 } from './formatters';
 
+import { currencySymbol } from '../../utils/currency';
 interface DraftLine {
   key: string;
   account_id: string;
@@ -475,14 +476,14 @@ export const NewJournalEntryView: React.FC<NewJournalEntryViewProps> = ({
             )}
             <span>
               {t('accounting.entry.totals')}: {t('accounting.entry.debit')}{' '}
-              <span dir="ltr">{formatDecimalString(totalDebitStr, true)}</span> {currency} |{' '}
+              <span dir="ltr">{formatDecimalString(totalDebitStr, true)}</span> {currencySymbol(currency)} |{' '}
               {t('accounting.entry.credit')}{' '}
-              <span dir="ltr">{formatDecimalString(totalCreditStr, true)}</span> {currency}
+              <span dir="ltr">{formatDecimalString(totalCreditStr, true)}</span> {currencySymbol(currency)}
             </span>
             <span>|</span>
             <span>
               {t('accounting.entry.difference')}:{' '}
-              <span dir="ltr">{formatDecimalString(diffStr, true)}</span> {currency}
+              <span dir="ltr">{formatDecimalString(diffStr, true)}</span> {currencySymbol(currency)}
             </span>
           </div>
           <span>
@@ -497,7 +498,7 @@ export const NewJournalEntryView: React.FC<NewJournalEntryViewProps> = ({
           <div>
             <div className="kpi-label">{t('accounting.entry.debit')}</div>
             <div className="kpi-value" style={{ color: '#059669' }} dir="ltr">
-              {formatDecimalString(totalDebitStr, true)} {currency}
+              {formatDecimalString(totalDebitStr, true)} {currencySymbol(currency)}
             </div>
           </div>
           <span className="kpi-icon-box kpi-icon-green">
@@ -509,7 +510,7 @@ export const NewJournalEntryView: React.FC<NewJournalEntryViewProps> = ({
           <div>
             <div className="kpi-label">{t('accounting.entry.credit')}</div>
             <div className="kpi-value" style={{ color: '#dc2626' }} dir="ltr">
-              {formatDecimalString(totalCreditStr, true)} {currency}
+              {formatDecimalString(totalCreditStr, true)} {currencySymbol(currency)}
             </div>
           </div>
           <span className="kpi-icon-box kpi-icon-red">
@@ -521,7 +522,7 @@ export const NewJournalEntryView: React.FC<NewJournalEntryViewProps> = ({
           <div>
             <div className="kpi-label">{t('accounting.entry.difference')}</div>
             <div className="kpi-value" dir="ltr">
-              {formatDecimalString(diffStr, true)} {currency}
+              {formatDecimalString(diffStr, true)} {currencySymbol(currency)}
             </div>
           </div>
           <span className={`kpi-icon-box ${isBalanced ? 'kpi-icon-green' : 'kpi-icon-gold'}`}>

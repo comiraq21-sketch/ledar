@@ -27,6 +27,7 @@ import { useI18n } from '../i18n/I18nContext';
 import { useDataSync } from '../utils/dataSync';
 import { formatDecimalString } from './accounting/formatters';
 
+import { currencySymbol } from '../utils/currency';
 interface DashboardViewProps {
   onOpenAccounts?: () => void;
   onNavigateTab?: (
@@ -861,7 +862,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                       <td dir="ltr">{entry.entry_date}</td>
                       <td>{entry.branch_name}</td>
                       <td dir="ltr" className="num-cell">
-                        {formatDecimalString(entry.total_debit, true)} {entry.currency}
+                        {formatDecimalString(entry.total_debit, true)} {currencySymbol(entry.currency)}
                       </td>
                       <td>
                         <span
@@ -911,7 +912,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                   </div>
                   <div className="dash-list-row-end">
                     <span className="dash-list-amount" dir="ltr">
-                      {formatDecimalString(entry.total_debit, true)} {entry.currency}
+                      {formatDecimalString(entry.total_debit, true)} {currencySymbol(entry.currency)}
                     </span>
                     <span
                       className={`pill-badge ${

@@ -14,6 +14,7 @@ import { exportTableToExcel, printTableReport } from '../../utils/tableExport';
 import { buildVoucherPrintDocs } from '../../utils/voucherPrintRenderer';
 import { formatDecimalString } from '../accounting/formatters';
 
+import { currencySymbol } from '../../utils/currency';
 interface FxVoucherItem {
   id: string;
   voucher_number: string;
@@ -166,7 +167,7 @@ export const CurrencyExchangeView: React.FC<CurrencyExchangeViewProps> = ({ onOp
   };
 
   const shareWhatsapp = (v: FxVoucherItem) => {
-    const msg = `سند تصريف عملة ${v.voucher_number}\nالتاريخ: ${v.voucher_date}\nالمصروف: ${formatDecimalString(v.amount, true)} ${v.source_currency}\nسعر الصرف: ${formatDecimalString(v.exchange_rate, true)}\nالمستلم: ${formatDecimalString(v.destination_amount, true)} ${v.destination_currency}`;
+    const msg = `سند تصريف عملة ${v.voucher_number}\nالتاريخ: ${v.voucher_date}\nالمصروف: ${formatDecimalString(v.amount, true)} ${currencySymbol(v.source_currency)}\nسعر الصرف: ${formatDecimalString(v.exchange_rate, true)}\nالمستلم: ${formatDecimalString(v.destination_amount, true)} ${currencySymbol(v.destination_currency)}`;
     window.open(`https://wa.me/?text=${encodeURIComponent(msg)}`, '_blank', 'noopener,noreferrer');
   };
 
@@ -175,10 +176,10 @@ export const CurrencyExchangeView: React.FC<CurrencyExchangeViewProps> = ({ onOp
     const rows = vouchers.map((v) => [
       v.voucher_number,
       v.voucher_date,
-      `${v.cash_account_name} (${formatDecimalString(v.amount, true)} ${v.source_currency})`,
+      `${v.cash_account_name} (${formatDecimalString(v.amount, true)} ${currencySymbol(v.source_currency)})`,
       v.destination_cash_account_name || '—',
       formatDecimalString(v.exchange_rate, true),
-      `${formatDecimalString(v.destination_amount, true)} ${v.destination_currency}`,
+      `${formatDecimalString(v.destination_amount, true)} ${currencySymbol(v.destination_currency)}`,
     ]);
     if (out === 'excel') exportTableToExcel('ledar-fx-vouchers.xlsx', headers, rows);
     else printTableReport(t('fx.title'), session?.active_company?.name ?? t('brand.name'), headers, rows, dir);
@@ -255,11 +256,11 @@ export const CurrencyExchangeView: React.FC<CurrencyExchangeViewProps> = ({ onOp
                       <td dir="ltr">{v.voucher_date}</td>
                       <td>
                         <strong>{v.cash_account_name}</strong>
-                        <div dir="ltr" style={{ fontSize: 12, color: '#dc2626', fontWeight: 700 }}>-{formatDecimalString(v.amount, true)} {v.source_currency}</div>
+                        <div dir="ltr" style={{ fontSize: 12, color: '#dc2626', fontWeight: 700 }}>-{formatDecimalString(v.amount, true)} {currencySymbol(v.source_currency)}</div>
                       </td>
                       <td>{v.destination_cash_account_name || '—'}</td>
                       <td dir="ltr" className="num-cell">{formatDecimalString(v.exchange_rate, true)}</td>
-                      <td dir="ltr" className="num-cell" style={{ color: '#059669', fontWeight: 800 }}>+{formatDecimalString(v.destination_amount, true)} {v.destination_currency}</td>
+                      <td dir="ltr" className="num-cell" style={{ color: '#059669', fontWeight: 800 }}>+{formatDecimalString(v.destination_amount, true)} {currencySymbol(v.destination_currency)}</td>
                       <td>
                         <RowActions
                           actions={[
@@ -295,8 +296,8 @@ export const CurrencyExchangeView: React.FC<CurrencyExchangeViewProps> = ({ onOp
                     />
                   </div>
                   <div className="mobile-card-grid">
-                    <div><span>{t('fx.fromAccount')}</span><strong dir="ltr" style={{ color: '#dc2626' }}>-{formatDecimalString(v.amount, true)} {v.source_currency}</strong></div>
-                    <div><span>{t('fx.receivedAmount')}</span><strong dir="ltr" style={{ color: '#059669' }}>+{formatDecimalString(v.destination_amount, true)} {v.destination_currency}</strong></div>
+                    <div><span>{t('fx.fromAccount')}</span><strong dir="ltr" style={{ color: '#dc2626' }}>-{formatDecimalString(v.amount, true)} {currencySymbol(v.source_currency)}</strong></div>
+                    <div><span>{t('fx.receivedAmount')}</span><strong dir="ltr" style={{ color: '#059669' }}>+{formatDecimalString(v.destination_amount, true)} {currencySymbol(v.destination_currency)}</strong></div>
                     <div><span>{t('fx.rate')}</span><strong dir="ltr">{formatDecimalString(v.exchange_rate, true)}</strong></div>
                     <div><span>{t('accounting.entry.date')}</span><strong dir="ltr">{v.voucher_date}</strong></div>
                   </div>

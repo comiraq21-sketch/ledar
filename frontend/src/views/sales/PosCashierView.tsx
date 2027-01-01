@@ -14,6 +14,7 @@ import {
 import { PrintInvoiceModal } from './PrintInvoiceModal';
 import { QuickAddExpenseModal, QuickAddProductModal } from './SalesInvoiceQuickModals';
 
+import { currencySymbol } from '../../utils/currency';
 interface CartItem {
   product: SellableProductItem;
   packingId: string;
@@ -263,7 +264,7 @@ export const PosCashierView: React.FC = () => {
       {recordedExpenses.length > 0 && (
         <div className="alert alert-gold" style={{ marginBottom: 14, fontSize: 13 }}>
           <strong>{t('salesQuick.recordedExpenses')}:</strong>{' '}
-          {recordedExpenses.map((ex) => `${ex.voucher_number} (${formatDecimalString(ex.amount, true)} ${ex.currency})`).join(' · ')}
+          {recordedExpenses.map((ex) => `${ex.voucher_number} (${formatDecimalString(ex.amount, true)} ${currencySymbol(ex.currency)})`).join(' · ')}
         </div>
       )}
       {invalidCartError && (

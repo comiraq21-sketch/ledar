@@ -38,6 +38,7 @@ import { exportTableToExcel } from '../../utils/tableExport';
 import { formatDecimalString } from '../accounting/formatters';
 import { AIInsightsPanel, type AIInsightsResponse } from './AIInsightsPanel';
 
+import { currencySymbol } from '../../utils/currency';
 export type AIMode =
   | 'overview'
   | 'assistant'
@@ -1267,7 +1268,7 @@ export const AIAssistantView: React.FC<AIAssistantViewProps> = ({ mode, onNaviga
 
                   <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 10, paddingTop: 8, borderTop: '1px solid #e2e8f0' }}>
                     <strong dir="ltr" style={{ fontSize: 16, color: '#0b2142' }}>
-                      {t('reports.col.total')}: {formatDecimalString(ocrDraft.total_amount, true)} {ocrDraft.currency}
+                      {t('reports.col.total')}: {formatDecimalString(ocrDraft.total_amount, true)} {currencySymbol(ocrDraft.currency)}
                     </strong>
                     {canApprove && (
                       <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>

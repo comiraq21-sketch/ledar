@@ -25,6 +25,7 @@ import { useDataSync } from '../../utils/dataSync';
 import { exportTableToExcel, exportTableToPdf, printTableReport } from '../../utils/tableExport';
 import { formatDecimalString } from '../accounting/formatters';
 
+import { currencySymbol } from '../../utils/currency';
 export type ReportKind =
   | 'trial_balance'
   | 'pnl'
@@ -273,7 +274,7 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
     } else if (kind === 'sales') {
       headers = [t('reports.col.invoiceNumber'), t('accounting.entry.date'), t('accounting.entry.branch'), t('reports.col.customer'), t('reports.col.invoiceTotal'), t('reports.col.paid'), t('sales.remaining')];
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      rows = (data.invoices ?? []).map((i: any) => [i.invoice_number, i.invoice_date, i.branch_name, i.customer_name, `${i.total_amount} ${i.currency}`, `${i.paid_amount} ${i.currency}`, `${i.remaining_amount} ${i.currency}`]);
+      rows = (data.invoices ?? []).map((i: any) => [i.invoice_number, i.invoice_date, i.branch_name, i.customer_name, `${i.total_amount} ${currencySymbol(i.currency)}`, `${i.paid_amount} ${currencySymbol(i.currency)}`, `${i.remaining_amount} ${currencySymbol(i.currency)}`]);
       const tIqd = data.totals_by_currency?.IQD;
       if (tIqd) {
         summaryCards = [
@@ -287,7 +288,7 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
     } else if (kind === 'purchases') {
       headers = [t('reports.col.invoiceNumber'), t('accounting.entry.date'), t('accounting.entry.branch'), t('reports.col.supplier'), t('reports.col.invoiceTotal'), t('reports.paid'), t('sales.remaining')];
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      rows = (data.invoices ?? []).map((i: any) => [i.invoice_number, i.invoice_date, i.branch_name, i.supplier_name, `${i.total_amount} ${i.currency}`, `${i.paid_amount} ${i.currency}`, `${i.remaining_amount} ${i.currency}`]);
+      rows = (data.invoices ?? []).map((i: any) => [i.invoice_number, i.invoice_date, i.branch_name, i.supplier_name, `${i.total_amount} ${currencySymbol(i.currency)}`, `${i.paid_amount} ${currencySymbol(i.currency)}`, `${i.remaining_amount} ${currencySymbol(i.currency)}`]);
       const pIqd = data.totals_by_currency?.IQD;
       if (pIqd) {
         summaryCards = [
@@ -310,7 +311,7 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
     } else if (kind === 'cash_banks') {
       headers = [t('accounting.chart.code'), t('treasury.cashAccount'), t('accounting.entry.branch'), t('accounting.entry.currency'), t('reports.openingBalance'), t('reports.periodIn'), t('reports.periodOut'), t('reports.closingBalance')];
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      rows = (data.accounts ?? []).map((a: any) => [a.code, a.name, a.branch_name, a.currency, `${a.opening_balance ?? '0'} ${a.currency}`, Number(a.period_in) ? `${a.period_in} ${a.currency}` : '—', Number(a.period_out) ? `${a.period_out} ${a.currency}` : '—', `${a.closing_balance ?? a.current_balance} ${a.currency}`]);
+      rows = (data.accounts ?? []).map((a: any) => [a.code, a.name, a.branch_name, a.currency, `${a.opening_balance ?? '0'} ${currencySymbol(a.currency)}`, Number(a.period_in) ? `${a.period_in} ${currencySymbol(a.currency)}` : '—', Number(a.period_out) ? `${a.period_out} ${currencySymbol(a.currency)}` : '—', `${a.closing_balance ?? a.current_balance} ${currencySymbol(a.currency)}`]);
     } else if (kind === 'debts') {
       headers = [t('contacts.code'), t('contacts.name'), t('contacts.debts.partyType'), t('contacts.debts.oldestDoc'), t('contacts.debts.dueDate'), t('reports.currentBalance')];
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -318,7 +319,7 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
     } else if (kind === 'expenses') {
       headers = [t('treasury.voucherNumber'), t('treasury.voucherDate'), t('treasury.expenseCategory'), t('treasury.cashAccount'), t('treasury.amount'), t('treasury.description')];
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      rows = (data.expenses ?? []).map((e: any) => [e.voucher_number, e.voucher_date, e.expense_category_name, e.cash_account_name, `${e.amount} ${e.currency}`, e.description]);
+      rows = (data.expenses ?? []).map((e: any) => [e.voucher_number, e.voucher_date, e.expense_category_name, e.cash_account_name, `${e.amount} ${currencySymbol(e.currency)}`, e.description]);
       summaryCards = [
         { label: t('reports.operatingExpenses'), value: `${formatDecimalString(data.totals?.total_iqd ?? '0', true)} ${t('common.iqdShort')}`, tone: 'red' },
       ];
@@ -668,21 +669,21 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
               <div className="kpi-icon" style={{ background: '#059669' }}><TrendingUp size={20} color="#fff" /></div>
               <div className="kpi-body">
                 <div className="kpi-label">{t('reports.netSales')}</div>
-                <div className="kpi-value" dir="ltr">{formatDecimalString(data.net_sales, true)} {data.currency}</div>
+                <div className="kpi-value" dir="ltr">{formatDecimalString(data.net_sales, true)} {currencySymbol(data.currency)}</div>
               </div>
             </div>
             <div className="kpi-card">
               <div className="kpi-icon" style={{ background: '#2563eb' }}><Scale size={20} color="#fff" /></div>
               <div className="kpi-body">
                 <div className="kpi-label">{t('reports.grossProfit')}</div>
-                <div className="kpi-value" dir="ltr">{formatDecimalString(data.gross_profit, true)} {data.currency}</div>
+                <div className="kpi-value" dir="ltr">{formatDecimalString(data.gross_profit, true)} {currencySymbol(data.currency)}</div>
               </div>
             </div>
             <div className="kpi-card">
               <div className="kpi-icon" style={{ background: '#dc2626' }}><ArrowUpRight size={20} color="#fff" /></div>
               <div className="kpi-body">
                 <div className="kpi-label">{t('reports.operatingExpenses')}</div>
-                <div className="kpi-value" dir="ltr" style={{ color: '#dc2626' }}>{formatDecimalString(data.total_expenses, true)} {data.currency}</div>
+                <div className="kpi-value" dir="ltr" style={{ color: '#dc2626' }}>{formatDecimalString(data.total_expenses, true)} {currencySymbol(data.currency)}</div>
               </div>
             </div>
             <div className="kpi-card">
@@ -690,7 +691,7 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
               <div className="kpi-body">
                 <div className="kpi-label">{t('reports.netProfit')}</div>
                 <div className="kpi-value" dir="ltr" style={{ color: Number(data.net_profit) >= 0 ? '#059669' : '#dc2626' }} data-testid="pnl-net-profit">
-                  {formatDecimalString(data.net_profit, true)} {data.currency}
+                  {formatDecimalString(data.net_profit, true)} {currencySymbol(data.currency)}
                 </div>
               </div>
             </div>
@@ -702,7 +703,7 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
                 <thead>
                   <tr>
                     <th>{t('accounting.entry.description')}</th>
-                    <th>{t('treasury.amount')} ({data.currency})</th>
+                    <th>{t('treasury.amount')} ({currencySymbol(data.currency)})</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -747,7 +748,7 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
                 <tfoot>
                   <tr style={{ background: '#0b2142', color: '#fff', fontWeight: 800 }}>
                     <td>{t('reports.netProfit')}</td>
-                    <td dir="ltr" className="num-cell">{formatDecimalString(data.net_profit, true)} {data.currency}</td>
+                    <td dir="ltr" className="num-cell">{formatDecimalString(data.net_profit, true)} {currencySymbol(data.currency)}</td>
                   </tr>
                 </tfoot>
               </table>
@@ -873,7 +874,7 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
                         <td dir="ltr">{inv.invoice_date}</td>
                         <td>{inv.branch_name}</td>
                         <td style={{ fontWeight: 700 }}>{kind === 'sales' ? inv.customer_name : inv.supplier_name}</td>
-                        <td dir="ltr" className="num-cell" style={{ fontWeight: 700 }}>{formatDecimalString(inv.total_amount, true)} {inv.currency}</td>
+                        <td dir="ltr" className="num-cell" style={{ fontWeight: 700 }}>{formatDecimalString(inv.total_amount, true)} {currencySymbol(inv.currency)}</td>
                         <td dir="ltr" className="num-cell" style={{ color: '#059669' }}>{formatDecimalString(inv.paid_amount, true)}</td>
                         <td dir="ltr" className="num-cell" style={{ color: Number(inv.remaining_amount) > 0 ? '#dc2626' : '#059669', fontWeight: 700 }}>{formatDecimalString(inv.remaining_amount, true)}</td>
                       </tr>
@@ -910,7 +911,7 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
                   </div>
                   <div style={{ fontWeight: 700, marginBottom: 6 }}>{kind === 'sales' ? inv.customer_name : inv.supplier_name}</div>
                   <div className="mobile-card-grid">
-                    <div><span>{t('reports.col.invoiceTotal')}</span><strong dir="ltr">{formatDecimalString(inv.total_amount, true)} {inv.currency}</strong></div>
+                    <div><span>{t('reports.col.invoiceTotal')}</span><strong dir="ltr">{formatDecimalString(inv.total_amount, true)} {currencySymbol(inv.currency)}</strong></div>
                     <div><span>{t('reports.remaining')}</span><strong dir="ltr" style={{ color: '#dc2626' }}>{formatDecimalString(inv.remaining_amount, true)}</strong></div>
                   </div>
                 </div>
@@ -1089,7 +1090,7 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
             secondaryLabel={t('reports.periodOut')}
             // eslint-disable-next-line @typescript-eslint/no-explicit-any
             items={(data.accounts ?? []).map((a: any) => ({
-              label: `${a.name} (${a.currency})`,
+              label: `${a.name} (${currencySymbol(a.currency)})`,
               value: Number(a.period_in ?? 0),
               secondaryValue: Number(a.period_out ?? 0),
               color: '#059669',
@@ -1118,11 +1119,11 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
                       <td><span className="pill-doc" dir="ltr">{a.code}</span></td>
                       <td style={{ fontWeight: 700 }}>{a.name}</td>
                       <td>{a.branch_name}</td>
-                      <td dir="ltr">{a.currency}</td>
+                      <td dir="ltr">{currencySymbol(a.currency)}</td>
                       <td dir="ltr" className="num-cell">{formatDecimalString(a.opening_balance ?? '0', true)}</td>
                       <td dir="ltr" className="num-cell" style={{ color: '#059669' }}>{formatDecimalString(a.period_in, true)}</td>
                       <td dir="ltr" className="num-cell" style={{ color: '#dc2626' }}>{formatDecimalString(a.period_out, true)}</td>
-                      <td dir="ltr" className="num-cell" style={{ fontWeight: 800 }}>{formatDecimalString(a.closing_balance ?? a.current_balance, true)} {a.currency}</td>
+                      <td dir="ltr" className="num-cell" style={{ fontWeight: 800 }}>{formatDecimalString(a.closing_balance ?? a.current_balance, true)} {currencySymbol(a.currency)}</td>
                     </tr>
                   ))}
                 </tbody>
@@ -1132,11 +1133,11 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
               {/* eslint-disable-next-line @typescript-eslint/no-explicit-any */}
               {data.accounts.map((a: any) => (
                 <div key={a.id} className="mobile-data-card">
-                  <div className="mobile-card-top"><strong>{a.name}</strong><span className="pill-doc" dir="ltr">{a.currency}</span></div>
+                  <div className="mobile-card-top"><strong>{a.name}</strong><span className="pill-doc" dir="ltr">{currencySymbol(a.currency)}</span></div>
                   <div className="mobile-card-grid">
                     <div><span>{t('reports.periodIn')}</span><strong dir="ltr" style={{ color: '#059669' }}>{formatDecimalString(a.period_in, true)}</strong></div>
                     <div><span>{t('reports.periodOut')}</span><strong dir="ltr" style={{ color: '#dc2626' }}>{formatDecimalString(a.period_out, true)}</strong></div>
-                    <div><span>{t('reports.currentBalance')}</span><strong dir="ltr">{formatDecimalString(a.current_balance, true)} {a.currency}</strong></div>
+                    <div><span>{t('reports.currentBalance')}</span><strong dir="ltr">{formatDecimalString(a.current_balance, true)} {currencySymbol(a.currency)}</strong></div>
                   </div>
                 </div>
               ))}
@@ -1358,7 +1359,7 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
                         <td>{e.branch_name}</td>
                         <td><span className="pill-badge pill-gold">{e.expense_category_name}</span></td>
                         <td>{e.cash_account_name}</td>
-                        <td dir="ltr" className="num-cell" style={{ fontWeight: 800, color: '#dc2626' }}>{formatDecimalString(e.amount, true)} {e.currency}</td>
+                        <td dir="ltr" className="num-cell" style={{ fontWeight: 800, color: '#dc2626' }}>{formatDecimalString(e.amount, true)} {currencySymbol(e.currency)}</td>
                         <td>{e.description || '—'}</td>
                       </tr>
                     ))
@@ -1377,7 +1378,7 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
                   <div style={{ fontWeight: 700, marginBottom: 4 }}>{e.description || e.cash_account_name}</div>
                   <div className="mobile-card-grid">
                     <div><span>{t('treasury.voucherDate')}</span><strong dir="ltr">{e.voucher_date}</strong></div>
-                    <div><span>{t('treasury.amount')}</span><strong dir="ltr" style={{ color: '#dc2626' }}>{formatDecimalString(e.amount, true)} {e.currency}</strong></div>
+                    <div><span>{t('treasury.amount')}</span><strong dir="ltr" style={{ color: '#dc2626' }}>{formatDecimalString(e.amount, true)} {currencySymbol(e.currency)}</strong></div>
                   </div>
                 </div>
               ))}

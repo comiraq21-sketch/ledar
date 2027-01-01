@@ -17,6 +17,7 @@ import { useAuth } from '../../context/AuthContext';
 import { useI18n } from '../../i18n/I18nContext';
 import { formatDecimalString } from '../accounting/formatters';
 
+import { currencySymbol } from '../../utils/currency';
 interface ContactsImportViewProps {
   contactType: 'CUSTOMER' | 'SUPPLIER';
   onOpenJournalEntry?: (entryId: string, label?: string) => void;
@@ -391,7 +392,7 @@ export const ContactsImportView: React.FC<ContactsImportViewProps> = ({
                     <td dir="ltr">{r.phone || '—'}</td>
                     <td dir="ltr" className="num-cell">{formatDecimalString(r.opening_balance, true)}</td>
                     <td>{dirLabel(r.direction)}</td>
-                    <td dir="ltr">{r.currency}</td>
+                    <td dir="ltr">{currencySymbol(r.currency)}</td>
                     <td>
                       <span
                         className={`status-pill ${
@@ -443,7 +444,7 @@ export const ContactsImportView: React.FC<ContactsImportViewProps> = ({
                   </span>
                 </div>
                 <div className="card-subtitle" dir="ltr">
-                  {formatDecimalString(r.opening_balance, true)} {r.currency} ({dirLabel(r.direction)})
+                  {formatDecimalString(r.opening_balance, true)} {currencySymbol(r.currency)} ({dirLabel(r.direction)})
                 </div>
                 {r.error_reason && <div style={{ color: '#b45309', fontSize: 12, marginTop: 4 }}>{r.error_reason}</div>}
                 {r.status === 'DUPLICATE' && r.duplicate_source === 'SYSTEM' && (

@@ -29,6 +29,7 @@ import { buildVoucherPrintDocs } from '../../utils/voucherPrintRenderer';
 import { exportTableToExcel, printTableReport } from '../../utils/tableExport';
 import { formatDecimalString } from '../accounting/formatters';
 
+import { currencySymbol } from '../../utils/currency';
 interface TreasuryVouchersViewProps {
   mode: 'RECEIPT' | 'PAYMENT' | 'EXPENSE';
   onOpenJournalEntry?: (entryId: string, label?: string) => void;
@@ -168,7 +169,7 @@ export const TreasuryVouchersView: React.FC<TreasuryVouchersViewProps> = ({
         emitToast({
           kind: 'success',
           title: 'تم حفظ السند وترحيله',
-          message: `${created.voucher_number} — ${formatDecimalString(created.amount, true)} ${created.currency}`,
+          message: `${created.voucher_number} — ${formatDecimalString(created.amount, true)} ${currencySymbol(created.currency)}`,
           action: {
             label: t('printStudio.vouchers.printVoucherBtn'),
             onClick: () => openVoucherPrint(created),
@@ -219,7 +220,7 @@ export const TreasuryVouchersView: React.FC<TreasuryVouchersViewProps> = ({
       v.voucher_date,
       v.cash_account_name,
       mode === 'EXPENSE' ? (v.expense_category_name ?? '—') : (v.contact_name ?? '—'),
-      `${formatDecimalString(v.amount, true)} ${v.currency}`,
+      `${formatDecimalString(v.amount, true)} ${currencySymbol(v.currency)}`,
       v.description || '—',
       t(`treasury.statuses.${v.status}`),
     ]);
@@ -360,15 +361,15 @@ export const TreasuryVouchersView: React.FC<TreasuryVouchersViewProps> = ({
               <label>{t('treasury.cashAccount')} *</label>
               <SearchCombobox<CashBankAccountItem>
                 items={accounts}
-                selectedText={selectedAccount ? `${selectedAccount.name} (${formatDecimalString(selectedAccount.balance, true)} ${selectedAccount.currency})` : ''}
+                selectedText={selectedAccount ? `${selectedAccount.name} (${formatDecimalString(selectedAccount.balance, true)} ${currencySymbol(selectedAccount.currency)})` : ''}
                 onSelect={(a) => setCashAccountId(a.id)}
                 onClear={() => setCashAccountId('')}
                 filterFn={(a, q) => a.name.toLowerCase().includes(q) || a.code.toLowerCase().includes(q)}
                 getKey={(a) => a.id}
                 renderOption={(a) => (
                   <div className="scb-opt">
-                    <div className="scb-opt-top"><span className="scb-opt-title">{a.name}</span><span dir="ltr">{a.currency}</span></div>
-                    <div className="scb-opt-meta"><span dir="ltr">{a.code}</span><strong dir="ltr">{formatDecimalString(a.balance, true)} {a.currency}</strong></div>
+                    <div className="scb-opt-top"><span className="scb-opt-title">{a.name}</span><span dir="ltr">{currencySymbol(a.currency)}</span></div>
+                    <div className="scb-opt-meta"><span dir="ltr">{a.code}</span><strong dir="ltr">{formatDecimalString(a.balance, true)} {currencySymbol(a.currency)}</strong></div>
                   </div>
                 )}
                 placeholder={t('treasury.searchAccountPlaceholder')}
@@ -429,7 +430,7 @@ export const TreasuryVouchersView: React.FC<TreasuryVouchersViewProps> = ({
                   renderOption={(i) => (
                     <div className="scb-opt">
                       <div className="scb-opt-top"><span className="scb-opt-title" dir="ltr">{i.invoice_number}</span><span>{i.customer_name}</span></div>
-                      <div className="scb-opt-meta"><strong dir="ltr" style={{ color: '#dc2626' }}>{formatDecimalString(i.remaining_amount, true)} {i.currency}</strong></div>
+                      <div className="scb-opt-meta"><strong dir="ltr" style={{ color: '#dc2626' }}>{formatDecimalString(i.remaining_amount, true)} {currencySymbol(i.currency)}</strong></div>
                     </div>
                   )}
                   placeholder={t('treasury.searchInvoicePlaceholder')}
@@ -450,7 +451,7 @@ export const TreasuryVouchersView: React.FC<TreasuryVouchersViewProps> = ({
                   renderOption={(i) => (
                     <div className="scb-opt">
                       <div className="scb-opt-top"><span className="scb-opt-title" dir="ltr">{i.invoice_number}</span><span>{i.supplier_name}</span></div>
-                      <div className="scb-opt-meta"><strong dir="ltr" style={{ color: '#dc2626' }}>{formatDecimalString(i.remaining_amount, true)} {i.currency}</strong></div>
+                      <div className="scb-opt-meta"><strong dir="ltr" style={{ color: '#dc2626' }}>{formatDecimalString(i.remaining_amount, true)} {currencySymbol(i.currency)}</strong></div>
                     </div>
                   )}
                   placeholder={t('treasury.searchInvoicePlaceholder')}
@@ -525,7 +526,7 @@ export const TreasuryVouchersView: React.FC<TreasuryVouchersViewProps> = ({
                       {mode === 'EXPENSE' ? (v.expense_category_name ?? '—') : (v.contact_name ?? '—')}
                     </td>
                     <td dir="ltr" className="num-cell" style={{ fontWeight: 800, color: mode === 'RECEIPT' ? '#059669' : '#dc2626' }}>
-                      {formatDecimalString(v.amount, true)} {v.currency}
+                      {formatDecimalString(v.amount, true)} {currencySymbol(v.currency)}
                     </td>
                     <td className="col-hide-md">{v.description || '—'}</td>
                     <td className="col-hide-sm">
@@ -624,7 +625,7 @@ export const TreasuryVouchersView: React.FC<TreasuryVouchersViewProps> = ({
                   <div>
                     <span>{t('treasury.amount')}</span>
                     <strong dir="ltr" style={{ color: mode === 'RECEIPT' ? '#059669' : '#dc2626' }}>
-                      {formatDecimalString(v.amount, true)} {v.currency}
+                      {formatDecimalString(v.amount, true)} {currencySymbol(v.currency)}
                     </strong>
                   </div>
                 </div>

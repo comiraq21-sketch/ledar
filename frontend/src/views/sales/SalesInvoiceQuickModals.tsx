@@ -10,6 +10,7 @@ import { MoneyInput } from '../../components/MoneyInput';
 import { useI18n } from '../../i18n/I18nContext';
 import { ProductFormModal } from '../inventory/ProductFormModal';
 
+import { currencySymbol } from '../../utils/currency';
 interface QuickCustomerModalProps {
   contactType?: 'CUSTOMER' | 'SUPPLIER';
   onClose: () => void;
@@ -202,7 +203,7 @@ export const QuickAddExpenseModal: React.FC<QuickExpenseModalProps> = ({
               <label className="field-label">{t('salesQuick.cashAccount')} *</label>
               <select className="select" value={cashAccountId} onChange={(e) => setCashAccountId(e.target.value)} required>
                 {cashAccounts.map((a) => (
-                  <option key={a.id} value={a.id}>{a.name} ({a.currency})</option>
+                  <option key={a.id} value={a.id}>{a.name} ({currencySymbol(a.currency)})</option>
                 ))}
               </select>
             </div>

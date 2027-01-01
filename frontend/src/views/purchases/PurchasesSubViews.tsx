@@ -21,6 +21,7 @@ import { buildVoucherPrintDocs } from '../../utils/voucherPrintRenderer';
 import { exportTableToExcel, printTableReport } from '../../utils/tableExport';
 import { formatDecimalString } from '../accounting/formatters';
 
+import { currencySymbol } from '../../utils/currency';
 interface ReturnDraftLine {
   key: string;
   invoice_line_id: string;
@@ -196,7 +197,7 @@ export const PurchaseReturnsView: React.FC<PurchasesSubViewProps> = ({
       r.invoice_number,
       r.supplier_name,
       r.settlement_type === 'CASH' ? t('purchases.returns.settlementCash') : t('purchases.returns.settlementAp'),
-      `${formatDecimalString(r.total_amount, true)} ${r.currency}`,
+      `${formatDecimalString(r.total_amount, true)} ${currencySymbol(r.currency)}`,
       r.journal_entry_number ?? '—',
     ]);
     if (mode === 'excel') exportTableToExcel('ledar-purchase-returns.csv', headers, rows);
@@ -260,7 +261,7 @@ export const PurchaseReturnsView: React.FC<PurchasesSubViewProps> = ({
                       <span dir="ltr">{inv.invoice_date}</span>
                       <span dir="ltr">{t('purchases.invoices.total')}: {formatDecimalString(inv.total_amount, true)}</span>
                       <span dir="ltr" style={{ color: '#dc2626', fontWeight: 700 }}>
-                        {t('purchases.invoices.remaining')}: {formatDecimalString(inv.remaining_amount, true)} {inv.currency}
+                        {t('purchases.invoices.remaining')}: {formatDecimalString(inv.remaining_amount, true)} {currencySymbol(inv.currency)}
                       </span>
                     </div>
                   </div>
@@ -328,7 +329,7 @@ export const PurchaseReturnsView: React.FC<PurchasesSubViewProps> = ({
                                   </div>
                                   <div className="scb-opt-meta">
                                     <span>{t('purchases.returns.returnableQty')}: <strong dir="ltr">{formatDecimalString(l.returnable_quantity, true)}</strong></span>
-                                    <span dir="ltr">{formatDecimalString(l.unit_cost, true)} {selectedDetail.currency}</span>
+                                    <span dir="ltr">{formatDecimalString(l.unit_cost, true)} {currencySymbol(selectedDetail.currency)}</span>
                                   </div>
                                 </div>
                               </div>
@@ -459,7 +460,7 @@ export const PurchaseReturnsView: React.FC<PurchasesSubViewProps> = ({
                       </span>
                     </td>
                     <td dir="ltr" className="num-cell" style={{ fontWeight: 700 }}>
-                      {formatDecimalString(r.total_amount, true)} {r.currency}
+                      {formatDecimalString(r.total_amount, true)} {currencySymbol(r.currency)}
                     </td>
                     <td>
                       {r.journal_entry_number && r.journal_entry_id ? (
@@ -509,7 +510,7 @@ export const PurchaseReturnsView: React.FC<PurchasesSubViewProps> = ({
                                 `${t('purchases.returns.title')} ${r.return_number}`,
                                 session?.active_company?.name ?? t('brand.name'),
                                 [t('purchases.returns.number'), t('purchases.invoices.date'), t('purchases.returns.originalInvoice'), t('purchases.invoices.supplier'), t('purchases.returns.settlement'), t('purchases.invoices.total')],
-                                [[r.return_number, r.return_date, r.invoice_number, r.supplier_name, r.settlement_type === 'CASH' ? t('purchases.returns.settlementCash') : t('purchases.returns.settlementAp'), `${formatDecimalString(r.total_amount, true)} ${r.currency}`]],
+                                [[r.return_number, r.return_date, r.invoice_number, r.supplier_name, r.settlement_type === 'CASH' ? t('purchases.returns.settlementCash') : t('purchases.returns.settlementAp'), `${formatDecimalString(r.total_amount, true)} ${currencySymbol(r.currency)}`]],
                                 dir
                               ),
                           },
@@ -559,7 +560,7 @@ export const PurchaseReturnsView: React.FC<PurchasesSubViewProps> = ({
                 <div className="mobile-card-grid">
                   <div><span>{t('purchases.invoices.date')}</span><strong dir="ltr">{r.return_date}</strong></div>
                   <div><span>{t('purchases.returns.originalInvoice')}</span><strong dir="ltr">{r.invoice_number}</strong></div>
-                  <div><span>{t('purchases.invoices.total')}</span><strong dir="ltr">{formatDecimalString(r.total_amount, true)} {r.currency}</strong></div>
+                  <div><span>{t('purchases.invoices.total')}</span><strong dir="ltr">{formatDecimalString(r.total_amount, true)} {currencySymbol(r.currency)}</strong></div>
                   <div><span>{t('inventory.movements.journalEntry')}</span><strong dir="ltr">{r.journal_entry_number ?? '—'}</strong></div>
                 </div>
                 <div style={{ display: 'flex', justifyContent: 'flex-end', marginTop: 8 }}>
@@ -568,7 +569,7 @@ export const PurchaseReturnsView: React.FC<PurchasesSubViewProps> = ({
                     actions={[
                       { key: 'view', label: t('tableActions.view'), icon: <Eye size={14} />, tone: 'navy', onClick: () => onOpenInvoice?.(r.invoice_id, r.invoice_number) },
                       { key: 'je', label: t('tableActions.openJournal'), icon: <BookOpen size={14} />, tone: 'teal', hidden: !r.journal_entry_id, onClick: () => r.journal_entry_id && onOpenJournalEntry?.(r.journal_entry_id, r.journal_entry_number ?? undefined) },
-                      { key: 'print', label: t('tableActions.printPdf'), icon: <Printer size={14} />, tone: 'blue', onClick: () => printTableReport(`${t('purchases.returns.title')} ${r.return_number}`, session?.active_company?.name ?? t('brand.name'), [t('purchases.returns.number'), t('purchases.invoices.date'), t('purchases.returns.originalInvoice'), t('purchases.invoices.supplier'), t('purchases.returns.settlement'), t('purchases.invoices.total')], [[r.return_number, r.return_date, r.invoice_number, r.supplier_name, r.settlement_type === 'CASH' ? t('purchases.returns.settlementCash') : t('purchases.returns.settlementAp'), `${formatDecimalString(r.total_amount, true)} ${r.currency}`]], dir) },
+                      { key: 'print', label: t('tableActions.printPdf'), icon: <Printer size={14} />, tone: 'blue', onClick: () => printTableReport(`${t('purchases.returns.title')} ${r.return_number}`, session?.active_company?.name ?? t('brand.name'), [t('purchases.returns.number'), t('purchases.invoices.date'), t('purchases.returns.originalInvoice'), t('purchases.invoices.supplier'), t('purchases.returns.settlement'), t('purchases.invoices.total')], [[r.return_number, r.return_date, r.invoice_number, r.supplier_name, r.settlement_type === 'CASH' ? t('purchases.returns.settlementCash') : t('purchases.returns.settlementAp'), `${formatDecimalString(r.total_amount, true)} ${currencySymbol(r.currency)}`]], dir) },
                     ]}
                   />
                 </div>
@@ -697,7 +698,7 @@ export const SupplierPaymentsView: React.FC<PurchasesSubViewProps> = ({
         emitToast({
           kind: 'success',
           title: 'تم حفظ سند الصرف وترحيله',
-          message: `${created.payment_number} — ${created.supplier_name} — ${formatDecimalString(created.amount, true)} ${created.currency}`,
+          message: `${created.payment_number} — ${created.supplier_name} — ${formatDecimalString(created.amount, true)} ${currencySymbol(created.currency)}`,
           action: {
             label: t('printStudio.vouchers.printVoucherBtn'),
             onClick: () => openPaymentPrint(created),
@@ -733,7 +734,7 @@ export const SupplierPaymentsView: React.FC<PurchasesSubViewProps> = ({
       p.payment_date,
       p.invoice_number ?? '—',
       p.supplier_name,
-      `${formatDecimalString(p.amount, true)} ${p.currency}`,
+      `${formatDecimalString(p.amount, true)} ${currencySymbol(p.currency)}`,
       p.journal_entry_number ?? '—',
     ]);
     if (mode === 'excel') exportTableToExcel('ledar-supplier-payments.csv', headers, rows);
@@ -815,7 +816,7 @@ export const SupplierPaymentsView: React.FC<PurchasesSubViewProps> = ({
                     <div className="scb-opt-meta">
                       <span dir="ltr">{inv.invoice_date}</span>
                       <span dir="ltr" style={{ color: '#dc2626', fontWeight: 700 }}>
-                        {t('purchases.invoices.remaining')}: {formatDecimalString(inv.remaining_amount, true)} {inv.currency}
+                        {t('purchases.invoices.remaining')}: {formatDecimalString(inv.remaining_amount, true)} {currencySymbol(inv.currency)}
                       </span>
                     </div>
                   </div>
@@ -893,7 +894,7 @@ export const SupplierPaymentsView: React.FC<PurchasesSubViewProps> = ({
                     <td dir="ltr">{p.invoice_number ?? '—'}</td>
                     <td style={{ fontWeight: 700, color: '#0b2142' }}>{p.supplier_name}</td>
                     <td dir="ltr" className="num-cell" style={{ color: '#059669', fontWeight: 700 }}>
-                      {formatDecimalString(p.amount, true)} {p.currency}
+                      {formatDecimalString(p.amount, true)} {currencySymbol(p.currency)}
                     </td>
                     <td>
                       {p.journal_entry_number && p.journal_entry_id ? (
@@ -979,7 +980,7 @@ export const SupplierPaymentsView: React.FC<PurchasesSubViewProps> = ({
               <div key={p.id} className="mobile-data-card">
                 <div className="mobile-card-top">
                   <span className="pill-doc" dir="ltr">{p.payment_number}</span>
-                  <strong dir="ltr" style={{ color: '#059669' }}>{formatDecimalString(p.amount, true)} {p.currency}</strong>
+                  <strong dir="ltr" style={{ color: '#059669' }}>{formatDecimalString(p.amount, true)} {currencySymbol(p.currency)}</strong>
                 </div>
                 <div className="mobile-card-title">{p.supplier_name}</div>
                 <div className="mobile-card-grid">

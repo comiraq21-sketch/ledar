@@ -27,6 +27,7 @@ import { buildVoucherPrintDocs } from '../../utils/voucherPrintRenderer';
 import { exportTableToExcel, printTableReport } from '../../utils/tableExport';
 import { formatDecimalString } from '../accounting/formatters';
 
+import { currencySymbol } from '../../utils/currency';
 interface DiscountVouchersViewProps {
   domain: 'SALES' | 'PURCHASES';
   onOpenJournalEntry?: (entryId: string, label?: string) => void;
@@ -268,7 +269,7 @@ export const DiscountVouchersView: React.FC<DiscountVouchersViewProps> = ({
         emitToast({
           kind: 'success',
           title: postNow ? 'تم إنشاء السند وترحيله' : 'تم حفظ مسودة السند',
-          message: `${created.voucher_number} — ${created.party_name} — ${formatDecimalString(created.amount, true)} ${created.currency}`,
+          message: `${created.voucher_number} — ${created.party_name} — ${formatDecimalString(created.amount, true)} ${currencySymbol(created.currency)}`,
           action: {
             label: t('printStudio.vouchers.printVoucherBtn'),
             onClick: () => printSingleVoucherA4(created),
@@ -293,7 +294,7 @@ export const DiscountVouchersView: React.FC<DiscountVouchersViewProps> = ({
         emitToast({
           kind: 'success',
           title: 'تم الاعتماد والترحيل بنجاح',
-          message: `${target.voucher_number} — ${target.party_name} — ${formatDecimalString(target.amount, true)} ${target.currency}`,
+          message: `${target.voucher_number} — ${target.party_name} — ${formatDecimalString(target.amount, true)} ${currencySymbol(target.currency)}`,
           action: {
             label: t('printStudio.vouchers.printVoucherBtn'),
             onClick: () => printSingleVoucherA4(target),
@@ -362,7 +363,7 @@ export const DiscountVouchersView: React.FC<DiscountVouchersViewProps> = ({
       `${t('vouchers.statusLabel')}: ${t(`vouchers.status.${v.status}`)}`,
       `${isSales ? t('reports.col.customer') : t('reports.col.supplier')}: ${v.party_name}`,
       `${t('vouchers.invoice')}: ${v.invoice_number || '—'}`,
-      `${t('vouchers.amount')}: ${v.balance_direction}${formatDecimalString(v.amount, true)} ${v.currency}`,
+      `${t('vouchers.amount')}: ${v.balance_direction}${formatDecimalString(v.amount, true)} ${currencySymbol(v.currency)}`,
       `${t('vouchers.reason')}: ${v.reason}`,
     ].join('\n');
     window.open(`https://wa.me/?text=${encodeURIComponent(msg)}`, '_blank', 'noopener,noreferrer');
@@ -375,7 +376,7 @@ export const DiscountVouchersView: React.FC<DiscountVouchersViewProps> = ({
       v.voucher_date,
       v.party_name,
       v.invoice_number || '—',
-      `${v.balance_direction}${formatDecimalString(v.amount, true)} ${v.currency}`,
+      `${v.balance_direction}${formatDecimalString(v.amount, true)} ${currencySymbol(v.currency)}`,
       v.reason,
       t(`vouchers.status.${v.status}`),
     ]);
@@ -502,7 +503,7 @@ export const DiscountVouchersView: React.FC<DiscountVouchersViewProps> = ({
                   v.voucher_date,
                   v.party_name,
                   v.invoice_number || '',
-                  `${v.balance_direction}${formatDecimalString(v.amount, true)} ${v.currency}`,
+                  `${v.balance_direction}${formatDecimalString(v.amount, true)} ${currencySymbol(v.currency)}`,
                   t(`vouchers.status.${v.status}`),
                 ]),
                 dir
@@ -694,7 +695,7 @@ export const DiscountVouchersView: React.FC<DiscountVouchersViewProps> = ({
                         className="num-cell"
                         style={{ fontWeight: 700, color: v.balance_direction === '-' ? '#059669' : '#dc2626' }}
                       >
-                        {v.balance_direction} {formatDecimalString(v.amount, true)} {v.currency}
+                        {v.balance_direction} {formatDecimalString(v.amount, true)} {currencySymbol(v.currency)}
                       </td>
                       <td>
                         <span
@@ -779,7 +780,7 @@ export const DiscountVouchersView: React.FC<DiscountVouchersViewProps> = ({
                   </div>
                   <div style={{ fontWeight: 700, marginTop: 6 }}>{v.party_name} — {t(`vouchers.kinds.${v.voucher_kind}`)}</div>
                   <div className="card-subtitle" dir="ltr">
-                    {v.voucher_date} · {v.invoice_number} · <strong>{v.balance_direction}{formatDecimalString(v.amount, true)} {v.currency}</strong>
+                    {v.voucher_date} · {v.invoice_number} · <strong>{v.balance_direction}{formatDecimalString(v.amount, true)} {currencySymbol(v.currency)}</strong>
                   </div>
                   <div style={{ display: 'flex', gap: 8, marginTop: 10, flexWrap: 'wrap' }}>
                     {canPrint && (
@@ -905,7 +906,7 @@ export const DiscountVouchersView: React.FC<DiscountVouchersViewProps> = ({
                         )}
                       </span>
                       <span dir="ltr" style={{ fontSize: 12, color: '#64748b' }}>
-                        {t('reports.remaining')}: {formatDecimalString(inv.remaining_amount, true)} {inv.currency}
+                        {t('reports.remaining')}: {formatDecimalString(inv.remaining_amount, true)} {currencySymbol(inv.currency)}
                       </span>
                     </div>
                   )}
@@ -989,10 +990,10 @@ export const DiscountVouchersView: React.FC<DiscountVouchersViewProps> = ({
             {preview && (
               <div className="alert alert-gold" style={{ marginTop: 14 }}>
                 <div style={{ fontWeight: 700, marginBottom: 6 }}>
-                  {t('vouchers.previewImpact')}: {preview.balance_direction} {formatDecimalString(preview.amount, true)} {preview.currency}
+                  {t('vouchers.previewImpact')}: {preview.balance_direction} {formatDecimalString(preview.amount, true)} {currencySymbol(preview.currency)}
                 </div>
                 <div style={{ fontSize: 13, marginBottom: 8 }} dir="ltr">
-                  {t('vouchers.invoiceRemaining')}: {formatDecimalString(preview.invoice_remaining_before, true)} → <strong>{formatDecimalString(preview.invoice_remaining_after, true)} {preview.currency}</strong>
+                  {t('vouchers.invoiceRemaining')}: {formatDecimalString(preview.invoice_remaining_before, true)} → <strong>{formatDecimalString(preview.invoice_remaining_after, true)} {currencySymbol(preview.currency)}</strong>
                 </div>
                 <table className="navy-table" style={{ fontSize: 12 }}>
                   <thead>

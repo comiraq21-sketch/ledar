@@ -8,6 +8,7 @@ import { useAuth } from '../../context/AuthContext';
 import { useI18n } from '../../i18n/I18nContext';
 import type { LanguageCode } from '../../i18n/types';
 
+import { currencySymbol } from '../../utils/currency';
 export const LanguagesCurrenciesView: React.FC = () => {
   const { t, language } = useI18n();
   const { session, hasPermission, changeLanguage } = useAuth();
@@ -197,7 +198,7 @@ export const LanguagesCurrenciesView: React.FC = () => {
                       <tr key={r.id}>
                         <td dir="ltr">{r.effective_date}</td>
                         <td dir="ltr" className="num-cell" style={{ fontWeight: 700, color: '#0b2142' }}>
-                          1 {r.from_currency} = {r.rate} {r.to_currency}
+                          1 {currencySymbol(r.from_currency)} = {r.rate} {currencySymbol(r.to_currency)}
                         </td>
                       </tr>
                     ))}
@@ -210,7 +211,7 @@ export const LanguagesCurrenciesView: React.FC = () => {
                   <div key={r.id} className="mobile-data-card">
                     <div style={{ display: 'flex', justifyContent: 'space-between' }}>
                       <span dir="ltr">{r.effective_date}</span>
-                      <strong dir="ltr">1 {r.from_currency} = {r.rate} {r.to_currency}</strong>
+                      <strong dir="ltr">1 {currencySymbol(r.from_currency)} = {r.rate} {currencySymbol(r.to_currency)}</strong>
                     </div>
                   </div>
                 ))}
