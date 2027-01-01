@@ -968,6 +968,43 @@ export const PlatformConsoleView: React.FC = () => {
                 </tbody>
               </table>
             </div>
+            <div className="mobile-cards-list" style={{ padding: 12 }} data-testid="platform-audit-mobile-list">
+              {auditEntries.length === 0 ? (
+                <div style={{ textAlign: 'center', padding: 20, color: '#64748b', fontSize: 13 }}>
+                  لا توجد عمليات مسجلة بعد.
+                </div>
+              ) : (
+                auditEntries.map((a) => (
+                  <div key={`maud-${a.id}`} className="mobile-data-card" style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
+                      <strong style={{ color: '#0b2142', fontSize: 14 }}>{a.company_name}</strong>
+                      <span className="pill-badge pill-blue">{ACTION_LABELS[a.action] || a.action}</span>
+                    </div>
+                    <div style={{ fontSize: 12, color: '#64748b' }} dir="ltr">
+                      {formatDateTimeShort(a.created_at)} • {a.actor_name || a.actor_email || '—'}
+                    </div>
+                    <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 6, fontSize: 12.5 }}>
+                      <div>
+                        <strong>الباقة:</strong> {a.new_plan_name_ar}
+                        {a.duration_months > 0 ? ` (${a.duration_months} شهر)` : ''}
+                        {a.extended_days > 0 ? ` (+${a.extended_days} يوم)` : ''}
+                      </div>
+                      <div><strong>الانتهاء:</strong> <span dir="ltr">{a.new_expires_at || '—'}</span></div>
+                      <div>
+                        <strong>المبلغ:</strong>{' '}
+                        <span dir="ltr">
+                          {Number(a.amount_received) > 0
+                            ? `${formatDecimalString(a.amount_received, true)} ${currencySymbol(a.currency)}`
+                            : '—'}
+                        </span>
+                      </div>
+                      <div><strong>الدفع:</strong> {PAYMENT_METHOD_LABELS[a.payment_method] || a.payment_method}</div>
+                    </div>
+                    {a.note && <div style={{ fontSize: 12, color: '#475569' }}>{a.note}</div>}
+                  </div>
+                ))
+              )}
+            </div>
           </div>
         )}
       </main>
