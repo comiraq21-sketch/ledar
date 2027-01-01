@@ -488,6 +488,49 @@ class PlatformContactMessage(TimeStampedModel):
         return f"{self.name} ({self.status})"
 
 
+class PlatformNotification(TimeStampedModel):
+    """Notification center events for the Platform Owner Console."""
+
+    class Category(models.TextChoices):
+        NEW_CONTACT = "NEW_CONTACT", "رسالة تواصل جديدة"
+        EXPIRING_SOON = "EXPIRING_SOON", "اشتراك قارب على الانتهاء"
+        EXPIRED = "EXPIRED", "اشتراك منتهي"
+        NEW_TRIAL = "NEW_TRIAL", "طلب نسخة تجريبية"
+        SUBSCRIPTION_REQUEST = "SUBSCRIPTION_REQUEST", "طلب تجديد / ترقية اشتراك"
+        NEW_COMPANY = "NEW_COMPANY", "شركة جديدة سجلت"
+        PAYMENT_ACTIVATION = "PAYMENT_ACTIVATION", "دفعة / تفعيل اشتراك"
+        FAILED_ADMIN_LOGIN = "FAILED_ADMIN_LOGIN", "محاولة دخول فاشلة للوحة المنصة"
+
+    class Severity(models.TextChoices):
+        INFO = "INFO", "معلومة"
+        SUCCESS = "SUCCESS", "نجاح"
+        WARNING = "WARNING", "تحذير"
+        DANGER = "DANGER", "أمان / خطر"
+
+    category = models.CharField(max_length=32, choices=Category.choices)
+    severity = models.CharField(max_length=16, choices=Severity.choices, default=Severity.INFO)
+    title = models.CharField(max_length=200)
+    message = models.CharField(max_length=500)
+    target_section = models.CharField(max_length=40, default="dashboard")
+    target_subtab = models.CharField(max_length=40, blank=True, default="")
+    company = models.ForeignKey(
+        Company,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="platform_notifications",
+    )
+    dedup_key = models.CharField(max_length=140, blank=True, default="", db_index=True)
+    is_read = models.BooleanField(default=False)
+    read_at = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        ordering = ["-created_at"]
+
+    def __str__(self):
+        return f"[{self.category}] {self.title}"
+
+
 class CompanyBackup(TenantModel):
     class BackupType(models.TextChoices):
         MANUAL = "MANUAL", "يدوي"

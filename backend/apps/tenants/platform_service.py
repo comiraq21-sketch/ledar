@@ -18,6 +18,7 @@ from apps.tenants.models import (
     CompanySubscription,
     Currency,
     PlatformContactMessage,
+    PlatformNotification,
     PlatformPlan,
     PlatformSettings,
     SubscriptionAuditEntry,
@@ -443,6 +444,15 @@ class PlatformSubscriptionService:
             required_permission="subscription.view",
         )
 
+        PlatformSubscriptionService.notify_platform(
+            category=PlatformNotification.Category.PAYMENT_ACTIVATION,
+            severity=PlatformNotification.Severity.SUCCESS,
+            title="تم تفعيل اشتراك / تسجيل دفعة",
+            message=f"شركة «{company.name}» — {plan_name_ar} ({amt:,.0f} {cur}) حتى {new_expires.isoformat()}.",
+            target_section="audit",
+            company=company,
+        )
+
         return {
             "detail": PlatformSubscriptionService.get_company_detail(company_id=company.id),
             "audit_entry": PlatformSubscriptionService._serialize_audit(audit_entry),
@@ -820,6 +830,14 @@ class PlatformSubscriptionService:
             ip_address=_extract_ip(http_request),
             note=(note or "").strip() or f"إضافة عميل جديد ({clean_owner})",
         )
+        PlatformSubscriptionService.notify_platform(
+            category=PlatformNotification.Category.PAYMENT_ACTIVATION if amt > 0 else PlatformNotification.Category.NEW_COMPANY,
+            severity=PlatformNotification.Severity.SUCCESS if amt > 0 else PlatformNotification.Severity.INFO,
+            title="تسجيل شركة جديدة" + (" وتحصيل دفعة" if amt > 0 else ""),
+            message=f"شركة «{company.name}» ({clean_owner}) — الباقة {pcode}" + (f" • {amt:,.0f} {cur}" if amt > 0 else ""),
+            target_section="customers",
+            company=company,
+        )
         return PlatformSubscriptionService.get_company_detail(company_id=company.id)
 
     @staticmethod
@@ -1017,6 +1035,14 @@ class PlatformSubscriptionService:
             message=clean_msg[:3000],
             ip_address=_extract_ip(http_request),
         )
+        PlatformSubscriptionService.notify_platform(
+            category=PlatformNotification.Category.NEW_CONTACT,
+            severity=PlatformNotification.Severity.INFO,
+            title=f"رسالة تواصل جديدة من {obj.name}",
+            message=(obj.subject + " — " if obj.subject else "") + obj.message[:180],
+            target_section="requests",
+            target_subtab="contacts",
+        )
         return PlatformSubscriptionService._serialize_contact(obj)
 
     @staticmethod
@@ -1160,6 +1186,111 @@ class PlatformSubscriptionService:
         if msg is None:
             raise NotFoundServiceError(code="CONTACT_NOT_FOUND", message="رسالة التواصل غير موجودة.")
         msg.delete()
+
+    @staticmethod
+    def notify_platform(
+        *,
+        category: str,
+        title: str,
+        message: str,
+        severity: str = "INFO",
+        target_section: str = "dashboard",
+        target_subtab: str = "",
+        company: Company | None = None,
+        dedup_key: str = "",
+    ) -> PlatformNotification | None:
+        if dedup_key and PlatformNotification.objects.filter(dedup_key=dedup_key).exists():
+            return None
+        return PlatformNotification.objects.create(
+            category=category,
+            severity=severity,
+            title=(title or "")[:200],
+            message=(message or "")[:500],
+            target_section=target_section or "dashboard",
+            target_subtab=target_subtab or "",
+            company=company,
+            dedup_key=(dedup_key or "")[:140],
+        )
+
+    @staticmethod
+    def _serialize_notification(n: PlatformNotification) -> dict:
+        return {
+            "id": str(n.id),
+            "category": n.category,
+            "severity": n.severity,
+            "title": n.title,
+            "message": n.message,
+            "target_section": n.target_section,
+            "target_subtab": n.target_subtab,
+            "company_id": str(n.company_id) if n.company_id else None,
+            "is_read": n.is_read,
+            "read_at": n.read_at.isoformat() if n.read_at else None,
+            "created_at": n.created_at.isoformat(),
+        }
+
+    @staticmethod
+    def sync_expiry_notifications() -> None:
+        active_companies = Company.objects.filter(is_active=True)
+        for comp in active_companies:
+            sub = SubscriptionService.ensure_subscription(company=comp)
+            eff_status, days_remaining, _grace_until, _exp_soon = SubscriptionService._effective_status(sub)
+            if eff_status == CompanySubscription.Status.EXPIRED:
+                PlatformSubscriptionService.notify_platform(
+                    category=PlatformNotification.Category.EXPIRED,
+                    severity=PlatformNotification.Severity.DANGER,
+                    title=f"انتهى اشتراك شركة «{comp.name}»",
+                    message=f"انتهى الاشتراك بتاريخ {sub.expires_at.isoformat()} ودخل الحساب وضع القراءة فقط.",
+                    target_section="subscriptions",
+                    company=comp,
+                    dedup_key=f"exp:{comp.id}:EXPIRED:{sub.expires_at.isoformat()}",
+                )
+            elif eff_status == CompanySubscription.Status.GRACE or (0 <= days_remaining <= 14):
+                PlatformSubscriptionService.notify_platform(
+                    category=PlatformNotification.Category.EXPIRING_SOON,
+                    severity=PlatformNotification.Severity.WARNING,
+                    title=f"اشتراك «{comp.name}» قارب على الانتهاء",
+                    message=f"متبقي {max(0, days_remaining)} يوم (ينتهي في {sub.expires_at.isoformat()}).",
+                    target_section="subscriptions",
+                    company=comp,
+                    dedup_key=f"exp:{comp.id}:SOON:{sub.expires_at.isoformat()}",
+                )
+
+    @staticmethod
+    def list_notifications(*, limit: int = 60) -> dict:
+        PlatformSubscriptionService.sync_expiry_notifications()
+        qs = PlatformNotification.objects.order_by("-created_at")
+        unread_count = qs.filter(is_read=False).count()
+        return {
+            "unread_count": unread_count,
+            "notifications": [PlatformSubscriptionService._serialize_notification(n) for n in qs[:limit]],
+        }
+
+    @staticmethod
+    @transaction.atomic
+    def mark_notification_read(*, notification_id) -> dict:
+        n = PlatformNotification.objects.filter(id=notification_id).first()
+        if n is None:
+            raise NotFoundServiceError(code="NOTIFICATION_NOT_FOUND", message="الإشعار غير موجود.")
+        if not n.is_read:
+            n.is_read = True
+            n.read_at = timezone.now()
+            n.save(update_fields=["is_read", "read_at", "updated_at"])
+        return PlatformSubscriptionService._serialize_notification(n)
+
+    @staticmethod
+    @transaction.atomic
+    def mark_all_notifications_read() -> int:
+        updated = PlatformNotification.objects.filter(is_read=False).update(
+            is_read=True,
+            read_at=timezone.now(),
+        )
+        return int(updated)
+
+    @staticmethod
+    @transaction.atomic
+    def clear_all_notifications() -> int:
+        deleted, _ = PlatformNotification.objects.all().delete()
+        return int(deleted)
 
     @staticmethod
     def list_audit_entries(*, search: str = "", action_filter: str = "", limit: int = 150) -> list[dict]:

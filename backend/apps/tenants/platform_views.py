@@ -228,6 +228,36 @@ class PlatformContactDeleteView(APIView):
         return Response(status=status.HTTP_204_NO_CONTENT)
 
 
+class PlatformNotificationsListView(APIView):
+    permission_classes = [IsPlatformOwner]
+
+    def get(self, request):
+        return Response(PlatformSubscriptionService.list_notifications())
+
+
+class PlatformNotificationReadView(APIView):
+    permission_classes = [IsPlatformOwner]
+
+    def post(self, request, notification_id):
+        return Response(PlatformSubscriptionService.mark_notification_read(notification_id=notification_id))
+
+
+class PlatformNotificationsReadAllView(APIView):
+    permission_classes = [IsPlatformOwner]
+
+    def post(self, request):
+        count = PlatformSubscriptionService.mark_all_notifications_read()
+        return Response({"marked_read": count}, status=status.HTTP_200_OK)
+
+
+class PlatformNotificationsClearView(APIView):
+    permission_classes = [IsPlatformOwner]
+
+    def delete(self, request):
+        count = PlatformSubscriptionService.clear_all_notifications()
+        return Response({"cleared": count}, status=status.HTTP_200_OK)
+
+
 class PlatformRequestsListView(APIView):
     permission_classes = [IsPlatformOwner]
 

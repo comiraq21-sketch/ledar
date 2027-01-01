@@ -535,6 +535,18 @@ class SubscriptionService:
                 "billing_cycle": cycle,
             },
         )
+        from apps.tenants.models import PlatformNotification
+        from apps.tenants.platform_service import PlatformSubscriptionService
+
+        PlatformSubscriptionService.notify_platform(
+            category=PlatformNotification.Category.SUBSCRIPTION_REQUEST,
+            severity=PlatformNotification.Severity.WARNING,
+            title=f"طلب {req.get_request_type_display()} — {company.name}",
+            message=f"قدّمت شركة «{company.name}» طلباً للباقة {plan_code} ({cycle}).",
+            target_section="requests",
+            target_subtab="subscriptions",
+            company=company,
+        )
         return SubscriptionService.get_overview(company=company)
 
     @staticmethod

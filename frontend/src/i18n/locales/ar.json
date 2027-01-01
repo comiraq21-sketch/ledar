@@ -2471,6 +2471,12 @@
       "originalMessageLabel": "الرسالة الأصلية المقتبسة",
       "sendReplyBtn": "إرسال الرد",
       "repliedToast": "تم تسجيل وإرسال الرد بنجاح"
+    },
+    "notifications": {
+      "title": "إشعارات المنصة",
+      "markAllRead": "تعليم الكل كمقروء",
+      "clearAll": "مسح الكل",
+      "empty": "لا توجد إشعارات حالياً."
     }
   }
 }

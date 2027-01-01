@@ -54,6 +54,18 @@ class AuthService:
                 metadata={"email": clean_email, "reason": "unknown_email"},
                 request=request,
             )
+            referer = str(request.META.get("HTTP_REFERER", "") or "").lower()
+            if "/platform-admin" in referer:
+                from apps.tenants.models import PlatformNotification
+                from apps.tenants.platform_service import PlatformSubscriptionService, _extract_ip
+
+                PlatformSubscriptionService.notify_platform(
+                    category=PlatformNotification.Category.FAILED_ADMIN_LOGIN,
+                    severity=PlatformNotification.Severity.DANGER,
+                    title="محاولة دخول فاشلة للوحة المنصة",
+                    message=f"بريد غير معروف ({clean_email}) من IP: {_extract_ip(request)}",
+                    target_section="audit",
+                )
             raise ValidationServiceError(code="INVALID_CREDENTIALS", message="Invalid email or password.")
 
         # Check temporary lockout
@@ -112,6 +124,18 @@ class AuthService:
                 metadata={"failed_attempts": user.failed_login_attempts},
                 request=request,
             )
+            referer = str(request.META.get("HTTP_REFERER", "") or "").lower()
+            if user.is_superuser or "/platform-admin" in referer:
+                from apps.tenants.models import PlatformNotification
+                from apps.tenants.platform_service import PlatformSubscriptionService, _extract_ip
+
+                PlatformSubscriptionService.notify_platform(
+                    category=PlatformNotification.Category.FAILED_ADMIN_LOGIN,
+                    severity=PlatformNotification.Severity.DANGER,
+                    title="محاولة دخول فاشلة للوحة المنصة",
+                    message=f"كلمة مرور خاطئة للحساب {clean_email} (محاولة #{user.failed_login_attempts}) — IP: {_extract_ip(request)}",
+                    target_section="audit",
+                )
             raise ValidationServiceError(
                 code="INVALID_CREDENTIALS",
                 message="Invalid email or password.",
@@ -599,6 +623,17 @@ class AuthService:
             target_id=company.id,
             metadata={"trial_days": 14, "plan_code": "PRO"},
             request=request,
+        )
+        from apps.tenants.models import PlatformNotification
+        from apps.tenants.platform_service import PlatformSubscriptionService
+
+        PlatformSubscriptionService.notify_platform(
+            category=PlatformNotification.Category.NEW_TRIAL,
+            severity=PlatformNotification.Severity.INFO,
+            title=f"طلب نسخة تجريبية — {company.name}",
+            message=f"سجّلت شركة جديدة «{company.name}» ({clean_email}) لتجربة 14 يوماً مجانياً.",
+            target_section="customers",
+            company=company,
         )
         return AuthService.build_session_payload(request)
 

@@ -1,11 +1,13 @@
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   AlertTriangle,
   Archive,
   BarChart3,
+  Bell,
   BellRing,
   Building2,
   CalendarClock,
+  CheckCheck,
   CheckCircle2,
   Clock,
   CreditCard,
@@ -146,6 +148,28 @@ interface PlatformContactItem {
   handled_at: string | null;
   admin_note: string;
   ip_address: string;
+  created_at: string;
+}
+
+interface PlatformNotificationItem {
+  id: string;
+  category:
+    | 'NEW_CONTACT'
+    | 'EXPIRING_SOON'
+    | 'EXPIRED'
+    | 'NEW_TRIAL'
+    | 'SUBSCRIPTION_REQUEST'
+    | 'NEW_COMPANY'
+    | 'PAYMENT_ACTIVATION'
+    | 'FAILED_ADMIN_LOGIN';
+  severity: 'INFO' | 'SUCCESS' | 'WARNING' | 'DANGER';
+  title: string;
+  message: string;
+  target_section: PlatformSectionId;
+  target_subtab: string;
+  company_id: string | null;
+  is_read: boolean;
+  read_at: string | null;
   created_at: string;
 }
 
@@ -294,6 +318,10 @@ export const PlatformConsoleView: React.FC = () => {
   const [pendingContactsCount, setPendingContactsCount] = useState(0);
   const [requestsSubTab, setRequestsSubTab] = useState<'subscriptions' | 'contacts'>('subscriptions');
   const [contactStatusFilter, setContactStatusFilter] = useState('ALL');
+  const [notifications, setNotifications] = useState<PlatformNotificationItem[]>([]);
+  const [unreadNotifs, setUnreadNotifs] = useState(0);
+  const [notifOpen, setNotifOpen] = useState(false);
+  const notifWrapRef = useRef<HTMLDivElement | null>(null);
   const [auditEntries, setAuditEntries] = useState<PlatformAuditItem[]>([]);
 
   // Independent search & filter state per section!
@@ -417,6 +445,74 @@ export const PlatformConsoleView: React.FC = () => {
     setContactMessages(mRes.messages);
   }, [reqStatusFilter, contactStatusFilter]);
 
+  const loadNotifications = useCallback(async () => {
+    try {
+      const nRes = await apiRequest<{ unread_count: number; notifications: PlatformNotificationItem[] }>(
+        '/api/v1/platform/notifications/'
+      );
+      setUnreadNotifs(nRes.unread_count || 0);
+      setNotifications(nRes.notifications || []);
+    } catch {
+      // ignore
+    }
+  }, []);
+
+  useEffect(() => {
+    if (!notifOpen) return;
+    const onDocClick = (ev: MouseEvent) => {
+      if (notifWrapRef.current && !notifWrapRef.current.contains(ev.target as Node)) {
+        setNotifOpen(false);
+      }
+    };
+    const onKey = (ev: KeyboardEvent) => {
+      if (ev.key === 'Escape') setNotifOpen(false);
+    };
+    document.addEventListener('mousedown', onDocClick);
+    document.addEventListener('keydown', onKey);
+    return () => {
+      document.removeEventListener('mousedown', onDocClick);
+      document.removeEventListener('keydown', onKey);
+    };
+  }, [notifOpen]);
+
+  const handleClickNotification = async (n: PlatformNotificationItem) => {
+    if (!n.is_read) {
+      try {
+        await apiRequest(`/api/v1/platform/notifications/${n.id}/read/`, { method: 'POST', silentToast: true });
+        setNotifications((prev) => prev.map((x) => (x.id === n.id ? { ...x, is_read: true } : x)));
+        setUnreadNotifs((c) => Math.max(0, c - 1));
+      } catch {
+        // ignore
+      }
+    }
+    setNotifOpen(false);
+    const sec: PlatformSectionId = n.target_section || 'dashboard';
+    navigateSection(sec);
+    if (sec === 'requests') {
+      setRequestsSubTab(n.target_subtab === 'contacts' ? 'contacts' : 'subscriptions');
+    }
+  };
+
+  const handleMarkAllNotifsRead = async () => {
+    try {
+      await apiRequest('/api/v1/platform/notifications/read-all/', { method: 'POST', silentToast: true });
+      setNotifications((prev) => prev.map((x) => ({ ...x, is_read: true })));
+      setUnreadNotifs(0);
+    } catch {
+      // ignore
+    }
+  };
+
+  const handleClearAllNotifs = async () => {
+    try {
+      await apiRequest('/api/v1/platform/notifications/clear/', { method: 'DELETE', silentToast: true });
+      setNotifications([]);
+      setUnreadNotifs(0);
+    } catch {
+      // ignore
+    }
+  };
+
   const refreshAll = useCallback(async () => {
     setLoading(true);
     try {
@@ -426,6 +522,7 @@ export const PlatformConsoleView: React.FC = () => {
         apiRequest<{ companies: PlatformCompanyRow[] }>('/api/v1/platform/companies/?status=DELETED'),
         loadRequests(),
         loadAudit(),
+        loadNotifications(),
       ]);
       setDash(dRes);
       setAllCompanies(cRes.companies);
@@ -441,7 +538,7 @@ export const PlatformConsoleView: React.FC = () => {
     } finally {
       setLoading(false);
     }
-  }, [loadRequests, loadAudit, t]);
+  }, [loadRequests, loadAudit, loadNotifications, t]);
 
   useEffect(() => {
     void refreshAll();
@@ -993,6 +1090,218 @@ export const PlatformConsoleView: React.FC = () => {
           </div>
 
           <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+            {/* Platform Notifications Bell & Dropdown */}
+            <div ref={notifWrapRef} style={{ position: 'relative' }}>
+              <button
+                type="button"
+                className="btn-ref-outline"
+                onClick={() => {
+                  const next = !notifOpen;
+                  setNotifOpen(next);
+                  if (next) void loadNotifications();
+                }}
+                aria-label={t('platform.notifications.title')}
+                title={t('platform.notifications.title')}
+                data-testid="platform-notifications-bell"
+                style={{ position: 'relative', padding: '7px 10px' }}
+              >
+                <Bell size={17} color="#0b2142" />
+                {unreadNotifs > 0 && (
+                  <span
+                    data-testid="platform-notifications-badge"
+                    style={{
+                      position: 'absolute',
+                      top: -5,
+                      insetInlineEnd: -5,
+                      minWidth: 19,
+                      height: 19,
+                      padding: '0 5px',
+                      borderRadius: 999,
+                      background: '#dc2626',
+                      color: '#ffffff',
+                      fontSize: 11,
+                      fontWeight: 800,
+                      display: 'inline-flex',
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                      border: '2px solid #ffffff',
+                    }}
+                  >
+                    {unreadNotifs > 99 ? '99+' : unreadNotifs}
+                  </span>
+                )}
+              </button>
+
+              {notifOpen && (
+                <div
+                  data-testid="platform-notifications-dropdown"
+                  style={{
+                    position: 'absolute',
+                    top: 'calc(100% + 8px)',
+                    insetInlineEnd: 0,
+                    width: 'min(390px, calc(100vw - 24px))',
+                    background: '#ffffff',
+                    borderRadius: 14,
+                    border: '1px solid #e2e8f0',
+                    boxShadow: '0 18px 48px rgba(11, 33, 66, 0.22)',
+                    zIndex: 1200,
+                    overflow: 'hidden',
+                  }}
+                >
+                  <div
+                    style={{
+                      background: '#0b2142',
+                      color: '#ffffff',
+                      padding: '12px 14px',
+                      display: 'flex',
+                      alignItems: 'center',
+                      justifyContent: 'space-between',
+                      gap: 8,
+                    }}
+                  >
+                    <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                      <BellRing size={16} color="#c99a3b" />
+                      <strong style={{ fontSize: 14 }}>{t('platform.notifications.title')}</strong>
+                      {unreadNotifs > 0 && (
+                        <span className="pill-badge pill-gold" style={{ fontSize: 11 }}>{unreadNotifs}</span>
+                      )}
+                    </div>
+                    <div style={{ display: 'flex', gap: 6 }}>
+                      {unreadNotifs > 0 && (
+                        <button
+                          type="button"
+                          onClick={() => void handleMarkAllNotifsRead()}
+                          title={t('platform.notifications.markAllRead')}
+                          data-testid="platform-notifs-mark-all-read"
+                          style={{
+                            background: 'rgba(255,255,255,0.12)',
+                            border: 'none',
+                            color: '#ffffff',
+                            borderRadius: 8,
+                            padding: '4px 8px',
+                            fontSize: 11.5,
+                            fontWeight: 700,
+                            cursor: 'pointer',
+                            display: 'inline-flex',
+                            alignItems: 'center',
+                            gap: 4,
+                          }}
+                        >
+                          <CheckCheck size={13} /> {t('platform.notifications.markAllRead')}
+                        </button>
+                      )}
+                      {notifications.length > 0 && (
+                        <button
+                          type="button"
+                          onClick={() => void handleClearAllNotifs()}
+                          title={t('platform.notifications.clearAll')}
+                          data-testid="platform-notifs-clear-all"
+                          style={{
+                            background: 'rgba(220, 38, 38, 0.25)',
+                            border: 'none',
+                            color: '#fecaca',
+                            borderRadius: 8,
+                            padding: '4px 7px',
+                            fontSize: 11.5,
+                            fontWeight: 700,
+                            cursor: 'pointer',
+                            display: 'inline-flex',
+                            alignItems: 'center',
+                            gap: 4,
+                          }}
+                        >
+                          <Trash2 size={13} /> {t('platform.notifications.clearAll')}
+                        </button>
+                      )}
+                    </div>
+                  </div>
+
+                  <div style={{ maxHeight: 400, overflowY: 'auto' }}>
+                    {notifications.length === 0 ? (
+                      <div style={{ padding: 28, textAlign: 'center', color: '#64748b', fontSize: 13 }}>
+                        {t('platform.notifications.empty')}
+                      </div>
+                    ) : (
+                      notifications.map((n) => {
+                        const iconBg =
+                          n.severity === 'DANGER'
+                            ? '#fee2e2'
+                            : n.severity === 'WARNING'
+                            ? '#fef3c7'
+                            : n.severity === 'SUCCESS'
+                            ? '#d1fae5'
+                            : '#e0f2fe';
+                        const iconColor =
+                          n.severity === 'DANGER'
+                            ? '#dc2626'
+                            : n.severity === 'WARNING'
+                            ? '#d97706'
+                            : n.severity === 'SUCCESS'
+                            ? '#059669'
+                            : '#0369a1';
+                        const catIcon =
+                          n.category === 'NEW_CONTACT' ? <Mail size={15} /> :
+                          n.category === 'FAILED_ADMIN_LOGIN' ? <ShieldAlert size={15} /> :
+                          n.category === 'PAYMENT_ACTIVATION' ? <CreditCard size={15} /> :
+                          n.category === 'EXPIRING_SOON' || n.category === 'EXPIRED' ? <AlertTriangle size={15} /> :
+                          n.category === 'SUBSCRIPTION_REQUEST' ? <BellRing size={15} /> :
+                          <Building2 size={15} />;
+
+                        return (
+                          <button
+                            key={n.id}
+                            type="button"
+                            onClick={() => void handleClickNotification(n)}
+                            data-testid={`platform-notif-item-${n.category}`}
+                            style={{
+                              width: '100%',
+                              textAlign: 'start',
+                              background: n.is_read ? '#ffffff' : '#f0f9ff',
+                              border: 'none',
+                              borderBottom: '1px solid #f1f5f9',
+                              padding: '11px 14px',
+                              display: 'flex',
+                              alignItems: 'flex-start',
+                              gap: 10,
+                              cursor: 'pointer',
+                            }}
+                          >
+                            <span
+                              style={{
+                                width: 32,
+                                height: 32,
+                                borderRadius: 9,
+                                background: iconBg,
+                                color: iconColor,
+                                display: 'grid',
+                                placeItems: 'center',
+                                flexShrink: 0,
+                                marginTop: 2,
+                              }}
+                            >
+                              {catIcon}
+                            </span>
+                            <div style={{ flex: 1, minWidth: 0 }}>
+                              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 6 }}>
+                                <strong style={{ fontSize: 12.5, color: '#0b2142' }}>{n.title}</strong>
+                                {!n.is_read && (
+                                  <span style={{ width: 8, height: 8, borderRadius: '50%', background: '#0d9488', flexShrink: 0 }} />
+                                )}
+                              </div>
+                              <div style={{ fontSize: 12, color: '#475569', marginTop: 2, lineHeight: 1.5 }}>{n.message}</div>
+                              <div style={{ fontSize: 11, color: '#94a3b8', marginTop: 4 }} dir="ltr">
+                                {formatDateTimeShort(n.created_at)}
+                              </div>
+                            </div>
+                          </button>
+                        );
+                      })
+                    )}
+                  </div>
+                </div>
+              )}
+            </div>
+
             <button type="button" className="btn-ref-outline" onClick={() => void refreshAll()} disabled={loading}>
               <RefreshCw size={14} />
               <span>{t('platform.refresh')}</span>

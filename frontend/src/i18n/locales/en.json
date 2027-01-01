@@ -2471,6 +2471,12 @@
       "originalMessageLabel": "Quoted Original Message",
       "sendReplyBtn": "Send Reply",
       "repliedToast": "Reply sent and logged successfully"
+    },
+    "notifications": {
+      "title": "Platform Notifications",
+      "markAllRead": "Mark all read",
+      "clearAll": "Clear all",
+      "empty": "No notifications right now."
     }
   }
 }
