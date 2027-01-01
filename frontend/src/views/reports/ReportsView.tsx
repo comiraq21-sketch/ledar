@@ -1527,6 +1527,16 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
               color: '#2563eb',
             }))}
           />
+          <ReportChart
+            title={t('reports.byRep')}
+            unit={t('common.iqdShort')}
+            // eslint-disable-next-line @typescript-eslint/no-explicit-any
+            items={(data.by_rep ?? []).slice(0, 8).map((r: any) => ({
+              label: r.name,
+              value: Number(r.total_iqd ?? 0),
+              color: '#c99a3b',
+            }))}
+          />
           {[
             { title: t('reports.byProduct'), rows: data.by_product ?? [], isProd: true },
             { title: t('reports.byCustomer'), rows: data.by_customer ?? [], isProd: false },
