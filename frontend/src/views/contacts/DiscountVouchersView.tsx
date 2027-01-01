@@ -567,8 +567,8 @@ export const DiscountVouchersView: React.FC<DiscountVouchersViewProps> = ({
               <label className="field-label">{t('accounting.entry.currency')}</label>
               <select className="select" value={currencyFilter} onChange={(e) => setCurrencyFilter(e.target.value as 'ALL' | 'IQD' | 'USD')}>
                 <option value="ALL">{t('common.all')}</option>
-                <option value="IQD">IQD</option>
-                <option value="USD">USD</option>
+                <option value="IQD">{t('common.iqdShort')}</option>
+                <option value="USD">$</option>
               </select>
             </div>
             <div className="field">
@@ -611,7 +611,7 @@ export const DiscountVouchersView: React.FC<DiscountVouchersViewProps> = ({
         <div className="sales-pro-kpi">
           <span className="sales-pro-kpi-icon" style={{ backgroundColor: '#0d9488' }}><BookOpen size={18} /></span>
           <div className="sales-pro-kpi-meta">
-            <span className="sales-pro-kpi-label">{t(`vouchers.kinds.${allowKind}`)} (IQD)</span>
+            <span className="sales-pro-kpi-label">{t(`vouchers.kinds.${allowKind}`)} ({t('common.iqdShort')})</span>
             <span className="sales-pro-kpi-value" dir="ltr">
               {formatDecimalString(
                 String(
@@ -627,7 +627,7 @@ export const DiscountVouchersView: React.FC<DiscountVouchersViewProps> = ({
         <div className="sales-pro-kpi">
           <span className="sales-pro-kpi-icon" style={{ backgroundColor: '#dc2626' }}><RotateCcw size={18} /></span>
           <div className="sales-pro-kpi-meta">
-            <span className="sales-pro-kpi-label">{t(`vouchers.kinds.${chargeKind}`)} (IQD)</span>
+            <span className="sales-pro-kpi-label">{t(`vouchers.kinds.${chargeKind}`)} ({t('common.iqdShort')})</span>
             <span className="sales-pro-kpi-value" dir="ltr">
               {formatDecimalString(
                 String(

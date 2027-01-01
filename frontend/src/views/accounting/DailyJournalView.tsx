@@ -98,13 +98,13 @@ export const DailyJournalView: React.FC<DailyJournalViewProps> = ({
     });
     const ttls = data.totals;
     const summaryCards: Array<{ label: string; value: string; tone?: 'navy' | 'green' | 'red' | 'amber' | 'blue' }> = [
-      { label: `${t('accounting.daily.totalDebitToday')} (IQD)`, value: `${formatDecimalString(ttls?.iqd_debit, true)} ${t('common.iqdShort')}`, tone: 'green' },
-      { label: `${t('accounting.daily.totalCreditToday')} (IQD)`, value: `${formatDecimalString(ttls?.iqd_credit, true)} ${t('common.iqdShort')}`, tone: 'red' },
+      { label: `${t('accounting.daily.totalDebitToday')} (${t('common.iqdShort')})`, value: `${formatDecimalString(ttls?.iqd_debit, true)} ${t('common.iqdShort')}`, tone: 'green' },
+      { label: `${t('accounting.daily.totalCreditToday')} (${t('common.iqdShort')})`, value: `${formatDecimalString(ttls?.iqd_credit, true)} ${t('common.iqdShort')}`, tone: 'red' },
     ];
     if (Number(ttls?.usd_debit || 0) > 0 || Number(ttls?.usd_credit || 0) > 0) {
       summaryCards.push(
-        { label: `${t('accounting.daily.totalDebitToday')} (USD)`, value: `$${formatDecimalString(ttls?.usd_debit, true)}`, tone: 'blue' },
-        { label: `${t('accounting.daily.totalCreditToday')} (USD)`, value: `$${formatDecimalString(ttls?.usd_credit, true)}`, tone: 'amber' }
+        { label: `${t('accounting.daily.totalDebitToday')} ($)`, value: `$${formatDecimalString(ttls?.usd_debit, true)}`, tone: 'blue' },
+        { label: `${t('accounting.daily.totalCreditToday')} ($)`, value: `$${formatDecimalString(ttls?.usd_credit, true)}`, tone: 'amber' }
       );
     }
     summaryCards.push({

@@ -573,39 +573,42 @@ export const PurchaseInvoicesListView: React.FC<PurchaseInvoicesListViewProps> =
             displayedInvoices.map((inv) => {
               const curr = inv.currency === 'USD' ? '$' : t('common.iqdShort');
               return (
-                <div key={inv.id} className="mobile-data-card" data-testid={`mobile-pinv-card-${inv.invoice_number}`}>
+                <div
+                  key={inv.id}
+                  className="mobile-data-card"
+                  onClick={() => onOpenInvoice(inv.id, inv.invoice_number)}
+                  data-testid={`mobile-pinv-card-${inv.invoice_number}`}
+                >
                   <div className="mobile-card-top">
-                    <button
-                      type="button"
-                      className="pill-doc"
-                      style={{ border: 'none', cursor: 'pointer' }}
-                      dir="ltr"
-                      onClick={() => onOpenInvoice(inv.id, inv.invoice_number)}
-                    >
-                      {inv.invoice_number}
-                    </button>
+                    <span className="pill-doc" dir="ltr">{inv.invoice_number}</span>
                     <span className={`pill-badge ${statusBadgeClass(inv.status)}`}>
                       {t(`purchases.invoices.statuses.${inv.status}`)}
                     </span>
                   </div>
-                  <div className="mobile-card-title">{inv.supplier_name}</div>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 6 }}>
+                    <strong style={{ color: '#0b2142', fontSize: 14 }}>{inv.supplier_name}</strong>
+                    <span dir="ltr" style={{ fontSize: 12, color: '#64748b' }}>{inv.invoice_date}</span>
+                  </div>
                   <div className="mobile-card-grid">
-                    <div>
-                      <span>{t('purchases.invoices.date')}</span>
-                      <strong dir="ltr">{inv.invoice_date}</strong>
-                    </div>
                     <div>
                       <span>{t('purchases.invoices.total')}</span>
                       <strong dir="ltr">{formatDecimalString(inv.total_amount, true)} {curr}</strong>
                     </div>
                     <div>
+                      <span>{t('purchases.invoices.paid')}</span>
+                      <strong dir="ltr" style={{ color: '#059669' }}>{formatDecimalString(inv.paid_amount, true)}</strong>
+                    </div>
+                    <div>
                       <span>{t('purchases.invoices.remaining')}</span>
                       <strong dir="ltr" style={{ color: Number(inv.remaining_amount) > 0 ? '#dc2626' : '#059669' }}>
-                        {formatDecimalString(inv.remaining_amount, true)} {curr}
+                        {formatDecimalString(inv.remaining_amount, true)}
                       </strong>
                     </div>
                   </div>
-                  <div style={{ display: 'flex', justifyContent: 'flex-end', marginTop: 10 }}>
+                  <div
+                    style={{ display: 'flex', justifyContent: 'flex-end', marginTop: 10 }}
+                    onClick={(e) => e.stopPropagation()}
+                  >
                     <RowActions
                       rowTestId={`mob-${inv.invoice_number}`}
                       actions={[

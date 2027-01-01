@@ -306,8 +306,8 @@ export const NewJournalEntryView: React.FC<NewJournalEntryViewProps> = ({
                 setExchangeRate(next === 'IQD' ? '1' : defaultRate);
               }}
             >
-              <option value="IQD">{t('common.iqdFull')} (IQD)</option>
-              <option value="USD">{t('common.usdFull')} (USD)</option>
+              <option value="IQD">{t('common.iqdFull')} ({t('common.iqdShort')})</option>
+              <option value="USD">{t('common.usdFull')} ($)</option>
             </select>
           </div>
 

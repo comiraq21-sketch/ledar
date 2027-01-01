@@ -408,7 +408,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
             </span>
             <div className="kpi-label">{t('dashboard.baseCurrency')}</div>
             <div className="kpi-value" style={{ fontSize: 17 }}>
-              {baseCurrency}
+              {baseCurrency === 'USD' ? '$' : t('common.iqdShort')}
             </div>
           </div>
         </div>

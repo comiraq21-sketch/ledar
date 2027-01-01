@@ -353,7 +353,7 @@ export const ContactsImportView: React.FC<ContactsImportViewProps> = ({
             <div className="kpi-card">
               <div className="kpi-icon" style={{ background: '#2563eb' }}><BookOpen size={18} color="#fff" /></div>
               <div className="kpi-body">
-                <div className="kpi-label">{t('contactsImport.totalsBeforeCommit')} (IQD)</div>
+                <div className="kpi-label">{t('contactsImport.totalsBeforeCommit')} ({t('common.iqdShort')})</div>
                 <div className="card-subtitle" dir="ltr" style={{ fontWeight: 700 }}>
                   {t('contactsImport.debit')}: {formatDecimalString(preview.summary.totals_by_currency.IQD.debit, true)} |{' '}
                   {t('contactsImport.credit')}: {formatDecimalString(preview.summary.totals_by_currency.IQD.credit, true)}
@@ -507,7 +507,7 @@ export const ContactsImportView: React.FC<ContactsImportViewProps> = ({
                     <th>{t('contactsImport.openingDate')}</th>
                     <th>{t('contactsImport.importedBy')}</th>
                     <th>{t('contactsImport.rowsSummary')}</th>
-                    <th>{t('contactsImport.totals')} (IQD)</th>
+                    <th>{t('contactsImport.totals')} ({t('common.iqdShort')})</th>
                     <th>{t('contactsImport.col.status')}</th>
                     <th className="col-actions">{t('common.actions')}</th>
                   </tr>

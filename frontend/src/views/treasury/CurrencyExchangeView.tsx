@@ -327,8 +327,8 @@ export const CurrencyExchangeView: React.FC<CurrencyExchangeViewProps> = ({ onOp
                 <div className="field" style={{ marginBottom: 0 }}>
                   <label className="field-label">{t('fx.direction')}</label>
                   <select className="select" value={srcCurr} onChange={(e) => setSrcCurr(e.target.value as 'USD' | 'IQD')}>
-                    <option value="USD">USD ← IQD ({t('fx.sellUsd')})</option>
-                    <option value="IQD">IQD ← USD ({t('fx.buyUsd')})</option>
+                    <option value="USD">$ ← {t('common.iqdShort')} ({t('fx.sellUsd')})</option>
+                    <option value="IQD">{t('common.iqdShort')} ← $ ({t('fx.buyUsd')})</option>
                   </select>
                 </div>
                 <div className="field" style={{ marginBottom: 0 }}>

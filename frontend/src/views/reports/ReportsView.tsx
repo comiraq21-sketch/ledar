@@ -389,8 +389,8 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
           {kind !== 'inventory' && (
             <select className="select" style={{ width: 'auto', minWidth: 120 }} value={currency} onChange={(e) => setCurrency(e.target.value as 'ALL' | 'IQD' | 'USD')} data-testid="report-currency-filter">
               <option value="ALL">{t('reports.allCurrencies')}</option>
-              <option value="IQD">IQD</option>
-              <option value="USD">USD</option>
+              <option value="IQD">{t('common.iqdShort')}</option>
+              <option value="USD">$</option>
             </select>
           )}
           {(kind === 'sales' || kind === 'purchases') && (
@@ -561,14 +561,14 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
               <div className="kpi-icon" style={{ background: '#2563eb' }}><Scale size={20} color="#fff" /></div>
               <div className="kpi-body">
                 <div className="kpi-label">{t('reports.debitTotal')}</div>
-                <div className="kpi-value" dir="ltr" data-testid="tb-total-debit">{formatDecimalString(data.totals.total_debit, true)} {data.currency}</div>
+                <div className="kpi-value" dir="ltr" data-testid="tb-total-debit">{formatDecimalString(data.totals.total_debit, true)} {data.currency === 'USD' ? '$' : t('common.iqdShort')}</div>
               </div>
             </div>
             <div className="kpi-card">
               <div className="kpi-icon" style={{ background: '#0d9488' }}><Scale size={20} color="#fff" /></div>
               <div className="kpi-body">
                 <div className="kpi-label">{t('reports.creditTotal')}</div>
-                <div className="kpi-value" dir="ltr" data-testid="tb-total-credit">{formatDecimalString(data.totals.total_credit, true)} {data.currency}</div>
+                <div className="kpi-value" dir="ltr" data-testid="tb-total-credit">{formatDecimalString(data.totals.total_credit, true)} {data.currency === 'USD' ? '$' : t('common.iqdShort')}</div>
               </div>
             </div>
             <div className="kpi-card">
@@ -798,7 +798,7 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
             <div className="kpi-card">
               <div className="kpi-icon" style={{ background: '#2563eb' }}><TrendingUp size={20} color="#fff" /></div>
               <div className="kpi-body">
-                <div className="kpi-label">{t('reports.grossInvoices')} (IQD)</div>
+                <div className="kpi-label">{t('reports.grossInvoices')} ({t('common.iqdShort')})</div>
                 <div className="kpi-value" dir="ltr">{formatDecimalString(data.totals_by_currency.IQD.gross, true)} {t('common.iqdShort')}</div>
                 {Number(data.totals_by_currency.USD.gross) > 0 && <div className="card-subtitle" dir="ltr">${formatDecimalString(data.totals_by_currency.USD.gross, true)} USD</div>}
               </div>
@@ -806,7 +806,7 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
             <div className="kpi-card">
               <div className="kpi-icon" style={{ background: '#d97706' }}><ArrowUpRight size={20} color="#fff" /></div>
               <div className="kpi-body">
-                <div className="kpi-label">{t('reports.returns')} (IQD)</div>
+                <div className="kpi-label">{t('reports.returns')} ({t('common.iqdShort')})</div>
                 <div className="kpi-value" dir="ltr">{formatDecimalString(data.totals_by_currency.IQD.returns, true)} {t('common.iqdShort')}</div>
                 {Number(data.totals_by_currency.USD.returns) > 0 && <div className="card-subtitle" dir="ltr">${formatDecimalString(data.totals_by_currency.USD.returns, true)} USD</div>}
                 {data.returns_definition && <div className="card-subtitle" style={{ fontSize: 11 }}>{data.returns_definition}</div>}
@@ -815,7 +815,7 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
             <div className="kpi-card" data-testid={`${kind}-report-allowances-kpi`}>
               <div className="kpi-icon" style={{ background: '#c99a3b' }}><Scale size={20} color="#fff" /></div>
               <div className="kpi-body">
-                <div className="kpi-label">{t('reports.discountsAllowances')} (IQD)</div>
+                <div className="kpi-label">{t('reports.discountsAllowances')} ({t('common.iqdShort')})</div>
                 <div className="kpi-value" dir="ltr">{formatDecimalString(data.totals_by_currency.IQD.allowances ?? '0', true)} {t('common.iqdShort')}</div>
                 {Number(data.totals_by_currency.USD.allowances ?? 0) > 0 && <div className="card-subtitle" dir="ltr">${formatDecimalString(data.totals_by_currency.USD.allowances, true)} USD</div>}
               </div>
@@ -823,7 +823,7 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
             <div className="kpi-card">
               <div className="kpi-icon" style={{ background: '#059669' }}><CheckCircle2 size={20} color="#fff" /></div>
               <div className="kpi-body">
-                <div className="kpi-label">{t('reports.netAmount')} (IQD)</div>
+                <div className="kpi-label">{t('reports.netAmount')} ({t('common.iqdShort')})</div>
                 <div className="kpi-value" dir="ltr">{formatDecimalString(data.totals_by_currency.IQD.net, true)} {t('common.iqdShort')}</div>
                 {Number(data.totals_by_currency.USD.net) > 0 && <div className="card-subtitle" dir="ltr">${formatDecimalString(data.totals_by_currency.USD.net, true)} USD</div>}
               </div>
@@ -831,7 +831,7 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
             <div className="kpi-card">
               <div className="kpi-icon" style={{ background: '#dc2626' }}><AlertTriangle size={20} color="#fff" /></div>
               <div className="kpi-body">
-                <div className="kpi-label">{t('reports.remaining')} (IQD)</div>
+                <div className="kpi-label">{t('reports.remaining')} ({t('common.iqdShort')})</div>
                 <div className="kpi-value" dir="ltr" style={{ color: '#dc2626' }}>{formatDecimalString(data.totals_by_currency.IQD.remaining, true)} {t('common.iqdShort')}</div>
                 {Number(data.totals_by_currency.USD.remaining) > 0 && <div className="card-subtitle" dir="ltr">${formatDecimalString(data.totals_by_currency.USD.remaining, true)} USD</div>}
               </div>
@@ -1064,14 +1064,14 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
             <div className="kpi-card">
               <div className="kpi-icon" style={{ background: '#059669' }}><Landmark size={20} color="#fff" /></div>
               <div className="kpi-body">
-                <div className="kpi-label">{t('reports.currentBalance')} (IQD)</div>
+                <div className="kpi-label">{t('reports.currentBalance')} ({t('common.iqdShort')})</div>
                 <div className="kpi-value" dir="ltr">{formatDecimalString(data.totals_by_currency.IQD.balance, true)} {t('common.iqdShort')}</div>
               </div>
             </div>
             <div className="kpi-card">
               <div className="kpi-icon" style={{ background: '#2563eb' }}><Landmark size={20} color="#fff" /></div>
               <div className="kpi-body">
-                <div className="kpi-label">{t('reports.currentBalance')} (USD)</div>
+                <div className="kpi-label">{t('reports.currentBalance')} ($)</div>
                 <div className="kpi-value" dir="ltr">${formatDecimalString(data.totals_by_currency.USD.balance, true)} USD</div>
               </div>
             </div>
@@ -1305,7 +1305,7 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
             <div className="kpi-card">
               <div className="kpi-icon" style={{ background: '#dc2626' }}><ArrowUpRight size={20} color="#fff" /></div>
               <div className="kpi-body">
-                <div className="kpi-label">{t('reports.operatingExpenses')} (IQD)</div>
+                <div className="kpi-label">{t('reports.operatingExpenses')} ({t('common.iqdShort')})</div>
                 <div className="kpi-value" dir="ltr" data-testid="exp-report-total-iqd">{formatDecimalString(data.totals.total_iqd, true)} {t('common.iqdShort')}</div>
               </div>
             </div>

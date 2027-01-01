@@ -1033,7 +1033,7 @@ export const NewPurchaseInvoiceView: React.FC<NewPurchaseInvoiceViewProps> = ({
           <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
             {currency === 'USD' && (
               <span className="pill-badge pill-amber" dir="ltr">
-                1 USD = {formatDecimalString(exchangeRate, true)} IQD ({catalog?.latest_usd_rate_date ?? invoiceDate})
+                1 $ = {formatDecimalString(exchangeRate, true)} {t('common.iqdShort')} ({catalog?.latest_usd_rate_date ?? invoiceDate})
               </span>
             )}
           </div>
@@ -1209,8 +1209,8 @@ export const NewPurchaseInvoiceView: React.FC<NewPurchaseInvoiceViewProps> = ({
                   style={{ width: currency === 'USD' ? '45%' : '100%' }}
                   data-testid="npi-currency-select"
                 >
-                  <option value="IQD">IQD ({t('common.iqdShort')})</option>
-                  <option value="USD">USD ($)</option>
+                  <option value="IQD">{t('common.iqdShort')}</option>
+                  <option value="USD">$</option>
                 </select>
                 {currency === 'USD' && (
                   <MoneyInput
@@ -1810,7 +1810,11 @@ export const NewPurchaseInvoiceView: React.FC<NewPurchaseInvoiceViewProps> = ({
           onClick={() => {
             setExtraChargesOpen(true);
             if (extraCharges.length === 0) {
-              const defAcc = catalog?.charge_accounts?.[0]?.id ?? '';
+              const defAcc =
+                catalog?.charge_accounts?.find((a) => a.code === '5103')?.id ??
+                catalog?.charge_accounts?.find((a) => a.account_type === 'EXPENSE' || a.code.startsWith('5'))?.id ??
+                catalog?.charge_accounts?.[0]?.id ??
+                '';
               setExtraCharges([makeEmptyCharge(defAcc)]);
             }
           }}
@@ -1820,7 +1824,7 @@ export const NewPurchaseInvoiceView: React.FC<NewPurchaseInvoiceViewProps> = ({
           <span>{t('salesDetail.extraChargesBtn')}</span>
           {Number(calc.extraChargesStr) > 0 && (
             <span className="pill-badge pill-green" dir="ltr">
-              +{formatDecimalString(calc.extraChargesStr, true)} {currency}
+              +{formatDecimalString(calc.extraChargesStr, true)} {currency === 'USD' ? '$' : t('common.iqdShort')}
             </span>
           )}
         </button>
@@ -1869,7 +1873,7 @@ export const NewPurchaseInvoiceView: React.FC<NewPurchaseInvoiceViewProps> = ({
                     />
                   </div>
                   <div className="nsi-field">
-                    <label className="nsi-label">{t('treasury.amount')} ({currency})</label>
+                    <label className="nsi-label">{t('treasury.amount')} ({currency === 'USD' ? '$' : t('common.iqdShort')})</label>
                     <MoneyInput
                       className="input"
                       currency={currency}

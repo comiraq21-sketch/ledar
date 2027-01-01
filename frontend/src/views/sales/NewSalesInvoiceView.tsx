@@ -1191,7 +1191,7 @@ export const NewSalesInvoiceView: React.FC<NewSalesInvoiceViewProps> = ({
             </span>
             {currency === 'USD' && (
               <span className="pill-badge pill-amber" dir="ltr">
-                1 USD = {formatDecimalString(exchangeRate, true)} IQD
+                1 $ = {formatDecimalString(exchangeRate, true)} {t('common.iqdShort')}
               </span>
             )}
           </div>

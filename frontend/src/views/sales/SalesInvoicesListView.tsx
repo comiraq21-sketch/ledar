@@ -656,7 +656,7 @@ export const SalesInvoicesListView: React.FC<SalesInvoicesListViewProps> = ({
                     <div className="mobile-card-grid">
                       <div>
                         <span>{t('sales.invoices.total')}</span>
-                        <strong dir="ltr">{formatDecimalString(inv.total_amount, true)} {inv.currency}</strong>
+                        <strong dir="ltr">{formatDecimalString(inv.total_amount, true)} {inv.currency === 'USD' ? '$' : t('common.iqdShort')}</strong>
                       </div>
                       <div>
                         <span>{t('sales.invoices.paid')}</span>

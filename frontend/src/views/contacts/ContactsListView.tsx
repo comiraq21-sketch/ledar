@@ -541,8 +541,8 @@ export const ContactsListView: React.FC<ContactsListViewProps> = ({
                 <div className="field">
                   <label className="field-label">{t('accounting.entry.currency')}</label>
                   <select className="select" value={openingCurrency} onChange={(e) => setOpeningCurrency(e.target.value as 'IQD' | 'USD')}>
-                    <option value="IQD">IQD</option>
-                    <option value="USD">USD</option>
+                    <option value="IQD">{t('common.iqdShort')}</option>
+                    <option value="USD">$</option>
                   </select>
                 </div>
               </div>

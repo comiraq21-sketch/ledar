@@ -151,7 +151,7 @@ export const LanguagesCurrenciesView: React.FC = () => {
           </h2>
           <span className="card-subtitle" style={{ margin: 0 }}>
             {company?.latest_exchange_rate
-              ? `${t('settings.exchangeRate.current')}: 1 USD = ${company.latest_exchange_rate.rate} IQD (${company.latest_exchange_rate.effective_date})`
+              ? `${t('settings.exchangeRate.current')}: 1 $ = ${company.latest_exchange_rate.rate} ${t('common.iqdShort')} (${company.latest_exchange_rate.effective_date})`
               : t('settings.exchangeRate.none')}
           </span>
         </div>
