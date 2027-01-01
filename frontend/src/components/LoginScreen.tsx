@@ -33,6 +33,9 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({ onBackToHome }) => {
   const [rememberMe, setRememberMe] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [errorText, setErrorText] = useState<string | null>(null);
+  const isPlatformAdminRoute =
+    typeof window !== 'undefined' &&
+    (window.location.pathname || '').toLowerCase().startsWith('/platform-admin');
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -142,9 +145,36 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({ onBackToHome }) => {
         <div className="login-form-center">
           <div className="login-form-box">
             <div className="login-heading-wrap">
-              <h1 className="login-heading">{t('login.title')}</h1>
+              {isPlatformAdminRoute && (
+                <div
+                  style={{
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    gap: 6,
+                    padding: '5px 12px',
+                    borderRadius: 999,
+                    background: '#0b2142',
+                    color: '#f3d286',
+                    border: '1px solid #c99a3b',
+                    fontSize: 12,
+                    fontWeight: 800,
+                    marginBottom: 10,
+                  }}
+                  data-testid="platform-admin-login-badge"
+                >
+                  <ShieldCheck size={14} />
+                  <span>بوابة مالك منصة LEDAR — دخول خاص</span>
+                </div>
+              )}
+              <h1 className="login-heading">
+                {isPlatformAdminRoute ? 'دخول مالك المنصة' : t('login.title')}
+              </h1>
               <div className="login-gold-underline" />
-              <p className="login-subheading">{t('login.subtitle')}</p>
+              <p className="login-subheading">
+                {isPlatformAdminRoute
+                  ? 'لوحة إدارة الشركات والاشتراكات والتفعيل اليدوي — مخصصة لمالك المنصة فقط'
+                  : t('login.subtitle')}
+              </p>
             </div>
 
             <form className="auth-form" onSubmit={handleSubmit} noValidate>
