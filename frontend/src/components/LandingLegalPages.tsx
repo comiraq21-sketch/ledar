@@ -1,7 +1,8 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import {
   ArrowLeft,
   ArrowRight,
+  ArrowUp,
   Building2,
   CheckCircle2,
   FileText,
@@ -323,7 +324,8 @@ export const SocialIconsBar: React.FC<{
   whatsappNumber?: string;
   theme: 'dark' | 'light';
   testId?: string;
-}> = ({ socialLinks, whatsappNumber, theme, testId }) => {
+  onFallbackContact?: () => void;
+}> = ({ socialLinks, whatsappNumber, theme, testId, onFallbackContact }) => {
   const sl = socialLinks || {};
   const items = [
     { key: 'facebook', label: 'Facebook', url: normalizeSocialUrl(sl.facebook) },
@@ -347,11 +349,12 @@ export const SocialIconsBar: React.FC<{
           alignItems: 'center',
           justifyContent: 'center',
           textDecoration: 'none',
+          padding: 0,
           transition: 'transform 0.18s ease, border-color 0.18s ease, background 0.18s ease',
-          background: isDark ? 'rgba(255, 255, 255, 0.08)' : '#f8fafc',
-          border: isDark ? '1px solid rgba(201, 154, 59, 0.42)' : '1px solid #cbd5e1',
+          background: isDark ? 'rgba(255, 255, 255, 0.1)' : '#f8fafc',
+          border: isDark ? '1px solid rgba(201, 154, 59, 0.5)' : '1px solid #cbd5e1',
           color: isDark ? '#f8fafc' : '#0b2142',
-          cursor: item.url ? 'pointer' : 'default',
+          cursor: 'pointer',
         };
 
         if (item.url) {
@@ -372,19 +375,99 @@ export const SocialIconsBar: React.FC<{
         }
 
         return (
-          <span
+          <button
             key={item.key}
-            role="img"
+            type="button"
+            onClick={() => onFallbackContact?.()}
             aria-label={item.label}
             title={item.label}
-            style={{ ...baseStyle, opacity: isDark ? 0.78 : 0.82 }}
+            style={baseStyle}
             data-testid={`social-icon-${item.key}`}
           >
             {SOCIAL_BRAND_SVGS[item.key]}
-          </span>
+          </button>
         );
       })}
     </div>
+  );
+};
+
+export const FloatingLandingWidgets: React.FC<{
+  whatsappUrl: string | null;
+  whatsappLabel: string;
+  whatsappAria: string;
+  backToTopLabel: string;
+}> = ({ whatsappUrl, whatsappLabel, whatsappAria, backToTopLabel }) => {
+  const [showBackToTop, setShowBackToTop] = useState(false);
+
+  useEffect(() => {
+    const onScroll = () => setShowBackToTop(window.scrollY > 320);
+    window.addEventListener('scroll', onScroll, { passive: true });
+    onScroll();
+    return () => window.removeEventListener('scroll', onScroll);
+  }, []);
+
+  return (
+    <>
+      {showBackToTop && (
+        <button
+          type="button"
+          onClick={() => window.scrollTo({ top: 0, behavior: 'smooth' })}
+          aria-label={backToTopLabel}
+          title={backToTopLabel}
+          data-testid="landing-back-to-top"
+          style={{
+            position: 'fixed',
+            bottom: 170,
+            right: 20,
+            zIndex: 901,
+            width: 44,
+            height: 44,
+            borderRadius: '50%',
+            border: '2px solid #c99a3b',
+            background: '#0b2142',
+            color: '#ffffff',
+            display: 'grid',
+            placeItems: 'center',
+            cursor: 'pointer',
+            boxShadow: '0 8px 22px rgba(11, 33, 66, 0.35)',
+          }}
+        >
+          <ArrowUp size={20} />
+        </button>
+      )}
+
+      {whatsappUrl && (
+        <a
+          href={whatsappUrl}
+          target="_blank"
+          rel="noopener noreferrer"
+          aria-label={whatsappAria}
+          title={whatsappAria}
+          data-testid="landing-floating-whatsapp"
+          style={{
+            position: 'fixed',
+            bottom: 170,
+            left: 20,
+            zIndex: 900,
+            display: 'inline-flex',
+            alignItems: 'center',
+            gap: 8,
+            padding: '10px 15px',
+            borderRadius: 999,
+            background: '#10b981',
+            color: '#ffffff',
+            fontWeight: 800,
+            fontSize: 13.5,
+            textDecoration: 'none',
+            boxShadow: '0 10px 28px rgba(16, 185, 129, 0.38)',
+          }}
+        >
+          <MessageCircle size={19} />
+          <span>{whatsappLabel}</span>
+        </a>
+      )}
+    </>
   );
 };
 
@@ -472,6 +555,20 @@ export const LandingLegalPages: React.FC<LandingLegalPagesProps> = ({
   const contactEmail = liveCfg?.contact_email || 'sales@ledar.iq';
   const contactPhone = liveCfg?.contact_phone || '+964 770 000 0000';
   const whatsappUrl = normalizeWhatsappUrl(liveCfg?.social_links?.whatsapp || liveCfg?.whatsapp_number);
+
+  const handleSocialFallbackContact = () => {
+    if (page === 'contact') {
+      const inp = document.querySelector<HTMLInputElement>('[data-testid="contact-name-input"]');
+      if (inp) {
+        inp.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        inp.focus();
+      } else {
+        window.scrollTo({ top: 0, behavior: 'smooth' });
+      }
+    } else {
+      onNavigate('contact');
+    }
+  };
 
   // Merge live CMS legal page text with defaults (Single Source of Truth)
   const savedPageCms = liveCfg?.landing_content?.legal_pages?.[page]?.[langKey] as Partial<LegalPageCmsEntry> | undefined;
@@ -702,6 +799,7 @@ export const LandingLegalPages: React.FC<LandingLegalPagesProps> = ({
                       whatsappNumber={liveCfg?.whatsapp_number}
                       theme="light"
                       testId="contact-social-icons"
+                      onFallbackContact={handleSocialFallbackContact}
                     />
                   </div>
                 </div>
@@ -780,9 +878,17 @@ export const LandingLegalPages: React.FC<LandingLegalPagesProps> = ({
             whatsappNumber={liveCfg?.whatsapp_number}
             theme="dark"
             testId="legal-footer-socials"
+            onFallbackContact={handleSocialFallbackContact}
           />
         </div>
       </footer>
+
+      <FloatingLandingWidgets
+        whatsappUrl={whatsappUrl}
+        whatsappLabel={t('landing.legal.whatsappFloatLabel')}
+        whatsappAria={t('landing.legal.whatsappDirect')}
+        backToTopLabel={t('landing.legal.backToTop')}
+      />
     </div>
   );
 };

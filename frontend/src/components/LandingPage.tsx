@@ -1,13 +1,11 @@
 import React, { useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
 import {
-  ArrowUp,
   BarChart3,
   Box,
   Check,
   FileText,
   Menu,
-  MessageCircle,
   Scale,
   ShieldCheck,
   Sparkles,
@@ -20,6 +18,7 @@ import { useAuth } from '../context/AuthContext';
 import { useI18n } from '../i18n/I18nContext';
 import { BrandLogo } from './BrandLogo';
 import {
+  FloatingLandingWidgets,
   LandingLegalPages,
   SocialIconsBar,
   normalizeWhatsappUrl,
@@ -81,14 +80,6 @@ export const LandingPage: React.FC<LandingPageProps> = ({ onOpenLogin }) => {
   const [acceptedLegal, setAcceptedLegal] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [trialError, setTrialError] = useState<string | null>(null);
-  const [showBackToTop, setShowBackToTop] = useState(false);
-
-  useEffect(() => {
-    const onScroll = () => setShowBackToTop(window.scrollY > 320);
-    window.addEventListener('scroll', onScroll, { passive: true });
-    onScroll();
-    return () => window.removeEventListener('scroll', onScroll);
-  }, []);
 
   const navigateLegal = (slug: LegalPageSlug | null) => {
     setActiveLegalPage(slug);
@@ -670,70 +661,17 @@ export const LandingPage: React.FC<LandingPageProps> = ({ onOpenLogin }) => {
             whatsappNumber={liveCfg?.whatsapp_number}
             theme="dark"
             testId="landing-footer-socials"
+            onFallbackContact={() => navigateLegal('contact')}
           />
         </div>
       </footer>
 
-      {/* Back to Top Button (Bottom-Right, raised above footer links & social icons) */}
-      {showBackToTop && (
-        <button
-          type="button"
-          onClick={() => window.scrollTo({ top: 0, behavior: 'smooth' })}
-          aria-label={t('landing.legal.backToTop')}
-          title={t('landing.legal.backToTop')}
-          data-testid="landing-back-to-top"
-          style={{
-            position: 'fixed',
-            bottom: 92,
-            right: 22,
-            zIndex: 901,
-            width: 44,
-            height: 44,
-            borderRadius: '50%',
-            border: '2px solid #c99a3b',
-            background: '#0b2142',
-            color: '#ffffff',
-            display: 'grid',
-            placeItems: 'center',
-            cursor: 'pointer',
-            boxShadow: '0 8px 22px rgba(11, 33, 66, 0.35)',
-          }}
-        >
-          <ArrowUp size={20} />
-        </button>
-      )}
-
-      {/* Floating WhatsApp Support Button (Bottom-Left, raised above footer links & social icons) */}
-      {whatsappFloatUrl && (
-        <a
-          href={whatsappFloatUrl}
-          target="_blank"
-          rel="noopener noreferrer"
-          aria-label={t('landing.legal.whatsappDirect')}
-          title={t('landing.legal.whatsappDirect')}
-          data-testid="landing-floating-whatsapp"
-          style={{
-            position: 'fixed',
-            bottom: 92,
-            left: 22,
-            zIndex: 900,
-            display: 'inline-flex',
-            alignItems: 'center',
-            gap: 8,
-            padding: '10px 15px',
-            borderRadius: 999,
-            background: '#10b981',
-            color: '#ffffff',
-            fontWeight: 800,
-            fontSize: 13.5,
-            textDecoration: 'none',
-            boxShadow: '0 10px 28px rgba(16, 185, 129, 0.38)',
-          }}
-        >
-          <MessageCircle size={19} />
-          <span>{t('landing.legal.whatsappFloatLabel')}</span>
-        </a>
-      )}
+      <FloatingLandingWidgets
+        whatsappUrl={whatsappFloatUrl}
+        whatsappLabel={t('landing.legal.whatsappFloatLabel')}
+        whatsappAria={t('landing.legal.whatsappDirect')}
+        backToTopLabel={t('landing.legal.backToTop')}
+      />
 
       {/* 14-DAY TRIAL SIGNUP MODAL (Centered via Portal, never clipped) */}
       {trialOpen &&
