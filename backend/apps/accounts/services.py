@@ -129,7 +129,7 @@ class AuthService:
             .filter(user=user, is_active=True, company__is_active=True)
             .order_by("created_at")
         )
-        if not memberships:
+        if not memberships and not user.is_superuser:
             raise PermissionDeniedError(
                 code="NO_ACTIVE_COMPANY",
                 message="No active company is assigned to this account.",
@@ -144,6 +144,19 @@ class AuthService:
         request.session.pop("active_company_id", None)
         request.session.pop("active_branch_id", None)
         request.session["branch_view_mode"] = "SINGLE"
+
+        if user.is_superuser and not memberships:
+            request.tenant_company = None
+            request.tenant_branch = None
+            request.tenant_membership = None
+            AuditService.log(
+                action=AuditLog.Action.LOGIN_SUCCESS,
+                actor=user,
+                company=None,
+                metadata={"remember_me": remember_me, "platform_owner": True},
+                request=request,
+            )
+            return AuthService.build_session_payload(request)
 
         if len(memberships) == 1:
             m = memberships[0]
@@ -344,6 +357,7 @@ class AuthService:
         permissions = []
         allowed_warehouse_ids = None
         allowed_cash_account_ids = None
+        subscription_summary = None
         if active_company and active_membership:
             branches = BranchService.list_branches_for_membership(
                 company=active_company,
@@ -358,16 +372,43 @@ class AuthService:
             c_ids = get_allowed_cash_account_ids(active_company, active_membership)
             allowed_warehouse_ids = [str(x) for x in w_ids] if w_ids is not None else None
             allowed_cash_account_ids = [str(x) for x in c_ids] if c_ids is not None else None
+            try:
+                from apps.tenants.subscription_backup import SubscriptionService
+                sub_ov = SubscriptionService.get_overview(company=active_company)
+                sub_info = sub_ov["subscription"]
+                sub_usage = sub_ov["usage"]
+                subscription_summary = {
+                    "plan_code": sub_info["plan_code"],
+                    "plan_name_ar": sub_info["plan"]["name_ar"],
+                    "plan_name_en": sub_info["plan"]["name_en"],
+                    "plan_name_ckb": sub_info["plan"]["name_ckb"],
+                    "status": sub_info["status"],
+                    "is_trial": sub_info["is_trial"],
+                    "is_read_only": sub_info["is_read_only"],
+                    "expires_at": sub_info["expires_at"],
+                    "days_remaining": sub_info["days_remaining"],
+                    "grace_days_left": sub_info["grace_days_left"],
+                    "expiring_soon": sub_info["expiring_soon"],
+                    "in_grace_period": sub_info["in_grace_period"],
+                    "suspended_reason": sub_info["suspended_reason"],
+                    "ai_included": sub_usage["ai_included"],
+                    "ai_level": sub_usage["ai_level"],
+                    "max_branches": sub_usage["max_branches"],
+                    "max_users": sub_usage["max_users"],
+                }
+            except Exception:
+                subscription_summary = None
 
         return {
             "authenticated": True,
+            "is_platform_owner": bool(user.is_superuser),
             "user": {
                 "id": str(user.id),
                 "email": user.email,
                 "full_name": user.full_name,
                 "preferred_language": user.preferred_language,
             },
-            "requires_company_selection": active_company is None and len(available_companies) > 1,
+            "requires_company_selection": (not user.is_superuser) and active_company is None and len(available_companies) > 1,
             "available_companies": available_companies,
             "active_company": (
                 {
@@ -409,9 +450,157 @@ class AuthService:
             "permissions": permissions,
             "allowed_warehouse_ids": allowed_warehouse_ids,
             "allowed_cash_account_ids": allowed_cash_account_ids,
+            "subscription": subscription_summary,
             "app_version": settings.APP_VERSION,
             "build_date": settings.BUILD_DATE,
         }
+
+    @staticmethod
+    @transaction.atomic
+    def register_trial_company(
+        *,
+        request,
+        company_name: str,
+        full_name: str,
+        email: str,
+        password: str,
+        phone: str = "",
+        branch_name: str = "الفرع الرئيسي",
+    ) -> dict:
+        import secrets
+        from apps.accounting.services import ChartOfAccountsService
+        from apps.inventory.models import Warehouse
+        from apps.tenants.models import CompanySubscription, SubscriptionAuditEntry
+        from apps.treasury.models import CashBankAccount
+
+        clean_company = (company_name or "").strip()
+        clean_name = (full_name or "").strip()
+        clean_email = (email or "").strip().lower()
+        clean_phone = (phone or "").strip()
+        clean_branch = (branch_name or "").strip() or "الفرع الرئيسي"
+
+        if not clean_company or len(clean_company) < 2:
+            raise ValidationServiceError(code="INVALID_COMPANY", message="يرجى إدخال اسم الشركة.")
+        if not clean_name or len(clean_name) < 2:
+            raise ValidationServiceError(code="INVALID_NAME", message="يرجى إدخال الاسم الكامل.")
+        if not clean_email or "@" not in clean_email:
+            raise ValidationServiceError(code="INVALID_EMAIL", message="يرجى إدخال بريد إلكتروني صحيح.")
+        if User.objects.filter(email=clean_email).exists():
+            raise ValidationServiceError(code="EMAIL_EXISTS", message="هذا البريد الإلكتروني مسجل مسبقاً. يمكنك تسجيل الدخول.")
+
+        try:
+            validate_password(password)
+        except DjangoValidationError as exc:
+            raise ValidationServiceError(
+                code="WEAK_PASSWORD",
+                message=" ".join(exc.messages) or "كلمة المرور ضعيفة، يرجى استخدام 8 أحرف على الأقل.",
+            ) from exc
+
+        # Generate unique company code
+        code = f"CO-{secrets.token_hex(3).upper()}"
+        while Company.objects.filter(code=code).exists():
+            code = f"CO-{secrets.token_hex(3).upper()}"
+
+        company = Company.objects.create(
+            name=clean_company,
+            code=code,
+            phone=clean_phone,
+            default_language="ar",
+        )
+        branch = Branch.objects.create(
+            company=company,
+            name=clean_branch,
+            code="MAIN",
+            is_active=True,
+        )
+        user = User.objects.create_user(
+            email=clean_email,
+            password=password,
+            full_name=clean_name,
+            preferred_language="ar",
+            is_active=True,
+        )
+        RoleService.ensure_default_roles(company=company)
+        owner_role = CompanyRole.objects.filter(company=company, code="OWNER").first()
+        membership = CompanyMembership.objects.create(
+            company=company,
+            user=user,
+            role=CompanyMembership.Role.OWNER,
+            custom_role=owner_role,
+            branch_scope=CompanyMembership.BranchScope.ALL_BRANCHES,
+            assigned_branch=branch,
+            is_active=True,
+        )
+
+        # Seed default chart of accounts, warehouse, and main cash safe
+        ChartOfAccountsService.ensure_default_chart(company=company, actor=user)
+        Warehouse.objects.create(
+            company=company,
+            branch=branch,
+            name="المخزن الرئيسي",
+            code="WH-MAIN",
+            is_active=True,
+        )
+        from apps.accounting.models import Account
+        cash_gl = Account.objects.for_company(company).filter(code="1101").first()
+        if cash_gl:
+            CashBankAccount.objects.create(
+                company=company,
+                branch=branch,
+                name="الصندوق الرئيسي — دينار",
+                code="CASH-IQD",
+                kind=CashBankAccount.AccountKind.CASHBOX,
+                currency="IQD",
+                gl_account=cash_gl,
+                is_default=True,
+                is_active=True,
+            )
+
+        # Automatic 14-day PRO Trial + 7-day grace
+        today = timezone.localdate()
+        sub = CompanySubscription.objects.create(
+            company=company,
+            plan_code=CompanySubscription.PlanCode.PRO,
+            status=CompanySubscription.Status.TRIAL,
+            billing_cycle=CompanySubscription.BillingCycle.TRIAL,
+            is_trial=True,
+            starts_at=today,
+            expires_at=today + timedelta(days=14),
+            grace_days=7,
+            notes="تجربة مجانية 14 يوماً على الباقة الاحترافية",
+        )
+        SubscriptionAuditEntry.objects.create(
+            company=company,
+            subscription=sub,
+            action=SubscriptionAuditEntry.Action.TRIAL_START,
+            actor=user,
+            new_plan=CompanySubscription.PlanCode.PRO,
+            new_status=CompanySubscription.Status.TRIAL,
+            billing_cycle=CompanySubscription.BillingCycle.TRIAL,
+            new_expires_at=sub.expires_at,
+            note="تسجيل شركة جديدة — تجربة 14 يوماً تلقائياً على الباقة الاحترافية",
+        )
+
+        django_login(request, user)
+        request.session["active_company_id"] = str(company.id)
+        request.session["active_branch_id"] = str(branch.id)
+        request.session["branch_view_mode"] = "SINGLE"
+        request.tenant_company = company
+        request.tenant_branch = branch
+        request.tenant_membership = membership
+        request.tenant_branch_view_mode = "SINGLE"
+
+        AuditService.log(
+            action=AuditLog.Action.COMPANY_CREATED,
+            actor=user,
+            company=company,
+            branch=branch,
+            target_type="Company",
+            target_id=company.id,
+            metadata={"trial_days": 14, "plan_code": "PRO"},
+            request=request,
+        )
+        return AuthService.build_session_payload(request)
 
 
 class UserManagementService:

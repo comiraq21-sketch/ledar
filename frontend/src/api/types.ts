@@ -36,8 +36,29 @@ export interface BranchSummary {
   created_at?: string;
 }
 
+export interface SessionSubscriptionSummary {
+  plan_code: 'BASIC' | 'PRO' | 'ENTERPRISE';
+  plan_name_ar: string;
+  plan_name_en: string;
+  plan_name_ckb: string;
+  status: 'TRIAL' | 'ACTIVE' | 'GRACE' | 'EXPIRED' | 'SUSPENDED';
+  is_trial: boolean;
+  is_read_only: boolean;
+  expires_at: string;
+  days_remaining: number;
+  grace_days_left: number;
+  expiring_soon: boolean;
+  in_grace_period: boolean;
+  suspended_reason?: string;
+  ai_included: boolean;
+  ai_level: 'NONE' | 'STANDARD' | 'ADVANCED';
+  max_branches: number;
+  max_users: number;
+}
+
 export interface SessionPayload {
   authenticated: boolean;
+  is_platform_owner?: boolean;
   user?: UserProfile;
   requires_company_selection?: boolean;
   available_companies?: CompanySummary[];
@@ -49,6 +70,7 @@ export interface SessionPayload {
   role?: RoleCode | null;
   branch_scope?: BranchScopeCode | null;
   permissions?: string[];
+  subscription?: SessionSubscriptionSummary | null;
   app_version?: string;
   build_date?: string;
 }

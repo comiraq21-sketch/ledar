@@ -224,6 +224,24 @@ class SubscriptionOverviewView(APIView):
         return Response(SubscriptionService.get_overview(company=request.tenant_company))
 
 
+class SubscriptionRequestCreateView(APIView):
+    permission_classes = [HasActiveTenantContext]
+
+    def post(self, request):
+        body = request.data or {}
+        res = SubscriptionService.submit_request(
+            company=request.tenant_company,
+            membership=request.tenant_membership,
+            requested_plan=body.get("requested_plan", ""),
+            billing_cycle=body.get("billing_cycle", "MONTHLY"),
+            request_type=body.get("request_type", ""),
+            contact_phone=body.get("contact_phone", ""),
+            note=body.get("note", ""),
+            actor=request.user,
+        )
+        return Response(res, status=status.HTTP_201_CREATED)
+
+
 class SubscriptionActivateView(APIView):
     permission_classes = [require_tenant_permission("subscription.manage")]
 

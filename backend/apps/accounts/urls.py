@@ -16,11 +16,13 @@ from apps.accounts.views import (
     SelectCompanyView,
     SessionContextView,
     SwitchBranchView,
+    TrialRegisterView,
 )
 
 urlpatterns = [
     path("csrf/", CsrfTokenView.as_view(), name="auth-csrf"),
     path("login/", LoginView.as_view(), name="auth-login"),
+    path("register-trial/", TrialRegisterView.as_view(), name="auth-register-trial"),
     path("logout/", LogoutView.as_view(), name="auth-logout"),
     path("session/", SessionContextView.as_view(), name="auth-session"),
     path("select-company/", SelectCompanyView.as_view(), name="auth-select-company"),

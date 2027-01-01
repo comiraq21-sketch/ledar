@@ -3,7 +3,7 @@ from datetime import date, timedelta
 from django.db import transaction
 from django.utils import timezone
 from apps.accounting.models import Account, JournalEntry
-from apps.audit.models import AuditLog
+from apps.audit.models import AuditLog, Notification
 from apps.audit.services import AuditService
 from apps.contacts.models import Contact
 from apps.core.exceptions import NotFoundServiceError, PermissionDeniedError, ValidationServiceError
@@ -18,6 +18,8 @@ from apps.tenants.models import (
     CompanyMembership,
     CompanySubscription,
     ExchangeRate,
+    SubscriptionAuditEntry,
+    SubscriptionRequest,
 )
 from apps.treasury.models import CashBankAccount, TreasuryVoucher
 
@@ -28,9 +30,11 @@ PLANS_CATALOG = [
         "name_en": "Basic Plan",
         "name_ckb": "پاکێجی بنەڕەتی",
         "price_iqd": "50000.00",
+        "yearly_price_iqd": "500000.00",
         "max_branches": 1,
         "max_users": 3,
         "ai_included": False,
+        "ai_level": "NONE",
         "features": ["branch_1", "users_3", "accounting", "inventory", "sales_pos", "reports_basic"],
     },
     {
@@ -39,9 +43,11 @@ PLANS_CATALOG = [
         "name_en": "Professional Plan",
         "name_ckb": "پاکێجی پرۆفیشناڵ",
         "price_iqd": "150000.00",
+        "yearly_price_iqd": "1500000.00",
         "max_branches": 5,
         "max_users": 15,
         "ai_included": True,
+        "ai_level": "STANDARD",
         "features": ["branches_5", "users_15", "all_modules", "full_reports", "backups", "audit_log", "ai_assistant"],
     },
     {
@@ -50,10 +56,12 @@ PLANS_CATALOG = [
         "name_en": "Enterprise Plan",
         "name_ckb": "پاکێجی کۆمپانیاکان",
         "price_iqd": "400000.00",
+        "yearly_price_iqd": "4000000.00",
         "max_branches": 50,
         "max_users": 200,
         "ai_included": True,
-        "features": ["branches_50", "users_200", "all_modules", "priority_support", "daily_backups", "audit_log", "ai_assistant"],
+        "ai_level": "ADVANCED",
+        "features": ["branches_50", "users_200", "all_modules", "priority_support", "daily_backups", "audit_log", "ai_advanced"],
     },
 ]
 
@@ -62,18 +70,37 @@ PLANS_BY_CODE = {p["code"]: p for p in PLANS_CATALOG}
 
 class SubscriptionService:
     @staticmethod
-    def ensure_subscription(*, company: Company, default_plan: str = CompanySubscription.PlanCode.PRO) -> CompanySubscription:
+    def ensure_subscription(
+        *,
+        company: Company,
+        default_plan: str = CompanySubscription.PlanCode.PRO,
+        is_trial: bool = False,
+    ) -> CompanySubscription:
         sub = CompanySubscription.objects.filter(company=company).first()
         if sub is None:
             today = timezone.localdate()
-            sub = CompanySubscription.objects.create(
-                company=company,
-                plan_code=default_plan,
-                status=CompanySubscription.Status.ACTIVE,
-                starts_at=today,
-                expires_at=today + timedelta(days=365),
-                grace_days=7,
-            )
+            if is_trial:
+                sub = CompanySubscription.objects.create(
+                    company=company,
+                    plan_code=CompanySubscription.PlanCode.PRO,
+                    status=CompanySubscription.Status.TRIAL,
+                    billing_cycle=CompanySubscription.BillingCycle.TRIAL,
+                    is_trial=True,
+                    starts_at=today,
+                    expires_at=today + timedelta(days=14),
+                    grace_days=7,
+                )
+            else:
+                sub = CompanySubscription.objects.create(
+                    company=company,
+                    plan_code=default_plan,
+                    status=CompanySubscription.Status.ACTIVE,
+                    billing_cycle=CompanySubscription.BillingCycle.YEARLY,
+                    is_trial=False,
+                    starts_at=today,
+                    expires_at=today + timedelta(days=365),
+                    grace_days=7,
+                )
         return sub
 
     @staticmethod
@@ -81,11 +108,108 @@ class SubscriptionService:
         today = timezone.localdate()
         days_remaining = (sub.expires_at - today).days
         grace_until = sub.expires_at + timedelta(days=sub.grace_days)
+
+        if sub.status == CompanySubscription.Status.SUSPENDED:
+            return CompanySubscription.Status.SUSPENDED, days_remaining, grace_until, True
+
         if days_remaining >= 0:
-            return CompanySubscription.Status.ACTIVE, days_remaining, grace_until, days_remaining <= 14
+            base_status = (
+                CompanySubscription.Status.TRIAL
+                if sub.is_trial
+                else CompanySubscription.Status.ACTIVE
+            )
+            return base_status, days_remaining, grace_until, days_remaining <= 7
+
         if today <= grace_until:
             return CompanySubscription.Status.GRACE, days_remaining, grace_until, True
+
         return CompanySubscription.Status.EXPIRED, days_remaining, grace_until, True
+
+    @staticmethod
+    def get_read_only_state(*, company: Company) -> tuple[bool, str, str]:
+        sub = SubscriptionService.ensure_subscription(company=company)
+        eff_status, _days_remaining, _grace_until, _expiring = SubscriptionService._effective_status(sub)
+        if eff_status != sub.status:
+            sub.status = eff_status
+            sub.save(update_fields=["status", "updated_at"])
+
+        if eff_status == CompanySubscription.Status.SUSPENDED:
+            return (
+                True,
+                eff_status,
+                "اشتراك الشركة موقوف مؤقتاً من إدارة المنصة — النظام في وضع القراءة فقط. يمكنك العرض والطباعة والتصدير والنسخ الاحتياطي، وللمتابعة يرجى التواصل مع إدارة المنصة.",
+            )
+        if eff_status == CompanySubscription.Status.EXPIRED:
+            return (
+                True,
+                eff_status,
+                "انتهى اشتراك الشركة وانتهت فترة السماح (7 أيام) — النظام الآن في وضع القراءة فقط. يمكنك المشاهدة والطباعة والتصدير والنسخ الاحتياطي، ولإضافة عمليات جديدة يرجى طلب تجديد الاشتراك.",
+            )
+        return False, eff_status, ""
+
+    @staticmethod
+    def sync_expiry_notifications(*, company: Company) -> None:
+        """Create non-duplicate in-app expiry notifications at 7, 3, 1 days, grace start, and expired."""
+        sub = SubscriptionService.ensure_subscription(company=company)
+        eff_status, days_remaining, grace_until, _expiring = SubscriptionService._effective_status(sub)
+
+        if eff_status == CompanySubscription.Status.SUSPENDED:
+            return
+
+        milestone = None
+        title = ""
+        message = ""
+        severity = Notification.Severity.WARNING
+
+        if eff_status == CompanySubscription.Status.EXPIRED:
+            milestone = -100
+            title = "انتهى اشتراك الشركة — وضع القراءة فقط"
+            message = "انتهى اشتراكك وفترة السماح. بياناتك محفوظة بالكامل ويمكنك العرض والطباعة والتصدير والنسخ الاحتياطي. اطلب التجديد لإعادة الإدخال."
+            severity = Notification.Severity.DANGER
+        elif eff_status == CompanySubscription.Status.GRACE:
+            milestone = 0
+            grace_left = max(0, (grace_until - timezone.localdate()).days)
+            title = "انتهى الاشتراك — أنت في فترة السماح (7 أيام)"
+            message = f"متبقي {grace_left} يوم من فترة السماح قبل التحول لوضع القراءة فقط. يرجى طلب التجديد."
+            severity = Notification.Severity.DANGER
+        elif days_remaining <= 1:
+            milestone = 1
+            title = "تذكير عاجل: ينتهي اشتراكك خلال يوم واحد"
+            message = f"تاريخ انتهاء الاشتراك: {sub.expires_at.isoformat()}. اطلب التجديد الآن لتفادي انقطاع العمل."
+            severity = Notification.Severity.DANGER
+        elif days_remaining <= 3:
+            milestone = 3
+            title = f"تذكير: متبقي {days_remaining} أيام على انتهاء الاشتراك"
+            message = f"تاريخ انتهاء الاشتراك: {sub.expires_at.isoformat()}. يرجى إرسال طلب تجديد من شاشة الاشتراك."
+            severity = Notification.Severity.WARNING
+        elif days_remaining <= 7:
+            milestone = 7
+            title = f"تنبيه: متبقي {days_remaining} أيام على انتهاء الاشتراك"
+            message = f"تاريخ انتهاء الاشتراك: {sub.expires_at.isoformat()}. يمكنك إرسال طلب تجديد مبكر من شاشة الاشتراك والباقات."
+            severity = Notification.Severity.WARNING
+
+        if milestone is None:
+            return
+
+        # Only fire when crossing into a stricter milestone
+        if sub.last_notified_milestone is not None and sub.last_notified_milestone <= milestone:
+            return
+
+        try:
+            Notification.objects.create(
+                company=company,
+                category=Notification.Category.SUBSCRIPTION,
+                severity=severity,
+                title=title,
+                message=message[:490],
+                target_tab="settings.subscription",
+                target_label="الاشتراك والباقات",
+                required_permission="subscription.view",
+            )
+            sub.last_notified_milestone = milestone
+            sub.save(update_fields=["last_notified_milestone", "updated_at"])
+        except Exception:
+            pass
 
     @staticmethod
     def get_overview(*, company: Company) -> dict:
@@ -96,21 +220,39 @@ class SubscriptionService:
             sub.status = eff_status
             sub.save(update_fields=["status", "updated_at"])
 
+        SubscriptionService.sync_expiry_notifications(company=company)
+
         active_branches = Branch.objects.for_company(company).filter(is_active=True).count()
         active_users = CompanyMembership.objects.for_company(company).filter(is_active=True).count()
+        is_read_only = eff_status in (
+            CompanySubscription.Status.EXPIRED,
+            CompanySubscription.Status.SUSPENDED,
+        )
+        grace_days_left = (
+            max(0, (grace_until - timezone.localdate()).days)
+            if eff_status == CompanySubscription.Status.GRACE
+            else 0
+        )
+
+        reqs = SubscriptionRequest.objects.filter(company=company).select_related("requested_by")[:20]
 
         return {
             "subscription": {
                 "plan_code": sub.plan_code,
                 "plan": plan,
                 "status": eff_status,
+                "billing_cycle": sub.billing_cycle,
+                "is_trial": sub.is_trial,
+                "is_read_only": is_read_only,
                 "starts_at": sub.starts_at.isoformat(),
                 "expires_at": sub.expires_at.isoformat(),
                 "grace_days": sub.grace_days,
                 "grace_until": grace_until.isoformat(),
+                "grace_days_left": grace_days_left,
                 "days_remaining": days_remaining,
                 "expiring_soon": expiring_soon,
                 "in_grace_period": eff_status == CompanySubscription.Status.GRACE,
+                "suspended_reason": sub.suspended_reason,
                 "notes": sub.notes,
             },
             "usage": {
@@ -118,8 +260,27 @@ class SubscriptionService:
                 "max_branches": plan["max_branches"],
                 "active_users": active_users,
                 "max_users": plan["max_users"],
+                "ai_included": plan["ai_included"],
+                "ai_level": plan["ai_level"],
             },
             "plans": PLANS_CATALOG,
+            "requests": [
+                {
+                    "id": str(r.id),
+                    "request_type": r.request_type,
+                    "current_plan": r.current_plan,
+                    "requested_plan": r.requested_plan,
+                    "requested_plan_name_ar": PLANS_BY_CODE.get(r.requested_plan, {}).get("name_ar", r.requested_plan),
+                    "billing_cycle": r.billing_cycle,
+                    "contact_phone": r.contact_phone,
+                    "note": r.note,
+                    "status": r.status,
+                    "admin_note": r.admin_note,
+                    "created_at": r.created_at.isoformat(),
+                    "handled_at": r.handled_at.isoformat() if r.handled_at else None,
+                }
+                for r in reqs
+            ],
         }
 
     @staticmethod
@@ -130,7 +291,7 @@ class SubscriptionService:
         if active_branches >= plan["max_branches"]:
             raise ValidationServiceError(
                 code="PLAN_LIMIT_EXCEEDED",
-                message=f"Branch limit reached for plan {plan['name_ar']} (max {plan['max_branches']} branches).",
+                message=f"بلغت الحد الأقصى للفروع المسموح بها في «{plan['name_ar']}» ({plan['max_branches']} فرع). يرجى طلب ترقية الباقة من شاشة الاشتراك والباقات.",
             )
 
     @staticmethod
@@ -141,8 +302,83 @@ class SubscriptionService:
         if active_users >= plan["max_users"]:
             raise ValidationServiceError(
                 code="PLAN_LIMIT_EXCEEDED",
-                message=f"User limit reached for plan {plan['name_ar']} (max {plan['max_users']} users).",
+                message=f"بلغت الحد الأقصى للمستخدمين المسموح بهم في «{plan['name_ar']}» ({plan['max_users']} مستخدم). يرجى طلب ترقية الباقة من شاشة الاشتراك والباقات.",
             )
+
+    @staticmethod
+    def assert_ai_allowed(*, company: Company) -> dict:
+        sub = SubscriptionService.ensure_subscription(company=company)
+        plan = PLANS_BY_CODE.get(sub.plan_code, PLANS_BY_CODE[CompanySubscription.PlanCode.PRO])
+        if not plan.get("ai_included"):
+            raise PermissionDeniedError(
+                code="AI_PLAN_REQUIRED",
+                message=f"ميزة الذكاء الاصطناعي غير مشمولة في «{plan['name_ar']}». يرجى طلب الترقية إلى الباقة الاحترافية أو باقة الشركات.",
+            )
+        return plan
+
+    @staticmethod
+    @transaction.atomic
+    def submit_request(
+        *,
+        company: Company,
+        membership: CompanyMembership,
+        requested_plan: str,
+        billing_cycle: str = "MONTHLY",
+        request_type: str = "",
+        contact_phone: str = "",
+        note: str = "",
+        actor,
+    ) -> dict:
+        if not (
+            membership_has_permission(membership, "subscription.view")
+            or membership_has_permission(membership, "subscription.manage")
+            or membership.role == CompanyMembership.Role.OWNER
+        ):
+            raise PermissionDeniedError(message="ليست لديك صلاحية إرسال طلب ترقية أو تجديد الاشتراك.")
+
+        plan_code = (requested_plan or "").strip().upper()
+        if plan_code not in PLANS_BY_CODE:
+            raise ValidationServiceError(code="INVALID_PLAN", message="الباقة المطلوبة غير صالحة.")
+
+        cycle = (billing_cycle or "MONTHLY").strip().upper()
+        if cycle not in (CompanySubscription.BillingCycle.MONTHLY, CompanySubscription.BillingCycle.YEARLY):
+            cycle = CompanySubscription.BillingCycle.MONTHLY
+
+        sub = SubscriptionService.ensure_subscription(company=company)
+        req_type = (request_type or "").strip().upper()
+        if req_type not in (SubscriptionRequest.RequestType.UPGRADE, SubscriptionRequest.RequestType.RENEW):
+            req_type = (
+                SubscriptionRequest.RequestType.RENEW
+                if plan_code == sub.plan_code
+                else SubscriptionRequest.RequestType.UPGRADE
+            )
+
+        req = SubscriptionRequest.objects.create(
+            company=company,
+            requested_by=actor,
+            request_type=req_type,
+            current_plan=sub.plan_code,
+            requested_plan=plan_code,
+            billing_cycle=cycle,
+            contact_phone=(contact_phone or company.phone or "").strip(),
+            note=(note or "").strip(),
+            status=SubscriptionRequest.RequestStatus.PENDING,
+        )
+
+        AuditService.log(
+            action=AuditLog.Action.SUBSCRIPTION_UPDATED,
+            actor=actor,
+            company=company,
+            target_type="SubscriptionRequest",
+            target_id=req.id,
+            metadata={
+                "event": "SUBSCRIPTION_REQUEST_SUBMITTED",
+                "request_type": req_type,
+                "requested_plan": plan_code,
+                "billing_cycle": cycle,
+            },
+        )
+        return SubscriptionService.get_overview(company=company)
 
     @staticmethod
     @transaction.atomic
@@ -158,24 +394,56 @@ class SubscriptionService:
         active_branch=None,
         request=None,
     ) -> dict:
-        if not membership_has_permission(membership, "subscription.manage"):
-            raise PermissionDeniedError(message="Only the company owner can manage subscriptions.")
+        if not getattr(actor, "is_superuser", False):
+            raise PermissionDeniedError(
+                code="PLATFORM_OWNER_ONLY",
+                message="التفعيل اليدوي للاشتراكات متاح لمالك المنصة فقط. يمكنك إرسال طلب ترقية أو تجديد من شاشة الاشتراك.",
+            )
         if plan_code not in PLANS_BY_CODE:
-            raise ValidationServiceError(code="INVALID_PLAN", message="Invalid subscription plan.")
+            raise ValidationServiceError(code="INVALID_PLAN", message="الباقة غير صالحة.")
         if duration_months < 1 or duration_months > 60:
-            raise ValidationServiceError(code="INVALID_DURATION", message="Duration must be between 1 and 60 months.")
+            raise ValidationServiceError(code="INVALID_DURATION", message="المدة يجب أن تكون بين 1 و 60 شهراً.")
 
         sub = SubscriptionService.ensure_subscription(company=company)
         old_plan = sub.plan_code
+        old_status = sub.status
+        old_expires = sub.expires_at
         today = timezone.localdate()
         sub.plan_code = plan_code
         sub.status = CompanySubscription.Status.ACTIVE
+        sub.is_trial = False
+        sub.billing_cycle = (
+            CompanySubscription.BillingCycle.YEARLY
+            if duration_months == 12
+            else CompanySubscription.BillingCycle.MONTHLY
+            if duration_months == 1
+            else CompanySubscription.BillingCycle.CUSTOM
+        )
         sub.starts_at = today
         sub.expires_at = today + timedelta(days=30 * duration_months)
         sub.grace_days = max(0, min(int(grace_days), 60))
+        sub.suspended_at = None
+        sub.suspended_reason = ""
+        sub.last_notified_milestone = None
         sub.notes = (notes or "").strip()
         sub.activated_by = actor
         sub.save()
+
+        SubscriptionAuditEntry.objects.create(
+            company=company,
+            subscription=sub,
+            action=SubscriptionAuditEntry.Action.ACTIVATE,
+            actor=actor,
+            old_plan=old_plan,
+            new_plan=plan_code,
+            old_status=old_status,
+            new_status=sub.status,
+            billing_cycle=sub.billing_cycle,
+            duration_months=duration_months,
+            old_expires_at=old_expires,
+            new_expires_at=sub.expires_at,
+            note=(notes or "").strip(),
+        )
 
         AuditService.log(
             action=AuditLog.Action.SUBSCRIPTION_UPDATED,

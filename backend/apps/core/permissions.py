@@ -589,14 +589,55 @@ def get_allowed_cash_account_ids(company, membership) -> set | None:
     return None
 
 
-class HasActiveTenantContext(BasePermission):
+READ_ONLY_ALLOWED_WRITE_PREFIXES = (
+    "/api/v1/auth/",
+    "/api/v1/tenants/subscription/request/",
+    "/api/v1/tenants/backups/",
+    "/api/v1/audit/notifications/",
+    "/api/v1/platform/",
+)
+
+
+class IsPlatformOwner(BasePermission):
+    """Strictly grants access ONLY to the LEDAR Platform Owner (is_superuser)."""
+
+    message = "هذا القسم مخصص لمالك المنصة فقط."
+
     def has_permission(self, request, view):
         return bool(
+            request.user
+            and request.user.is_authenticated
+            and getattr(request.user, "is_superuser", False)
+        )
+
+
+class HasActiveTenantContext(BasePermission):
+    def has_permission(self, request, view):
+        has_ctx = bool(
             request.user
             and request.user.is_authenticated
             and getattr(request, "tenant_company", None) is not None
             and getattr(request, "tenant_membership", None) is not None
         )
+        if not has_ctx:
+            return False
+
+        # Enforce subscription Read-Only mode for EXPIRED or SUSPENDED companies on write methods
+        if request.method not in ("GET", "HEAD", "OPTIONS"):
+            path = getattr(request, "path", "") or ""
+            if not any(path.startswith(prefix) for prefix in READ_ONLY_ALLOWED_WRITE_PREFIXES):
+                from apps.core.exceptions import PermissionDeniedError
+                from apps.tenants.subscription_backup import SubscriptionService
+
+                is_ro, _st, ro_msg = SubscriptionService.get_read_only_state(
+                    company=request.tenant_company
+                )
+                if is_ro:
+                    raise PermissionDeniedError(
+                        code="SUBSCRIPTION_READ_ONLY",
+                        message=ro_msg,
+                    )
+        return True
 
 
 def require_tenant_permission(perm_key: str):

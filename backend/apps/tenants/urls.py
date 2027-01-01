@@ -12,6 +12,7 @@ from apps.tenants.views import (
     ExchangeRateListCreateView,
     SubscriptionActivateView,
     SubscriptionOverviewView,
+    SubscriptionRequestCreateView,
 )
 
 urlpatterns = [
@@ -22,6 +23,7 @@ urlpatterns = [
     path("branches/", BranchListCreateView.as_view(), name="branch-list"),
     path("branches/<uuid:branch_id>/", BranchDetailView.as_view(), name="branch-detail"),
     path("subscription/", SubscriptionOverviewView.as_view(), name="company-subscription"),
+    path("subscription/request/", SubscriptionRequestCreateView.as_view(), name="company-subscription-request"),
     path("subscription/activate/", SubscriptionActivateView.as_view(), name="company-subscription-activate"),
     path("backups/", BackupListCreateView.as_view(), name="company-backups"),
     path("backups/schedule/", BackupScheduleView.as_view(), name="company-backups-schedule"),

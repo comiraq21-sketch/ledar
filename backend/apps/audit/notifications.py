@@ -183,6 +183,11 @@ class NotificationService:
     @staticmethod
     def list_for_user(*, company: Company, membership: CompanyMembership, user, limit: int = 30) -> dict:
         NotificationService._ensure_initial_notifications(company=company)
+        try:
+            from apps.tenants.subscription_backup import SubscriptionService
+            SubscriptionService.sync_expiry_notifications(company=company)
+        except Exception:
+            pass
         uid = str(user.id)
         items = []
         unread_count = 0

@@ -364,21 +364,28 @@ export const CompanyProfilePrintView: React.FC<{ mode: 'profile' | 'print' }> = 
 };
 
 // =========================================================================
-// Subscription & Plans View
+// Subscription & Plans View (Read-Only for Customer + Upgrade/Renewal Request)
 // =========================================================================
 export const SubscriptionView: React.FC = () => {
   const { t, language } = useI18n();
-  const { hasPermission } = useAuth();
-  const canManage = hasPermission('subscription.manage');
+  const { session } = useAuth();
 
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const [data, setData] = useState<any>(null);
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
 
+  // Upgrade / Renewal Request modal state
+  const [reqOpen, setReqOpen] = useState(false);
+  const [reqPlan, setReqPlan] = useState<'BASIC' | 'PRO' | 'ENTERPRISE'>('PRO');
+  const [reqCycle, setReqCycle] = useState<'MONTHLY' | 'YEARLY'>('MONTHLY');
+  const [reqPhone, setReqPhone] = useState('');
+  const [reqNote, setReqNote] = useState('');
+
   const load = useCallback(async () => {
     try {
-      setData(await apiRequest('/api/v1/tenants/subscription/'));
+      const res = await apiRequest('/api/v1/tenants/subscription/');
+      setData(res);
     } catch {
       // ignore
     }
@@ -388,17 +395,35 @@ export const SubscriptionView: React.FC = () => {
     void load();
   }, [load]);
 
-  const handleActivate = async (planCode: string) => {
-    if (!canManage) return;
+  const openRequestModal = (planCode: 'BASIC' | 'PRO' | 'ENTERPRISE') => {
+    setReqPlan(planCode);
+    setReqCycle('MONTHLY');
+    setReqPhone(session?.active_company?.phone || '');
+    setReqNote('');
+    setMsg(null);
+    setReqOpen(true);
+  };
+
+  const handleSubmitRequest = async (e: React.FormEvent) => {
+    e.preventDefault();
     setBusy(true);
     setMsg(null);
     try {
-      const res = await apiRequest('/api/v1/tenants/subscription/activate/', {
+      const res = await apiRequest('/api/v1/tenants/subscription/request/', {
         method: 'POST',
-        body: { plan_code: planCode, duration_months: 12 },
+        body: {
+          requested_plan: reqPlan,
+          billing_cycle: reqCycle,
+          contact_phone: reqPhone.trim(),
+          note: reqNote.trim(),
+        },
       });
       setData(res);
-      setMsg({ type: 'success', text: t('settingsP9.savedSuccess') });
+      setReqOpen(false);
+      setMsg({
+        type: 'success',
+        text: 'تم إرسال طلب الترقية / التجديد إلى إدارة منصة LEDAR بنجاح، وسيتم التواصل معك لتأكيد التفعيل.',
+      });
     } catch (err) {
       setMsg({ type: 'error', text: err instanceof ApiError ? err.message : t('common.error') });
     } finally {
@@ -409,9 +434,19 @@ export const SubscriptionView: React.FC = () => {
   const sub = data?.subscription;
   const usage = data?.usage;
   const plans = data?.plans ?? [];
+  const requests = data?.requests ?? [];
 
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const getPlanName = (p: any) => (language === 'en' ? p.name_en : language === 'ckb' ? p.name_ckb : p.name_ar);
+
+  const statusLabels: Record<string, { label: string; cls: string }> = {
+    ACTIVE: { label: 'فعال', cls: 'pill-green' },
+    TRIAL: { label: 'تجربة 14 يوماً', cls: 'pill-blue' },
+    GRACE: { label: 'فترة سماح (7 أيام)', cls: 'pill-gold' },
+    EXPIRED: { label: 'منتهي — وضع القراءة فقط', cls: 'pill-red' },
+    SUSPENDED: { label: 'موقوف مؤقتاً', cls: 'pill-red' },
+  };
+  const stMeta = sub ? statusLabels[sub.status] || { label: sub.status, cls: 'pill-gray' } : null;
 
   return (
     <div className="sales-pro-view settings-pro-view" data-testid="settings-subscription-view">
@@ -422,13 +457,37 @@ export const SubscriptionView: React.FC = () => {
           </span>
           <div>
             <h1 className="ref-page-title">{t('settingsP9.subscriptionTitle')}</h1>
-            {!canManage && <p className="card-subtitle">{t('settingsP9.ownerOnlyNote')}</p>}
+            <p className="card-subtitle">عرض باقتك الحالية وحدود الاستخدام وإرسال طلبات الترقية أو التجديد لإدارة المنصة</p>
           </div>
         </div>
-        {sub && <span className="pill-badge pill-gold">{getPlanName(sub.plan)}</span>}
+        <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+          {stMeta && <span className={`pill-badge ${stMeta.cls}`} data-testid="sub-status-badge">{stMeta.label}</span>}
+          {sub && <span className="pill-badge pill-gold">{getPlanName(sub.plan)}</span>}
+          {sub && (
+            <button
+              type="button"
+              className="btn-ref-teal"
+              onClick={() => openRequestModal(sub.plan_code)}
+              data-testid="open-upgrade-request-btn"
+            >
+              <Crown size={15} />
+              <span>طلب ترقية / تجديد</span>
+            </button>
+          )}
+        </div>
       </div>
 
-      {msg && msg.type === 'error' && <div className="alert alert-error">{msg.text}</div>}
+      {msg && (
+        <div className={msg.type === 'error' ? 'alert alert-error' : 'alert alert-success'} data-testid="sub-request-feedback">
+          {msg.text}
+        </div>
+      )}
+
+      {sub?.is_read_only && (
+        <div className="alert alert-error" data-testid="sub-readonly-notice">
+          <strong>النظام في وضع القراءة فقط:</strong> يمكنك المشاهدة والطباعة والتصدير والنسخ الاحتياطي، ولإضافة عمليات جديدة يرجى إرسال طلب تجديد الاشتراك أعلاه.
+        </div>
+      )}
 
       {sub && usage && (
         <div className="sales-pro-kpi-strip">
@@ -437,14 +496,23 @@ export const SubscriptionView: React.FC = () => {
             <div className="sales-pro-kpi-meta">
               <span className="sales-pro-kpi-label">{t('settingsP9.currentPlan')}</span>
               <span className="sales-pro-kpi-value" style={{ fontSize: 16 }} data-testid="sub-current-plan">{getPlanName(sub.plan)}</span>
+              <span className="card-subtitle" style={{ fontSize: 11 }}>
+                الذكاء الاصطناعي: {usage.ai_level === 'ADVANCED' ? 'متقدم' : usage.ai_included ? 'مفعّل' : 'غير مشمول'}
+              </span>
             </div>
           </div>
           <div className="sales-pro-kpi">
-            <span className="sales-pro-kpi-icon" style={{ backgroundColor: sub.expiring_soon ? '#d97706' : '#059669' }}><CheckCircle2 size={18} /></span>
+            <span className="sales-pro-kpi-icon" style={{ backgroundColor: sub.is_read_only ? '#dc2626' : sub.expiring_soon ? '#d97706' : '#059669' }}><CheckCircle2 size={18} /></span>
             <div className="sales-pro-kpi-meta">
               <span className="sales-pro-kpi-label">{t('settingsP9.expiresAt')}</span>
               <span className="sales-pro-kpi-value" dir="ltr" style={{ fontSize: 16 }} data-testid="sub-expires-at">{sub.expires_at}</span>
-              <span className="card-subtitle" style={{ fontSize: 11 }}>{t('settingsP9.daysRemaining')}: {sub.days_remaining} {t('settingsP9.days')}</span>
+              <span className="card-subtitle" style={{ fontSize: 11 }}>
+                {sub.days_remaining >= 0
+                  ? `${t('settingsP9.daysRemaining')}: ${sub.days_remaining} ${t('settingsP9.days')}`
+                  : sub.in_grace_period
+                  ? `فترة سماح: متبقي ${sub.grace_days_left} يوم`
+                  : `منتهي منذ ${Math.abs(sub.days_remaining)} يوم`}
+              </span>
             </div>
           </div>
           <div className="sales-pro-kpi">
@@ -485,9 +553,14 @@ export const SubscriptionView: React.FC = () => {
                   <h3 style={{ margin: 0, fontSize: 17, fontWeight: 800, color: '#0b2142' }}>{getPlanName(p)}</h3>
                   {isCurrent && <span className="pill-badge pill-green">{t('settingsP9.activePlanBadge')}</span>}
                 </div>
-                <div style={{ fontSize: 22, fontWeight: 800, color: '#0d9488', marginBottom: 12 }} dir="ltr">
-                  {formatDecimalString(p.price_iqd, true)} <span style={{ fontSize: 12, color: '#64748b' }}>{t('settingsP9.perMonth')}</span>
+                <div style={{ fontSize: 22, fontWeight: 800, color: '#0d9488', marginBottom: 4 }} dir="ltr">
+                  {formatDecimalString(p.price_iqd, true)} <span style={{ fontSize: 12, color: '#64748b' }}>د.ع / شهرياً</span>
                 </div>
+                {p.yearly_price_iqd && (
+                  <div style={{ fontSize: 12.5, color: '#64748b', marginBottom: 12 }} dir="ltr">
+                    أو {formatDecimalString(p.yearly_price_iqd, true)} د.ع / سنوياً
+                  </div>
+                )}
                 <ul style={{ margin: 0, paddingInlineStart: 18, color: '#334155', fontSize: 13.5, lineHeight: 1.8 }}>
                   <li>{t('settingsP9.maxBranches', { n: p.max_branches })}</li>
                   <li>{t('settingsP9.maxUsers', { n: p.max_users })}</li>
@@ -498,25 +571,140 @@ export const SubscriptionView: React.FC = () => {
                     }}
                     data-testid={`plan-ai-feature-${p.code}`}
                   >
-                    {p.ai_included ? `✓ ${t('settingsP9.aiIncluded')}` : `✕ ${t('settingsP9.aiExcluded')}`}
+                    {p.ai_level === 'ADVANCED'
+                      ? '✓ ذكاء اصطناعي متقدم'
+                      : p.ai_included
+                      ? `✓ ${t('settingsP9.aiIncluded')}`
+                      : `✕ ${t('settingsP9.aiExcluded')}`}
                   </li>
                 </ul>
               </div>
-              {canManage && (
-                <button
-                  type="button"
-                  className={isCurrent ? 'btn-ref-outline' : 'btn-ref-teal'}
-                  disabled={busy}
-                  onClick={() => void handleActivate(p.code)}
-                  data-testid={`activate-plan-${p.code}`}
-                >
-                  {t('settingsP9.activatePlan')}
-                </button>
-              )}
+              <button
+                type="button"
+                className={isCurrent ? 'btn-ref-outline' : 'btn-ref-teal'}
+                disabled={busy}
+                onClick={() => openRequestModal(p.code)}
+                data-testid={`request-plan-${p.code}`}
+              >
+                {isCurrent ? 'طلب تجديد هذه الباقة' : 'طلب الترقية لهذه الباقة'}
+              </button>
             </div>
           );
         })}
       </div>
+
+      {/* Submitted Upgrade / Renewal Requests History */}
+      {requests.length > 0 && (
+        <div className="ref-card" style={{ marginTop: 18 }} data-testid="customer-sub-requests-list">
+          <div className="ref-card-pad" style={{ borderBottom: '1px solid var(--ledar-border)' }}>
+            <h2 className="card-title" style={{ margin: 0 }}>طلبات الترقية والتجديد المرسلة</h2>
+          </div>
+          <div className="table-wrap" style={{ marginTop: 0 }}>
+            <table className="navy-table">
+              <thead>
+                <tr>
+                  <th>النوع</th>
+                  <th>الباقة المطلوبة</th>
+                  <th>الدورة</th>
+                  <th>الحالة</th>
+                  <th>ملاحظة الإدارة</th>
+                </tr>
+              </thead>
+              <tbody>
+                {/* eslint-disable-next-line @typescript-eslint/no-explicit-any */}
+                {requests.map((r: any) => (
+                  <tr key={r.id}>
+                    <td>{r.request_type === 'RENEW' ? 'تجديد' : 'ترقية'}</td>
+                    <td><strong>{r.requested_plan_name_ar}</strong></td>
+                    <td>{r.billing_cycle === 'YEARLY' ? 'سنوي' : 'شهري'}</td>
+                    <td>
+                      <span
+                        className={`pill-badge ${
+                          r.status === 'APPROVED' ? 'pill-green' : r.status === 'REJECTED' ? 'pill-red' : 'pill-gold'
+                        }`}
+                      >
+                        {r.status === 'APPROVED' ? 'تم التفعيل' : r.status === 'REJECTED' ? 'مرفوض' : 'قيد المراجعة'}
+                      </span>
+                    </td>
+                    <td>{r.admin_note || r.note || '—'}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      )}
+
+      {/* Upgrade / Renewal Request Modal */}
+      {reqOpen && (
+        <div className="modal-overlay" role="dialog" aria-modal="true" data-testid="customer-upgrade-request-modal">
+          <div className="modal-card" style={{ maxWidth: 480 }}>
+            <div className="modal-header">
+              <h3 style={{ margin: 0, fontSize: 16, fontWeight: 800, color: '#0b2142' }}>
+                طلب ترقية / تجديد الاشتراك
+              </h3>
+              <button type="button" className="icon-btn" onClick={() => setReqOpen(false)} aria-label="إغلاق">
+                <X size={18} />
+              </button>
+            </div>
+            <form onSubmit={handleSubmitRequest} className="modal-body" style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+              <div className="field" style={{ marginBottom: 0 }}>
+                <label className="field-label">الباقة المطلوبة *</label>
+                <select
+                  className="select"
+                  value={reqPlan}
+                  onChange={(e) => setReqPlan(e.target.value as 'BASIC' | 'PRO' | 'ENTERPRISE')}
+                  data-testid="req-plan-select"
+                >
+                  <option value="BASIC">الباقة الأساسية — 50,000 د.ع / شهرياً</option>
+                  <option value="PRO">الباقة الاحترافية — 150,000 د.ع / شهرياً</option>
+                  <option value="ENTERPRISE">باقة الشركات — 400,000 د.ع / شهرياً</option>
+                </select>
+              </div>
+              <div className="field" style={{ marginBottom: 0 }}>
+                <label className="field-label">دورة الاشتراك *</label>
+                <select
+                  className="select"
+                  value={reqCycle}
+                  onChange={(e) => setReqCycle(e.target.value as 'MONTHLY' | 'YEARLY')}
+                  data-testid="req-cycle-select"
+                >
+                  <option value="MONTHLY">شهري</option>
+                  <option value="YEARLY">سنوي (توفير شهرين)</option>
+                </select>
+              </div>
+              <div className="field" style={{ marginBottom: 0 }}>
+                <label className="field-label">رقم الهاتف للتواصل</label>
+                <input
+                  className="input"
+                  dir="ltr"
+                  value={reqPhone}
+                  onChange={(e) => setReqPhone(e.target.value)}
+                  placeholder="0770xxxxxxx"
+                  data-testid="req-phone-input"
+                />
+              </div>
+              <div className="field" style={{ marginBottom: 0 }}>
+                <label className="field-label">ملاحظة إضافية</label>
+                <textarea
+                  className="input"
+                  rows={2}
+                  value={reqNote}
+                  onChange={(e) => setReqNote(e.target.value)}
+                  placeholder="مثال: نرغب بالتفعيل السنوي والدفع عبر زين كاش..."
+                  data-testid="req-note-input"
+                />
+              </div>
+              <div className="modal-footer" style={{ paddingInline: 0, paddingBottom: 0 }}>
+                <button type="button" className="btn-ref-outline" onClick={() => setReqOpen(false)}>إلغاء</button>
+                <button type="submit" className="btn-ref-teal" disabled={busy} data-testid="req-submit-btn">
+                  <CheckCircle2 size={15} /> إرسال الطلب لإدارة المنصة
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
     </div>
   );
 };

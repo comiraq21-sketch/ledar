@@ -1423,6 +1423,82 @@ export const AppShell: React.FC = () => {
         )}
 
         <main className="content-area">
+          {(() => {
+            const sub = session?.subscription;
+            if (!sub) return null;
+            const openSubTab = () =>
+              openTab({
+                id: 'settings.subscription',
+                parentModule: 'settings',
+                labelKey: 'nav.sub.subscription',
+              });
+            if (sub.status === 'EXPIRED') {
+              return (
+                <div className="sub-status-banner sub-banner-danger" role="alert" data-testid="subscription-readonly-banner">
+                  <div className="sub-banner-text">
+                    <strong>الاشتراك منتهٍ — وضع القراءة فقط:</strong>{' '}
+                    انتهى اشتراكك وفترة السماح (7 أيام). بياناتك محفوظة بالكامل ويمكنك المشاهدة والطباعة والتصدير والنسخ الاحتياطي، بينما إضافة العمليات الجديدة متوقفة حتى التجديد.
+                  </div>
+                  <button type="button" className="btn-ref-teal" style={{ flexShrink: 0 }} onClick={openSubTab}>
+                    طلب تجديد الاشتراك
+                  </button>
+                </div>
+              );
+            }
+            if (sub.status === 'SUSPENDED') {
+              return (
+                <div className="sub-status-banner sub-banner-danger" role="alert" data-testid="subscription-suspended-banner">
+                  <div className="sub-banner-text">
+                    <strong>الاشتراك موقوف مؤقتاً — وضع القراءة فقط:</strong>{' '}
+                    {sub.suspended_reason || 'يرجى التواصل مع إدارة المنصة لإعادة التفعيل.'}
+                  </div>
+                  <button type="button" className="btn-ref-outline" style={{ flexShrink: 0 }} onClick={openSubTab}>
+                    تفاصيل الاشتراك
+                  </button>
+                </div>
+              );
+            }
+            if (sub.status === 'GRACE') {
+              return (
+                <div className="sub-status-banner sub-banner-warning" role="alert" data-testid="subscription-grace-banner">
+                  <div className="sub-banner-text">
+                    <strong>انتهى الاشتراك — فترة السماح (7 أيام):</strong>{' '}
+                    متبقي {sub.grace_days_left} يوم قبل التحول إلى وضع القراءة فقط. يرجى طلب التجديد الآن.
+                  </div>
+                  <button type="button" className="btn-ref-teal" style={{ flexShrink: 0 }} onClick={openSubTab}>
+                    طلب تجديد
+                  </button>
+                </div>
+              );
+            }
+            if (sub.expiring_soon) {
+              return (
+                <div className="sub-status-banner sub-banner-amber" role="status" data-testid="subscription-expiring-banner">
+                  <div className="sub-banner-text">
+                    <strong>تنبيه قرب انتهاء الاشتراك:</strong>{' '}
+                    متبقي {sub.days_remaining} يوم على انتهاء {sub.plan_name_ar} ({sub.expires_at}).
+                  </div>
+                  <button type="button" className="btn-ref-outline" style={{ flexShrink: 0 }} onClick={openSubTab}>
+                    طلب ترقية / تجديد
+                  </button>
+                </div>
+              );
+            }
+            if (sub.is_trial && sub.status === 'TRIAL') {
+              return (
+                <div className="sub-status-banner sub-banner-trial" role="status" data-testid="subscription-trial-banner">
+                  <div className="sub-banner-text">
+                    <strong>فترة تجريبية مجانية (14 يوماً على الباقة الاحترافية):</strong>{' '}
+                    متبقي {sub.days_remaining} يوم (تنتهي في {sub.expires_at}).
+                  </div>
+                  <button type="button" className="btn-ref-outline" style={{ flexShrink: 0 }} onClick={openSubTab}>
+                    عرض الباقات وطلب التفعيل
+                  </button>
+                </div>
+              );
+            }
+            return null;
+          })()}
           {isMobile ? (
             <div key={branchContextKey}>{renderTabContent(activeTabObj)}</div>
           ) : (

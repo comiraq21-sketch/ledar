@@ -177,10 +177,10 @@ class AIAssistantService:
                 code="PLAN_UPGRADE_REQUIRED",
                 message="ميزة الذكاء الاصطناعي متاحة في الباقة الاحترافية وباقة الشركات فقط. يرجى ترقية باقتك.",
             )
-        if status == CompanySubscription.Status.EXPIRED:
+        if status in (CompanySubscription.Status.EXPIRED, CompanySubscription.Status.SUSPENDED):
             raise PermissionDeniedError(
                 code="SUBSCRIPTION_EXPIRED",
-                message="انتهى اشتراك الشركة. يرجى تجديد الباقة الاحترافية لاستخدام الذكاء الاصطناعي.",
+                message="انتهى اشتراك الشركة أو تم إيقافه. يرجى تجديد الباقة الاحترافية لاستخدام الذكاء الاصطناعي.",
             )
         if tool_key:
             cfg = AIAssistantService.get_ai_settings(company=company)
@@ -198,7 +198,7 @@ class AIAssistantService:
         status = ov["subscription"]["status"]
         allowed = (
             plan_code in (CompanySubscription.PlanCode.PRO, CompanySubscription.PlanCode.ENTERPRISE)
-            and status != CompanySubscription.Status.EXPIRED
+            and status not in (CompanySubscription.Status.EXPIRED, CompanySubscription.Status.SUSPENDED)
         )
         usage = AIAssistantService._monthly_usage_count(company=company)
         limit = PLAN_MONTHLY_LIMITS.get(plan_code, 0)

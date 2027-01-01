@@ -19,7 +19,11 @@ import { useI18n } from '../i18n/I18nContext';
 import { BrandLogo } from './BrandLogo';
 import { LanguageSwitcher } from './LanguageSwitcher';
 
-export const LoginScreen: React.FC = () => {
+interface LoginScreenProps {
+  onBackToHome?: () => void;
+}
+
+export const LoginScreen: React.FC<LoginScreenProps> = ({ onBackToHome }) => {
   const { t, dir } = useI18n();
   const { login } = useAuth();
 
@@ -118,7 +122,21 @@ export const LoginScreen: React.FC = () => {
           <div className="login-mobile-logo">
             <BrandLogo className="sidebar-logo" />
           </div>
-          <LanguageSwitcher compact />
+          <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+            {onBackToHome && (
+              <button
+                type="button"
+                className="btn-ref-outline"
+                style={{ padding: '5px 10px', fontSize: 12.5 }}
+                onClick={onBackToHome}
+                data-testid="login-back-home-btn"
+              >
+                {dir === 'rtl' ? <ArrowRight size={14} /> : <ArrowLeft size={14} />}
+                <span>الرئيسية</span>
+              </button>
+            )}
+            <LanguageSwitcher compact />
+          </div>
         </header>
 
         <div className="login-form-center">

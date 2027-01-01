@@ -1,17 +1,32 @@
+from datetime import timedelta
 from django.test import TestCase
+from django.utils import timezone
+from rest_framework.test import APIClient
 from apps.accounts.models import User
 from apps.accounts.services import UserManagementService
-from apps.audit.models import AuditLog
+from apps.audit.models import AuditLog, Notification
 from apps.audit.services import AuditService
 from apps.core.exceptions import PermissionDeniedError, ValidationServiceError
 from apps.reports.services import ReportsService
-from apps.tenants.models import Branch, Company, CompanyMembership, CompanySubscription, Currency
+from apps.tenants.models import (
+    Branch,
+    Company,
+    CompanyMembership,
+    CompanySubscription,
+    Currency,
+    SubscriptionAuditEntry,
+    SubscriptionRequest,
+)
+from apps.tenants.platform_service import PlatformSubscriptionService
 from apps.tenants.services import BranchService, CompanyService
 from apps.tenants.subscription_backup import BackupService, SubscriptionService
 
 
 class Phase09SettingsSubscriptionBackupTests(TestCase):
     def setUp(self):
+        self.platform_owner = User.objects.create_superuser(
+            email="platform.test@ledar.iq", password="Password123456!", full_name="Platform Owner"
+        )
         self.owner = User.objects.create_user(email="owner.p9@test.local", password="Password123456!", full_name="Owner P9")
         self.manager = User.objects.create_user(email="mgr.p9@test.local", password="Password123456!", full_name="Manager P9")
         self.viewer = User.objects.create_user(email="viewer.p9@test.local", password="Password123456!", full_name="Viewer P9")
@@ -31,13 +46,25 @@ class Phase09SettingsSubscriptionBackupTests(TestCase):
         )
 
     def test_subscription_limits_owner_only_and_backup_restore_and_audit(self):
-        # Owner activates BASIC plan (max 1 branch, 3 users)
+        # Regular company owner CANNOT manually activate a plan (Platform Owner ONLY)
+        with self.assertRaises(PermissionDeniedError):
+            SubscriptionService.activate_plan(
+                company=self.company, membership=self.owner_m, plan_code=CompanySubscription.PlanCode.BASIC,
+                duration_months=12, actor=self.owner, active_branch=self.br1,
+            )
+
+        # Platform Owner activates BASIC plan (max 1 branch, 3 users, no AI)
         ov = SubscriptionService.activate_plan(
             company=self.company, membership=self.owner_m, plan_code=CompanySubscription.PlanCode.BASIC,
-            duration_months=12, actor=self.owner, active_branch=self.br1,
+            duration_months=12, actor=self.platform_owner, active_branch=self.br1,
         )
         self.assertEqual(ov["subscription"]["plan_code"], "BASIC")
         self.assertEqual(ov["usage"]["active_branches"], 1)
+
+        # AI is blocked on BASIC plan
+        with self.assertRaises(PermissionDeniedError) as ai_err:
+            SubscriptionService.assert_ai_allowed(company=self.company)
+        self.assertEqual(ai_err.exception.code, "AI_PLAN_REQUIRED")
 
         # Manager cannot manage subscription
         with self.assertRaises(PermissionDeniedError):
@@ -62,10 +89,10 @@ class Phase09SettingsSubscriptionBackupTests(TestCase):
             )
         self.assertEqual(ctx2.exception.code, "PLAN_LIMIT_EXCEEDED")
 
-        # Upgrade to PRO -> creating branch & viewer succeeds
+        # Platform Owner upgrades to PRO -> creating branch succeeds
         SubscriptionService.activate_plan(
             company=self.company, membership=self.owner_m, plan_code=CompanySubscription.PlanCode.PRO,
-            duration_months=12, actor=self.owner, active_branch=self.br1,
+            duration_months=12, actor=self.platform_owner, active_branch=self.br1,
         )
         br2 = BranchService.create_branch(
             company=self.company, membership=self.owner_m, name="Basra", code="BSR", actor=self.owner
@@ -224,3 +251,148 @@ class Phase09SettingsSubscriptionBackupTests(TestCase):
         self.assertEqual(self.company.print_settings["vouchers"]["currency_exchange"]["footer_note"], "Exchange note")
         # Ensure existing invoice/thermal/report settings remain untouched
         self.assertEqual(self.company.print_settings["invoice"]["header_note"], "Inv Header")
+
+    def test_platform_console_isolation_requests_trial_and_readonly_expired(self):
+        client = APIClient()
+
+        # 1) Public 14-day PRO Trial signup creates company with 14-day PRO trial
+        r_trial = client.post(
+            "/api/v1/auth/register-trial/",
+            {
+                "company_name": "شركة التجربة الحديثة",
+                "full_name": "أحمد علي",
+                "email": "trial.owner@example.iq",
+                "password": "StrongPassword123!",
+                "phone": "07701234567",
+            },
+            format="json",
+        )
+        self.assertEqual(r_trial.status_code, 201)
+        body = r_trial.json()
+        self.assertTrue(body["authenticated"])
+        self.assertFalse(body["is_platform_owner"])
+        self.assertEqual(body["subscription"]["status"], "TRIAL")
+        self.assertEqual(body["subscription"]["plan_code"], "PRO")
+        self.assertEqual(body["subscription"]["days_remaining"], 14)
+
+        # 2) Regular company owner is STRICTLY blocked (403) from Platform Console APIs
+        self.assertEqual(client.get("/api/v1/platform/companies/").status_code, 403)
+        self.assertEqual(client.get("/api/v1/platform/requests/").status_code, 403)
+        # Regular company owner cannot manually activate via tenant endpoint
+        self.assertEqual(
+            client.post("/api/v1/tenants/subscription/activate/", {"plan_code": "ENTERPRISE"}, format="json").status_code,
+            403,
+        )
+
+        # 3) Customer submits Upgrade/Renewal request -> shows in Platform Console
+        r_req = client.post(
+            "/api/v1/tenants/subscription/request/",
+            {
+                "requested_plan": "ENTERPRISE",
+                "billing_cycle": "YEARLY",
+                "contact_phone": "07701234567",
+                "note": "نرغب بالترقية السنوية",
+            },
+            format="json",
+        )
+        self.assertEqual(r_req.status_code, 201)
+        self.assertEqual(len(r_req.json()["requests"]), 1)
+        req_id = r_req.json()["requests"][0]["id"]
+        trial_company_id = body["active_company"]["id"]
+
+        # 4) Platform Owner logs in (no tenant membership required) and sees all companies & pending request
+        plat_client = APIClient()
+        r_login = plat_client.post(
+            "/api/v1/auth/login/",
+            {"email": "platform.test@ledar.iq", "password": "Password123456!"},
+            format="json",
+        )
+        self.assertEqual(r_login.status_code, 200)
+        self.assertTrue(r_login.json()["is_platform_owner"])
+
+        r_list = plat_client.get("/api/v1/platform/companies/")
+        self.assertEqual(r_list.status_code, 200)
+        self.assertGreaterEqual(r_list.json()["summary"]["total_companies"], 2)
+        self.assertEqual(r_list.json()["summary"]["pending_requests_count"], 1)
+
+        # 5) Platform Owner manually activates with payment method, amount, note & auto-approves request
+        r_act = plat_client.post(
+            f"/api/v1/platform/companies/{trial_company_id}/activate/",
+            {
+                "plan_code": "ENTERPRISE",
+                "billing_cycle": "YEARLY",
+                "amount_received": "4000000",
+                "currency": "IQD",
+                "payment_method": "ZAINCASH",
+                "note": "وصل دفع #901",
+                "request_id": req_id,
+            },
+            format="json",
+        )
+        self.assertEqual(r_act.status_code, 200)
+        self.assertEqual(r_act.json()["detail"]["company"]["plan_code"], "ENTERPRISE")
+        self.assertEqual(r_act.json()["detail"]["company"]["status"], "ACTIVE")
+        self.assertEqual(SubscriptionRequest.objects.get(id=req_id).status, SubscriptionRequest.RequestStatus.APPROVED)
+        self.assertTrue(
+            SubscriptionAuditEntry.objects.filter(
+                company_id=trial_company_id,
+                payment_method="ZAINCASH",
+                note="وصل دفع #901",
+            ).exists()
+        )
+
+        # 6) Expired company (past 7-day grace) enters Read-Only mode: GET + Backup + Request allowed, Branch POST blocked!
+        sub = CompanySubscription.objects.get(company_id=trial_company_id)
+        sub.expires_at = timezone.localdate() - timedelta(days=10)
+        sub.grace_days = 7
+        sub.save()
+
+        # GET overview triggers expiry notification and reports is_read_only=True
+        r_ov = client.get("/api/v1/tenants/subscription/")
+        self.assertEqual(r_ov.status_code, 200)
+        self.assertEqual(r_ov.json()["subscription"]["status"], "EXPIRED")
+        self.assertTrue(r_ov.json()["subscription"]["is_read_only"])
+        self.assertTrue(
+            Notification.objects.filter(
+                company_id=trial_company_id,
+                category=Notification.Category.SUBSCRIPTION,
+            ).exists()
+        )
+
+        # Write to operational endpoint (creating a branch) is BLOCKED in Read-Only mode
+        r_branch = client.post(
+            "/api/v1/tenants/branches/",
+            {"name": "Blocked Branch", "code": "BLK"},
+            format="json",
+        )
+        self.assertEqual(r_branch.status_code, 403)
+        self.assertEqual(r_branch.json().get("code"), "SUBSCRIPTION_READ_ONLY")
+
+        # Backup creation & upgrade request remain ALLOWED in Read-Only mode!
+        r_bk = client.post("/api/v1/tenants/backups/", {"notes": "Emergency backup"}, format="json")
+        self.assertEqual(r_bk.status_code, 201)
+        r_req2 = client.post(
+            "/api/v1/tenants/subscription/request/",
+            {"requested_plan": "PRO", "billing_cycle": "MONTHLY"},
+            format="json",
+        )
+        self.assertEqual(r_req2.status_code, 201)
+
+        # 7) Platform Owner extends & suspends/reactivates
+        r_ext = plat_client.post(
+            f"/api/v1/platform/companies/{trial_company_id}/extend/",
+            {"days": 20, "note": "تمديد استثنائي"},
+            format="json",
+        )
+        self.assertEqual(r_ext.status_code, 200)
+        self.assertEqual(r_ext.json()["detail"]["company"]["status"], "ACTIVE")
+
+        r_susp = plat_client.post(
+            f"/api/v1/platform/companies/{trial_company_id}/suspend/",
+            {"action": "SUSPEND", "note": "إيقاف مؤقت"},
+            format="json",
+        )
+        self.assertEqual(r_susp.status_code, 200)
+        self.assertEqual(r_susp.json()["detail"]["company"]["status"], "SUSPENDED")
+        self.assertTrue(r_susp.json()["detail"]["company"]["is_read_only"])
+

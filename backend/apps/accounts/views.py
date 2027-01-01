@@ -43,6 +43,24 @@ class LoginView(APIView):
         return Response(payload, status=status.HTTP_200_OK)
 
 
+@method_decorator(ensure_csrf_cookie, name="dispatch")
+class TrialRegisterView(APIView):
+    permission_classes = [AllowAny]
+
+    def post(self, request):
+        body = request.data or {}
+        payload = AuthService.register_trial_company(
+            request=request,
+            company_name=body.get("company_name", ""),
+            full_name=body.get("full_name", ""),
+            email=body.get("email", ""),
+            password=body.get("password", ""),
+            phone=body.get("phone", ""),
+            branch_name=body.get("branch_name", "الفرع الرئيسي"),
+        )
+        return Response(payload, status=status.HTTP_201_CREATED)
+
+
 class LogoutView(APIView):
     permission_classes = [IsAuthenticated]
 

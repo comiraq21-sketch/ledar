@@ -229,9 +229,17 @@ class CompanySubscription(TimeStampedModel):
         ENTERPRISE = "ENTERPRISE", "الشركات"
 
     class Status(models.TextChoices):
-        ACTIVE = "ACTIVE", "نشط"
+        TRIAL = "TRIAL", "تجربة"
+        ACTIVE = "ACTIVE", "فعال"
         GRACE = "GRACE", "فترة سماح"
         EXPIRED = "EXPIRED", "منتهي"
+        SUSPENDED = "SUSPENDED", "موقوف"
+
+    class BillingCycle(models.TextChoices):
+        TRIAL = "TRIAL", "تجربة 14 يوماً"
+        MONTHLY = "MONTHLY", "شهري"
+        YEARLY = "YEARLY", "سنوي"
+        CUSTOM = "CUSTOM", "مخصص"
 
     company = models.OneToOneField(
         Company,
@@ -240,9 +248,18 @@ class CompanySubscription(TimeStampedModel):
     )
     plan_code = models.CharField(max_length=20, choices=PlanCode.choices, default=PlanCode.PRO)
     status = models.CharField(max_length=20, choices=Status.choices, default=Status.ACTIVE)
+    billing_cycle = models.CharField(
+        max_length=20,
+        choices=BillingCycle.choices,
+        default=BillingCycle.YEARLY,
+    )
+    is_trial = models.BooleanField(default=False)
     starts_at = models.DateField()
     expires_at = models.DateField()
     grace_days = models.PositiveIntegerField(default=7)
+    suspended_at = models.DateTimeField(null=True, blank=True)
+    suspended_reason = models.CharField(max_length=255, blank=True, default="")
+    last_notified_milestone = models.IntegerField(null=True, blank=True)
     notes = models.TextField(blank=True, default="")
     activated_by = models.ForeignKey(
         settings.AUTH_USER_MODEL,
@@ -254,6 +271,117 @@ class CompanySubscription(TimeStampedModel):
 
     def __str__(self):
         return f"{self.company.code} - {self.plan_code} ({self.expires_at})"
+
+
+class SubscriptionAuditEntry(TimeStampedModel):
+    class Action(models.TextChoices):
+        TRIAL_START = "TRIAL_START", "بدء تجربة 14 يوماً"
+        ACTIVATE = "ACTIVATE", "تفعيل"
+        UPGRADE = "UPGRADE", "ترقية"
+        RENEW = "RENEW", "تجديد"
+        EXTEND = "EXTEND", "تمديد أيام"
+        SUSPEND = "SUSPEND", "إيقاف"
+        REACTIVATE = "REACTIVATE", "إعادة تفعيل"
+
+    class PaymentMethod(models.TextChoices):
+        NONE = "NONE", "بدون دفع"
+        CASH = "CASH", "نقداً"
+        ZAINCASH = "ZAINCASH", "زين كاش"
+        MASTERCARD = "MASTERCARD", "ماستر كارد / كي كارد"
+        BANK_TRANSFER = "BANK_TRANSFER", "تحويل بنكي"
+        OTHER = "OTHER", "أخرى"
+
+    company = models.ForeignKey(
+        Company,
+        on_delete=models.CASCADE,
+        related_name="subscription_audit_entries",
+    )
+    subscription = models.ForeignKey(
+        CompanySubscription,
+        on_delete=models.CASCADE,
+        related_name="audit_entries",
+    )
+    action = models.CharField(max_length=20, choices=Action.choices)
+    actor = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="platform_subscription_actions",
+    )
+    old_plan = models.CharField(max_length=20, blank=True, default="")
+    new_plan = models.CharField(max_length=20, blank=True, default="")
+    old_status = models.CharField(max_length=20, blank=True, default="")
+    new_status = models.CharField(max_length=20, blank=True, default="")
+    billing_cycle = models.CharField(max_length=20, blank=True, default="")
+    duration_months = models.PositiveIntegerField(default=0)
+    extended_days = models.PositiveIntegerField(default=0)
+    old_expires_at = models.DateField(null=True, blank=True)
+    new_expires_at = models.DateField(null=True, blank=True)
+    amount_received = models.DecimalField(max_digits=18, decimal_places=2, default=0)
+    currency = models.CharField(max_length=3, choices=Currency.choices, default=Currency.IQD)
+    payment_method = models.CharField(
+        max_length=20,
+        choices=PaymentMethod.choices,
+        default=PaymentMethod.NONE,
+    )
+    note = models.TextField(blank=True, default="")
+
+    class Meta:
+        ordering = ["-created_at"]
+
+    def __str__(self):
+        return f"{self.company.code} - {self.action} ({self.new_plan})"
+
+
+class SubscriptionRequest(TimeStampedModel):
+    class RequestType(models.TextChoices):
+        UPGRADE = "UPGRADE", "ترقية الباقة"
+        RENEW = "RENEW", "تجديد الاشتراك"
+
+    class RequestStatus(models.TextChoices):
+        PENDING = "PENDING", "قيد المراجعة"
+        APPROVED = "APPROVED", "تمت الموافقة والتفعيل"
+        REJECTED = "REJECTED", "مرفوض"
+
+    company = models.ForeignKey(
+        Company,
+        on_delete=models.CASCADE,
+        related_name="subscription_requests",
+    )
+    requested_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="submitted_subscription_requests",
+    )
+    request_type = models.CharField(max_length=20, choices=RequestType.choices, default=RequestType.UPGRADE)
+    current_plan = models.CharField(max_length=20, blank=True, default="")
+    requested_plan = models.CharField(max_length=20, choices=CompanySubscription.PlanCode.choices)
+    billing_cycle = models.CharField(
+        max_length=20,
+        choices=CompanySubscription.BillingCycle.choices,
+        default=CompanySubscription.BillingCycle.MONTHLY,
+    )
+    contact_phone = models.CharField(max_length=50, blank=True, default="")
+    note = models.TextField(blank=True, default="")
+    status = models.CharField(max_length=20, choices=RequestStatus.choices, default=RequestStatus.PENDING)
+    handled_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="handled_subscription_requests",
+    )
+    handled_at = models.DateTimeField(null=True, blank=True)
+    admin_note = models.TextField(blank=True, default="")
+
+    class Meta:
+        ordering = ["-created_at"]
+
+    def __str__(self):
+        return f"{self.company.code} -> {self.requested_plan} ({self.status})"
 
 
 class CompanyBackup(TenantModel):
