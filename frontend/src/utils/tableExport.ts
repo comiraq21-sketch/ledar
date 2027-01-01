@@ -1,5 +1,6 @@
 import { emitToast } from '../context/ToastContext';
 import { buildXlsxBlob, type XlsxReportMeta, type XlsxRowKind } from './xlsxBuilder';
+import { AUTO_PRINT_SCRIPT, PRINT_GOOGLE_FONTS_LINK, printHtmlDocument } from './printPageShell';
 import {
   getStoredCompanyProfile,
   getStoredPrintSettings,
@@ -118,15 +119,11 @@ export function printTableReport(
   dir: 'rtl' | 'ltr' = 'rtl',
   options: PrintReportOptions = {}
 ): void {
-  const win = window.open('', '_blank', 'width=1160,height=780');
-  if (!win) return;
   const html = buildFormattedReportHtml(title, companyName, headers, rows, dir, {
     ...options,
     autoPrint: true,
   });
-  win.document.open();
-  win.document.write(html);
-  win.document.close();
+  printHtmlDocument(html, 'width=1160,height=780');
 }
 
 export function exportTableToPdf(
@@ -170,8 +167,6 @@ export function printBarcodeLabel(
   companyName: string,
   currencyLabel: string
 ): void {
-  const win = window.open('', '_blank', 'width=420,height=320');
-  if (!win) return;
   const esc = (v: string) =>
     v.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
   const codeText = product.barcode || product.code;
@@ -181,14 +176,28 @@ export function printBarcodeLabel(
 <head>
 <meta charset="utf-8" />
 <title>${esc(product.code)}</title>
+${PRINT_GOOGLE_FONTS_LINK}
 <style>
-  @page { size: 58mm 38mm; margin: 2mm; }
-  body { font-family: 'IBM Plex Sans Arabic', Arial, sans-serif; margin: 8px; text-align: center; color: #0b2142; }
-  .box { border: 1.5px solid #0b2142; border-radius: 8px; padding: 10px; max-width: 240px; margin: auto; }
-  .co { font-size: 10px; color: #475569; margin-bottom: 4px; }
-  .name { font-size: 13px; font-weight: 800; margin-bottom: 6px; }
-  .bars { font-family: monospace; letter-spacing: 2px; font-size: 15px; font-weight: 700; padding: 6px 4px; background: #f1f5f9; border-radius: 4px; direction: ltr; }
-  .price { margin-top: 8px; font-size: 16px; font-weight: 800; color: #0d9488; direction: ltr; }
+  @page { size: 58mm 38mm; margin: 0 !important; }
+  * { box-sizing: border-box; }
+  html, body {
+    width: 58mm;
+    height: 38mm;
+    margin: 0 !important;
+    padding: 2.5mm !important;
+    overflow: hidden;
+    background: #ffffff;
+    font-family: 'IBM Plex Sans Arabic', 'Inter', Arial, sans-serif;
+    text-align: center;
+    color: #0b2142;
+    -webkit-print-color-adjust: exact !important;
+    print-color-adjust: exact !important;
+  }
+  .box { border: 1.2px solid #0b2142; border-radius: 5px; padding: 3px 5px; width: 100%; height: 100%; display: flex; flex-direction: column; justify-content: center; gap: 2px; }
+  .co { font-size: 8.5px; color: #475569; }
+  .name { font-size: 10.5px; font-weight: 800; line-height: 1.2; }
+  .bars { font-family: monospace; letter-spacing: 1.5px; font-size: 11px; font-weight: 700; padding: 2px 4px; background: #f1f5f9; border-radius: 3px; direction: ltr; }
+  .price { font-size: 12px; font-weight: 800; color: #0d9488; direction: ltr; }
 </style>
 </head>
 <body>
@@ -198,10 +207,8 @@ export function printBarcodeLabel(
     <div class="bars">|||| ${esc(codeText)} ||||</div>
     <div class="price">${priceText} ${esc(currencyLabel)}</div>
   </div>
-  <script>window.onload = function(){ window.print(); };</script>
+  ${AUTO_PRINT_SCRIPT}
 </body>
 </html>`;
-  win.document.open();
-  win.document.write(html);
-  win.document.close();
+  printHtmlDocument(html, 'width=420,height=320');
 }

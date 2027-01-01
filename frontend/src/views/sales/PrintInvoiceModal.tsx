@@ -4,6 +4,7 @@ import { apiRequest } from '../../api/client';
 import type { SalesInvoiceItem } from '../../api/types';
 import { useAuth } from '../../context/AuthContext';
 import { useI18n } from '../../i18n/I18nContext';
+import { printHtmlDocument } from '../../utils/printPageShell';
 import {
   type CompanyPrintProfile,
   getStoredCompanyProfile,
@@ -189,14 +190,7 @@ export const PrintInvoiceModal: React.FC<PrintInvoiceModalProps> = ({
   }, [liveCompany, liveInvoice, mode, session?.active_company, session?.user?.full_name, statusLabel, t]);
 
   const handlePrintNow = () => {
-    const win = window.open('', '_blank', mode === 'THERMAL' ? 'width=420,height=680' : 'width=940,height=760');
-    if (win) {
-      win.document.open();
-      win.document.write(printDoc);
-      win.document.close();
-      return;
-    }
-    window.print();
+    printHtmlDocument(printDoc, mode === 'THERMAL' ? 'width=420,height=680' : 'width=940,height=760');
   };
 
   return (

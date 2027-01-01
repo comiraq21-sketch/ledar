@@ -1,6 +1,7 @@
 import React, { useEffect } from 'react';
 import { Printer, X } from 'lucide-react';
 import { useI18n } from '../i18n/I18nContext';
+import { AUTO_PRINT_SCRIPT, printHtmlDocument } from '../utils/printPageShell';
 
 interface PrintDocumentModalProps {
   title: string;
@@ -32,26 +33,14 @@ export const PrintDocumentModal: React.FC<PrintDocumentModalProps> = ({
   }, [onClose]);
 
   const handlePrintNow = () => {
-    const docHtml = printHtml || previewHtml.replace(
-      '</body>',
-      '<script>window.onload=function(){window.print();};</script></body>'
-    );
-    const win = window.open(
-      '',
-      '_blank',
+    const docHtml = printHtml || previewHtml.replace('</body>', `${AUTO_PRINT_SCRIPT}</body>`);
+    const feats =
       mode === 'THERMAL'
         ? 'width=420,height=680'
         : mode === 'A5_LANDSCAPE'
         ? 'width=940,height=640'
-        : 'width=980,height=760'
-    );
-    if (win) {
-      win.document.open();
-      win.document.write(docHtml);
-      win.document.close();
-      return;
-    }
-    window.print();
+        : 'width=1040,height=760';
+    printHtmlDocument(docHtml, feats);
   };
 
   return (

@@ -2119,6 +2119,9 @@ html[dir="ltr"] .daily-table td[dir="ltr"] {
 }
 
 @media print {
+  @page {
+    margin: 0 !important;
+  }
   body * {
     visibility: hidden;
   }
@@ -2130,7 +2133,7 @@ html[dir="ltr"] .daily-table td[dir="ltr"] {
     position: fixed;
     inset: 0;
     background: #ffffff;
-    padding: 12px;
+    padding: 8mm;
     box-shadow: none !important;
   }
   .no-print {

@@ -1,3 +1,11 @@
+import {
+  AUTO_PRINT_SCRIPT,
+  buildMultiPageSafePrintCss,
+  PRINT_GOOGLE_FONTS_LINK,
+  resolveSafeInternalMarginMm,
+  wrapMultiPageSafeShell,
+} from './printPageShell';
+
 export interface TemplatePlaceholderDef {
   token: string;
   ar: string;
@@ -268,7 +276,7 @@ export function buildExternalPreviewDocument(
   renderedBody: string,
   dir: 'rtl' | 'ltr',
   title: string,
-  marginMm = 12,
+  marginMm = 8,
   autoPrint = false,
   customCss = '',
   paperSize = 'A4 portrait'
@@ -277,25 +285,47 @@ export function buildExternalPreviewDocument(
     typeof window !== 'undefined' && window.location?.origin
       ? `<base href="${escapeHtmlText(window.location.origin)}/" />`
       : '';
+  const isThermal = /80mm/i.test(paperSize);
+  const safeMm = resolveSafeInternalMarginMm(marginMm, 8, 6, 12);
+  const pageShellCss = isThermal
+    ? `@page { size: ${paperSize}; margin: 0 !important; }
+  * { box-sizing: border-box; }
+  html, body {
+    margin: 0 !important;
+    padding: 0 !important;
+    width: 100%;
+    background: #ffffff;
+    font-family: 'IBM Plex Sans Arabic', 'Inter', Arial, sans-serif;
+    color: #0b2142;
+    -webkit-print-color-adjust: exact !important;
+    print-color-adjust: exact !important;
+  }
+  .ledar-ext-thermal-shell { width: 80mm; max-width: 100%; margin: 0 auto; padding: 3.5mm 4mm; }`
+    : `${buildMultiPageSafePrintCss({
+        paperSize,
+        safeTopBottomMm: safeMm,
+        safeLeftRightMm: safeMm,
+        screenPadY: 16,
+        screenPadX: 18,
+      })}
+  html, body {
+    font-family: 'IBM Plex Sans Arabic', 'Inter', Arial, sans-serif;
+    color: #0b2142;
+  }`;
+
+  const bodyWrapped = isThermal
+    ? `<div class="ledar-ext-thermal-shell">${renderedBody}</div>`
+    : wrapMultiPageSafeShell(renderedBody);
+
   return `<!doctype html>
 <html dir="${dir}">
 <head>
 <meta charset="utf-8" />
 ${originBase}
 <title>${escapeHtmlText(title)}</title>
+${PRINT_GOOGLE_FONTS_LINK}
 <style>
-  @page { size: ${paperSize}; margin: ${Number(marginMm) || 12}mm; }
-  * { box-sizing: border-box; }
-  html, body {
-    margin: 0;
-    padding: 0;
-    width: 100%;
-    background: #ffffff;
-    font-family: 'IBM Plex Sans Arabic', 'Inter', Arial, sans-serif;
-    color: #0b2142;
-    -webkit-print-color-adjust: exact;
-    print-color-adjust: exact;
-  }
+  ${pageShellCss}
   img { max-width: 100%; height: auto; }
   img[data-ledar-logo="1"] {
     max-height: 48px !important;
@@ -308,9 +338,9 @@ ${originBase}
 </style>
 </head>
 <body>
-${renderedBody}
+${bodyWrapped}
 ${customCss ? `<style id="ledar-customizer-overrides">${customCss}</style>` : ''}
-${autoPrint ? '<script>window.onload=function(){window.print();};</script>' : ''}
+${autoPrint ? AUTO_PRINT_SCRIPT : ''}
 </body>
 </html>`;
 }

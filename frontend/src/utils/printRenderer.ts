@@ -8,6 +8,13 @@ import {
   renderExternalTemplate,
 } from './externalPrintTemplates';
 import {
+  AUTO_PRINT_SCRIPT,
+  buildMultiPageSafePrintCss,
+  PRINT_GOOGLE_FONTS_LINK,
+  resolveSafeInternalMarginMm,
+  wrapMultiPageSafeShell,
+} from './printPageShell';
+import {
   DEFAULT_VOUCHER_PRINT_SETTINGS,
   mergeVoucherPrintSettings,
   type VoucherPrintSettingsMap,
@@ -416,13 +423,13 @@ export function buildExternalCustomizerCss(opts: {
       font-size: ${opts.fontPx}px !important;
       text-align: ${opts.textAlign} !important;
     }
-    body > div:first-of-type {
+    .ledar-pf-body > div:first-of-type,
+    .ledar-ext-thermal-shell > div:first-of-type {
       background: ${opts.bgColor} !important;
-      padding: ${opts.isThermal ? '6px 8px' : `${Math.max(10, opts.marginMm)}px`} !important;
     }
     h1, h2, .co-name, .ledar-ext-title, .ledar-ext-rep-co { color: ${opts.primaryColor} !important; }
     .hdr, .header, .ledar-ext-hdr, .ledar-ext-rep-hdr { border-color: ${opts.primaryColor} !important; }
-    table th, thead th { background: ${opts.primaryColor} !important; color: #ffffff !important; }
+    table:not(.ledar-print-frame) th, table:not(.ledar-print-frame) thead th { background: ${opts.primaryColor} !important; color: #ffffff !important; }
     .totals, .summary-grid, .ledar-ext-totals, .ledar-ext-rep-title { border-color: ${opts.accentColor} !important; }
     ${!opts.showLogo ? '.company-logo, .logo, [data-ledar-logo] { display: none !important; }' : ''}
     ${opts.showSignature === false ? '.sigs, .signatures, .sig-row { display: none !important; }' : ''}
@@ -553,7 +560,7 @@ export function renderSalesInvoiceDocument(
       })
       .join('');
 
-  const itemsTableHtml = `<table>
+  const itemsTableHtml = `<table class="inv-table">
     <thead>
       <tr>
         ${cfg.columns_order
@@ -782,24 +789,26 @@ export function renderSalesInvoiceDocument(
 <head>
 <meta charset="utf-8" />
 <title>${escapeHtmlText(invoice.invoice_number)}</title>
+${PRINT_GOOGLE_FONTS_LINK}
 <style>
-  @page { size: 80mm auto; margin: 2mm; }
+  @page { size: 80mm auto; margin: 0 !important; }
   * { box-sizing: border-box; }
   html, body {
-    margin: 0;
-    padding: 0;
+    margin: 0 !important;
+    padding: 0 !important;
+    width: 100%;
     background: #ffffff;
     color: #000000;
     font-family: 'IBM Plex Sans Arabic', 'Inter', Arial, sans-serif;
     font-size: ${thermalPx}px;
-    -webkit-print-color-adjust: exact;
-    print-color-adjust: exact;
+    -webkit-print-color-adjust: exact !important;
+    print-color-adjust: exact !important;
   }
   .thermal-roll {
-    width: 76mm;
+    width: 80mm;
     max-width: 100%;
     margin: 0 auto;
-    padding: 6px 8px;
+    padding: 3.5mm 4mm;
     background: #ffffff;
     color: #000000;
     line-height: 1.45;
@@ -817,16 +826,14 @@ export function renderSalesInvoiceDocument(
   .t-totals { display: flex; flex-direction: column; gap: 4px; font-variant-numeric: tabular-nums; }
   .t-grand { display: flex; justify-content: space-between; align-items: center; font-weight: 900; font-size: ${thermalPx + 2}px; border-top: 1.5px solid #000; border-bottom: 1.5px solid #000; padding: 5px 0; margin: 3px 0; }
   .t-foot { margin-top: 9px; border-top: 1px dashed #000; padding-top: 7px; text-align: center; font-size: ${Math.max(10, thermalPx - 1)}px; font-weight: 600; color: #000; }
-  .t-cut-feed { height: 6mm; page-break-after: always; }
+  .t-cut-feed { height: 3mm; }
 </style>
 </head>
-<body>${thermalBody}${
-      options.autoPrint ? '<script>window.onload=function(){window.print();};</script>' : ''
-    }</body></html>`;
+<body>${thermalBody}${options.autoPrint ? AUTO_PRINT_SCRIPT : ''}</body></html>`;
   }
 
   // Built-in LEDAR A4 layout — 100% IDENTICAL between Settings Preview and Actual Invoice Print/PDF!
-  const marginMm = Number(cfg.margin_mm) || 14;
+  const safeMarginMm = resolveSafeInternalMarginMm(cfg.margin_mm, 8, 6, 12);
   const a4Px = px + 1;
   const phoneHtml = buildLtrPhoneSpan(company.phone);
   const addrHtml = company.address ? `<span>${escapeHtmlText(company.address)}</span>` : '';
@@ -838,124 +845,7 @@ export function renderSalesInvoiceDocument(
     ? `${invoice.branch_name} — ${invoice.warehouse_name}`
     : invoice.branch_name;
 
-  return `<!doctype html>
-<html dir="${dir}">
-<head>
-<meta charset="utf-8" />
-<title>${escapeHtmlText(labels.invoiceTitle)} ${escapeHtmlText(invoice.invoice_number)}</title>
-<style>
-  @page { size: ${resolvedPaper}; margin: ${marginMm}mm; }
-  * { box-sizing: border-box; }
-  html, body {
-    margin: 0;
-    padding: 0;
-    width: 100%;
-    min-height: 100%;
-    background: ${resolvedBg};
-    font-family: ${resolvedFont};
-    color: #0b2142;
-    font-size: ${a4Px}px;
-    text-align: ${resolvedAlign};
-    line-height: 1.5;
-    -webkit-print-color-adjust: exact;
-    print-color-adjust: exact;
-  }
-  .sheet {
-    width: 100%;
-    min-height: 100vh;
-    padding: ${options.autoPrint ? '0' : `${Math.max(16, marginMm + 4)}px`};
-    background: ${resolvedBg};
-    display: flex;
-    flex-direction: column;
-  }
-  @media print {
-    html, body { width: 100%; height: auto; }
-    .sheet {
-      width: 100%;
-      min-height: calc(297mm - ${marginMm * 2}mm);
-      padding: 0;
-    }
-  }
-  .hdr {
-    display: flex;
-    justify-content: space-between;
-    align-items: center;
-    gap: 16px;
-    border-bottom: 3px solid ${cfg.primary_color};
-    padding-bottom: 14px;
-    margin-bottom: 16px;
-    flex-wrap: wrap;
-  }
-  .co-block { min-width: 0; flex: 1; }
-  .co-name { font-weight: 800; font-size: ${a4Px + 6}px; color: ${cfg.primary_color}; line-height: 1.3; }
-  .co-info { font-size: ${a4Px - 1}px; color: #475569; margin-top: 4px; }
-  .co-tax { font-size: ${a4Px - 1.5}px; color: #64748b; margin-top: 3px; }
-  .meta-bar {
-    display: grid;
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-    gap: 10px 16px;
-    background: #f8fafc;
-    border: 1px solid #cbd5e1;
-    border-radius: 10px;
-    padding: 12px 14px;
-    margin-bottom: 18px;
-    font-size: ${a4Px - 0.5}px;
-  }
-  @media (max-width: 520px) {
-    .meta-bar { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  }
-  .status-pill {
-    display: inline-block;
-    padding: 2px 9px;
-    border-radius: 999px;
-    background: ${cfg.accent_color};
-    color: #ffffff;
-    font-size: ${a4Px - 2}px;
-    font-weight: 700;
-  }
-  table { width: 100%; border-collapse: collapse; font-size: ${a4Px - 0.5}px; margin-bottom: 18px; border: 1px solid #cbd5e1; }
-  table th, table td { padding: 9px 10px !important; }
-  tr:nth-child(even) td { background: #f8fafc; }
-  .summary-grid {
-    margin-top: 8px;
-    padding: 14px 16px;
-    border-radius: 10px;
-    background: #f8fafc;
-    border: 1px solid #cbd5e1;
-    border-inline-start: 5px solid ${cfg.accent_color};
-    display: grid;
-    grid-template-columns: repeat(5, minmax(0, 1fr));
-    gap: 12px;
-    font-size: ${a4Px}px;
-  }
-  @media (max-width: 560px) {
-    .summary-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  }
-  .sum-lbl { color: #64748b; font-size: ${a4Px - 2}px; display: block; margin-bottom: 3px; }
-  .sum-val { font-weight: 800; font-variant-numeric: tabular-nums; unicode-bidi: isolate; display: inline-block; }
-  .sheet-spacer { flex: 1; min-height: 24px; }
-  .sigs {
-    display: flex;
-    justify-content: space-between;
-    gap: 24px;
-    margin-top: 24px;
-    padding-top: 12px;
-    font-size: ${a4Px - 0.5}px;
-    color: #334155;
-    font-weight: 600;
-  }
-  .foot {
-    margin-top: 16px;
-    border-top: 1.5px dashed #cbd5e1;
-    padding-top: 10px;
-    text-align: center;
-    font-size: ${a4Px - 1.5}px;
-    color: #475569;
-  }
-</style>
-</head>
-<body>
-  <div class="sheet">
+  const invoiceSheetHtml = `<div class="sheet">
     <div class="hdr">
       <div class="co-block">
         <div class="co-name">${escapeHtmlText(company.name || 'LEDAR | ليدار')}</div>
@@ -986,16 +876,14 @@ export function renderSalesInvoiceDocument(
     ${itemsTableHtml}
 
     <div class="summary-grid">
-      <div><span class="sum-lbl">${escapeHtmlText(labels.subtotal)}</span><span class="sum-val" dir="ltr">${escapeHtmlText(invoice.subtotal)} ${escapeHtmlText(invoice.currency)}</span></div>
-      <div><span class="sum-lbl">${escapeHtmlText(labels.discount)}</span><span class="sum-val" dir="ltr">${escapeHtmlText(invoice.discount)} ${escapeHtmlText(invoice.currency)}</span></div>
-      ${Number(invoice.extra_charges || 0) > 0 ? `<div><span class="sum-lbl">${escapeHtmlText(invoice.extra_charges_label || 'مصاريف إضافية')}</span><span class="sum-val" dir="ltr">${escapeHtmlText(invoice.extra_charges || '0')} ${escapeHtmlText(invoice.currency)}</span></div>` : ''}
-      <div><span class="sum-lbl">${escapeHtmlText(labels.total)}</span><span class="sum-val" style="color:${cfg.primary_color}" dir="ltr">${escapeHtmlText(invoice.total)} ${escapeHtmlText(invoice.currency)}</span></div>
-      <div><span class="sum-lbl">${escapeHtmlText(labels.paid)}</span><span class="sum-val" style="color:#059669" dir="ltr">${escapeHtmlText(invoice.paid)} ${escapeHtmlText(invoice.currency)}</span></div>
-      ${invoice.allowances ? `<div><span class="sum-lbl">${escapeHtmlText(invoice.allowances_label || 'تخفيضات وسماحات')}</span><span class="sum-val" style="color:#d97706" dir="ltr">-${escapeHtmlText(invoice.allowances)} ${escapeHtmlText(invoice.currency)}</span></div>` : ''}
-      <div><span class="sum-lbl">${escapeHtmlText(labels.remaining)}</span><span class="sum-val" style="color:#dc2626" dir="ltr">${escapeHtmlText(invoice.remaining)} ${escapeHtmlText(invoice.currency)}</span></div>
+      <div><span class="sum-lbl">${escapeHtmlText(labels.subtotal)}</span><span class="sum-val"><bdi dir="ltr">${escapeHtmlText(invoice.subtotal)}</bdi> ${escapeHtmlText(invoice.currency)}</span></div>
+      <div><span class="sum-lbl">${escapeHtmlText(labels.discount)}</span><span class="sum-val"><bdi dir="ltr">${escapeHtmlText(invoice.discount)}</bdi> ${escapeHtmlText(invoice.currency)}</span></div>
+      ${Number(String(invoice.extra_charges || 0).replace(/,/g, '')) > 0 ? `<div><span class="sum-lbl">${escapeHtmlText(invoice.extra_charges_label || 'مصاريف إضافية')}</span><span class="sum-val"><bdi dir="ltr">${escapeHtmlText(invoice.extra_charges || '0')}</bdi> ${escapeHtmlText(invoice.currency)}</span></div>` : ''}
+      <div><span class="sum-lbl">${escapeHtmlText(labels.total)}</span><span class="sum-val" style="color:${cfg.primary_color}"><bdi dir="ltr">${escapeHtmlText(invoice.total)}</bdi> ${escapeHtmlText(invoice.currency)}</span></div>
+      <div><span class="sum-lbl">${escapeHtmlText(labels.paid)}</span><span class="sum-val" style="color:#059669"><bdi dir="ltr">${escapeHtmlText(invoice.paid)}</bdi> ${escapeHtmlText(invoice.currency)}</span></div>
+      ${invoice.allowances ? `<div><span class="sum-lbl">${escapeHtmlText(invoice.allowances_label || 'تخفيضات وسماحات')}</span><span class="sum-val" style="color:#d97706"><bdi dir="ltr">-${escapeHtmlText(invoice.allowances)}</bdi> ${escapeHtmlText(invoice.currency)}</span></div>` : ''}
+      <div><span class="sum-lbl">${escapeHtmlText(labels.remaining)}</span><span class="sum-val" style="color:#dc2626"><bdi dir="ltr">${escapeHtmlText(invoice.remaining)}</bdi> ${escapeHtmlText(invoice.currency)}</span></div>
     </div>
-
-    <div class="sheet-spacer"></div>
 
     ${
       cfg.show_signature
@@ -1007,8 +895,117 @@ export function renderSalesInvoiceDocument(
     }
 
     ${cfg.footer_note ? `<div class="foot">${escapeHtmlText(cfg.footer_note)}</div>` : ''}
-  </div>
-  ${options.autoPrint ? '<script>window.onload=function(){window.print();};</script>' : ''}
+  </div>`;
+
+  return `<!doctype html>
+<html dir="${dir}">
+<head>
+<meta charset="utf-8" />
+<title>${escapeHtmlText(labels.invoiceTitle)} ${escapeHtmlText(invoice.invoice_number)}</title>
+${PRINT_GOOGLE_FONTS_LINK}
+<style>
+  ${buildMultiPageSafePrintCss({
+    paperSize: resolvedPaper,
+    safeTopBottomMm: safeMarginMm,
+    safeLeftRightMm: safeMarginMm,
+    screenPadY: 18,
+    screenPadX: 20,
+    screenMaxWidth: '860px',
+    bgColor: resolvedBg,
+  })}
+  html, body {
+    font-family: ${resolvedFont};
+    color: #0b2142;
+    font-size: ${a4Px}px;
+    text-align: ${resolvedAlign};
+    line-height: 1.5;
+  }
+  .sheet {
+    width: 100%;
+    background: ${resolvedBg};
+    display: flex;
+    flex-direction: column;
+  }
+  .hdr {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 16px;
+    border-bottom: 3px solid ${cfg.primary_color};
+    padding-bottom: 12px;
+    margin-bottom: 14px;
+    flex-wrap: nowrap;
+  }
+  .co-block { min-width: 0; flex: 1; }
+  .co-name { font-weight: 800; font-size: ${a4Px + 6}px; color: ${cfg.primary_color}; line-height: 1.3; }
+  .co-info { font-size: ${a4Px - 1}px; color: #475569; margin-top: 4px; }
+  .co-tax { font-size: ${a4Px - 1.5}px; color: #64748b; margin-top: 3px; }
+  .meta-bar {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 10px 14px;
+    background: #f8fafc;
+    border: 1px solid #cbd5e1;
+    border-radius: 10px;
+    padding: 11px 14px;
+    margin-bottom: 16px;
+    font-size: ${a4Px - 0.5}px;
+  }
+  @media screen and (max-width: 520px) {
+    .meta-bar { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  }
+  .status-pill {
+    display: inline-block;
+    padding: 2px 9px;
+    border-radius: 999px;
+    background: ${cfg.accent_color};
+    color: #ffffff;
+    font-size: ${a4Px - 2}px;
+    font-weight: 700;
+  }
+  table.inv-table { width: 100%; border-collapse: collapse; font-size: ${a4Px - 0.5}px; margin-bottom: 16px; border: 1px solid #cbd5e1; }
+  table.inv-table th, table.inv-table td { padding: 8px 10px !important; }
+  table.inv-table tbody tr:nth-child(even) td { background: #f8fafc; }
+  .summary-grid {
+    margin-top: 6px;
+    padding: 12px 14px;
+    border-radius: 10px;
+    background: #f8fafc;
+    border: 1px solid #cbd5e1;
+    border-inline-start: 5px solid ${cfg.accent_color};
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(92px, 1fr));
+    gap: 8px;
+    font-size: ${a4Px}px;
+  }
+  @media screen and (max-width: 560px) {
+    .summary-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  }
+  .sum-lbl { color: #64748b; font-size: ${a4Px - 2}px; display: block; margin-bottom: 3px; }
+  .sum-val { font-weight: 800; font-variant-numeric: tabular-nums; unicode-bidi: isolate; display: inline-block; }
+  .sigs {
+    display: flex;
+    justify-content: space-between;
+    gap: 24px;
+    margin-top: 28px;
+    padding-top: 12px;
+    font-size: ${a4Px - 0.5}px;
+    color: #334155;
+    font-weight: 600;
+  }
+  .foot {
+    margin-top: 14px;
+    border-top: 1.5px dashed #cbd5e1;
+    padding-top: 9px;
+    text-align: center;
+    font-size: ${a4Px - 1.5}px;
+    color: #475569;
+  }
+</style>
+</head>
+<body>
+  ${wrapMultiPageSafeShell(invoiceSheetHtml)}
+  ${options.autoPrint ? AUTO_PRINT_SCRIPT : ''}
 </body>
 </html>`;
 }
@@ -1073,7 +1070,6 @@ export function renderReportDocument(
   const printDateDisplay = formatDateSlash(printDateIso);
   const periodDisplay = report.periodLabel || report.subtitle || (isRtl ? `حتى ${printDateDisplay}` : `Up to ${printDateDisplay}`);
   const formCode = report.formCode || 'FR-01';
-  const pageLabel = report.pageLabel || (isRtl ? 'صفحة 1 من 1' : 'Page 1 of 1');
   const rate = report.exchangeRate && report.exchangeRate > 0 ? report.exchangeRate : 1310;
   const rateFormatted = Math.round(rate).toLocaleString('en-US');
   const currencyMain = report.currencyLabel || (isRtl ? 'دينار عراقي (IQD) / دولار أمريكي (USD)' : 'IQD / USD');
@@ -1164,58 +1160,111 @@ export function renderReportDocument(
     .join('');
 
   const repFont = resolveFontFamilyCss(cfg.font_family);
+  const reportSheetHtml = `<div class="sheet">
+    <div class="hdr-grid">
+      <div class="hdr-company">
+        ${logoHtml}
+        <div class="hdr-company-name">${escapeHtmlText(companyDisplayName)}</div>
+      </div>
+
+      <div class="hdr-center">
+        <h1 class="hdr-title">${escapeHtmlText(report.title)}</h1>
+        <div class="hdr-ornament">
+          <span class="hdr-ornament-line"></span>
+          <span class="hdr-ornament-diamond"></span>
+          <span class="hdr-ornament-line"></span>
+        </div>
+        <div class="hdr-subtitle">${escapeHtmlText(isRtl ? 'بيانات مالية موحدة' : 'Unified Financial Statement')}</div>
+      </div>
+
+      <div>
+        <table class="meta-box">
+          <tr>
+            <td class="meta-k">${isRtl ? 'اسم التقرير:' : 'Report:'}</td>
+            <td class="meta-v">${escapeHtmlText(report.title)}</td>
+          </tr>
+          <tr>
+            <td class="meta-k">${isRtl ? 'الفترة المالية:' : 'Period:'}</td>
+            <td class="meta-v">${escapeHtmlText(periodDisplay)}</td>
+          </tr>
+          <tr>
+            <td class="meta-k">${isRtl ? 'تاريخ الإصدار:' : 'Issue Date:'}</td>
+            <td class="meta-v" dir="ltr">${escapeHtmlText(printDateDisplay)}</td>
+          </tr>
+          <tr>
+            <td class="meta-k">${isRtl ? 'العملة:' : 'Currency:'}</td>
+            <td class="meta-v">
+              ${escapeHtmlText(currencyMain)}
+              <span class="meta-rate">${escapeHtmlText(rateLine)}</span>
+            </td>
+          </tr>
+        </table>
+      </div>
+    </div>
+    <div class="hdr-subline"></div>
+
+    ${summaryGridHtml}
+
+    <table class="rep-table">
+      <thead>
+        <tr>
+          ${report.headers.map((h) => `<th>${escapeHtmlText(h)}</th>`).join('')}
+        </tr>
+      </thead>
+      <tbody>
+        ${reportRowsHtml}
+      </tbody>
+    </table>
+  </div>`;
+
+  const reportFooterHtml = `<div class="foot">
+      <span>${isRtl ? 'نموذج رقم:' : 'Form:'} ${escapeHtmlText(formCode)}</span>
+      <span>${isRtl ? 'تقرير مالي — نموذج موحد' : 'Financial Report — Unified Template'}</span>
+      <span dir="ltr">${escapeHtmlText(printDateDisplay)}</span>
+    </div>`;
 
   return `<!doctype html>
 <html dir="${dir}" lang="${isRtl ? 'ar' : 'en'}">
 <head>
 <meta charset="utf-8" />
 <title>${escapeHtmlText(report.title)}</title>
+${PRINT_GOOGLE_FONTS_LINK}
 <style>
-  @page { size: A4 landscape; margin: 9mm; }
-  * { box-sizing: border-box; }
+  ${buildMultiPageSafePrintCss({
+    paperSize: 'A4 landscape',
+    safeTopBottomMm: 8,
+    safeLeftRightMm: 9,
+    screenPadY: 16,
+    screenPadX: 20,
+    screenMaxWidth: '1120px',
+    bgColor: '#ffffff',
+  })}
   html, body {
-    margin: 0;
-    padding: 0;
-    width: 100%;
-    background: #ffffff;
     color: #000000;
     font-family: ${repFont};
     font-size: 12.5px;
     line-height: 1.45;
-    -webkit-print-color-adjust: exact;
-    print-color-adjust: exact;
   }
   .sheet {
     width: 100%;
-    max-width: 1120px;
-    margin: 0 auto;
-    padding: ${options.autoPrint ? '0' : '18px 22px'};
     background: #ffffff;
     display: flex;
     flex-direction: column;
-    min-height: 100vh;
-  }
-  @media print {
-    .sheet {
-      max-width: none;
-      min-height: calc(210mm - 18mm);
-      padding: 0;
-    }
   }
 
   /* 1. TOP 3-COLUMN MONOCHROME HEADER */
   .hdr-grid {
     display: grid;
-    grid-template-columns: minmax(220px, 1.15fr) minmax(220px, 1.1fr) minmax(250px, 1.15fr);
+    grid-template-columns: minmax(210px, 1.1fr) minmax(220px, 1.15fr) minmax(250px, 1.15fr);
     align-items: center;
     gap: 16px;
-    padding-bottom: 12px;
+    padding-bottom: 11px;
     border-bottom: 2.5px solid #000000;
   }
   .hdr-subline {
     height: 3px;
     border-bottom: 1px solid #888888;
-    margin-bottom: 14px;
+    margin-bottom: 13px;
   }
   .hdr-company {
     display: flex;
@@ -1233,7 +1282,7 @@ export function renderReportDocument(
   }
   .hdr-title {
     margin: 0;
-    font-size: 27px;
+    font-size: 26px;
     font-weight: 900;
     color: #000000;
     line-height: 1.2;
@@ -1297,12 +1346,12 @@ export function renderReportDocument(
   .kpi-row {
     display: grid;
     gap: 11px;
-    margin-bottom: 14px;
+    margin-bottom: 13px;
   }
   .kpi-card {
     border: 1.5px solid #111111;
     border-radius: 10px;
-    padding: 10px 13px 8px;
+    padding: 9px 12px 8px;
     background: #ffffff;
     color: #000000;
     display: flex;
@@ -1337,7 +1386,7 @@ export function renderReportDocument(
     margin-bottom: 2px;
   }
   .kpi-val {
-    font-size: 20px;
+    font-size: 19px;
     font-weight: 900;
     font-variant-numeric: tabular-nums;
     line-height: 1.2;
@@ -1417,13 +1466,10 @@ export function renderReportDocument(
     padding: 8px 10px;
   }
 
-  .sheet-spacer { flex: 1; min-height: 14px; }
-
   /* 4. MINIMAL CLEAN FOOTER (NO SIGNATURES, NO NOTES, NO DUPLICATE COMPANY NAME) */
   .foot {
-    margin-top: 12px;
     border-top: 1.5px solid #222222;
-    padding-top: 7px;
+    padding-top: 6px;
     display: flex;
     justify-content: space-between;
     align-items: center;
@@ -1431,7 +1477,7 @@ export function renderReportDocument(
     font-weight: 700;
     color: #222222;
   }
-  @media (max-width: 780px) {
+  @media screen and (max-width: 780px) {
     .hdr-grid { grid-template-columns: 1fr; text-align: center; }
     .hdr-company { justify-content: center; }
     .kpi-row { grid-template-columns: repeat(2, minmax(0, 1fr)) !important; }
@@ -1439,71 +1485,8 @@ export function renderReportDocument(
 </style>
 </head>
 <body>
-  <div class="sheet">
-    <div class="hdr-grid">
-      <div class="hdr-company">
-        ${logoHtml}
-        <div class="hdr-company-name">${escapeHtmlText(companyDisplayName)}</div>
-      </div>
-
-      <div class="hdr-center">
-        <h1 class="hdr-title">${escapeHtmlText(report.title)}</h1>
-        <div class="hdr-ornament">
-          <span class="hdr-ornament-line"></span>
-          <span class="hdr-ornament-diamond"></span>
-          <span class="hdr-ornament-line"></span>
-        </div>
-        <div class="hdr-subtitle">${escapeHtmlText(isRtl ? 'بيانات مالية موحدة' : 'Unified Financial Statement')}</div>
-      </div>
-
-      <div>
-        <table class="meta-box">
-          <tr>
-            <td class="meta-k">${isRtl ? 'اسم التقرير:' : 'Report:'}</td>
-            <td class="meta-v">${escapeHtmlText(report.title)}</td>
-          </tr>
-          <tr>
-            <td class="meta-k">${isRtl ? 'الفترة المالية:' : 'Period:'}</td>
-            <td class="meta-v">${escapeHtmlText(periodDisplay)}</td>
-          </tr>
-          <tr>
-            <td class="meta-k">${isRtl ? 'تاريخ الإصدار:' : 'Issue Date:'}</td>
-            <td class="meta-v" dir="ltr">${escapeHtmlText(printDateDisplay)}</td>
-          </tr>
-          <tr>
-            <td class="meta-k">${isRtl ? 'العملة:' : 'Currency:'}</td>
-            <td class="meta-v">
-              ${escapeHtmlText(currencyMain)}
-              <span class="meta-rate">${escapeHtmlText(rateLine)}</span>
-            </td>
-          </tr>
-        </table>
-      </div>
-    </div>
-    <div class="hdr-subline"></div>
-
-    ${summaryGridHtml}
-
-    <table class="rep-table">
-      <thead>
-        <tr>
-          ${report.headers.map((h) => `<th>${escapeHtmlText(h)}</th>`).join('')}
-        </tr>
-      </thead>
-      <tbody>
-        ${reportRowsHtml}
-      </tbody>
-    </table>
-
-    <div class="sheet-spacer"></div>
-
-    <div class="foot">
-      <span>${isRtl ? 'نموذج رقم:' : 'Form:'} ${escapeHtmlText(formCode)}</span>
-      <span>${isRtl ? 'تقرير مالي — نموذج موحد' : 'Financial Report — Unified Template'}</span>
-      <span>${escapeHtmlText(pageLabel)}</span>
-    </div>
-  </div>
-  ${options.autoPrint ? '<script>window.onload=function(){window.print();};</script>' : ''}
+  ${wrapMultiPageSafeShell(reportSheetHtml, reportFooterHtml)}
+  ${options.autoPrint ? AUTO_PRINT_SCRIPT : ''}
 </body>
 </html>`;
 }
@@ -1640,10 +1623,12 @@ export function renderThermalSalesReceiptDocument(
 <head>
 <meta charset="utf-8" />
 <title>${escapeHtmlText(invoice.invoice_number)}</title>
+${PRINT_GOOGLE_FONTS_LINK}
 <style>
-  @page { size: 80mm auto; margin: 2mm; }
+  @page { size: 80mm auto; margin: 0 !important; }
   * { box-sizing: border-box; }
-  html, body { margin: 0; padding: 0; background: ${tBg}; color: #000; overflow-x: hidden; font-family: ${tFont}; font-size: ${thermalPx}px; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+  html, body { margin: 0 !important; padding: 0 !important; width: 100%; background: ${tBg}; color: #000; overflow-x: hidden; font-family: ${tFont}; font-size: ${thermalPx}px; -webkit-print-color-adjust: exact !important; print-color-adjust: exact !important; }
+  .ledar-ext-thermal-shell { width: 80mm; max-width: 100%; margin: 0 auto; padding: 3.5mm 4mm; background: ${tBg}; }
   .t-items { border-bottom: 1.5px dashed #000; padding-bottom: 6px; margin-bottom: 6px; display: flex; flex-direction: column; gap: 6px; }
   .t-item { border-bottom: 1px dotted #94a3b8; padding-bottom: 4px; }
   .t-item:last-child { border-bottom: none; padding-bottom: 0; }
@@ -1652,8 +1637,8 @@ export function renderThermalSalesReceiptDocument(
   ${tCustomCss}
 </style>
 </head>
-<body>${rendered}<div style="height:6mm;page-break-after:always"></div>${
-      options.autoPrint ? '<script>window.onload=function(){window.print();};</script>' : ''
+<body><div class="ledar-ext-thermal-shell">${rendered}<div style="height:3mm"></div></div>${
+      options.autoPrint ? AUTO_PRINT_SCRIPT : ''
     }</body></html>`;
   }
 
@@ -1672,26 +1657,28 @@ export function renderThermalSalesReceiptDocument(
 <head>
 <meta charset="utf-8" />
 <title>${escapeHtmlText(invoice.invoice_number)}</title>
+${PRINT_GOOGLE_FONTS_LINK}
 <style>
-  @page { size: 80mm auto; margin: 2mm; }
+  @page { size: 80mm auto; margin: 0 !important; }
   * { box-sizing: border-box; }
   html, body {
-    margin: 0;
-    padding: 0;
+    margin: 0 !important;
+    padding: 0 !important;
+    width: 100%;
     background: ${builtInTBg};
     color: #000000;
     overflow-x: hidden;
     font-family: ${builtInTFont};
     font-size: ${thermalPx}px;
     text-align: ${builtInTAlign};
-    -webkit-print-color-adjust: exact;
-    print-color-adjust: exact;
+    -webkit-print-color-adjust: exact !important;
+    print-color-adjust: exact !important;
   }
   .thermal-roll {
-    width: 76mm;
+    width: 80mm;
     max-width: 100%;
     margin: 0 auto;
-    padding: 6px 8px;
+    padding: 3.5mm 4mm;
     background: ${builtInTBg};
     color: #000000;
     line-height: 1.45;
@@ -1710,7 +1697,7 @@ export function renderThermalSalesReceiptDocument(
   .t-totals { display: flex; flex-direction: column; gap: 4px; font-variant-numeric: tabular-nums; }
   .t-grand { display: flex; justify-content: space-between; align-items: center; font-weight: 900; font-size: ${thermalPx + 2}px; border-top: 1.5px solid #000; border-bottom: 1.5px solid #000; padding: 5px 0; margin: 3px 0; }
   .t-foot { margin-top: 9px; border-top: 1px dashed #000; padding-top: 7px; text-align: center; font-size: ${Math.max(10, thermalPx - 1)}px; font-weight: 600; color: #000; }
-  .t-cut-feed { height: 6mm; page-break-after: always; }
+  .t-cut-feed { height: 3mm; }
 </style>
 </head>
 <body>
@@ -1743,7 +1730,7 @@ export function renderThermalSalesReceiptDocument(
     ${cfg.footer_note ? `<div class="t-foot">${escapeHtmlText(cfg.footer_note)}</div>` : ''}
     <div class="t-cut-feed"></div>
   </div>
-  ${options.autoPrint ? '<script>window.onload=function(){window.print();};</script>' : ''}
+  ${options.autoPrint ? AUTO_PRINT_SCRIPT : ''}
 </body>
 </html>`;
 }
@@ -1777,19 +1764,23 @@ export function renderThermalVoucherDocument(
 <head>
 <meta charset="utf-8" />
 <title>${escapeHtmlText(voucher.voucher_type_label)} ${escapeHtmlText(voucher.voucher_number)}</title>
+${PRINT_GOOGLE_FONTS_LINK}
 <style>
-  @page { size: 80mm auto; margin: 2mm; }
+  @page { size: 80mm auto; margin: 0 !important; }
   * { box-sizing: border-box; }
   html, body {
-    margin: 0;
-    padding: 0;
+    margin: 0 !important;
+    padding: 0 !important;
+    width: 100%;
     background: #ffffff;
     color: #000000;
     overflow-x: hidden;
     font-family: 'IBM Plex Sans Arabic', 'Inter', Arial, sans-serif;
     font-size: ${px}px;
+    -webkit-print-color-adjust: exact !important;
+    print-color-adjust: exact !important;
   }
-  .thermal-roll { width: 76mm; max-width: 100%; margin: 0 auto; padding: 6px 8px; line-height: 1.45; }
+  .thermal-roll { width: 80mm; max-width: 100%; margin: 0 auto; padding: 3.5mm 4mm; line-height: 1.45; }
   .t-head { text-align: center; border-bottom: 1.5px dashed #000; padding-bottom: 8px; margin-bottom: 8px; }
   .t-co { font-weight: 900; font-size: ${px + 2.5}px; }
   .t-type { font-weight: 800; font-size: ${px + 1}px; margin-top: 3px; }
@@ -1799,7 +1790,7 @@ export function renderThermalVoucherDocument(
   .t-amount { text-align: center; border: 1.5px solid #000; border-radius: 6px; padding: 8px; margin: 8px 0; font-weight: 900; font-size: ${px + 3}px; font-variant-numeric: tabular-nums; }
   .t-desc { font-size: ${Math.max(10.5, px - 0.5)}px; padding: 4px 0; }
   .t-foot { margin-top: 9px; border-top: 1px dashed #000; padding-top: 7px; text-align: center; font-size: ${Math.max(10, px - 1)}px; font-weight: 600; }
-  .t-cut-feed { height: 6mm; page-break-after: always; }
+  .t-cut-feed { height: 3mm; }
 </style>
 </head>
 <body>
@@ -1824,7 +1815,7 @@ export function renderThermalVoucherDocument(
     ${cfg.footer_note ? `<div class="t-foot">${escapeHtmlText(cfg.footer_note)}</div>` : ''}
     <div class="t-cut-feed"></div>
   </div>
-  ${options.autoPrint ? '<script>window.onload=function(){window.print();};</script>' : ''}
+  ${options.autoPrint ? AUTO_PRINT_SCRIPT : ''}
 </body>
 </html>`;
 }

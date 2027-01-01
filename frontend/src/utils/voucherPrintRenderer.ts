@@ -7,6 +7,11 @@ import {
   type TemplatePlaceholderDef,
 } from './externalPrintTemplates';
 import {
+  AUTO_PRINT_SCRIPT,
+  PRINT_GOOGLE_FONTS_LINK,
+  resolveSafeInternalMarginMm,
+} from './printPageShell';
+import {
   type CompanyPrintProfile,
   fontSizePx,
   getStoredCompanyProfile,
@@ -360,33 +365,48 @@ export function renderVoucherDocument(
           )}</div>`
         : '';
 
+    const safeExtMm = resolveSafeInternalMarginMm(marginMm, 7, 5, 11);
     return `<!doctype html>
 <html dir="${dir}">
 <head>
 <meta charset="utf-8" />
 ${originBase}
 <title>${escapeHtmlText(voucherTitle)} — ${escapeHtmlText(data.voucher_number)}</title>
+${PRINT_GOOGLE_FONTS_LINK}
 <style>
-  @page { size: A5 landscape; margin: ${marginMm}mm; }
+  @page { size: A5 landscape; margin: 0 !important; }
   :root { --ledar-gold: ${gold}; --ledar-accent: ${gold}; --ledar-text: ${ink}; --ledar-bg: ${bg}; }
   * { box-sizing: border-box; }
   html, body {
-    margin: 0;
-    padding: 0;
+    margin: 0 !important;
+    padding: 0 !important;
     width: 100%;
     background: ${bg} !important;
     color: ${ink} !important;
     font-family: ${fontCss} !important;
     font-size: ${basePx}px !important;
     font-variant-numeric: tabular-nums;
-    -webkit-print-color-adjust: exact;
-    print-color-adjust: exact;
+    -webkit-print-color-adjust: exact !important;
+    print-color-adjust: exact !important;
   }
   .ledar-ext-voucher-wrap {
     width: 100%;
-    min-height: ${options.autoPrint ? 'auto' : '132mm'};
-    padding: ${options.autoPrint ? '0' : `${marginMm}mm`};
+    min-height: 136mm;
+    padding: ${safeExtMm}mm ${safeExtMm + 1}mm;
     background: ${bg};
+  }
+  @media print {
+    html, body {
+      width: 210mm !important;
+      height: 148mm !important;
+      overflow: hidden !important;
+    }
+    .ledar-ext-voucher-wrap {
+      width: 210mm !important;
+      height: 148mm !important;
+      min-height: 0 !important;
+      padding: ${safeExtMm}mm ${safeExtMm + 1}mm !important;
+    }
   }
   img[data-ledar-logo="1"] {
     max-height: 44px !important;
@@ -404,7 +424,7 @@ ${originBase}
     ${rendered}
     ${extraFooter}
   </div>
-  ${options.autoPrint ? '<script>window.onload=function(){window.print();};</script>' : ''}
+  ${options.autoPrint ? AUTO_PRINT_SCRIPT : ''}
 </body>
 </html>`;
   }
@@ -515,12 +535,13 @@ ${originBase}
 <meta charset="utf-8" />
 ${originBase}
 <title>${escapeHtmlText(voucherTitle)} — ${escapeHtmlText(data.voucher_number)}</title>
+${PRINT_GOOGLE_FONTS_LINK}
 <style>
-  @page { size: A5 landscape; margin: 5mm; }
+  @page { size: A5 landscape; margin: 0 !important; }
   * { box-sizing: border-box; }
   html, body {
-    margin: 0;
-    padding: 0;
+    margin: 0 !important;
+    padding: 0 !important;
     width: 100%;
     background: #ffffff;
     color: #000000;
@@ -528,14 +549,14 @@ ${originBase}
     font-size: ${basePx}px;
     line-height: 1.4;
     font-variant-numeric: tabular-nums;
-    -webkit-print-color-adjust: exact;
-    print-color-adjust: exact;
+    -webkit-print-color-adjust: exact !important;
+    print-color-adjust: exact !important;
   }
   .v-page {
     width: 100%;
     max-width: 820px;
     margin: 0 auto;
-    padding: ${options.autoPrint ? '0' : '10px'};
+    padding: 12px 14px;
     background: #ffffff;
   }
   .v-outer {
@@ -547,12 +568,12 @@ ${originBase}
   .v-inner {
     border: 0.75px solid #999999;
     border-radius: 7px;
-    padding: 12px 16px 10px;
-    min-height: ${options.autoPrint ? 'calc(148mm - 19mm)' : '475px'};
+    padding: 11px 15px 9px;
+    min-height: 468px;
     display: flex;
     flex-direction: column;
     justify-content: space-between;
-    gap: 8px;
+    gap: 7px;
     background: #ffffff;
   }
 
@@ -844,8 +865,35 @@ ${originBase}
   }
 
   @media print {
-    .v-page { max-width: none; padding: 0; }
-    .v-inner { min-height: calc(148mm - 19mm); }
+    html, body {
+      width: 210mm !important;
+      height: 148mm !important;
+      margin: 0 !important;
+      padding: 0 !important;
+      overflow: hidden !important;
+      background: #ffffff !important;
+    }
+    .v-page {
+      width: 210mm !important;
+      height: 148mm !important;
+      max-width: none !important;
+      margin: 0 !important;
+      padding: 6.5mm 8mm !important;
+      background: #ffffff !important;
+    }
+    .v-outer {
+      width: 100%;
+      height: 100%;
+      display: flex;
+      flex-direction: column;
+    }
+    .v-inner {
+      width: 100%;
+      flex: 1;
+      height: 100%;
+      min-height: 0 !important;
+      padding: 10px 14px 8px;
+    }
   }
 </style>
 </head>
@@ -979,7 +1027,7 @@ ${originBase}
       </div>
     </div>
   </div>
-  ${options.autoPrint ? '<script>window.onload=function(){window.print();};</script>' : ''}
+  ${options.autoPrint ? AUTO_PRINT_SCRIPT : ''}
 </body>
 </html>`;
 }
