@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { MoreVertical } from 'lucide-react';
+import { MoreVertical, X } from 'lucide-react';
 import { useI18n } from '../i18n/I18nContext';
 
 export type ActionTone = 'navy' | 'teal' | 'blue' | 'amber' | 'green' | 'red' | 'purple' | 'gray';
@@ -126,6 +126,7 @@ export const RowActions: React.FC<RowActionsProps> = ({ actions, rowTestId }) =>
   if (visible.length === 0) return null;
 
   const menuDir = btnRef.current ? window.getComputedStyle(btnRef.current).direction : undefined;
+  const isMobileSheet = typeof window !== 'undefined' && window.innerWidth < 768;
 
   return (
     <div
@@ -152,44 +153,105 @@ export const RowActions: React.FC<RowActionsProps> = ({ actions, rowTestId }) =>
 
       {open &&
         createPortal(
-          <div
-            ref={menuRef}
-            className="row-act-menu-floating"
-            style={menuStyle}
-            dir={menuDir}
-            role="menu"
-            data-testid={rowTestId ? `row-actions-menu-${rowTestId}` : 'row-actions-menu'}
-          >
-            {visible.map((act) => {
-              const tooltip = act.disabled && act.disabledReason ? act.disabledReason : act.label;
-              return (
-                <button
-                  key={act.key}
-                  type="button"
-                  role="menuitem"
-                  className={`row-act-menu-item ${act.disabled ? 'is-disabled' : ''}`}
-                  disabled={act.disabled}
-                  title={tooltip}
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    if (!act.disabled) {
-                      setOpen(false);
-                      act.onClick();
-                    }
-                  }}
-                  data-testid={act.testId}
-                >
-                  <span className={`row-act-menu-icon row-act-${act.tone}`}>{act.icon}</span>
-                  <span className="row-act-menu-text">
-                    <span className="row-act-menu-label">{act.label}</span>
-                    {act.disabled && act.disabledReason && (
-                      <span className="row-act-menu-reason">{act.disabledReason}</span>
-                    )}
-                  </span>
-                </button>
-              );
-            })}
-          </div>,
+          isMobileSheet ? (
+            <div
+              className="modal-backdrop row-act-sheet-backdrop"
+              style={{ alignItems: 'flex-end', padding: 0, zIndex: 1300 }}
+              onClick={() => setOpen(false)}
+              dir={menuDir}
+            >
+              <div
+                ref={menuRef}
+                className="row-act-bottom-sheet"
+                role="menu"
+                onClick={(e) => e.stopPropagation()}
+                data-testid={rowTestId ? `row-actions-menu-${rowTestId}` : 'row-actions-menu'}
+              >
+                <div className="ledar-modal-header" style={{ marginBottom: 8 }}>
+                  <strong style={{ fontSize: 15, color: '#0b2142' }}>{t('tableActions.column')}</strong>
+                  <button
+                    type="button"
+                    className="ledar-modal-close-btn"
+                    onClick={() => setOpen(false)}
+                    aria-label={t('common.close')}
+                  >
+                    <X size={16} />
+                  </button>
+                </div>
+                <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+                  {visible.map((act) => {
+                    const tooltip = act.disabled && act.disabledReason ? act.disabledReason : act.label;
+                    return (
+                      <button
+                        key={act.key}
+                        type="button"
+                        role="menuitem"
+                        className={`row-act-menu-item ${act.disabled ? 'is-disabled' : ''}`}
+                        style={{ minHeight: 44, padding: '10px 12px', fontSize: 14 }}
+                        disabled={act.disabled}
+                        title={tooltip}
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          if (!act.disabled) {
+                            setOpen(false);
+                            act.onClick();
+                          }
+                        }}
+                        data-testid={act.testId}
+                      >
+                        <span className={`row-act-menu-icon row-act-${act.tone}`}>{act.icon}</span>
+                        <span className="row-act-menu-text">
+                          <span className="row-act-menu-label">{act.label}</span>
+                          {act.disabled && act.disabledReason && (
+                            <span className="row-act-menu-reason">{act.disabledReason}</span>
+                          )}
+                        </span>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            </div>
+          ) : (
+            <div
+              ref={menuRef}
+              className="row-act-menu-floating"
+              style={menuStyle}
+              dir={menuDir}
+              role="menu"
+              data-testid={rowTestId ? `row-actions-menu-${rowTestId}` : 'row-actions-menu'}
+            >
+              {visible.map((act) => {
+                const tooltip = act.disabled && act.disabledReason ? act.disabledReason : act.label;
+                return (
+                  <button
+                    key={act.key}
+                    type="button"
+                    role="menuitem"
+                    className={`row-act-menu-item ${act.disabled ? 'is-disabled' : ''}`}
+                    disabled={act.disabled}
+                    title={tooltip}
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      if (!act.disabled) {
+                        setOpen(false);
+                        act.onClick();
+                      }
+                    }}
+                    data-testid={act.testId}
+                  >
+                    <span className={`row-act-menu-icon row-act-${act.tone}`}>{act.icon}</span>
+                    <span className="row-act-menu-text">
+                      <span className="row-act-menu-label">{act.label}</span>
+                      {act.disabled && act.disabledReason && (
+                        <span className="row-act-menu-reason">{act.disabledReason}</span>
+                      )}
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
+          ),
           document.body
         )}
     </div>

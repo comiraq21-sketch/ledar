@@ -2,6 +2,7 @@ from django.urls import path
 from apps.treasury.views import (
     CashBankAccountListCreateView,
     CashBankAccountStatementView,
+    CurrencyExchangeListCreateView,
     ExpenseCategoryListCreateView,
     TreasuryVoucherCancelView,
     TreasuryVoucherDetailView,
@@ -15,4 +16,5 @@ urlpatterns = [
     path("vouchers/", TreasuryVoucherListCreateView.as_view(), name="treasury-vouchers"),
     path("vouchers/<uuid:voucher_id>/", TreasuryVoucherDetailView.as_view(), name="treasury-voucher-detail"),
     path("vouchers/<uuid:voucher_id>/cancel/", TreasuryVoucherCancelView.as_view(), name="treasury-voucher-cancel"),
+    path("fx-exchange/", CurrencyExchangeListCreateView.as_view(), name="treasury-fx-exchange"),
 ]

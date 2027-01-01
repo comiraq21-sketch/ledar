@@ -17,6 +17,7 @@ import { ApiError, apiRequest } from '../../api/client';
 import type { ExpenseCategoryItem } from '../../api/types';
 import { DateField } from '../../components/DateField';
 import { ProductThumbnail } from '../../components/ProductThumbnail';
+import { ReportChart } from '../../components/ReportChart';
 import { TableToolbarActions } from '../../components/TableToolbarActions';
 import { useAuth } from '../../context/AuthContext';
 import { useI18n } from '../../i18n/I18nContext';
@@ -584,6 +585,15 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
             </div>
           )}
 
+          <ReportChart
+            title={t('reports.trialBalanceTitle')}
+            unit={data.currency === 'USD' ? '$' : t('common.iqdShort')}
+            items={[
+              { label: t('reports.debitTotal'), value: Number(data.totals?.total_debit ?? 0), color: '#2563eb' },
+              { label: t('reports.creditTotal'), value: Number(data.totals?.total_credit ?? 0), color: '#0d9488' },
+            ]}
+          />
+
           <div className="ref-card">
             <div className="table-wrap desktop-table-only" style={{ marginTop: 0 }}>
               <table className="navy-table">
@@ -738,11 +748,46 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
               </table>
             </div>
           </div>
+          <div style={{ marginTop: 16 }}>
+            <ReportChart
+              title={t('reports.pnlTitle')}
+              unit={data.currency === 'USD' ? '$' : t('common.iqdShort')}
+              items={[
+                { label: t('reports.grossSales'), value: Number(data.gross_sales ?? 0), color: '#2563eb' },
+                { label: t('reports.netSales'), value: Number(data.net_sales ?? 0), color: '#0d9488' },
+                { label: t('reports.cogs'), value: Number(data.cogs ?? 0), color: '#d97706' },
+                { label: t('reports.grossProfit'), value: Number(data.gross_profit ?? 0), color: '#059669' },
+                { label: t('reports.operatingExpenses'), value: Number(data.total_expenses ?? 0), color: '#dc2626' },
+                { label: t('reports.netProfit'), value: Number(data.net_profit ?? 0), color: Number(data.net_profit ?? 0) >= 0 ? '#059669' : '#dc2626' },
+              ]}
+            />
+          </div>
         </>
       )}
 
       {/* 3) SALES REPORT & 4) PURCHASES REPORT */}
-      {(kind === 'sales' || kind === 'purchases') && data && (
+      {(kind === 'sales' || kind === 'purchases') && data && (() => {
+        // eslint-disable-next-line @typescript-eslint/no-explicit-any
+        const filteredInvoices = (data.invoices ?? []).filter((inv: any) => {
+          if (kind === 'sales') {
+            if (salesPosFilter === 'POS' && !inv.is_pos) return false;
+            if (salesPosFilter === 'STANDARD' && inv.is_pos) return false;
+          }
+          const rem = Number(inv.remaining_amount ?? 0);
+          if (salesPayFilter === 'PAID' && rem > 0) return false;
+          if (salesPayFilter === 'UNPAID' && rem <= 0) return false;
+          return true;
+        });
+        const byMonthMap: Record<string, number> = {};
+        // eslint-disable-next-line @typescript-eslint/no-explicit-any
+        for (const inv of filteredInvoices) {
+          const mk = String(inv.invoice_date || '').slice(0, 7) || '—';
+          byMonthMap[mk] = (byMonthMap[mk] || 0) + Number(inv.total_amount || 0);
+        }
+        const chartItems = Object.entries(byMonthMap)
+          .sort(([a], [b]) => a.localeCompare(b))
+          .map(([label, value]) => ({ label, value, color: kind === 'sales' ? '#0d9488' : '#2563eb' }));
+        return (
         <>
           <div className="kpi-grid" style={{ marginBottom: 18 }}>
             <div className="kpi-card">
@@ -760,6 +805,14 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
                 <div className="kpi-value" dir="ltr">{formatDecimalString(data.totals_by_currency.IQD.returns, true)} {t('common.iqdShort')}</div>
                 {Number(data.totals_by_currency.USD.returns) > 0 && <div className="card-subtitle" dir="ltr">${formatDecimalString(data.totals_by_currency.USD.returns, true)} USD</div>}
                 {data.returns_definition && <div className="card-subtitle" style={{ fontSize: 11 }}>{data.returns_definition}</div>}
+              </div>
+            </div>
+            <div className="kpi-card" data-testid={`${kind}-report-allowances-kpi`}>
+              <div className="kpi-icon" style={{ background: '#c99a3b' }}><Scale size={20} color="#fff" /></div>
+              <div className="kpi-body">
+                <div className="kpi-label">{t('reports.discountsAllowances')} (IQD)</div>
+                <div className="kpi-value" dir="ltr">{formatDecimalString(data.totals_by_currency.IQD.allowances ?? '0', true)} {t('common.iqdShort')}</div>
+                {Number(data.totals_by_currency.USD.allowances ?? 0) > 0 && <div className="card-subtitle" dir="ltr">${formatDecimalString(data.totals_by_currency.USD.allowances, true)} USD</div>}
               </div>
             </div>
             <div className="kpi-card">
@@ -780,6 +833,8 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
             </div>
           </div>
 
+          <ReportChart title={titleMap[kind]} items={chartItems} unit={t('common.iqdShort')} />
+
           <div className="ref-card">
             <div className="table-wrap desktop-table-only" style={{ marginTop: 0 }}>
               <table className="navy-table">
@@ -795,22 +850,11 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
                   </tr>
                 </thead>
                 <tbody>
-                  {data.invoices.length === 0 ? (
+                  {filteredInvoices.length === 0 ? (
                     <tr><td colSpan={7} style={{ textAlign: 'center', padding: 24, color: '#64748b' }}>{t('reports.emptyPeriod')}</td></tr>
                   ) : (
                     // eslint-disable-next-line @typescript-eslint/no-explicit-any
-                    data.invoices
-                      .filter((inv: any) => {
-                        if (kind === 'sales') {
-                          if (salesPosFilter === 'POS' && !inv.is_pos) return false;
-                          if (salesPosFilter === 'STANDARD' && inv.is_pos) return false;
-                        }
-                        const rem = Number(inv.remaining_amount ?? 0);
-                        if (salesPayFilter === 'PAID' && rem > 0) return false;
-                        if (salesPayFilter === 'UNPAID' && rem <= 0) return false;
-                        return true;
-                      })
-                      .map((inv: any) => (
+                    filteredInvoices.map((inv: any) => (
                       <tr
                         key={inv.id}
                         style={{ cursor: 'pointer' }}
@@ -831,11 +875,21 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
                     ))
                   )}
                 </tbody>
+                {filteredInvoices.length > 0 && (
+                  <tfoot>
+                    <tr style={{ background: '#f1f5f9', fontWeight: 800 }}>
+                      <td colSpan={4}>{t('reports.col.total')} ({filteredInvoices.length})</td>
+                      <td dir="ltr" className="num-cell">{formatDecimalString(data.totals_by_currency.IQD.gross, true)} {t('common.iqdShort')}</td>
+                      <td dir="ltr" className="num-cell" style={{ color: '#059669' }}>{formatDecimalString(data.totals_by_currency.IQD.collected ?? data.totals_by_currency.IQD.paid ?? '0', true)}</td>
+                      <td dir="ltr" className="num-cell" style={{ color: '#dc2626' }}>{formatDecimalString(data.totals_by_currency.IQD.remaining, true)}</td>
+                    </tr>
+                  </tfoot>
+                )}
               </table>
             </div>
             <div className="mobile-cards-list">
               {/* eslint-disable-next-line @typescript-eslint/no-explicit-any */}
-              {data.invoices.length === 0 ? <div className="mobile-empty">{t('reports.emptyPeriod')}</div> : data.invoices.map((inv: any) => (
+              {filteredInvoices.length === 0 ? <div className="mobile-empty">{t('reports.emptyPeriod')}</div> : filteredInvoices.map((inv: any) => (
                 <div
                   key={inv.id}
                   className="mobile-data-card"
@@ -859,7 +913,8 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
             </div>
           </div>
         </>
-      )}
+        );
+      })()}
 
       {/* 5) INVENTORY REPORT */}
       {kind === 'inventory' && data && (
@@ -888,6 +943,32 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
             </div>
           </div>
 
+          {/* Per-Warehouse Value Breakdown + Inventory Value Chart */}
+          {Array.isArray(data.by_warehouse) && data.by_warehouse.length > 0 && (
+            <div className="aging-buckets-grid" style={{ marginBottom: 14 }}>
+              {/* eslint-disable-next-line @typescript-eslint/no-explicit-any */}
+              {data.by_warehouse.map((wh: any) => (
+                <div key={wh.warehouse_id} className="aging-bucket-card">
+                  <span style={{ fontSize: 11.5, color: '#475569', fontWeight: 700 }}>{wh.warehouse_name}</span>
+                  <strong dir="ltr" style={{ fontSize: 15, color: '#0b2142' }}>
+                    {formatDecimalString(wh.total_value_iqd, true)} {t('common.iqdShort')}
+                  </strong>
+                  <span style={{ fontSize: 11, color: '#64748b' }} dir="ltr">{formatDecimalString(wh.total_quantity, true)}</span>
+                </div>
+              ))}
+            </div>
+          )}
+          <ReportChart
+            title={t('reports.totalValue')}
+            unit={t('common.iqdShort')}
+            // eslint-disable-next-line @typescript-eslint/no-explicit-any
+            items={(data.products ?? []).slice(0, 8).map((p: any) => ({
+              label: p.name,
+              value: Number(p.total_value_iqd ?? 0),
+              color: '#7c3aed',
+            }))}
+          />
+
           <div className="ref-card">
             <div className="table-wrap desktop-table-only" style={{ marginTop: 0 }}>
               <table className="navy-table">
@@ -899,6 +980,7 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
                     {/* eslint-disable-next-line @typescript-eslint/no-explicit-any */}
                     {(data.warehouses ?? []).map((w: any) => <th key={w.id}>{w.name}</th>)}
                     <th>{t('reports.col.qtyTotal')}</th>
+                    <th>{t('aiPro.reorderCol')}</th>
                     <th>{t('reports.col.avgCost')}</th>
                     <th>{t('reports.totalValue')}</th>
                     <th>{t('accounting.entry.status')}</th>
@@ -906,7 +988,7 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
                 </thead>
                 <tbody>
                   {data.products.length === 0 ? (
-                    <tr><td colSpan={7 + (data.warehouses?.length ?? 0)} style={{ textAlign: 'center', padding: 24, color: '#64748b' }}>{t('reports.emptyPeriod')}</td></tr>
+                    <tr><td colSpan={8 + (data.warehouses?.length ?? 0)} style={{ textAlign: 'center', padding: 24, color: '#64748b' }}>{t('reports.emptyPeriod')}</td></tr>
                   ) : (
                     // eslint-disable-next-line @typescript-eslint/no-explicit-any
                     data.products.map((p: any) => (
@@ -921,6 +1003,7 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
                           return <td key={w.id} dir="ltr" className="num-cell">{formatDecimalString(ws?.quantity ?? '0', true)}</td>;
                         })}
                         <td dir="ltr" className="num-cell" style={{ fontWeight: 800 }}>{formatDecimalString(p.total_quantity, true)}</td>
+                        <td dir="ltr" className="num-cell">{formatDecimalString(p.reorder_level ?? '0', true)}</td>
                         <td dir="ltr" className="num-cell">{formatDecimalString(p.average_cost_iqd, true)}</td>
                         <td dir="ltr" className="num-cell" style={{ fontWeight: 800, color: '#0b2142' }}>{formatDecimalString(p.total_value_iqd, true)}</td>
                         <td>
@@ -936,6 +1019,7 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
                   <tr style={{ background: '#f1f5f9', fontWeight: 800 }}>
                     <td colSpan={3 + (data.warehouses?.length ?? 0)}>{t('reports.col.total')}</td>
                     <td dir="ltr" className="num-cell">{formatDecimalString(data.totals.total_quantity, true)}</td>
+                    <td />
                     <td />
                     <td dir="ltr" className="num-cell">{formatDecimalString(data.totals.total_value_iqd, true)} {t('common.iqdShort')}</td>
                     <td />
@@ -993,6 +1077,15 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
               {data.accounting_model_note}
             </div>
           )}
+
+          <ReportChart
+            title={t('reports.trialBalanceTitle')}
+            unit={data.currency === 'USD' ? '$' : t('common.iqdShort')}
+            items={[
+              { label: t('reports.debitTotal'), value: Number(data.totals?.total_debit ?? 0), color: '#2563eb' },
+              { label: t('reports.creditTotal'), value: Number(data.totals?.total_credit ?? 0), color: '#0d9488' },
+            ]}
+          />
 
           <div className="ref-card">
             <div className="table-wrap desktop-table-only" style={{ marginTop: 0 }}>
@@ -1097,6 +1190,20 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
             </div>
           )}
 
+          {data.aging_summary && (
+            <ReportChart
+              title={t('reports.debtsTitle')}
+              unit={t('common.iqdShort')}
+              items={[
+                { label: t('reports.aging.notDue'), value: Number(data.aging_summary.not_due ?? 0), color: '#0d9488' },
+                { label: t('reports.aging.d1_30'), value: Number(data.aging_summary.d1_30 ?? 0), color: '#d97706' },
+                { label: t('reports.aging.d31_60'), value: Number(data.aging_summary.d31_60 ?? 0), color: '#ea580c' },
+                { label: t('reports.aging.d61_90'), value: Number(data.aging_summary.d61_90 ?? 0), color: '#dc2626' },
+                { label: t('reports.aging.d90Plus'), value: Number(data.aging_summary.d90_plus ?? 0), color: '#991b1b' },
+              ]}
+            />
+          )}
+
           <div className="ref-card">
             <div className="table-wrap desktop-table-only" style={{ marginTop: 0 }}>
               <table className="navy-table">
@@ -1112,8 +1219,10 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
                 </thead>
                 <tbody>
                   {/* eslint-disable-next-line @typescript-eslint/no-explicit-any */}
-                  {(data.debts ?? data.items ?? []).map((d: any) => (
-                    <tr key={d.id} style={{ cursor: 'pointer' }} onClick={() => onOpenContactCard?.(d.id, d.name)}>
+                  {(data.debts ?? data.items ?? []).map((d: any) => {
+                    const cid = d.contact_id ?? d.id;
+                    return (
+                    <tr key={cid} style={{ cursor: 'pointer' }} onClick={() => onOpenContactCard?.(cid, d.name)}>
                       <td><span className="pill-doc" dir="ltr">{d.code}</span></td>
                       <td style={{ fontWeight: 700 }}>{d.name}</td>
                       <td>
@@ -1127,14 +1236,17 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
                         {formatDecimalString(d.balance_iqd, true)} {t('common.iqdShort')}
                       </td>
                     </tr>
-                  ))}
+                    );
+                  })}
                 </tbody>
               </table>
             </div>
             <div className="mobile-cards-list">
               {/* eslint-disable-next-line @typescript-eslint/no-explicit-any */}
-              {(data.debts ?? data.items ?? []).map((d: any) => (
-                <div key={d.id} className="mobile-data-card" onClick={() => onOpenContactCard?.(d.id, d.name)}>
+              {(data.debts ?? data.items ?? []).map((d: any) => {
+                const cid = d.contact_id ?? d.id;
+                return (
+                <div key={cid} className="mobile-data-card" onClick={() => onOpenContactCard?.(cid, d.name)}>
                   <div className="mobile-card-top">
                     <strong>{d.name}</strong>
                     <span className={`pill-badge ${d.contact_type === 'CUSTOMER' ? 'pill-teal' : 'pill-gold'}`}>
@@ -1146,7 +1258,8 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
                     <div><span>{t('reports.currentBalance')}</span><strong dir="ltr">{formatDecimalString(d.balance_iqd, true)} {t('common.iqdShort')}</strong></div>
                   </div>
                 </div>
-              ))}
+                );
+              })}
             </div>
           </div>
         </>
@@ -1174,6 +1287,17 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
               </div>
             ))}
           </div>
+
+          <ReportChart
+            title={t('reports.expensesTitle')}
+            unit={t('common.iqdShort')}
+            // eslint-disable-next-line @typescript-eslint/no-explicit-any
+            items={(data.by_category ?? []).map((c: any) => ({
+              label: c.category_name,
+              value: Number(c.total_iqd ?? 0),
+              color: '#dc2626',
+            }))}
+          />
 
           <div className="ref-card">
             <div className="table-wrap desktop-table-only" style={{ marginTop: 0 }}>

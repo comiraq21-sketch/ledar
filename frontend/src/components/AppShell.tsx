@@ -62,6 +62,7 @@ import { ContactCardView } from '../views/contacts/ContactCardView';
 import { AccountStatementView } from '../views/contacts/AccountStatementView';
 import { DebtsOverviewView } from '../views/contacts/DebtsOverviewView';
 import { CashBanksView } from '../views/treasury/CashBanksView';
+import { CurrencyExchangeView } from '../views/treasury/CurrencyExchangeView';
 import { TreasuryVouchersView } from '../views/treasury/TreasuryVouchersView';
 import { ReportsView } from '../views/reports/ReportsView';
 import { AIAssistantView } from '../views/ai/AIAssistantView';
@@ -874,7 +875,7 @@ export const AppShell: React.FC = () => {
       return <TreasuryVouchersView key="payment" mode="PAYMENT" onOpenJournalEntry={(jeId, label) => openEntryDetailTab(jeId, label)} />;
     }
     if (id === 'cash_banks.fx') {
-      return <CashBanksView key="fx" kind="CASHBOX" initialAction="FX" onOpenJournalEntry={(jeId, label) => openEntryDetailTab(jeId, label)} />;
+      return <CurrencyExchangeView key="fx" onOpenJournalEntry={(jeId, label) => openEntryDetailTab(jeId, label)} />;
     }
     if (id === 'cash_banks.transfers') {
       return <CashBanksView key="transfers" kind="CASHBOX" initialAction="TRANSFER" onOpenJournalEntry={(jeId, label) => openEntryDetailTab(jeId, label)} />;

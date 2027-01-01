@@ -892,3 +892,204 @@ class TreasuryVoucherService:
             request=request,
         )
         return TreasuryVoucherService._serialize(v)
+
+    @staticmethod
+    def list_fx_exchanges(
+        *,
+        company: Company,
+        membership: CompanyMembership,
+        branch_ids: set | None = None,
+    ) -> dict:
+        if not membership_has_permission(membership, "treasury.view"):
+            raise PermissionDeniedError(message="Not allowed to view currency exchanges.")
+        qs = (
+            TreasuryVoucher.objects.for_company(company)
+            .filter(voucher_type=TreasuryVoucher.VoucherType.TRANSFER, reference_key__startswith="FX:")
+            .select_related("branch", "cash_account", "destination_cash_account", "journal_entry")
+            .order_by("-voucher_date", "-created_at")
+        )
+        if branch_ids is not None:
+            qs = qs.filter(branch_id__in=branch_ids)
+        rows = []
+        tot_iqd = ZERO
+        for v in qs[:100]:
+            tot_iqd += v.amount_iqd
+            parts = (v.reference_key or "").split("|")
+            dest_amt = parts[1] if len(parts) > 1 else str(v.amount_iqd)
+            bureau = parts[2] if len(parts) > 2 else ""
+            rows.append(
+                {
+                    **TreasuryVoucherService._serialize(v),
+                    "source_currency": v.cash_account.currency,
+                    "destination_currency": v.destination_cash_account.currency if v.destination_cash_account else Currency.IQD,
+                    "destination_amount": dest_amt,
+                    "exchange_bureau": bureau,
+                }
+            )
+        return {"count": len(rows), "total_iqd": str(tot_iqd.quantize(TWO_PLACES)), "vouchers": rows}
+
+    @staticmethod
+    @transaction.atomic
+    def create_fx_exchange(
+        *,
+        company: Company,
+        membership: CompanyMembership,
+        voucher_date: date,
+        source_cash_account_id,
+        destination_cash_account_id,
+        source_amount,
+        exchange_rate,
+        destination_amount=None,
+        exchange_bureau: str = "",
+        description: str = "",
+        actor,
+        request=None,
+    ) -> dict:
+        if not membership_has_permission(membership, "treasury.manage"):
+            raise PermissionDeniedError(message="ليست لديك صلاحية إنشاء سند تصريف عملة.")
+        src = CashBankAccount.objects.for_company(company).filter(id=source_cash_account_id, is_active=True).first()
+        dst = CashBankAccount.objects.for_company(company).filter(id=destination_cash_account_id, is_active=True).first()
+        if not src or not dst:
+            raise NotFoundServiceError(code="ACCOUNT_NOT_FOUND", message="يرجى اختيار صندوقي المصدر والهدف بشكل صحيح.")
+        if src.id == dst.id or src.currency == dst.currency:
+            raise ValidationServiceError(code="SAME_CURRENCY", message="يجب أن تختلف عملة صندوق المصدر عن عملة صندوق الهدف في سند تصريف العملة.")
+
+        amt_src = validate_positive_decimal(source_amount, "المبلغ المصروف")
+        rate = validate_positive_decimal(exchange_rate, "سعر الصرف")
+
+        available = CashBankService.get_account_balance(company=company, membership=membership, account=src)
+        if amt_src > available:
+            raise ValidationServiceError(
+                code="INSUFFICIENT_BALANCE",
+                message=f"الرصيد المتاح في «{src.name}» ({available:,.2f} {src.currency}) غير كافٍ لصرف {amt_src:,.2f} {src.currency}.",
+            )
+
+        if src.currency == Currency.USD and dst.currency == Currency.IQD:
+            calc_dst = (amt_src * rate).quantize(TWO_PLACES, rounding=ROUND_HALF_UP)
+            amt_iqd = calc_dst
+        else:
+            calc_dst = (amt_src / rate).quantize(TWO_PLACES, rounding=ROUND_HALF_UP)
+            amt_iqd = amt_src.quantize(TWO_PLACES, rounding=ROUND_HALF_UP)
+
+        amt_dst = validate_positive_decimal(destination_amount, "المبلغ المستلم") if destination_amount else calc_dst
+
+        # Generate unique FX voucher number
+        prefix = f"FX-{voucher_date.year}-"
+        last_fx = (
+            TreasuryVoucher.objects.for_company(company)
+            .filter(voucher_number__startswith=prefix)
+            .order_by("-voucher_number")
+            .first()
+        )
+        seq = 1
+        if last_fx:
+            try:
+                seq = int(last_fx.voucher_number.rsplit("-", 1)[-1]) + 1
+            except ValueError:
+                seq = 1
+        v_num = f"{prefix}{seq:04d}"
+
+        # Reference rate check for FX gain/loss
+        ref_rate = _resolve_rate(company=company, currency=Currency.USD, raw_rate=None)
+        if src.currency == Currency.USD:
+            src_iqd_ref = (amt_src * ref_rate).quantize(TWO_PLACES, rounding=ROUND_HALF_UP)
+            dst_iqd_val = amt_dst.quantize(TWO_PLACES, rounding=ROUND_HALF_UP)
+        else:
+            src_iqd_ref = amt_src.quantize(TWO_PLACES, rounding=ROUND_HALF_UP)
+            dst_iqd_val = (amt_dst * ref_rate).quantize(TWO_PLACES, rounding=ROUND_HALF_UP)
+
+        fx_diff = (dst_iqd_val - src_iqd_ref).quantize(TWO_PLACES, rounding=ROUND_HALF_UP)
+        note_clean = (description or "").strip() or f"تصريف عملة {amt_src:,.2f} {src.currency} ← {amt_dst:,.2f} {dst.currency} بسعر {rate:,.2f}"
+        if exchange_bureau:
+            note_clean = f"{note_clean} ({exchange_bureau.strip()})"
+
+        je_lines = [
+            {
+                "account_id": str(dst.gl_account_id),
+                "movement_type": JournalLine.MovementType.GENERAL,
+                "debit": str(dst_iqd_val),
+                "credit": "0.00",
+                "description": f"وارد تصريف عملة {v_num} إلى {dst.name}",
+            },
+            {
+                "account_id": str(src.gl_account_id),
+                "movement_type": JournalLine.MovementType.GENERAL,
+                "debit": "0.00",
+                "credit": str(src_iqd_ref),
+                "description": f"صادر تصريف عملة {v_num} من {src.name}",
+            },
+        ]
+        if fx_diff != ZERO:
+            fx_acc = (
+                Account.objects.for_company(company).filter(system_code="EXPENSES").first()
+                or Account.objects.for_company(company).filter(is_postable=True, is_active=True).first()
+            )
+            if fx_acc:
+                if fx_diff > ZERO:
+                    je_lines.append({
+                        "account_id": str(fx_acc.id),
+                        "movement_type": JournalLine.MovementType.GENERAL,
+                        "debit": "0.00",
+                        "credit": str(abs(fx_diff)),
+                        "description": f"فروقات تصريف عملة (ربح) {v_num}",
+                    })
+                else:
+                    je_lines.append({
+                        "account_id": str(fx_acc.id),
+                        "movement_type": JournalLine.MovementType.GENERAL,
+                        "debit": str(abs(fx_diff)),
+                        "credit": "0.00",
+                        "description": f"فروقات تصريف عملة (خسارة) {v_num}",
+                    })
+
+        je = JournalEntryService.create_system_entry(
+            company=company,
+            branch=src.branch,
+            entry_date=voucher_date,
+            currency=Currency.IQD,
+            exchange_rate=Decimal("1.000000"),
+            entry_type=JournalEntry.EntryType.MANUAL,
+            description=note_clean,
+            source_module="TREASURY_FX",
+            source_reference=v_num,
+            lines=je_lines,
+            actor=actor,
+            request=request,
+        )
+
+        voucher = TreasuryVoucher.objects.create(
+            company=company,
+            branch=src.branch,
+            voucher_number=v_num,
+            voucher_type=TreasuryVoucher.VoucherType.TRANSFER,
+            voucher_date=voucher_date,
+            currency=src.currency,
+            exchange_rate=rate,
+            amount=amt_src,
+            amount_iqd=amt_iqd,
+            cash_account=src,
+            destination_cash_account=dst,
+            description=note_clean,
+            reference_key=f"FX:{v_num}|{amt_dst}|{(exchange_bureau or '').strip()[:60]}",
+            status=TreasuryVoucher.Status.POSTED,
+            journal_entry=je,
+            created_by=actor,
+        )
+
+        AuditService.log(
+            action=AuditLog.Action.TRANSFER_POSTED,
+            actor=actor,
+            company=company,
+            branch=src.branch,
+            target_type="CurrencyExchange",
+            target_id=voucher.id,
+            metadata={"voucher_number": v_num, "from": f"{amt_src} {src.currency}", "to": f"{amt_dst} {dst.currency}", "rate": str(rate)},
+            request=request,
+        )
+        return {
+            **TreasuryVoucherService._serialize(voucher),
+            "source_currency": src.currency,
+            "destination_currency": dst.currency,
+            "destination_amount": str(amt_dst),
+            "exchange_bureau": (exchange_bureau or "").strip(),
+        }

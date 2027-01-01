@@ -6403,3 +6403,95 @@ body.ledar-scroll-locked {
     min-width: 170px !important;
   }
 }
+
+
+/* ==========================================================================
+   LEDAR Mobile Bottom-Sheet Actions, Version Card & Report KPI Polish (1.0.67)
+   ========================================================================== */
+.row-act-bottom-sheet {
+  width: 100%;
+  max-width: 100vw;
+  background: #ffffff;
+  border-radius: 18px 18px 0 0;
+  padding: 16px 16px 24px;
+  box-shadow: 0 -14px 40px rgba(11, 33, 66, 0.25);
+  max-height: 75vh;
+  overflow-y: auto;
+}
+
+@media (max-width: 768px) {
+  /* Single-line clean version text in sidebar drawer */
+  .sidebar-version-box {
+    padding: 8px 10px !important;
+    font-size: 11.5px !important;
+    line-height: 1.4 !important;
+  }
+  .sidebar-version-box > div {
+    white-space: nowrap !important;
+    overflow: hidden !important;
+    text-overflow: ellipsis !important;
+  }
+
+  /* Mobile KPI & Report Summary Cards: Label above value, ZERO number clipping */
+  .kpi-grid,
+  .kpi-grid-4,
+  .sales-pro-kpi-strip {
+    grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+    gap: 10px !important;
+  }
+  .kpi-card,
+  .sales-pro-kpi {
+    flex-direction: column !important;
+    align-items: flex-start !important;
+    gap: 6px !important;
+    padding: 12px !important;
+    min-height: 0 !important;
+  }
+  .kpi-body,
+  .sales-pro-kpi-meta {
+    width: 100% !important;
+    display: flex !important;
+    flex-direction: column !important;
+    gap: 3px !important;
+  }
+  .kpi-label,
+  .sales-pro-kpi-label {
+    font-size: 11.5px !important;
+    white-space: normal !important;
+    line-height: 1.35 !important;
+  }
+  .kpi-value,
+  .sales-pro-kpi-value {
+    font-size: 14.5px !important;
+    white-space: normal !important;
+    overflow: visible !important;
+    text-overflow: clip !important;
+    word-break: break-word !important;
+    line-height: 1.3 !important;
+  }
+
+  /* Zero horizontal-scroll tables inside New Journal Entry / Invoice lines on mobile */
+  .table-wrap:not(.desktop-table-only) {
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
+  }
+  [data-testid="new-journal-entry-view"] .navy-table thead {
+    display: none;
+  }
+  [data-testid="new-journal-entry-view"] .navy-table tbody tr {
+    display: grid;
+    grid-template-columns: 1fr;
+    gap: 8px;
+    padding: 12px;
+    margin-bottom: 10px;
+    border: 1px solid #dbe4ef;
+    border-radius: 12px;
+    background: #ffffff;
+  }
+  [data-testid="new-journal-entry-view"] .navy-table tbody td {
+    display: block;
+    width: 100% !important;
+    padding: 2px 0 !important;
+    border: none !important;
+  }
+}

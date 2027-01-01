@@ -439,7 +439,7 @@ export const TopbarControls: React.FC<TopbarControlsProps> = ({
       {/* Profile Dropdown */}
       {profileOpen && (
         <div className="topbar-popover profile-popover" dir={dir} data-testid="profile-dropdown">
-          <div className="profile-pop-head">
+          <div className="profile-pop-head" style={{ position: 'relative' }}>
             <span className="profile-pop-avatar">
               {initials}
             </span>
@@ -451,6 +451,16 @@ export const TopbarControls: React.FC<TopbarControlsProps> = ({
                 {session?.active_branch && <span className="profile-head-badge badge-gold">{session.active_branch.name}</span>}
               </div>
             </div>
+            <button
+              type="button"
+              className="ledar-modal-close-btn"
+              onClick={() => setProfileOpen(false)}
+              aria-label={t('common.close')}
+              data-testid="profile-close-btn"
+              style={{ flexShrink: 0, alignSelf: 'flex-start' }}
+            >
+              <X size={15} />
+            </button>
           </div>
 
           <div className="profile-pop-menu">

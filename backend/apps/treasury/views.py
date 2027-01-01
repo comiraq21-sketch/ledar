@@ -174,3 +174,38 @@ class TreasuryVoucherCancelView(APIView):
             request=request,
         )
         return Response(res)
+
+
+
+class CurrencyExchangeListCreateView(APIView):
+    def get_permissions(self):
+        if self.request.method == "POST":
+            return [require_tenant_permission("treasury.manage")()]
+        return [require_tenant_permission("treasury.view")()]
+
+    def get(self, request):
+        return Response(
+            TreasuryVoucherService.list_fx_exchanges(
+                company=request.tenant_company,
+                membership=request.tenant_membership,
+                branch_ids=resolve_request_branch_ids(request),
+            )
+        )
+
+    def post(self, request):
+        body = request.data or {}
+        created = TreasuryVoucherService.create_fx_exchange(
+            company=request.tenant_company,
+            membership=request.tenant_membership,
+            voucher_date=_parse_date(body.get("voucher_date"), fallback=date.today()),
+            source_cash_account_id=body.get("source_cash_account_id"),
+            destination_cash_account_id=body.get("destination_cash_account_id"),
+            source_amount=body.get("source_amount"),
+            exchange_rate=body.get("exchange_rate"),
+            destination_amount=body.get("destination_amount"),
+            exchange_bureau=body.get("exchange_bureau", ""),
+            description=body.get("description", ""),
+            actor=request.user,
+            request=request,
+        )
+        return Response(created, status=status.HTTP_201_CREATED)

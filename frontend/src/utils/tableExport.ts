@@ -1,4 +1,5 @@
 import { emitToast } from '../context/ToastContext';
+import { buildXlsxBlob } from './xlsxBuilder';
 import {
   getStoredCompanyProfile,
   getStoredPrintSettings,
@@ -17,23 +18,10 @@ export function exportTableToExcel(
   headers: string[],
   rows: (string | number | null | undefined)[][]
 ): void {
-  const escapeCell = (val: string | number | null | undefined): string => {
-    const s = val == null ? '' : String(val);
-    if (s.includes(',') || s.includes('"') || s.includes('\n')) {
-      return `"${s.replace(/"/g, '""')}"`;
-    }
-    return s;
-  };
-  const csvLines = [
-    headers.map(escapeCell).join(','),
-    ...rows.map((r) => r.map(escapeCell).join(',')),
-  ];
-  // UTF-8 BOM ensures Arabic & Kurdish open cleanly in Microsoft Excel
-  const blob = new Blob(['\uFEFF' + csvLines.join('\r\n')], {
-    type: 'text/csv;charset=utf-8;',
-  });
+  const baseName = filename.replace(/\.(csv|xlsx)$/i, '');
+  const finalName = `${baseName}.xlsx`;
+  const blob = buildXlsxBlob('LEDAR', headers, rows);
   const url = URL.createObjectURL(blob);
-  const finalName = filename.endsWith('.csv') ? filename : `${filename}.csv`;
   const a = document.createElement('a');
   a.href = url;
   a.download = finalName;
@@ -43,7 +31,7 @@ export function exportTableToExcel(
   URL.revokeObjectURL(url);
   emitToast({
     kind: 'success',
-    title: 'تم تصدير الملف بنجاح',
+    title: 'تم تصدير ملف Excel بنجاح',
     message: finalName,
   });
 }

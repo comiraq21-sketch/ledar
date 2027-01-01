@@ -1057,7 +1057,8 @@
       "d31_60": "Overdue 31-60d",
       "d61_90": "Overdue 61-90d",
       "d90Plus": "Overdue 90+d"
-    }
+    },
+    "discountsAllowances": "Discounts & Allowances"
   },
   "mobile": {
     "home": "Home",
@@ -1989,5 +1990,26 @@
       "DUPLICATE_OPENING": "Multiple Opening Entries",
       "STAGNANT_PRODUCT": "Stagnant Products"
     }
+  },
+  "fx": {
+    "title": "Currency Exchange Voucher",
+    "subtitle": "Exchange currencies across safes and banks with balanced automatic journal entries and FX differences.",
+    "newBtn": "New FX Voucher",
+    "countLabel": "FX Vouchers Count",
+    "totalVolumeIqd": "Total FX Volume (IQD)",
+    "empty": "No currency exchange vouchers yet.",
+    "direction": "Exchange Direction",
+    "sellUsd": "Sell USD → IQD",
+    "buyUsd": "Buy USD ← IQD",
+    "fromAccount": "Source Safe / Bank",
+    "toAccount": "Destination Safe / Bank",
+    "sourceAmount": "Source Amount",
+    "rate": "Exchange Rate",
+    "receivedAmount": "Received Amount",
+    "bureau": "Exchange Bureau / Counterparty",
+    "bureauPlaceholder": "e.g., Al-Rafidain Exchange...",
+    "savedTitle": "Currency exchange voucher saved and posted",
+    "whatsapp": "Share via WhatsApp",
+    "viewEntry": "View Journal Entry"
   }
 }

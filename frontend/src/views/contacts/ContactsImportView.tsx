@@ -519,8 +519,8 @@ export const ContactsImportView: React.FC<ContactsImportViewProps> = ({
                       <td dir="ltr">{b.opening_date}</td>
                       <td>{b.created_by_name || '—'}</td>
                       <td dir="ltr">+{b.created_count} / ~{b.updated_count} / -{b.skipped_count + b.error_count}</td>
-                      <td dir="ltr" className="num-cell">
-                        Dr {formatDecimalString(b.total_debit_iqd, true)} / Cr {formatDecimalString(b.total_credit_iqd, true)}
+                      <td className="num-cell">
+                        {t('contactsImport.debit')} {formatDecimalString(b.total_debit_iqd, true)} / {t('contactsImport.credit')} {formatDecimalString(b.total_credit_iqd, true)}
                       </td>
                       <td>
                         <span className={`status-pill ${b.status === 'COMMITTED' ? 'status-active' : 'status-inactive'}`}>
