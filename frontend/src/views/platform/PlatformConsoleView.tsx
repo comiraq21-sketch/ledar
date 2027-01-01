@@ -526,10 +526,13 @@ export const PlatformConsoleView: React.FC = () => {
       {/* Executive Platform Sidebar (8 Independent Sections) */}
       <aside className={`platform-sidebar ${mobileMenuOpen ? 'is-open' : ''}`} data-testid="platform-sidebar">
         <div className="platform-sidebar-head">
-          <BrandLogo variant="dark" />
-          <span className="pill-badge pill-gold" style={{ fontSize: 11, fontWeight: 800 }}>
-            <Crown size={12} /> مالك المنصة
-          </span>
+          <div className="platform-sidebar-logo-wrap">
+            <BrandLogo variant="dark" />
+          </div>
+          <div className="platform-owner-pill">
+            <Crown size={13} color="#c99a3b" />
+            <span>لوحة مالك المنصة</span>
+          </div>
         </div>
 
         <nav className="platform-sidebar-nav" aria-label="قائمة لوحة مالك المنصة">
@@ -652,49 +655,69 @@ export const PlatformConsoleView: React.FC = () => {
           {/* SECTION 1: PLATFORM DASHBOARD */}
           {activeSection === 'dashboard' && dash && (
             <div style={{ display: 'flex', flexDirection: 'column', gap: 18 }} data-testid="platform-dashboard-section">
-              <div className="sales-pro-kpi-strip">
-                <div className="sales-pro-kpi">
+              {/* Executive Hero Banner */}
+              <div className="platform-dash-hero">
+                <div>
+                  <div className="platform-dash-hero-eyebrow">
+                    <Crown size={14} color="#c99a3b" />
+                    <span>مركز قيادة منصة LEDAR | ليدار</span>
+                  </div>
+                  <h2>مرحباً، {session?.user?.full_name || 'مالك منصة LEDAR'}</h2>
+                  <p>ملخص فوري للشركات المشتركة، الإيرادات الشهرية والسنوية، وحالة الاشتراكات النشطة والتجريبية.</p>
+                </div>
+                <div className="platform-dash-hero-actions">
+                  <button type="button" className="landing-btn-gold" onClick={() => navigateSection('subscriptions')}>
+                    <CreditCard size={15} /> إدارة الاشتراكات
+                  </button>
+                  <button type="button" className="landing-btn-outline" onClick={() => navigateSection('plans')}>
+                    <Layers size={15} /> إدارة الباقات
+                  </button>
+                </div>
+              </div>
+
+              <div className="platform-kpi-grid-6">
+                <div className="platform-kpi-card" style={{ borderTopColor: '#0b2142' }}>
                   <span className="sales-pro-kpi-icon" style={{ backgroundColor: '#0b2142' }}><Building2 size={18} /></span>
                   <div className="sales-pro-kpi-meta">
                     <span className="sales-pro-kpi-label">إجمالي الشركات</span>
                     <span className="sales-pro-kpi-value" data-testid="kpi-total-companies">{dash.summary.total_companies}</span>
                   </div>
                 </div>
-                <div className="sales-pro-kpi">
+                <div className="platform-kpi-card" style={{ borderTopColor: '#059669' }}>
                   <span className="sales-pro-kpi-icon" style={{ backgroundColor: '#059669' }}><CheckCircle2 size={18} /></span>
                   <div className="sales-pro-kpi-meta">
                     <span className="sales-pro-kpi-label">الشركات الفعالة</span>
                     <span className="sales-pro-kpi-value">{dash.summary.active_count}</span>
                   </div>
                 </div>
-                <div className="sales-pro-kpi">
+                <div className="platform-kpi-card" style={{ borderTopColor: '#2563eb' }}>
                   <span className="sales-pro-kpi-icon" style={{ backgroundColor: '#2563eb' }}><Clock size={18} /></span>
                   <div className="sales-pro-kpi-meta">
                     <span className="sales-pro-kpi-label">تجربة 14 يوماً</span>
                     <span className="sales-pro-kpi-value">{dash.summary.trial_count}</span>
                   </div>
                 </div>
-                <div className="sales-pro-kpi">
+                <div className="platform-kpi-card" style={{ borderTopColor: '#dc2626' }}>
                   <span className="sales-pro-kpi-icon" style={{ backgroundColor: '#dc2626' }}><ShieldAlert size={18} /></span>
                   <div className="sales-pro-kpi-meta">
                     <span className="sales-pro-kpi-label">منتهية / موقوفة</span>
                     <span className="sales-pro-kpi-value">{dash.summary.expired_count + dash.summary.suspended_count}</span>
                   </div>
                 </div>
-                <div className="sales-pro-kpi">
+                <div className="platform-kpi-card" style={{ borderTopColor: '#0d9488' }}>
                   <span className="sales-pro-kpi-icon" style={{ backgroundColor: '#0d9488' }}><CreditCard size={18} /></span>
                   <div className="sales-pro-kpi-meta">
                     <span className="sales-pro-kpi-label">إيرادات الاشتراكات الشهرية</span>
-                    <span className="sales-pro-kpi-value" dir="ltr" style={{ fontSize: 15 }}>
+                    <span className="sales-pro-kpi-value" dir="ltr" style={{ fontSize: 16 }}>
                       {formatDecimalString(dash.summary.monthly_recurring_iqd, true)} {currencySymbol('IQD')}
                     </span>
                   </div>
                 </div>
-                <div className="sales-pro-kpi">
+                <div className="platform-kpi-card" style={{ borderTopColor: '#c99a3b' }}>
                   <span className="sales-pro-kpi-icon" style={{ backgroundColor: '#c99a3b' }}><Crown size={18} /></span>
                   <div className="sales-pro-kpi-meta">
                     <span className="sales-pro-kpi-label">إيرادات الاشتراكات السنوية</span>
-                    <span className="sales-pro-kpi-value" dir="ltr" style={{ fontSize: 15 }}>
+                    <span className="sales-pro-kpi-value" dir="ltr" style={{ fontSize: 16 }}>
                       {formatDecimalString(dash.summary.yearly_recurring_iqd, true)} {currencySymbol('IQD')}
                     </span>
                   </div>
