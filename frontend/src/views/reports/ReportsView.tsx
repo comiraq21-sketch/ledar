@@ -20,7 +20,7 @@ import { ProductThumbnail } from '../../components/ProductThumbnail';
 import { TableToolbarActions } from '../../components/TableToolbarActions';
 import { useAuth } from '../../context/AuthContext';
 import { useI18n } from '../../i18n/I18nContext';
-import { exportTableToExcel, printTableReport } from '../../utils/tableExport';
+import { exportTableToExcel, exportTableToPdf, printTableReport } from '../../utils/tableExport';
 import { formatDecimalString } from '../accounting/formatters';
 
 export type ReportKind =
@@ -31,7 +31,11 @@ export type ReportKind =
   | 'inventory'
   | 'cash_banks'
   | 'debts'
-  | 'expenses';
+  | 'expenses'
+  | 'item_movement'
+  | 'sales_breakdown'
+  | 'purchases_by_supplier'
+  | 'cash_flow';
 
 interface ReportsViewProps {
   kind: ReportKind;
@@ -83,6 +87,7 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
   const [partyFilter, setPartyFilter] = useState('');
   const [lowStockOnly, setLowStockOnly] = useState(false);
   const [catFilter, setCatFilter] = useState('');
+  const [productFilter, setProductFilter] = useState('');
   const [salesAdvOpen, setSalesAdvOpen] = useState(false);
   const [salesPosFilter, setSalesPosFilter] = useState<'ALL' | 'POS' | 'STANDARD'>('ALL');
   const [salesPayFilter, setSalesPayFilter] = useState<'ALL' | 'PAID' | 'UNPAID'>('ALL');
@@ -105,6 +110,10 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
     cash_banks: '/api/v1/reports/cash-banks/',
     debts: '/api/v1/reports/debts/',
     expenses: '/api/v1/reports/expenses/',
+    item_movement: '/api/v1/reports/item-movement/',
+    sales_breakdown: '/api/v1/reports/sales-breakdown/',
+    purchases_by_supplier: '/api/v1/reports/purchases-by-supplier/',
+    cash_flow: '/api/v1/reports/cash-flow/',
   };
 
   const titleMap: Record<ReportKind, string> = {
@@ -116,6 +125,49 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
     cash_banks: t('reports.cashBanksTitle'),
     debts: t('reports.debtsTitle'),
     expenses: t('reports.expensesTitle'),
+    item_movement: t('nav.sub.reports_item_movement'),
+    sales_breakdown: t('nav.sub.reports_sales_breakdown'),
+    purchases_by_supplier: t('nav.sub.reports_purchases_by_supplier'),
+    cash_flow: t('nav.sub.reports_cash_flow'),
+  };
+
+  const applyDatePreset = (preset: 'today' | 'week' | 'month' | 'last_month' | 'year' | 'all') => {
+    const now = new Date();
+    const fmt = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+    if (preset === 'all') {
+      setDateFrom('');
+      setDateTo('');
+      return;
+    }
+    if (preset === 'today') {
+      const s = fmt(now);
+      setDateFrom(s);
+      setDateTo(s);
+      return;
+    }
+    if (preset === 'week') {
+      const start = new Date(now);
+      start.setDate(now.getDate() - 6);
+      setDateFrom(fmt(start));
+      setDateTo(fmt(now));
+      return;
+    }
+    if (preset === 'month') {
+      const start = new Date(now.getFullYear(), now.getMonth(), 1);
+      setDateFrom(fmt(start));
+      setDateTo(fmt(now));
+      return;
+    }
+    if (preset === 'last_month') {
+      const start = new Date(now.getFullYear(), now.getMonth() - 1, 1);
+      const end = new Date(now.getFullYear(), now.getMonth(), 0);
+      setDateFrom(fmt(start));
+      setDateTo(fmt(end));
+      return;
+    }
+    const yStart = new Date(now.getFullYear(), 0, 1);
+    setDateFrom(fmt(yStart));
+    setDateTo(fmt(now));
   };
 
   const loadReport = useCallback(async () => {
@@ -131,6 +183,7 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
       if (kind === 'purchases' && partyFilter.trim()) qs.set('supplier_name', partyFilter.trim());
       if (kind === 'inventory' && lowStockOnly) qs.set('low_stock_only', 'true');
       if (kind === 'expenses' && catFilter) qs.set('expense_category_id', catFilter);
+      if (kind === 'item_movement' && productFilter) qs.set('product_id', productFilter);
       const qStr = qs.toString();
       const res = await apiRequest<unknown>(`${endpointMap[kind]}${qStr ? `?${qStr}` : ''}`);
       setData(res);
@@ -139,7 +192,7 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
     } finally {
       setLoading(false);
     }
-  }, [kind, dateFrom, dateTo, branchId, currency, partyFilter, lowStockOnly, catFilter, t]);
+  }, [kind, dateFrom, dateTo, branchId, currency, partyFilter, lowStockOnly, catFilter, productFilter, t]);
 
   useEffect(() => {
     void loadReport();
@@ -165,7 +218,7 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
     }
   };
 
-  const handleExport = (out: 'excel' | 'print') => {
+  const handleExport = (out: 'excel' | 'print' | 'pdf') => {
     if (!data) return;
     const companyName = session?.active_company?.name ?? t('brand.name');
     const title = titleMap[kind];
@@ -249,9 +302,9 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
         { label: t('reports.totalValue'), value: `${formatDecimalString(data.totals?.total_value_iqd ?? '0', true)} ${t('common.iqdShort')}`, tone: 'green' },
       ];
     } else if (kind === 'cash_banks') {
-      headers = [t('accounting.chart.code'), t('treasury.cashAccount'), t('accounting.entry.branch'), t('accounting.entry.currency'), t('reports.periodIn'), t('reports.periodOut'), t('reports.currentBalance')];
+      headers = [t('accounting.chart.code'), t('treasury.cashAccount'), t('accounting.entry.branch'), t('accounting.entry.currency'), t('reports.openingBalance'), t('reports.periodIn'), t('reports.periodOut'), t('reports.closingBalance')];
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      rows = (data.accounts ?? []).map((a: any) => [a.code, a.name, a.branch_name, a.currency, Number(a.period_in) ? `${a.period_in} ${a.currency}` : '—', Number(a.period_out) ? `${a.period_out} ${a.currency}` : '—', `${a.current_balance} ${a.currency}`]);
+      rows = (data.accounts ?? []).map((a: any) => [a.code, a.name, a.branch_name, a.currency, `${a.opening_balance ?? '0'} ${a.currency}`, Number(a.period_in) ? `${a.period_in} ${a.currency}` : '—', Number(a.period_out) ? `${a.period_out} ${a.currency}` : '—', `${a.closing_balance ?? a.current_balance} ${a.currency}`]);
     } else if (kind === 'debts') {
       headers = [t('contacts.code'), t('contacts.name'), t('contacts.debts.partyType'), t('contacts.debts.oldestDoc'), t('contacts.debts.dueDate'), t('reports.currentBalance')];
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -263,10 +316,28 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
       summaryCards = [
         { label: t('reports.operatingExpenses'), value: `${formatDecimalString(data.totals?.total_iqd ?? '0', true)} ${t('common.iqdShort')}`, tone: 'red' },
       ];
+    } else if (kind === 'item_movement') {
+      headers = [t('accounting.entry.date'), t('reports.col.productName'), t('inventory.warehouse'), t('accounting.entry.number'), t('reports.periodIn'), t('reports.periodOut'), t('contacts.statement.runningBalance')];
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      rows = (data.movements ?? []).map((m: any) => [m.movement_date, m.product_name, m.warehouse_name, m.document_number, m.quantity_in, m.quantity_out, m.running_qty]);
+    } else if (kind === 'sales_breakdown') {
+      headers = [t('reports.col.productName'), t('reports.col.qtyTotal'), t('reports.col.total')];
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      rows = (data.by_product ?? []).map((p: any) => [p.name, formatDecimalString(p.qty, true), `${p.total_iqd} IQD`]);
+    } else if (kind === 'purchases_by_supplier') {
+      headers = [t('reports.col.supplier'), t('reports.invoicesCount'), t('reports.grossInvoices'), t('reports.paid'), t('sales.remaining')];
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      rows = (data.suppliers ?? []).map((s: any) => [s.supplier_name, String(s.count), `${s.gross_iqd} IQD`, `${s.paid_iqd} IQD`, `${s.remaining_iqd} IQD`]);
+    } else if (kind === 'cash_flow') {
+      headers = [t('accounting.entry.description'), t('treasury.amount')];
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      rows = (data.categories ?? []).map((c: any) => [c.label, `${c.amount_iqd} IQD`]);
     }
 
+    const periodSub = `${dateFrom || t('reports.presetAll')} — ${dateTo || new Date().toISOString().slice(0, 10)}`;
     if (out === 'excel') exportTableToExcel(`ledar-report-${kind}.csv`, headers, rows);
-    else printTableReport(title, companyName, headers, rows, dir, { summaryCards });
+    else if (out === 'pdf') exportTableToPdf(title, companyName, headers, rows, dir, { subtitle: periodSub, summaryCards });
+    else printTableReport(title, companyName, headers, rows, dir, { subtitle: periodSub, summaryCards });
   };
 
   return (
@@ -285,11 +356,21 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
           </div>
         </div>
         <div className="ref-toolbar">
-          {kind !== 'inventory' && kind !== 'debts' && (
-            <>
-              <DateField value={dateFrom} onChange={setDateFrom} placeholder={t('ai.dateFrom')} testId="report-date-from" />
-              <DateField value={dateTo} onChange={setDateTo} placeholder={t('ai.dateTo')} testId="report-date-to" />
-            </>
+          <DateField value={dateFrom} onChange={setDateFrom} placeholder={t('ai.dateFrom')} testId="report-date-from" />
+          <DateField value={dateTo} onChange={setDateTo} placeholder={t('ai.dateTo')} testId="report-date-to" />
+          {kind === 'item_movement' && (
+            <select
+              className="select"
+              style={{ width: 'auto', minWidth: 160 }}
+              value={productFilter}
+              onChange={(e) => setProductFilter(e.target.value)}
+            >
+              <option value="">{t('common.all')}</option>
+              {/* eslint-disable-next-line @typescript-eslint/no-explicit-any */}
+              {(data?.products ?? []).map((p: any) => (
+                <option key={p.id} value={p.id}>{p.name} ({p.code})</option>
+              ))}
+            </select>
           )}
           {!isSingleBranch && (
             <select className="select" style={{ width: 'auto', minWidth: 130 }} value={branchId} onChange={(e) => setBranchId(e.target.value)} data-testid="report-branch-filter">
@@ -361,7 +442,39 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
             onPrintPdf={() => handleExport('print')}
             testIdPrefix={`report-${kind}`}
           />
+          <button
+            type="button"
+            className="btn-ref-outline"
+            style={{ padding: '7px 11px', fontSize: 12.5 }}
+            onClick={() => handleExport('pdf')}
+            data-testid={`report-${kind}-download-pdf`}
+          >
+            PDF
+          </button>
         </div>
+      </div>
+
+      {/* Unified Quick Date Presets Strip across ALL reports */}
+      <div className="report-preset-strip" style={{ marginBottom: 14 }} data-testid="report-date-presets">
+        {(
+          [
+            ['all', t('reports.presetAll')],
+            ['today', t('advSearch.today')],
+            ['week', t('advSearch.week')],
+            ['month', t('advSearch.month')],
+            ['last_month', t('reports.presetLastMonth')],
+            ['year', t('advSearch.year')],
+          ] as const
+        ).map(([k, lbl]) => (
+          <button
+            key={k}
+            type="button"
+            className={`report-preset-btn ${k === 'all' && !dateFrom && !dateTo ? 'active' : ''}`}
+            onClick={() => applyDatePreset(k)}
+          >
+            {lbl}
+          </button>
+        ))}
       </div>
 
       {(kind === 'sales' || kind === 'purchases') && salesAdvOpen && (
@@ -890,9 +1003,10 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
                     <th>{t('treasury.cashAccount')}</th>
                     <th>{t('accounting.entry.branch')}</th>
                     <th>{t('accounting.entry.currency')}</th>
+                    <th>{t('reports.openingBalance')}</th>
                     <th>{t('reports.periodIn')}</th>
                     <th>{t('reports.periodOut')}</th>
-                    <th>{t('reports.currentBalance')}</th>
+                    <th>{t('reports.closingBalance')}</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -903,9 +1017,10 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
                       <td style={{ fontWeight: 700 }}>{a.name}</td>
                       <td>{a.branch_name}</td>
                       <td dir="ltr">{a.currency}</td>
+                      <td dir="ltr" className="num-cell">{formatDecimalString(a.opening_balance ?? '0', true)}</td>
                       <td dir="ltr" className="num-cell" style={{ color: '#059669' }}>{formatDecimalString(a.period_in, true)}</td>
                       <td dir="ltr" className="num-cell" style={{ color: '#dc2626' }}>{formatDecimalString(a.period_out, true)}</td>
-                      <td dir="ltr" className="num-cell" style={{ fontWeight: 800 }}>{formatDecimalString(a.current_balance, true)} {a.currency}</td>
+                      <td dir="ltr" className="num-cell" style={{ fontWeight: 800 }}>{formatDecimalString(a.closing_balance ?? a.current_balance, true)} {a.currency}</td>
                     </tr>
                   ))}
                 </tbody>
@@ -954,6 +1069,33 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
               </div>
             </div>
           </div>
+
+          {/* Debt Aging Buckets (5 buckets) */}
+          {data.aging_summary && (
+            <div className="aging-buckets-grid" style={{ marginBottom: 14 }} data-testid="debts-aging-strip">
+              {[
+                { key: 'not_due', label: t('reports.aging.notDue'), cls: '' },
+                { key: 'd1_30', label: t('reports.aging.d1_30'), cls: 'warn' },
+                { key: 'd31_60', label: t('reports.aging.d31_60'), cls: 'warn' },
+                { key: 'd61_90', label: t('reports.aging.d61_90'), cls: 'overdue' },
+                { key: 'd90_plus', label: t('reports.aging.d90Plus'), cls: 'overdue' },
+              ].map((b) => (
+                <div key={b.key} className={`aging-bucket-card ${b.cls}`}>
+                  <span style={{ fontSize: 11.5, color: '#475569', fontWeight: 700 }}>{b.label}</span>
+                  <strong dir="ltr" style={{ fontSize: 15, color: '#0b2142' }}>
+                    {formatDecimalString(data.aging_summary[b.key] ?? '0', true)} {t('common.iqdShort')}
+                  </strong>
+                </div>
+              ))}
+            </div>
+          )}
+
+          {/* Transparent Reconciliation Note (Invoices vs Opening/Manual Entries) */}
+          {data.reconciliation?.note_ar && (
+            <div className="alert alert-gold" style={{ marginBottom: 14, fontSize: 13 }}>
+              {data.reconciliation.note_ar}
+            </div>
+          )}
 
           <div className="ref-card">
             <div className="table-wrap desktop-table-only" style={{ marginTop: 0 }}>
@@ -1082,6 +1224,241 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
                   </div>
                 </div>
               ))}
+            </div>
+          </div>
+        </>
+      )}
+
+      {/* 9) ITEM MOVEMENT REPORT */}
+      {kind === 'item_movement' && data && (
+        <>
+          <div className="sales-pro-kpi-strip" style={{ marginBottom: 16 }}>
+            <div className="sales-pro-kpi">
+              <span className="sales-pro-kpi-icon" style={{ backgroundColor: '#059669' }}><ArrowDownLeft size={18} /></span>
+              <div className="sales-pro-kpi-meta">
+                <span className="sales-pro-kpi-label">{t('reports.periodIn')}</span>
+                <span className="sales-pro-kpi-value" dir="ltr">{formatDecimalString(data.totals?.total_in_qty ?? '0', true)}</span>
+              </div>
+            </div>
+            <div className="sales-pro-kpi">
+              <span className="sales-pro-kpi-icon" style={{ backgroundColor: '#dc2626' }}><ArrowUpRight size={18} /></span>
+              <div className="sales-pro-kpi-meta">
+                <span className="sales-pro-kpi-label">{t('reports.periodOut')}</span>
+                <span className="sales-pro-kpi-value" dir="ltr">{formatDecimalString(data.totals?.total_out_qty ?? '0', true)}</span>
+              </div>
+            </div>
+            <div className="sales-pro-kpi">
+              <span className="sales-pro-kpi-icon" style={{ backgroundColor: '#0b2142' }}><Package size={18} /></span>
+              <div className="sales-pro-kpi-meta">
+                <span className="sales-pro-kpi-label">{t('reports.net')}</span>
+                <span className="sales-pro-kpi-value" dir="ltr">{formatDecimalString(data.totals?.net_qty ?? '0', true)}</span>
+              </div>
+            </div>
+          </div>
+          <div className="ref-card">
+            <div className="table-wrap desktop-table-only" style={{ marginTop: 0 }}>
+              <table className="navy-table">
+                <thead>
+                  <tr>
+                    <th>{t('accounting.entry.date')}</th>
+                    <th>{t('reports.col.productName')}</th>
+                    <th>{t('inventory.warehouse')}</th>
+                    <th>{t('accounting.entry.number')}</th>
+                    <th>{t('reports.periodIn')}</th>
+                    <th>{t('reports.periodOut')}</th>
+                    <th>{t('contacts.statement.runningBalance')}</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {/* eslint-disable-next-line @typescript-eslint/no-explicit-any */}
+                  {(data.movements ?? []).map((m: any) => (
+                    <tr key={m.id}>
+                      <td dir="ltr">{m.movement_date}</td>
+                      <td style={{ fontWeight: 700 }}>{m.product_name}</td>
+                      <td>{m.warehouse_name}</td>
+                      <td><span className="pill-doc" dir="ltr">{m.document_number}</span></td>
+                      <td dir="ltr" className="num-cell" style={{ color: '#059669' }}>{Number(m.quantity_in) > 0 ? formatDecimalString(m.quantity_in, true) : '—'}</td>
+                      <td dir="ltr" className="num-cell" style={{ color: '#dc2626' }}>{Number(m.quantity_out) > 0 ? formatDecimalString(m.quantity_out, true) : '—'}</td>
+                      <td dir="ltr" className="num-cell" style={{ fontWeight: 800 }}>{formatDecimalString(m.running_qty, true)}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+            <div className="mobile-cards-list">
+              {/* eslint-disable-next-line @typescript-eslint/no-explicit-any */}
+              {(data.movements ?? []).map((m: any) => (
+                <div key={m.id} className="mobile-data-card">
+                  <div className="mobile-card-top"><strong>{m.product_name}</strong><span className="pill-doc" dir="ltr">{m.document_number}</span></div>
+                  <div className="mobile-card-grid">
+                    <div><span>{t('accounting.entry.date')}</span><strong dir="ltr">{m.movement_date}</strong></div>
+                    <div><span>{t('contacts.statement.runningBalance')}</span><strong dir="ltr">{formatDecimalString(m.running_qty, true)}</strong></div>
+                  </div>
+                </div>
+              ))}
+            </div>
+          </div>
+        </>
+      )}
+
+      {/* 10) SALES BREAKDOWN (BY PRODUCT / CUSTOMER / REP) */}
+      {kind === 'sales_breakdown' && data && (
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
+          <div className="sales-pro-kpi-strip">
+            <div className="sales-pro-kpi">
+              <span className="sales-pro-kpi-icon" style={{ backgroundColor: '#059669' }}><TrendingUp size={18} /></span>
+              <div className="sales-pro-kpi-meta">
+                <span className="sales-pro-kpi-label">{t('reports.grossSales')}</span>
+                <span className="sales-pro-kpi-value" dir="ltr">{formatDecimalString(data.totals?.total_sales_iqd ?? '0', true)} {t('common.iqdShort')}</span>
+              </div>
+            </div>
+            <div className="sales-pro-kpi">
+              <span className="sales-pro-kpi-icon" style={{ backgroundColor: '#0b2142' }}><Package size={18} /></span>
+              <div className="sales-pro-kpi-meta">
+                <span className="sales-pro-kpi-label">{t('inventory.totalProducts')}</span>
+                <span className="sales-pro-kpi-value" dir="ltr">{data.totals?.products_count ?? 0}</span>
+              </div>
+            </div>
+          </div>
+          {[
+            { title: t('reports.byProduct'), rows: data.by_product ?? [], isProd: true },
+            { title: t('reports.byCustomer'), rows: data.by_customer ?? [], isProd: false },
+            { title: t('reports.byRep'), rows: data.by_rep ?? [], isProd: false },
+          ].map((sec, si) => (
+            <div key={si} className="settings-pro-section-card">
+              <div className="settings-pro-section-head">
+                <h2 className="settings-pro-section-title">{sec.title}</h2>
+                <span className="pill-badge pill-slate" dir="ltr">{sec.rows.length}</span>
+              </div>
+              <div className="table-wrap" style={{ marginTop: 0 }}>
+                <table className="navy-table">
+                  <thead>
+                    <tr>
+                      <th>{t('accounting.entry.description')}</th>
+                      <th>{sec.isProd ? t('reports.col.qtyTotal') : t('reports.invoicesCount')}</th>
+                      <th>{t('reports.col.total')}</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {/* eslint-disable-next-line @typescript-eslint/no-explicit-any */}
+                    {sec.rows.map((r: any, ri: number) => (
+                      <tr key={ri}>
+                        <td style={{ fontWeight: 700 }}>{r.name}</td>
+                        <td dir="ltr" className="num-cell">{sec.isProd ? formatDecimalString(r.qty, true) : r.count}</td>
+                        <td dir="ltr" className="num-cell" style={{ fontWeight: 800, color: '#0d9488' }}>{formatDecimalString(r.total_iqd, true)} {t('common.iqdShort')}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          ))}
+        </div>
+      )}
+
+      {/* 11) PURCHASES BY SUPPLIER */}
+      {kind === 'purchases_by_supplier' && data && (
+        <>
+          <div className="sales-pro-kpi-strip" style={{ marginBottom: 16 }}>
+            <div className="sales-pro-kpi">
+              <span className="sales-pro-kpi-icon" style={{ backgroundColor: '#0b2142' }}><TrendingUp size={18} /></span>
+              <div className="sales-pro-kpi-meta">
+                <span className="sales-pro-kpi-label">{t('reports.grossInvoices')}</span>
+                <span className="sales-pro-kpi-value" dir="ltr">{formatDecimalString(data.totals?.gross_iqd ?? '0', true)} {t('common.iqdShort')}</span>
+              </div>
+            </div>
+            <div className="sales-pro-kpi">
+              <span className="sales-pro-kpi-icon" style={{ backgroundColor: '#dc2626' }}><ArrowUpRight size={18} /></span>
+              <div className="sales-pro-kpi-meta">
+                <span className="sales-pro-kpi-label">{t('sales.remaining')}</span>
+                <span className="sales-pro-kpi-value" dir="ltr">{formatDecimalString(data.totals?.remaining_iqd ?? '0', true)} {t('common.iqdShort')}</span>
+              </div>
+            </div>
+          </div>
+          <div className="ref-card">
+            <div className="table-wrap" style={{ marginTop: 0 }}>
+              <table className="navy-table">
+                <thead>
+                  <tr>
+                    <th>{t('reports.col.supplier')}</th>
+                    <th>{t('reports.invoicesCount')}</th>
+                    <th>{t('reports.grossInvoices')}</th>
+                    <th>{t('reports.paid')}</th>
+                    <th>{t('sales.remaining')}</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {/* eslint-disable-next-line @typescript-eslint/no-explicit-any */}
+                  {(data.suppliers ?? []).map((s: any, i: number) => (
+                    <tr key={i}>
+                      <td style={{ fontWeight: 700 }}>{s.supplier_name}</td>
+                      <td dir="ltr" className="num-cell">{s.count}</td>
+                      <td dir="ltr" className="num-cell">{formatDecimalString(s.gross_iqd, true)} {t('common.iqdShort')}</td>
+                      <td dir="ltr" className="num-cell" style={{ color: '#059669' }}>{formatDecimalString(s.paid_iqd, true)} {t('common.iqdShort')}</td>
+                      <td dir="ltr" className="num-cell" style={{ color: '#dc2626', fontWeight: 800 }}>{formatDecimalString(s.remaining_iqd, true)} {t('common.iqdShort')}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </>
+      )}
+
+      {/* 12) CASH FLOW REPORT */}
+      {kind === 'cash_flow' && data && (
+        <>
+          <div className="sales-pro-kpi-strip" style={{ marginBottom: 16 }}>
+            <div className="sales-pro-kpi">
+              <span className="sales-pro-kpi-icon" style={{ backgroundColor: '#0b2142' }}><Landmark size={18} /></span>
+              <div className="sales-pro-kpi-meta">
+                <span className="sales-pro-kpi-label">{t('reports.openingBalance')}</span>
+                <span className="sales-pro-kpi-value" dir="ltr">{formatDecimalString(data.totals?.opening_iqd ?? '0', true)} {t('common.iqdShort')}</span>
+              </div>
+            </div>
+            <div className="sales-pro-kpi">
+              <span className="sales-pro-kpi-icon" style={{ backgroundColor: '#059669' }}><ArrowDownLeft size={18} /></span>
+              <div className="sales-pro-kpi-meta">
+                <span className="sales-pro-kpi-label">{t('reports.periodIn')}</span>
+                <span className="sales-pro-kpi-value" dir="ltr">{formatDecimalString(data.totals?.inflows_iqd ?? '0', true)} {t('common.iqdShort')}</span>
+              </div>
+            </div>
+            <div className="sales-pro-kpi">
+              <span className="sales-pro-kpi-icon" style={{ backgroundColor: '#dc2626' }}><ArrowUpRight size={18} /></span>
+              <div className="sales-pro-kpi-meta">
+                <span className="sales-pro-kpi-label">{t('reports.periodOut')}</span>
+                <span className="sales-pro-kpi-value" dir="ltr">{formatDecimalString(data.totals?.outflows_iqd ?? '0', true)} {t('common.iqdShort')}</span>
+              </div>
+            </div>
+            <div className="sales-pro-kpi">
+              <span className="sales-pro-kpi-icon" style={{ backgroundColor: '#0d9488' }}><CheckCircle2 size={18} /></span>
+              <div className="sales-pro-kpi-meta">
+                <span className="sales-pro-kpi-label">{t('reports.closingBalance')}</span>
+                <span className="sales-pro-kpi-value" dir="ltr">{formatDecimalString(data.totals?.closing_iqd ?? '0', true)} {t('common.iqdShort')}</span>
+              </div>
+            </div>
+          </div>
+          <div className="ref-card">
+            <div className="table-wrap" style={{ marginTop: 0 }}>
+              <table className="navy-table">
+                <thead>
+                  <tr>
+                    <th>{t('accounting.entry.description')}</th>
+                    <th>{t('treasury.amount')}</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {/* eslint-disable-next-line @typescript-eslint/no-explicit-any */}
+                  {(data.categories ?? []).map((c: any, idx: number) => (
+                    <tr key={idx}>
+                      <td style={{ fontWeight: 700 }}>{c.label}</td>
+                      <td dir="ltr" className="num-cell" style={{ fontWeight: 800, color: c.direction === 'IN' ? '#059669' : '#dc2626' }}>
+                        {c.direction === 'IN' ? '+' : '-'}{formatDecimalString(c.amount_iqd, true)} {t('common.iqdShort')}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
             </div>
           </div>
         </>

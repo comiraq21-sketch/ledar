@@ -127,7 +127,13 @@
       "settings_notifications": "Notification Center",
       "ai_overview": "AI Overview",
       "ai_insights": "Insights & Cash Forecast",
-      "settings_ai": "AI Assistant"
+      "settings_ai": "AI Assistant",
+      "cash_fx": "Currency Exchange Voucher",
+      "cash_transfers": "Cash & Bank Transfers",
+      "reports_item_movement": "Item Movement Report",
+      "reports_sales_breakdown": "Sales by Product / Customer / Rep",
+      "reports_purchases_by_supplier": "Purchases by Supplier",
+      "reports_cash_flow": "Cash Flow Report"
     }
   },
   "topbar": {
@@ -596,7 +602,8 @@
       "selected": "Selected",
       "confirmDelete": "Confirm Delete",
       "done": "Done"
-    }
+    },
+    "warehouse": "Warehouse"
   },
   "sales": {
     "toggleSidebar": "Toggle Sidebar",
@@ -1035,7 +1042,22 @@
       "avgCost": "Avg Cost"
     },
     "salesAllowances": "Sales Allowances & Discounts",
-    "net": "Net"
+    "net": "Net",
+    "openingBalance": "Opening Balance",
+    "closingBalance": "Closing Balance",
+    "presetAll": "All Time",
+    "presetLastMonth": "Last Month",
+    "byProduct": "Sales by Product",
+    "byCustomer": "Sales by Customer",
+    "byRep": "Sales by Sales Rep",
+    "invoicesCount": "Invoices",
+    "aging": {
+      "notDue": "Not Due",
+      "d1_30": "Overdue 1-30d",
+      "d31_60": "Overdue 31-60d",
+      "d61_90": "Overdue 61-90d",
+      "d90Plus": "Overdue 90+d"
+    }
   },
   "mobile": {
     "home": "Home",
@@ -1567,7 +1589,10 @@
     "fullyPaid": "Fully Paid",
     "hasRemaining": "Has Remaining Balance",
     "minAmount": "Min Amount",
-    "maxAmount": "Max Amount"
+    "maxAmount": "Max Amount",
+    "week": "This Week",
+    "month": "This Month",
+    "year": "This Year"
   },
   "salesQuick": {
     "addCustomerBtn": "Add Customer",

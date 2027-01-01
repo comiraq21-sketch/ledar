@@ -722,6 +722,8 @@ class ReportsService:
         *,
         company: Company,
         membership: CompanyMembership,
+        date_from: date | None = None,
+        date_to: date | None = None,
         branch_id=None,
         warehouse_id=None,
         category_id=None,
@@ -748,6 +750,10 @@ class ReportsService:
         )
         warehouses = data["warehouses"]
         allowed_wh_ids = {w["id"] for w in warehouses}
+        wh_totals: dict[str, dict] = {
+            w["id"]: {"warehouse_id": w["id"], "warehouse_name": w["name"], "total_quantity": ZERO, "total_value_iqd": ZERO}
+            for w in warehouses
+        }
 
         products = []
         total_qty = ZERO
@@ -757,9 +763,14 @@ class ReportsService:
             wh_stocks = [ws for ws in p["warehouse_stocks"] if ws["warehouse_id"] in allowed_wh_ids]
             qty_sum = sum((Decimal(str(ws["quantity"])) for ws in wh_stocks), ZERO)
             val = Decimal(str(p["total_value_iqd"]))
+            avg_cost = Decimal(str(p.get("average_cost_iqd") or "0"))
             reorder = Decimal(str(p.get("reorder_level", "0")))
-            wh_qtys = [Decimal(str(ws["quantity"])) for ws in wh_stocks]
-            computed_status = InventoryAnalyticsService.evaluate_stock_status(qty_sum, reorder, wh_qtys)
+            if qty_sum <= ZERO:
+                computed_status = "OUT_OF_STOCK"
+            elif reorder > ZERO and qty_sum <= reorder:
+                computed_status = "LOW_STOCK"
+            else:
+                computed_status = "IN_STOCK"
             is_low = computed_status in ("LOW_STOCK", "OUT_OF_STOCK")
             if low_stock_only and not is_low:
                 continue
@@ -767,6 +778,12 @@ class ReportsService:
                 low_count += 1
             total_qty += qty_sum
             total_val += val
+            for ws in wh_stocks:
+                wid = ws["warehouse_id"]
+                wq = Decimal(str(ws["quantity"]))
+                if wid in wh_totals:
+                    wh_totals[wid]["total_quantity"] += wq
+                    wh_totals[wid]["total_value_iqd"] += (wq * avg_cost).quantize(TWO_PLACES, rounding=ROUND_HALF_UP)
             products.append(
                 {
                     **p,
@@ -778,7 +795,18 @@ class ReportsService:
             )
 
         return {
+            "date_from": date_from.isoformat() if date_from else None,
+            "date_to": date_to.isoformat() if date_to else None,
             "warehouses": warehouses,
+            "by_warehouse": [
+                {
+                    "warehouse_id": v["warehouse_id"],
+                    "warehouse_name": v["warehouse_name"],
+                    "total_quantity": _q2(v["total_quantity"]),
+                    "total_value_iqd": _q2(v["total_value_iqd"]),
+                }
+                for v in wh_totals.values()
+            ],
             "products": products,
             "totals": {
                 "product_count": len(products),
@@ -821,11 +849,23 @@ class ReportsService:
             qs = qs.filter(currency=curr_filter)
 
         totals_by_currency = {
-            "IQD": {"inflows": ZERO, "outflows": ZERO, "balance": ZERO},
-            "USD": {"inflows": ZERO, "outflows": ZERO, "balance": ZERO},
+            "IQD": {"opening": ZERO, "inflows": ZERO, "outflows": ZERO, "balance": ZERO},
+            "USD": {"opening": ZERO, "inflows": ZERO, "outflows": ZERO, "balance": ZERO},
         }
         accounts = []
         for acc in qs.order_by("kind", "branch__name", "currency", "code"):
+            opening_val = ZERO
+            if date_from:
+                from datetime import timedelta as _td
+                pre_st = CashBankService.build_account_statement(
+                    company=company,
+                    membership=membership,
+                    account=acc,
+                    date_from=None,
+                    date_to=date_from - _td(days=1),
+                )
+                opening_val = Decimal(pre_st["total_in"]) - Decimal(pre_st["total_out"])
+
             st = CashBankService.build_account_statement(
                 company=company,
                 membership=membership,
@@ -833,12 +873,14 @@ class ReportsService:
                 date_from=date_from,
                 date_to=date_to,
             )
-            full_bal = CashBankService.get_account_balance(company=company, membership=membership, account=acc)
             in_val = Decimal(st["total_in"])
             out_val = Decimal(st["total_out"])
+            # Exact accounting equation respecting date filter: opening + inflow - outflow = closing
+            closing_bal = opening_val + in_val - out_val
+            totals_by_currency[acc.currency]["opening"] += opening_val
             totals_by_currency[acc.currency]["inflows"] += in_val
             totals_by_currency[acc.currency]["outflows"] += out_val
-            totals_by_currency[acc.currency]["balance"] += full_bal
+            totals_by_currency[acc.currency]["balance"] += closing_bal
             accounts.append(
                 {
                     "id": str(acc.id),
@@ -850,10 +892,12 @@ class ReportsService:
                     "branch_id": str(acc.branch_id),
                     "branch_name": acc.branch.name,
                     "currency": acc.currency,
+                    "opening_balance": _q2(opening_val),
                     "period_in": _q2(in_val),
                     "period_out": _q2(out_val),
                     "period_net": _q2(in_val - out_val),
-                    "current_balance": _q2(full_bal),
+                    "closing_balance": _q2(closing_bal),
+                    "current_balance": _q2(closing_bal),
                     "movements_count": len(st.get("lines", [])),
                 }
             )
@@ -865,9 +909,11 @@ class ReportsService:
             "currency_filter": curr_filter,
             "totals_by_currency": {
                 c: {
+                    "opening": _q2(totals_by_currency[c]["opening"]),
                     "inflows": _q2(totals_by_currency[c]["inflows"]),
                     "outflows": _q2(totals_by_currency[c]["outflows"]),
                     "balance": _q2(totals_by_currency[c]["balance"]),
+                    "closing": _q2(totals_by_currency[c]["balance"]),
                 }
                 for c in ("IQD", "USD")
             },
@@ -875,13 +921,15 @@ class ReportsService:
         }
 
     # ------------------------------------------------------------------
-    # 7) Debts & Receivables/Payables Report (exact match to Phase 06)
+    # 7) Debts & Receivables/Payables Report (Aging + Manual Balance Source)
     # ------------------------------------------------------------------
     @staticmethod
     def debts_report(
         *,
         company: Company,
         membership: CompanyMembership,
+        date_from: date | None = None,
+        date_to: date | None = None,
         branch_id=None,
         currency: str | None = None,
         active_branch=None,
@@ -899,10 +947,79 @@ class ReportsService:
             company=company, membership=membership, branch_ids=eff_branch_ids
         )
         curr_filter = currency if currency in (Currency.IQD, Currency.USD) else "ALL"
+
+        # Compute 5 aging buckets & open-invoice vs manual/opening reconciliation
+        aging = {
+            "not_due": ZERO,
+            "d1_30": ZERO,
+            "d31_60": ZERO,
+            "d61_90": ZERO,
+            "d90_plus": ZERO,
+        }
+        enriched_debts = []
+        for item in data.get("debts", []):
+            bal = Decimal(str(item.get("balance_iqd") or "0"))
+            days = int(item.get("days_overdue") or 0)
+            is_ov = bool(item.get("is_overdue"))
+            if not is_ov or days <= 0:
+                bucket = "not_due"
+            elif days <= 30:
+                bucket = "d1_30"
+            elif days <= 60:
+                bucket = "d31_60"
+            elif days <= 90:
+                bucket = "d61_90"
+            else:
+                bucket = "d90_plus"
+            if bal > ZERO:
+                aging[bucket] += bal
+            enriched_debts.append({**item, "aging_bucket": bucket})
+
+        # Open invoices remaining vs GL AR/AP reconciliation
+        open_sales_qs = SalesInvoice.objects.for_company(company).filter(remaining_amount__gt=ZERO).exclude(
+            status__in=[SalesInvoice.Status.DRAFT, SalesInvoice.Status.CANCELLED]
+        )
+        open_purch_qs = PurchaseInvoice.objects.for_company(company).filter(remaining_amount__gt=ZERO).exclude(
+            status__in=[PurchaseInvoice.Status.DRAFT, PurchaseInvoice.Status.CANCELLED]
+        )
+        if eff_branch_ids is not None:
+            open_sales_qs = open_sales_qs.filter(branch_id__in=eff_branch_ids)
+            open_purch_qs = open_purch_qs.filter(branch_id__in=eff_branch_ids)
+        open_ar_inv = ZERO
+        for s in open_sales_qs:
+            rate = s.exchange_rate if s.currency == Currency.USD else Decimal("1")
+            open_ar_inv += (s.remaining_amount * rate).quantize(TWO_PLACES, rounding=ROUND_HALF_UP)
+        open_ap_inv = ZERO
+        for p in open_purch_qs:
+            rate = p.exchange_rate if p.currency == Currency.USD else Decimal("1")
+            open_ap_inv += (p.remaining_amount * rate).quantize(TWO_PLACES, rounding=ROUND_HALF_UP)
+
+        rec_total = Decimal(str(data["summary"]["receivables_iqd"]))
+        pay_total = Decimal(str(data["summary"]["payables_iqd"]))
+        manual_ar = rec_total - open_ar_inv
+        manual_ap = pay_total - open_ap_inv
+
         return {
+            "date_from": date_from.isoformat() if date_from else None,
+            "date_to": date_to.isoformat() if date_to else None,
             "branch_id": _branch_id_display(eff_branch_ids),
             "currency_filter": curr_filter,
             **data,
+            "debts": enriched_debts,
+            "aging_summary": {k: _q2(v) for k, v in aging.items()},
+            "reconciliation": {
+                "open_invoices_ar_iqd": _q2(open_ar_inv),
+                "manual_or_opening_ar_iqd": _q2(manual_ar),
+                "total_ar_iqd": _q2(rec_total),
+                "open_invoices_ap_iqd": _q2(open_ap_inv),
+                "manual_or_opening_ap_iqd": _q2(manual_ap),
+                "total_ap_iqd": _q2(pay_total),
+                "note_ar": (
+                    f"إجمالي ذمم العملاء ({rec_total:,.0f} د.ع) = متبقي الفواتير المفتوحة ({open_ar_inv:,.0f} د.ع) + أرصدة افتتاحية/قيود يدوية ({manual_ar:,.0f} د.ع)."
+                    if manual_ar != ZERO
+                    else f"إجمالي ذمم العملاء ({rec_total:,.0f} د.ع) مطابق تماماً لمتبقي الفواتير المفتوحة."
+                ),
+            },
         }
 
     # ------------------------------------------------------------------

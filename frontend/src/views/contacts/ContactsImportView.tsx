@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
   AlertTriangle,
   BookOpen,
@@ -11,6 +11,7 @@ import {
   XCircle,
 } from 'lucide-react';
 import { ApiError, apiRequest, apiUpload } from '../../api/client';
+import { DateField } from '../../components/DateField';
 import { RowActions } from '../../components/RowActions';
 import { useAuth } from '../../context/AuthContext';
 import { useI18n } from '../../i18n/I18nContext';
@@ -108,6 +109,7 @@ export const ContactsImportView: React.FC<ContactsImportViewProps> = ({
   const [rollbackTarget, setRollbackTarget] = useState<ImportBatchItem | null>(null);
   const [rollbackReason, setRollbackReason] = useState('');
   const [rollingBack, setRollingBack] = useState(false);
+  const fileInputRef = useRef<HTMLInputElement>(null);
 
   const loadBatches = useCallback(async () => {
     try {
@@ -221,38 +223,44 @@ export const ContactsImportView: React.FC<ContactsImportViewProps> = ({
     d === 'DEBIT' ? t('contactsImport.dirDebit') : t('contactsImport.dirCredit');
 
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
-      <div className="ref-card">
-        <div className="ref-card-header" style={{ flexWrap: 'wrap', gap: 10 }}>
+    <div className="sales-pro-view" data-testid="contacts-import-view">
+      <div className="sales-pro-hero">
+        <div className="sales-pro-hero-start">
+          <span className="sales-pro-icon-box" style={{ backgroundColor: '#0d9488' }}>
+            <FileSpreadsheet size={20} />
+          </span>
           <div>
-            <h2 className="card-title" style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-              <FileSpreadsheet size={18} />
+            <h1 className="ref-page-title">
               {isCustomer ? t('contactsImport.customersTitle') : t('contactsImport.suppliersTitle')}
-            </h2>
-            <p className="card-subtitle">{t('contactsImport.subtitle')}</p>
+            </h1>
+            <p className="card-subtitle" style={{ marginTop: 2, whiteSpace: 'normal', lineHeight: 1.6 }}>
+              {t('contactsImport.subtitle')}
+            </p>
           </div>
-          {canImport && (
-            <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-              <button
-                type="button"
-                className="btn btn-secondary"
-                onClick={() => handleDownloadTemplate('xlsx')}
-                data-testid="download-template-xlsx"
-              >
-                <Download size={15} /> {t('contactsImport.downloadXlsx')}
-              </button>
-              <button
-                type="button"
-                className="btn btn-secondary"
-                onClick={() => handleDownloadTemplate('csv')}
-                data-testid="download-template-csv"
-              >
-                <Download size={15} /> {t('contactsImport.downloadCsv')}
-              </button>
-            </div>
-          )}
         </div>
+        {canImport && (
+          <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+            <button
+              type="button"
+              className="btn-ref-outline"
+              onClick={() => handleDownloadTemplate('xlsx')}
+              data-testid="download-template-xlsx"
+            >
+              <Download size={15} /> {t('contactsImport.downloadXlsx')}
+            </button>
+            <button
+              type="button"
+              className="btn-ref-outline"
+              onClick={() => handleDownloadTemplate('csv')}
+              data-testid="download-template-csv"
+            >
+              <Download size={15} /> {t('contactsImport.downloadCsv')}
+            </button>
+          </div>
+        )}
+      </div>
 
+      <div className="settings-pro-section-card settings-pro-section-body">
         {error && (
           <div className="alert alert-error" style={{ marginBottom: 12 }}>
             {error}
@@ -264,29 +272,36 @@ export const ContactsImportView: React.FC<ContactsImportViewProps> = ({
           <div className="alert alert-gold">{t('common.accessDenied')}</div>
         ) : (
           <div className="form-grid" style={{ alignItems: 'end' }}>
-            <div className="field">
+            <div className="field" style={{ marginBottom: 0 }}>
               <label className="field-label">{t('contactsImport.openingDate')}</label>
-              <input
-                type="date"
-                className="input"
-                dir="ltr"
-                value={openingDate}
-                onChange={(e) => setOpeningDate(e.target.value)}
-              />
+              <DateField value={openingDate} onChange={setOpeningDate} testId="import-opening-date" />
             </div>
-            <div className="field">
+            <div className="field" style={{ marginBottom: 0 }}>
               <label className="field-label">{t('contactsImport.fileLabel')}</label>
               <input
+                ref={fileInputRef}
                 type="file"
-                className="input"
+                hidden
                 accept=".xlsx,.csv"
                 onChange={(e) => setSelectedFile(e.target.files?.[0] ?? null)}
               />
-            </div>
-            <div style={{ display: 'flex', gap: 8 }}>
               <button
                 type="button"
-                className="btn btn-primary"
+                className="btn-ref-outline"
+                style={{ width: '100%', justifyContent: 'space-between', minHeight: 40 }}
+                onClick={() => fileInputRef.current?.click()}
+                data-testid="import-choose-file-btn"
+              >
+                <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                  {selectedFile ? selectedFile.name : t('contactsImport.fileLabel')}
+                </span>
+                <Upload size={15} color="#0d9488" style={{ flexShrink: 0 }} />
+              </button>
+            </div>
+            <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+              <button
+                type="button"
+                className="btn-ref-teal"
                 disabled={loadingPreview || !selectedFile}
                 onClick={() => void handlePreview()}
                 data-testid="preview-import-btn"

@@ -127,7 +127,13 @@
       "settings_notifications": "ناوەندی ئاگادارکردنەوەکان",
       "ai_overview": "پوختەی ژیری دەستکرد",
       "ai_insights": "شیکاری و پێشبینی نەقدینە",
-      "settings_ai": "ژیری دەستکرد"
+      "settings_ai": "ژیری دەستکرد",
+      "cash_fx": "پسوڵەی گۆڕینەوەی دراو",
+      "cash_transfers": "گواستنەوە نێوان سندوقەکان",
+      "reports_item_movement": "ڕاپۆرتی جووڵەی کاڵا",
+      "reports_sales_breakdown": "فرۆشتن بەپێی کاڵا و کڕیار",
+      "reports_purchases_by_supplier": "کڕین بەپێی دابینکەر",
+      "reports_cash_flow": "ڕاپۆرتی ڕەوتی نەقدینە"
     }
   },
   "topbar": {
@@ -596,7 +602,8 @@
       "selected": "هەڵبژێردراو",
       "confirmDelete": "دڵنیابوون لە سڕینەوە",
       "done": "داخستن"
-    }
+    },
+    "warehouse": "کۆگا"
   },
   "sales": {
     "toggleSidebar": "کردنەوە/داخستنی لیستی لاوەکی",
@@ -1035,7 +1042,22 @@
       "avgCost": "تێکڕای تێچوو"
     },
     "salesAllowances": "داشکاندن و لێخۆشبوونی فرۆشتن",
-    "net": "پوختە"
+    "net": "پوختە",
+    "openingBalance": "باڵانسی دەستپێک",
+    "closingBalance": "باڵانسی کۆتایی",
+    "presetAll": "هەموو ماوەکە",
+    "presetLastMonth": "مانگی پێشوو",
+    "byProduct": "فرۆشتن بەپێی بەرهەم",
+    "byCustomer": "فرۆشتن بەپێی کڕیار",
+    "byRep": "فرۆشتن بەپێی نوێنەر",
+    "invoicesCount": "ژمارەی پسوڵەکان",
+    "aging": {
+      "notDue": "کاتی نەهاتووە",
+      "d1_30": "دواکەوتوو 1-30 ڕۆژ",
+      "d31_60": "دواکەوتوو 31-60 ڕۆژ",
+      "d61_90": "دواکەوتوو 61-90 ڕۆژ",
+      "d90Plus": "دواکەوتوو +90 ڕۆژ"
+    }
   },
   "mobile": {
     "home": "سەرەکی",
@@ -1567,7 +1589,10 @@
     "fullyPaid": "بە تەواوی دراوە",
     "hasRemaining": "قەرزی ماوەتەوە",
     "minAmount": "کەمترین بڕ",
-    "maxAmount": "زۆرترین بڕ"
+    "maxAmount": "زۆرترین بڕ",
+    "week": "ئەم هەفتەیە",
+    "month": "ئەم مانگە",
+    "year": "ئەم ساڵە"
   },
   "salesQuick": {
     "addCustomerBtn": "زیادکردنی کڕیار",

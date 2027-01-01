@@ -1,3 +1,4 @@
+import { emitToast } from '../context/ToastContext';
 import {
   getStoredCompanyProfile,
   getStoredPrintSettings,
@@ -32,13 +33,19 @@ export function exportTableToExcel(
     type: 'text/csv;charset=utf-8;',
   });
   const url = URL.createObjectURL(blob);
+  const finalName = filename.endsWith('.csv') ? filename : `${filename}.csv`;
   const a = document.createElement('a');
   a.href = url;
-  a.download = filename.endsWith('.csv') ? filename : `${filename}.csv`;
+  a.download = finalName;
   document.body.appendChild(a);
   a.click();
   document.body.removeChild(a);
   URL.revokeObjectURL(url);
+  emitToast({
+    kind: 'success',
+    title: 'تم تصدير الملف بنجاح',
+    message: finalName,
+  });
 }
 
 function formatPrintAmount(rawNum: string): string {
@@ -121,6 +128,36 @@ export function printTableReport(
   win.document.open();
   win.document.write(html);
   win.document.close();
+}
+
+export function exportTableToPdf(
+  title: string,
+  companyName: string,
+  headers: string[],
+  rows: (string | number | null | undefined)[][],
+  dir: 'rtl' | 'ltr' = 'rtl',
+  options: PrintReportOptions = {}
+): void {
+  const html = buildFormattedReportHtml(title, companyName, headers, rows, dir, {
+    ...options,
+    autoPrint: false,
+  });
+  // Download standalone printable HTML/PDF-ready document AND open print-to-PDF preview
+  const safeName = `${title.replace(/[^\u0600-\u06FFa-zA-Z0-9_-]+/g, '_')}-${new Date().toISOString().slice(0, 10)}.html`;
+  const blob = new Blob(['\uFEFF' + html], { type: 'text/html;charset=utf-8;' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = safeName;
+  document.body.appendChild(a);
+  a.click();
+  document.body.removeChild(a);
+  URL.revokeObjectURL(url);
+  emitToast({
+    kind: 'success',
+    title: 'تم تنزيل نسخة الطباعة / PDF بنجاح',
+    message: title,
+  });
 }
 
 export function printBarcodeLabel(

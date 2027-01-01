@@ -3,7 +3,8 @@ from rest_framework.response import Response
 from rest_framework.views import APIView
 from apps.core.exceptions import ValidationServiceError
 from apps.core.permissions import HasActiveTenantContext, require_tenant_permission
-from apps.reports.services import ReportsService
+from apps.reports.extra_reports import ExtraReportsService
+from apps.reports.services import ReportsService, _resolve_branch_ids
 
 
 def _parse_date(raw: str | None) -> date | None:
@@ -120,6 +121,8 @@ class InventoryReportView(APIView):
             ReportsService.inventory_report(
                 company=request.tenant_company,
                 membership=request.tenant_membership,
+                date_from=_parse_date(request.query_params.get("date_from")),
+                date_to=_parse_date(request.query_params.get("date_to")),
                 branch_id=request.query_params.get("branch_id"),
                 warehouse_id=request.query_params.get("warehouse_id"),
                 category_id=request.query_params.get("category_id"),
@@ -155,6 +158,8 @@ class DebtsReportView(APIView):
             ReportsService.debts_report(
                 company=request.tenant_company,
                 membership=request.tenant_membership,
+                date_from=_parse_date(request.query_params.get("date_from")),
+                date_to=_parse_date(request.query_params.get("date_to")),
                 branch_id=request.query_params.get("branch_id"),
                 currency=request.query_params.get("currency"),
                 **_branch_ctx(request),
@@ -190,5 +195,93 @@ class DashboardSummaryView(APIView):
                 membership=request.tenant_membership,
                 branch_id=request.query_params.get("branch_id"),
                 **_branch_ctx(request),
+            )
+        )
+
+
+class ItemMovementReportView(APIView):
+    permission_classes = [require_tenant_permission("reports.view")]
+
+    def get(self, request):
+        eff = _resolve_branch_ids(
+            company=request.tenant_company,
+            membership=request.tenant_membership,
+            branch_id=request.query_params.get("branch_id"),
+            **_branch_ctx(request),
+        )
+        return Response(
+            ExtraReportsService.item_movement_report(
+                company=request.tenant_company,
+                membership=request.tenant_membership,
+                product_id=request.query_params.get("product_id"),
+                warehouse_id=request.query_params.get("warehouse_id"),
+                date_from=_parse_date(request.query_params.get("date_from")),
+                date_to=_parse_date(request.query_params.get("date_to")),
+                branch_ids=eff,
+            )
+        )
+
+
+class SalesBreakdownReportView(APIView):
+    permission_classes = [require_tenant_permission("reports.view")]
+
+    def get(self, request):
+        eff = _resolve_branch_ids(
+            company=request.tenant_company,
+            membership=request.tenant_membership,
+            branch_id=request.query_params.get("branch_id"),
+            **_branch_ctx(request),
+        )
+        return Response(
+            ExtraReportsService.sales_breakdown_report(
+                company=request.tenant_company,
+                membership=request.tenant_membership,
+                date_from=_parse_date(request.query_params.get("date_from")),
+                date_to=_parse_date(request.query_params.get("date_to")),
+                currency=request.query_params.get("currency"),
+                branch_ids=eff,
+            )
+        )
+
+
+class PurchasesBySupplierReportView(APIView):
+    permission_classes = [require_tenant_permission("reports.view")]
+
+    def get(self, request):
+        eff = _resolve_branch_ids(
+            company=request.tenant_company,
+            membership=request.tenant_membership,
+            branch_id=request.query_params.get("branch_id"),
+            **_branch_ctx(request),
+        )
+        return Response(
+            ExtraReportsService.purchases_by_supplier_report(
+                company=request.tenant_company,
+                membership=request.tenant_membership,
+                date_from=_parse_date(request.query_params.get("date_from")),
+                date_to=_parse_date(request.query_params.get("date_to")),
+                currency=request.query_params.get("currency"),
+                branch_ids=eff,
+            )
+        )
+
+
+class CashFlowReportView(APIView):
+    permission_classes = [require_tenant_permission("reports.view")]
+
+    def get(self, request):
+        eff = _resolve_branch_ids(
+            company=request.tenant_company,
+            membership=request.tenant_membership,
+            branch_id=request.query_params.get("branch_id"),
+            **_branch_ctx(request),
+        )
+        return Response(
+            ExtraReportsService.cash_flow_report(
+                company=request.tenant_company,
+                membership=request.tenant_membership,
+                date_from=_parse_date(request.query_params.get("date_from")),
+                date_to=_parse_date(request.query_params.get("date_to")),
+                branch_ids=eff,
             )
         )

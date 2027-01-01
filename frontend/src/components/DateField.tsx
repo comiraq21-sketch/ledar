@@ -160,7 +160,7 @@ export const DateField: React.FC<DateFieldProps> = ({
           className="ledar-date-cal-btn"
           disabled={disabled}
           onClick={() => setOpen((o) => !o)}
-          aria-label="Calendar"
+          aria-label={language === 'en' ? 'Calendar' : language === 'ckb' ? 'ڕۆژژمێر' : 'التقويم'}
           tabIndex={-1}
         >
           <Calendar size={15} />
@@ -178,7 +178,13 @@ export const DateField: React.FC<DateFieldProps> = ({
           data-testid={testId}
         />
         {text && !disabled && (
-          <button type="button" className="ledar-date-clear-btn" onClick={handleClear} aria-label="Clear" tabIndex={-1}>
+          <button
+            type="button"
+            className="ledar-date-clear-btn"
+            onClick={handleClear}
+            aria-label={language === 'en' ? 'Clear' : language === 'ckb' ? 'سڕینەوە' : 'مسح'}
+            tabIndex={-1}
+          >
             <X size={13} />
           </button>
         )}

@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { Building2, CheckCircle2, MapPin, Plus } from 'lucide-react';
+import { Building2, CheckCircle2, MapPin, Plus, X } from 'lucide-react';
 import { ApiError, apiRequest } from '../../api/client';
 import type { BranchSummary } from '../../api/types';
 import { useAuth } from '../../context/AuthContext';
@@ -15,6 +15,7 @@ export const BranchesSettingsView: React.FC = () => {
   const [code, setCode] = useState('');
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
+  const [modalOpen, setModalOpen] = useState(false);
   const [message, setMessage] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
 
   const loadBranches = useCallback(async () => {
@@ -43,6 +44,7 @@ export const BranchesSettingsView: React.FC = () => {
       });
       setName('');
       setCode('');
+      setModalOpen(false);
       await loadBranches();
       await refreshSession();
       setMessage({ type: 'success', text: t('settings.companySection.saved') });
@@ -67,7 +69,23 @@ export const BranchesSettingsView: React.FC = () => {
             <p className="card-subtitle">{t('settings.branchesSection.title')}</p>
           </div>
         </div>
-        <span className="pill-badge pill-teal" dir="ltr">{branches.length}</span>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
+          <span className="pill-badge pill-teal" dir="ltr">{branches.length}</span>
+          {canManage && (
+            <button
+              type="button"
+              className="btn-ref-teal"
+              onClick={() => {
+                setName('');
+                setCode('');
+                setModalOpen(true);
+              }}
+              data-testid="open-add-branch-modal"
+            >
+              <Plus size={15} /> {t('settings.branchesSection.add')}
+            </button>
+          )}
+        </div>
       </div>
 
       <div className="sales-pro-kpi-strip">
@@ -100,28 +118,41 @@ export const BranchesSettingsView: React.FC = () => {
         </div>
       )}
 
-      {canManage && (
-        <div className="settings-pro-section-card">
-          <div className="settings-pro-section-head">
-            <h2 className="settings-pro-section-title">
-              <Plus size={16} color="#0d9488" /> {t('settings.branchesSection.add')}
-            </h2>
-          </div>
-          <form onSubmit={handleCreate} className="settings-pro-section-body form-grid" style={{ alignItems: 'end' }}>
-            <div className="field" style={{ marginBottom: 0 }}>
-              <label className="field-label">{t('settings.branchesSection.name')}</label>
-              <input className="input" value={name} onChange={(e) => setName(e.target.value)} required />
-            </div>
-            <div className="field" style={{ marginBottom: 0 }}>
-              <label className="field-label">{t('settings.branchesSection.code')}</label>
-              <input className="input" dir="ltr" value={code} onChange={(e) => setCode(e.target.value)} required />
-            </div>
-            <div>
-              <button type="submit" className="btn-ref-teal" disabled={saving}>
-                <Plus size={15} /> {t('settings.branchesSection.add')}
+      {modalOpen && canManage && (
+        <div className="modal-backdrop" role="dialog" aria-modal="true" onClick={() => setModalOpen(false)}>
+          <div className="modal-card" style={{ maxWidth: 480 }} onClick={(e) => e.stopPropagation()}>
+            <div className="ledar-modal-header">
+              <h2 className="card-title" style={{ margin: 0, display: 'flex', alignItems: 'center', gap: 8 }}>
+                <Building2 size={18} color="#0d9488" /> {t('settings.branchesSection.add')}
+              </h2>
+              <button
+                type="button"
+                className="ledar-modal-close-btn"
+                onClick={() => setModalOpen(false)}
+                aria-label={t('common.close')}
+              >
+                <X size={16} />
               </button>
             </div>
-          </form>
+            <form onSubmit={handleCreate} style={{ display: 'flex', flexDirection: 'column', gap: 12, paddingTop: 6 }}>
+              <div className="field" style={{ marginBottom: 0 }}>
+                <label className="field-label">{t('settings.branchesSection.name')} *</label>
+                <input className="input" value={name} onChange={(e) => setName(e.target.value)} required autoFocus />
+              </div>
+              <div className="field" style={{ marginBottom: 0 }}>
+                <label className="field-label">{t('settings.branchesSection.code')} *</label>
+                <input className="input" dir="ltr" value={code} onChange={(e) => setCode(e.target.value)} required />
+              </div>
+              <div className="modal-actions">
+                <button type="button" className="btn btn-secondary" onClick={() => setModalOpen(false)}>
+                  {t('common.cancel')}
+                </button>
+                <button type="submit" className="btn-ref-teal" disabled={saving}>
+                  <Plus size={15} /> {saving ? t('common.loading') : t('settings.branchesSection.add')}
+                </button>
+              </div>
+            </form>
+          </div>
         </div>
       )}
 

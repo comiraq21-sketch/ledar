@@ -127,7 +127,13 @@
       "settings_notifications": "مركز الإشعارات",
       "ai_overview": "نظرة عامة",
       "ai_insights": "التحليلات وتوقع السيولة",
-      "settings_ai": "الذكاء الاصطناعي"
+      "settings_ai": "الذكاء الاصطناعي",
+      "cash_fx": "سند تصريف العملة",
+      "cash_transfers": "تحويل بين الصناديق",
+      "reports_item_movement": "تقرير حركة صنف",
+      "reports_sales_breakdown": "المبيعات حسب المنتج والعميل",
+      "reports_purchases_by_supplier": "المشتريات حسب المورد",
+      "reports_cash_flow": "تقرير التدفقات النقدية"
     }
   },
   "topbar": {
@@ -596,7 +602,8 @@
       "selected": "مختار",
       "confirmDelete": "تأكيد الحذف",
       "done": "إغلاق"
-    }
+    },
+    "warehouse": "المخزن"
   },
   "sales": {
     "toggleSidebar": "إظهار/إخفاء القائمة الجانبية",
@@ -1035,7 +1042,22 @@
       "avgCost": "متوسط التكلفة"
     },
     "salesAllowances": "تخفيضات وسماحات المبيعات",
-    "net": "الصافي"
+    "net": "الصافي",
+    "openingBalance": "الرصيد الافتتاحي",
+    "closingBalance": "الرصيد الختامي",
+    "presetAll": "كامل الفترة",
+    "presetLastMonth": "الشهر الماضي",
+    "byProduct": "المبيعات حسب المنتج",
+    "byCustomer": "المبيعات حسب العميل",
+    "byRep": "المبيعات حسب المندوب",
+    "invoicesCount": "عدد الفواتير",
+    "aging": {
+      "notDue": "غير مستحق",
+      "d1_30": "متأخر 1 - 30 يوم",
+      "d31_60": "متأخر 31 - 60 يوم",
+      "d61_90": "متأخر 61 - 90 يوم",
+      "d90Plus": "متأخر +90 يوم"
+    }
   },
   "mobile": {
     "home": "الرئيسية",
@@ -1567,7 +1589,10 @@
     "fullyPaid": "مسددة بالكامل",
     "hasRemaining": "متبقي عليها رصيد",
     "minAmount": "الحد الأدنى للمبلغ",
-    "maxAmount": "الحد الأعلى للمبلغ"
+    "maxAmount": "الحد الأعلى للمبلغ",
+    "week": "هذا الأسبوع",
+    "month": "هذا الشهر",
+    "year": "هذه السنة"
   },
   "salesQuick": {
     "addCustomerBtn": "إضافة عميل",

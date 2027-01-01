@@ -185,6 +185,8 @@ const NAV_SECTIONS: NavSection[] = [
       { id: 'cash_banks.banks', labelKey: 'nav.sub.cash_banks' },
       { id: 'cash_banks.receipt_vouchers', labelKey: 'nav.sub.cash_receipt_vouchers' },
       { id: 'cash_banks.payment_vouchers', labelKey: 'nav.sub.cash_payment_vouchers' },
+      { id: 'cash_banks.fx', labelKey: 'nav.sub.cash_fx' },
+      { id: 'cash_banks.transfers', labelKey: 'nav.sub.cash_transfers' },
       { id: 'cash_banks.expenses', labelKey: 'nav.sub.cash_expenses' },
     ],
   },
@@ -214,6 +216,10 @@ const NAV_SECTIONS: NavSection[] = [
       { id: 'reports.cash_banks', labelKey: 'nav.sub.reports_cash_banks', permission: 'reports.view' },
       { id: 'reports.debts', labelKey: 'nav.sub.reports_debts', permission: 'reports.view' },
       { id: 'reports.expenses', labelKey: 'nav.sub.reports_expenses', permission: 'reports.view' },
+      { id: 'reports.item_movement', labelKey: 'nav.sub.reports_item_movement', permission: 'reports.view' },
+      { id: 'reports.sales_breakdown', labelKey: 'nav.sub.reports_sales_breakdown', permission: 'reports.view' },
+      { id: 'reports.purchases_by_supplier', labelKey: 'nav.sub.reports_purchases_by_supplier', permission: 'reports.view' },
+      { id: 'reports.cash_flow', labelKey: 'nav.sub.reports_cash_flow', permission: 'reports.view' },
     ],
   },
   {
@@ -867,12 +873,32 @@ export const AppShell: React.FC = () => {
     if (id === 'cash_banks.payment_vouchers') {
       return <TreasuryVouchersView key="payment" mode="PAYMENT" onOpenJournalEntry={(jeId, label) => openEntryDetailTab(jeId, label)} />;
     }
+    if (id === 'cash_banks.fx') {
+      return <CashBanksView key="fx" kind="CASHBOX" initialAction="FX" onOpenJournalEntry={(jeId, label) => openEntryDetailTab(jeId, label)} />;
+    }
+    if (id === 'cash_banks.transfers') {
+      return <CashBanksView key="transfers" kind="CASHBOX" initialAction="TRANSFER" onOpenJournalEntry={(jeId, label) => openEntryDetailTab(jeId, label)} />;
+    }
     if (id === 'cash_banks.expenses') {
       return <TreasuryVouchersView key="expense" mode="EXPENSE" onOpenJournalEntry={(jeId, label) => openEntryDetailTab(jeId, label)} />;
     }
 
-    // Reports views (Phase 08)
-    const reportMap: Record<string, 'trial_balance' | 'pnl' | 'sales' | 'purchases' | 'inventory' | 'cash_banks' | 'debts' | 'expenses'> = {
+    // Reports views (Phase 08 + 4 Extra Reports)
+    const reportMap: Record<
+      string,
+      | 'trial_balance'
+      | 'pnl'
+      | 'sales'
+      | 'purchases'
+      | 'inventory'
+      | 'cash_banks'
+      | 'debts'
+      | 'expenses'
+      | 'item_movement'
+      | 'sales_breakdown'
+      | 'purchases_by_supplier'
+      | 'cash_flow'
+    > = {
       'reports.trial_balance': 'trial_balance',
       'reports.pnl': 'pnl',
       'reports.sales': 'sales',
@@ -883,6 +909,10 @@ export const AppShell: React.FC = () => {
       'reports.cash_banks': 'cash_banks',
       'reports.debts': 'debts',
       'reports.expenses': 'expenses',
+      'reports.item_movement': 'item_movement',
+      'reports.sales_breakdown': 'sales_breakdown',
+      'reports.purchases_by_supplier': 'purchases_by_supplier',
+      'reports.cash_flow': 'cash_flow',
     };
     if (reportMap[id]) {
       return (

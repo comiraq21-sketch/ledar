@@ -215,13 +215,18 @@ export const NewJournalEntryView: React.FC<NewJournalEntryViewProps> = ({
   const canPickBranch = session?.branch_scope === 'ALL_BRANCHES' && availableBranches.length > 1;
 
   return (
-    <div data-testid="new-journal-entry-view">
-      <div className="ref-page-header">
-        <div>
-          <h1 className="ref-page-title">{t('accounting.entry.newTitle')}</h1>
-          <p className="card-subtitle" style={{ marginTop: 4 }}>
-            {t('accounting.entry.newSubtitle')}
-          </p>
+    <div className="sales-pro-view" data-testid="new-journal-entry-view">
+      <div className="sales-pro-hero">
+        <div className="sales-pro-hero-start">
+          <span className="sales-pro-icon-box" style={{ backgroundColor: '#0d9488' }}>
+            <Plus size={20} />
+          </span>
+          <div>
+            <h1 className="ref-page-title">{t('accounting.entry.newTitle')}</h1>
+            <p className="card-subtitle" style={{ marginTop: 2 }}>
+              {t('accounting.entry.newSubtitle')}
+            </p>
+          </div>
         </div>
 
         <div className="ref-toolbar">

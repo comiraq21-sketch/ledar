@@ -17,6 +17,7 @@ import { formatDecimalString } from '../accounting/formatters';
 
 interface CashBanksViewProps {
   kind: 'CASHBOX' | 'BANK';
+  initialAction?: 'FX' | 'TRANSFER';
   onOpenJournalEntry?: (entryId: string, label?: string) => void;
 }
 
@@ -25,7 +26,7 @@ interface AccountsListResponse {
   accounts: CashBankAccountItem[];
 }
 
-export const CashBanksView: React.FC<CashBanksViewProps> = ({ kind, onOpenJournalEntry }) => {
+export const CashBanksView: React.FC<CashBanksViewProps> = ({ kind, initialAction, onOpenJournalEntry }) => {
   const { t, dir } = useI18n();
   const { session, hasPermission } = useAuth();
   const canManage = hasPermission('treasury.manage');
@@ -51,7 +52,7 @@ export const CashBanksView: React.FC<CashBanksViewProps> = ({ kind, onOpenJourna
   const [transfers, setTransfers] = useState<TreasuryVoucherItem[]>([]);
   const [lastTransfer, setLastTransfer] = useState<TreasuryVoucherItem | null>(null);
   const [printModal, setPrintModal] = useState<{ title: string; preview: string; print: string } | null>(null);
-  const [transferOpen, setTransferOpen] = useState(false);
+  const [transferOpen, setTransferOpen] = useState(Boolean(initialAction));
   const [srcId, setSrcId] = useState('');
   const [dstId, setDstId] = useState('');
   const [transferAmount, setTransferAmount] = useState('');
