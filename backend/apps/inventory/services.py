@@ -179,7 +179,14 @@ class WarehouseService:
         existing = Warehouse.objects.for_company(company).filter(branch=branch, is_default=True).first()
         if existing:
             return existing
-        code = f"WH-{branch.code}"[:50]
+        used_codes = {
+            (c or "").strip()
+            for c in Warehouse.objects.for_company(company).values_list("code", flat=True)
+        }
+        nxt = 1001
+        while f"{nxt:04d}" in used_codes:
+            nxt += 1
+        code = f"{nxt:04d}"
         wh, _ = Warehouse.objects.get_or_create(
             company=company,
             code=code,
@@ -526,16 +533,15 @@ class ProductService:
             (c or "").strip().upper()
             for c in Product.objects.for_company(company).values_list("code", flat=True)
         }
-        max_num = 0
+        max_num = 1000
         for c in existing:
-            m = re.match(r"^PRD-(\d+)$", c)
-            if m:
-                n = int(m.group(1))
+            if re.match(r"^\d{4}$", c):
+                n = int(c)
                 if n > max_num:
                     max_num = n
         nxt = max_num + 1
         while True:
-            candidate = f"PRD-{nxt:04d}"
+            candidate = f"{nxt:04d}"
             if candidate not in existing:
                 return candidate
             nxt += 1

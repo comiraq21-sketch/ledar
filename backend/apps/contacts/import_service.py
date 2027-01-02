@@ -127,22 +127,23 @@ def _ensure_opening_balance_account(company: Company) -> Account:
 
 
 def _next_batch_number(company: Company, on_date: date) -> str:
-    prefix = f"IMP-{on_date.year}-"
-    existing = (
-        ContactImportBatch.objects.select_for_update()
+    _ = on_date
+    existing = {
+        (b or "").strip()
+        for b in ContactImportBatch.objects.select_for_update()
         .for_company(company)
-        .filter(batch_number__startswith=prefix)
-        .order_by("-batch_number")
         .values_list("batch_number", flat=True)
-        .first()
-    )
-    seq = 1
-    if existing:
-        try:
-            seq = int(existing.split("-")[-1]) + 1
-        except (ValueError, IndexError):
-            seq = 1
-    return f"{prefix}{seq:04d}"
+    }
+    max_num = 1000
+    for b in existing:
+        if len(b) == 4 and b.isdigit():
+            n = int(b)
+            if n > max_num:
+                max_num = n
+    nxt = max_num + 1
+    while f"{nxt:04d}" in existing:
+        nxt += 1
+    return f"{nxt:04d}"
 
 
 class ContactImportService:

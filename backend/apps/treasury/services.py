@@ -329,11 +329,16 @@ class CashBankService:
         gl_sys = "BANK" if kind == CashBankAccount.AccountKind.BANK else "CASH"
         gl_acc = Account.objects.for_company(company).get(system_code=gl_sys)
 
-        prefix = "BNK-" if kind == CashBankAccount.AccountKind.BANK else "CSH-"
         clean_code = (code or "").strip().upper()
         if not clean_code:
-            seq = CashBankAccount.objects.for_company(company).filter(kind=kind).count() + 1
-            clean_code = f"{prefix}{seq:04d}"
+            existing_codes = {
+                (c or "").strip()
+                for c in CashBankAccount.objects.for_company(company).values_list("code", flat=True)
+            }
+            nxt = 2001 if kind == CashBankAccount.AccountKind.BANK else 1001
+            while f"{nxt:04d}" in existing_codes:
+                nxt += 1
+            clean_code = f"{nxt:04d}"
 
         try:
             acc = CashBankAccount.objects.create(

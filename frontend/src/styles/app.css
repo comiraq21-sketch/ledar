@@ -1335,7 +1335,7 @@ html[dir="ltr"] .daily-table td[dir="ltr"] {
   .navy-table .pill-doc,
   .navy-table .pill-badge {
     font-size: 11px;
-    padding: 2px 6px;
+    padding: 1px 5px;
   }
 }
 
@@ -1438,13 +1438,15 @@ html[dir="ltr"] .daily-table td[dir="ltr"] {
 .pill-doc {
   display: inline-flex;
   align-items: center;
-  padding: 4px 10px;
-  border-radius: 8px;
+  padding: 2px 6px;
+  border-radius: 5px;
   background-color: #1e40af;
   color: #ffffff;
-  font-weight: 700;
-  font-size: 12.5px;
+  font-weight: 600;
+  font-size: inherit;
+  line-height: 1.25;
   font-variant-numeric: tabular-nums;
+  white-space: nowrap;
 }
 
 /* Balance Summary Footer Strip (matches Reference Image 1) */
@@ -5050,14 +5052,15 @@ body,
 .nsi-inv-num-badge {
   display: inline-flex;
   align-items: center;
-  padding: 4px 11px;
-  border-radius: 999px;
+  padding: 2px 8px;
+  border-radius: 6px;
   background: rgba(201, 154, 59, 0.22);
   border: 1px solid rgba(201, 154, 59, 0.6);
   color: #fde68a;
-  font-size: 13px;
-  font-weight: 800;
-  letter-spacing: 0.3px;
+  font-size: 12px;
+  font-weight: 700;
+  line-height: 1.25;
+  font-variant-numeric: tabular-nums;
 }
 
 .nsi-status-badge {

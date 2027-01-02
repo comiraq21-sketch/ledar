@@ -26,21 +26,23 @@ DEFAULT_DUE_DAYS = 30
 
 
 def _next_contact_code(*, company: Company, contact_type: str) -> str:
-    prefix = "CUS-" if contact_type == Contact.ContactType.CUSTOMER else "SUP-"
-    last = (
-        Contact.objects.select_for_update()
-        .for_company(company)
-        .filter(code__startswith=prefix)
-        .order_by("-code")
-        .first()
-    )
-    seq = 1
-    if last:
-        try:
-            seq = int(last.code.split("-")[-1]) + 1
-        except ValueError:
-            seq = Contact.objects.for_company(company).filter(code__startswith=prefix).count() + 1
-    return f"{prefix}{seq:04d}"
+    existing = {
+        (c or "").strip()
+        for c in Contact.objects.select_for_update().for_company(company).values_list("code", flat=True)
+    }
+    base = 1000 if contact_type == Contact.ContactType.CUSTOMER else 2000
+    max_num = base
+    for c in existing:
+        if len(c) == 4 and c.isdigit():
+            n = int(c)
+            if contact_type == Contact.ContactType.CUSTOMER and 1001 <= n < 2000 and n > max_num:
+                max_num = n
+            elif contact_type != Contact.ContactType.CUSTOMER and n >= 2001 and n > max_num:
+                max_num = n
+    nxt = max_num + 1
+    while f"{nxt:04d}" in existing:
+        nxt += 1
+    return f"{nxt:04d}"
 
 
 OPERATIONAL_CONTACT_SOURCE_MODULES = {
