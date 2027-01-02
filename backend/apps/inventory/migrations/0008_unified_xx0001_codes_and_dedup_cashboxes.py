@@ -64,21 +64,19 @@ def _rewrite_model_codes(rows, field_name: str, prefix_fn, rename_map: dict[str,
     # Phase 1: move conflicting targets to temporary unique values
     existing_all = {(getattr(o, field_name) or "").strip() for o in rows}
     temp_updates = []
+    model_cls = rows[0].__class__
     for idx, (obj, old_val, new_val) in enumerate(plan):
         if new_val in existing_all and new_val != old_val:
             tmp = f"__TMP_{idx}_{str(obj.id)[:8]}"
-            setattr(obj, field_name, tmp)
-            obj.save(update_fields=[field_name])
+            model_cls.objects.filter(pk=obj.pk).update(**{field_name: tmp})
             temp_updates.append((obj, new_val))
         else:
-            setattr(obj, field_name, new_val)
-            obj.save(update_fields=[field_name])
+            model_cls.objects.filter(pk=obj.pk).update(**{field_name: new_val})
             existing_all.add(new_val)
 
     # Phase 2: apply final values for temp-moved rows
     for obj, new_val in temp_updates:
-        setattr(obj, field_name, new_val)
-        obj.save(update_fields=[field_name])
+        model_cls.objects.filter(pk=obj.pk).update(**{field_name: new_val})
 
 
 def _deduplicate_cashboxes(company, CashBankAccount, TreasuryVoucher):
@@ -246,7 +244,7 @@ def unify_all_codes_to_xx0001(apps, schema_editor):
             rename_map,
         )
         _rewrite_model_codes(
-            InventoryDocument.objects.filter(company=company).order_by("document_date", "created_at", "id"),
+            InventoryDocument.objects.filter(company=company).order_by("doc_date", "created_at", "id"),
             "document_number",
             lambda o: inv_doc_prefixes.get(o.doc_type, "ST"),
             rename_map,
@@ -263,8 +261,7 @@ def unify_all_codes_to_xx0001(apps, schema_editor):
             for je in JournalEntry.objects.filter(company=company).exclude(source_reference=""):
                 ref = (je.source_reference or "").strip()
                 if ref in rename_map:
-                    je.source_reference = rename_map[ref]
-                    je.save(update_fields=["source_reference"])
+                    JournalEntry.objects.filter(pk=je.pk).update(source_reference=rename_map[ref])
 
 
 class Migration(migrations.Migration):
