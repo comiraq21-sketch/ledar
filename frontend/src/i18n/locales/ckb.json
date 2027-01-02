@@ -2522,7 +2522,7 @@
     }
   },
   "pagination": {
-    "showing": "پیشاندانی {from}–{to} لە {total}",
+    "showing": "پیشاندانی {{from}}–{{to}} لە {{total}}",
     "empty": "0 تۆمار",
     "perPage": "پیشاندان:",
     "all": "هەمووی",

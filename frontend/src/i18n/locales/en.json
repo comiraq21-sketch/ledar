@@ -2522,7 +2522,7 @@
     }
   },
   "pagination": {
-    "showing": "Showing {from}–{to} of {total}",
+    "showing": "Showing {{from}}–{{to}} of {{total}}",
     "empty": "0 records",
     "perPage": "Show:",
     "all": "All",

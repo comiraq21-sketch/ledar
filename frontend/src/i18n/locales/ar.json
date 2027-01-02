@@ -2522,7 +2522,7 @@
     }
   },
   "pagination": {
-    "showing": "عرض {from}–{to} من {total}",
+    "showing": "عرض {{from}}–{{to}} من {{total}}",
     "empty": "0 سجلات",
     "perPage": "عرض:",
     "all": "الكل",
