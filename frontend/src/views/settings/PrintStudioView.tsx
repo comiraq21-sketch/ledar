@@ -78,8 +78,8 @@ const VOUCHER_GOLD_PRESETS = [
 ];
 
 const SAMPLE_LINES = [
-  { code: 'TEST-FR-SAM14', barcode: '880164314001', name: 'ثلاجة سامسونج 14 قدم', qty: '1', price: '850,000', total: '850,000' },
-  { code: 'TEST-TV-TCL43', barcode: '692173284302', name: 'تلفزيون TCL 43 بوصة', qty: '2', price: '180,000', total: '360,000' },
+  { code: 'PD0001', barcode: '880164314001', name: 'ثلاجة سامسونج 14 قدم', qty: '1', unit: 'قطعة', price: '850,000', total: '850,000' },
+  { code: 'PD0002', barcode: '692173284302', name: 'تلفزيون TCL 43 بوصة', qty: '2', unit: 'قطعة', price: '180,000', total: '360,000' },
 ];
 
 interface CompanyApiResp {
@@ -135,7 +135,7 @@ export const PrintStudioView: React.FC = () => {
       apiRequest<SalesInvoiceItem[]>('/api/v1/sales/invoices/')
         .then((list) => {
           const picked =
-            list.find((i) => i.invoice_number === 'INV-2026-0001') ||
+            list.find((i) => i.invoice_number === 'SI0001') ||
             list.find((i) => i.status !== 'DRAFT' && i.status !== 'CANCELLED') ||
             null;
           if (picked?.id) {
@@ -476,7 +476,7 @@ export const PrintStudioView: React.FC = () => {
     }
     return {
       document_kind: 'SALES' as const,
-      invoice_number: 'INV-2026-0001',
+      invoice_number: 'SI0001',
       invoice_date: '2026-12-22',
       invoice_time: '14:35',
       cashier_name: session?.user?.full_name || 'TEST - مالك الشركة',
@@ -495,7 +495,7 @@ export const PrintStudioView: React.FC = () => {
       total: '1,200,000',
       paid: '1,000,000',
       allowances: '1,000',
-      allowances_label: `${t('reports.salesAllowances')} (SA-2026-0001)`,
+      allowances_label: `${t('reports.salesAllowances')} (SA0001)`,
       remaining: '199,000',
       previous_balance: '100,000',
       current_balance: '299,000',
@@ -554,7 +554,7 @@ export const PrintStudioView: React.FC = () => {
     }
     return {
       document_kind: 'PURCHASE' as const,
-      invoice_number: 'PINV-2026-0001',
+      invoice_number: 'PI0001',
       invoice_date: '2026-12-22',
       invoice_time: '15:10',
       cashier_name: session?.user?.full_name || 'TEST - مالك الشركة',

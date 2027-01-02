@@ -195,47 +195,47 @@ export function buildSampleVoucherData(key: VoucherDesignKey): PrintableVoucherD
   switch (key) {
     case 'discount_allowance':
       return {
-        voucher_number: 'SA-2026-0001',
+        voucher_number: 'SA0001',
         voucher_date: '2026-12-27',
         branch_name: 'فرع بغداد',
         voucher_type: 'سند سماح مبيعات',
         party_name: 'أسواق الرافدين',
-        invoice_number: 'INV-2026-0001',
+        invoice_number: 'SI0001',
         amount: '25,000',
         currency: 'IQD',
         description: 'سماح تجاري متفق عليه على فاتورة المبيعات',
       };
     case 'receipt':
       return {
-        voucher_number: 'RV-2026-0001',
+        voucher_number: 'RV0001',
         voucher_date: '2026-12-27',
         branch_name: 'فرع بغداد',
         voucher_type: 'سند قبض',
         party_name: 'أسواق الرافدين',
         cashbox_name: 'صندوق فرع بغداد — دينار',
         payment_method: 'نقدي',
-        invoice_number: 'INV-2026-0001',
+        invoice_number: 'SI0001',
         amount: '1,250,000',
         currency: 'IQD',
-        description: 'دفعة من حساب فاتورة المبيعات رقم INV-2026-0001',
+        description: 'دفعة من حساب فاتورة المبيعات رقم SI0001',
       };
     case 'payment':
       return {
-        voucher_number: 'PV-2026-0001',
+        voucher_number: 'PV0001',
         voucher_date: '2026-12-27',
         branch_name: 'فرع بغداد',
         voucher_type: 'سند صرف',
         party_name: 'شركة دجلة للتوريدات',
         cashbox_name: 'صندوق فرع بغداد — دينار',
         payment_method: 'نقدي',
-        invoice_number: 'PINV-2026-0001',
+        invoice_number: 'PI0001',
         amount: '1,000,000',
         currency: 'IQD',
-        description: 'دفعة مسددة عن فاتورة المشتريات رقم PINV-2026-0001',
+        description: 'دفعة مسددة عن فاتورة المشتريات رقم PI0001',
       };
     case 'currency_exchange':
       return {
-        voucher_number: 'EX-2026-0001',
+        voucher_number: 'FX0001',
         voucher_date: '2026-12-27',
         branch_name: 'فرع بغداد',
         voucher_type: 'سند تصريف عملة',
@@ -254,7 +254,7 @@ export function buildSampleVoucherData(key: VoucherDesignKey): PrintableVoucherD
       };
     case 'cash_transfer':
       return {
-        voucher_number: 'TR-2026-0001',
+        voucher_number: 'TR0001',
         voucher_date: '2026-12-27',
         branch_name: 'فرع بغداد',
         voucher_type: 'سند تحويل بين الصناديق والبنوك',

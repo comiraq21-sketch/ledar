@@ -1118,7 +1118,7 @@ export const NewSalesInvoiceView: React.FC<NewSalesInvoiceViewProps> = ({
     return <div className="ref-card ref-card-pad alert alert-error">{t('common.accessDenied')}</div>;
   }
 
-  const displayInvoiceNum = savedInvoice?.invoice_number || catalog?.next_invoice_number || 'INV-2026-NEW';
+  const displayInvoiceNum = savedInvoice?.invoice_number || catalog?.next_invoice_number || 'SI0001';
   const statusIsPosted = savedInvoice?.status === 'POSTED';
 
   return (

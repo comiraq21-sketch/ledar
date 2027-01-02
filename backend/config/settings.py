@@ -7,7 +7,7 @@ BASE_DIR = Path(__file__).resolve().parent.parent
 load_dotenv(BASE_DIR / ".env")
 
 APP_NAME = "LEDAR | ليدار"
-APP_VERSION = "1.4.0-unified-xx0001-codes-dedup-cashboxes-pro"
+APP_VERSION = "1.4.1-clean-all-legacy-refs-pro"
 BUILD_DATE = "2026-12-27"
 
 DEBUG = os.getenv("DJANGO_DEBUG", "False").lower() == "true"

@@ -1003,7 +1003,7 @@ export const NewPurchaseInvoiceView: React.FC<NewPurchaseInvoiceViewProps> = ({
     return <div className="ref-card ref-card-pad alert alert-error">{t('common.accessDenied')}</div>;
   }
 
-  const displayInvoiceNum = savedInvoice?.invoice_number || catalog?.next_invoice_number || 'PINV-2026-NEW';
+  const displayInvoiceNum = savedInvoice?.invoice_number || catalog?.next_invoice_number || 'PI0001';
   const statusIsPosted = savedInvoice?.status === 'POSTED';
 
   return (
@@ -1273,7 +1273,7 @@ export const NewPurchaseInvoiceView: React.FC<NewPurchaseInvoiceViewProps> = ({
                 value={supplierInvoiceNumber}
                 disabled={Boolean(savedInvoice)}
                 onChange={(e) => setSupplierInvoiceNumber(e.target.value)}
-                placeholder="SUP-2026-..."
+                placeholder="PI0001"
                 data-testid="npi-supplier-inv-num"
               />
             </div>
