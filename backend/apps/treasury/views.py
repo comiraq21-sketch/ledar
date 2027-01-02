@@ -137,27 +137,110 @@ class TreasuryVoucherListCreateView(APIView):
         return Response(created, status=status.HTTP_201_CREATED)
 
 
+class CashBankAccountDetailView(APIView):
+    permission_classes = [require_tenant_permission("treasury.manage")]
+
+    def patch(self, request, account_id):
+        from apps.audit.services import AuditService
+
+        acc = CashBankAccount.objects.for_company(request.tenant_company).filter(id=account_id).first()
+        if not acc:
+            raise ValidationServiceError(code="NOT_FOUND", message="الصندوق أو البنك غير موجود.")
+        body = request.data or {}
+        if "name" in body and str(body["name"]).strip():
+            acc.name = str(body["name"]).strip()
+        if "bank_name" in body:
+            acc.bank_name = str(body["bank_name"] or "").strip()
+        if "account_number" in body:
+            acc.account_number = str(body["account_number"] or "").strip()
+        acc.save(update_fields=["name", "bank_name", "account_number", "updated_at"])
+        AuditService.log(
+            company=request.tenant_company,
+            actor=request.user,
+            action="CASH_ACCOUNT_UPDATED",
+            target=acc,
+            metadata={"code": acc.code, "name": acc.name},
+            request=request,
+        )
+        return Response({"id": str(acc.id), "code": acc.code, "name": acc.name, "bank_name": acc.bank_name, "account_number": acc.account_number})
+
+    def delete(self, request, account_id):
+        from apps.audit.services import AuditService
+
+        acc = CashBankAccount.objects.for_company(request.tenant_company).filter(id=account_id).first()
+        if not acc:
+            raise ValidationServiceError(code="NOT_FOUND", message="الصندوق أو البنك غير موجود.")
+        if acc.is_default:
+            raise ValidationServiceError(code="DEFAULT_PROTECTED", message="لا يمكن حذف الصندوق الافتراضي للفرع.")
+        reason = ((request.data or {}).get("reason") or request.query_params.get("reason") or "").strip()
+        acc.is_active = False
+        acc.save(update_fields=["is_active", "updated_at"])
+        AuditService.log(
+            company=request.tenant_company,
+            actor=request.user,
+            action="CASH_ACCOUNT_DELETED",
+            target=acc,
+            metadata={"code": acc.code, "name": acc.name, "reason": reason},
+            request=request,
+        )
+        return Response(status=status.HTTP_204_NO_CONTENT)
+
+
 class TreasuryVoucherDetailView(APIView):
     def get_permissions(self):
+        if self.request.method == "DELETE":
+            return [require_tenant_permission("treasury.cancel")()]
+        if self.request.method in ("PUT", "PATCH"):
+            return [require_tenant_permission("treasury.manage")()]
         return [require_tenant_permission("treasury.view")()]
 
-    def put(self, request, voucher_id):
-        raise ValidationServiceError(
-            code="POSTED_VOUCHER_IMMUTABLE",
-            message="Posted treasury vouchers cannot be modified; cancel with reversal instead.",
-        )
-
     def patch(self, request, voucher_id):
-        raise ValidationServiceError(
-            code="POSTED_VOUCHER_IMMUTABLE",
-            message="Posted treasury vouchers cannot be modified; cancel with reversal instead.",
-        )
+        from django.db import transaction
+
+        body = request.data or {}
+        with transaction.atomic():
+            TreasuryVoucherService.cancel_voucher(
+                company=request.tenant_company,
+                membership=request.tenant_membership,
+                voucher_id=voucher_id,
+                reason=body.get("reason") or "تعديل السند (عكس القيد القديم وإصدار قيد جديد)",
+                actor=request.user,
+                request=request,
+            )
+            created = TreasuryVoucherService.create_voucher(
+                company=request.tenant_company,
+                membership=request.tenant_membership,
+                voucher_type=body.get("voucher_type", TreasuryVoucher.VoucherType.RECEIPT),
+                voucher_date=_parse_date(body.get("voucher_date"), fallback=date.today()),
+                cash_account_id=body.get("cash_account_id"),
+                amount=body.get("amount"),
+                destination_cash_account_id=body.get("destination_cash_account_id"),
+                contact_id=body.get("contact_id"),
+                sales_invoice_id=body.get("sales_invoice_id"),
+                purchase_invoice_id=body.get("purchase_invoice_id"),
+                counter_account_id=body.get("counter_account_id"),
+                expense_category_id=body.get("expense_category_id"),
+                exchange_rate=body.get("exchange_rate"),
+                description=body.get("description", ""),
+                actor=request.user,
+                request=request,
+            )
+        return Response(created)
+
+    def put(self, request, voucher_id):
+        return self.patch(request, voucher_id)
 
     def delete(self, request, voucher_id):
-        raise ValidationServiceError(
-            code="POSTED_VOUCHER_IMMUTABLE",
-            message="Posted treasury vouchers cannot be deleted; cancel with reversal instead.",
+        reason = ((request.data or {}).get("reason") or request.query_params.get("reason") or "حذف السند مع عكس القيد").strip()
+        res = TreasuryVoucherService.cancel_voucher(
+            company=request.tenant_company,
+            membership=request.tenant_membership,
+            voucher_id=voucher_id,
+            reason=reason,
+            actor=request.user,
+            request=request,
         )
+        return Response(res)
 
 
 class TreasuryVoucherCancelView(APIView):

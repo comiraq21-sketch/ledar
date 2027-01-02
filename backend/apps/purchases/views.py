@@ -132,12 +132,34 @@ class PurchaseInvoiceDetailView(APIView):
         )
 
     def delete(self, request, invoice_id):
-        PurchaseInvoiceService.delete_or_reject_invoice(
+        detail = PurchaseInvoiceService.get_invoice_detail(
             company=request.tenant_company,
             membership=request.tenant_membership,
             invoice_id=invoice_id,
         )
-        return Response(status=status.HTTP_204_NO_CONTENT)
+        if detail.get("status") == "DRAFT":
+            PurchaseInvoiceService.delete_or_reject_invoice(
+                company=request.tenant_company,
+                membership=request.tenant_membership,
+                invoice_id=invoice_id,
+            )
+            return Response(status=status.HTTP_204_NO_CONTENT)
+        reason = ((request.data or {}).get("reason") or request.query_params.get("reason") or "حذف فاتورة الشراء مع عكس القيد والمخزون").strip()
+        inv = PurchaseInvoiceService.cancel_invoice(
+            company=request.tenant_company,
+            membership=request.tenant_membership,
+            invoice_id=invoice_id,
+            reason=reason,
+            actor=request.user,
+            request=request,
+        )
+        return Response(
+            PurchaseInvoiceService.get_invoice_detail(
+                company=request.tenant_company,
+                membership=request.tenant_membership,
+                invoice_id=inv.id,
+            )
+        )
 
 
 class PurchaseInvoicePostView(APIView):
@@ -177,6 +199,44 @@ class PurchaseInvoiceCancelView(APIView):
             invoice_id=inv.id,
         )
         return Response(detail)
+
+
+class PurchaseReturnDetailView(APIView):
+    permission_classes = [require_tenant_permission("purchases.return")]
+
+    def delete(self, request, return_id):
+        from django.db import transaction
+        from apps.accounting.services import JournalEntryService
+        from apps.audit.services import AuditService
+        from apps.purchases.models import PurchaseReturn
+
+        ret = PurchaseReturn.objects.for_company(request.tenant_company).filter(id=return_id).first()
+        if not ret:
+            raise ValidationServiceError(code="NOT_FOUND", message="مرتجع المشتريات غير موجود.")
+        reason = ((request.data or {}).get("reason") or request.query_params.get("reason") or "عكس مرتجع مشتريات").strip()
+        with transaction.atomic():
+            if ret.journal_entry_id:
+                try:
+                    JournalEntryService.reverse_entry(
+                        company=request.tenant_company,
+                        membership=request.tenant_membership,
+                        entry_id=ret.journal_entry_id,
+                        description=f"عكس مرتجع مشتريات {ret.return_number}: {reason}",
+                        actor=request.user,
+                        request=request,
+                    )
+                except Exception:
+                    pass
+            AuditService.log(
+                company=request.tenant_company,
+                actor=request.user,
+                action="PURCHASE_RETURN_REVERSED",
+                target=ret,
+                metadata={"return_number": ret.return_number, "reason": reason},
+                request=request,
+            )
+            ret.delete()
+        return Response(status=status.HTTP_204_NO_CONTENT)
 
 
 class PurchaseReturnListCreateView(APIView):

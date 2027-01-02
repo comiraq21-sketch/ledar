@@ -197,6 +197,43 @@ export const NewSalesInvoiceView: React.FC<NewSalesInvoiceViewProps> = ({
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [savedInvoice, setSavedInvoice] = useState<SalesInvoiceItem | null>(null);
+  const [editingInvoiceId, setEditingInvoiceId] = useState<string | null>(null);
+
+  // Hydrate when opened via "Edit" action from Sales Invoices list
+  useEffect(() => {
+    try {
+      const raw = sessionStorage.getItem('ledar_edit_sales_invoice');
+      if (!raw) return;
+      sessionStorage.removeItem('ledar_edit_sales_invoice');
+      const detail = JSON.parse(raw) as SalesInvoiceItem;
+      if (!detail || !detail.id) return;
+      setEditingInvoiceId(detail.id);
+      setCustomerName(detail.customer_name || '');
+      setInvoiceDate(detail.invoice_date || new Date().toISOString().slice(0, 10));
+      setCurrency((detail.currency as 'IQD' | 'USD') || 'IQD');
+      setExchangeRate(detail.currency === 'USD' ? detail.exchange_rate || '1310' : '1');
+      setPriceTier(detail.price_tier || 'RETAIL');
+      setPaymentMode(detail.payment_mode || 'CASH');
+      setDiscountMode('AMOUNT');
+      setDiscountInput(detail.discount_amount || '0');
+      setPaidInput(detail.paid_amount || '0');
+      setNotes(detail.notes || '');
+      if (Array.isArray(detail.lines) && detail.lines.length > 0) {
+        const mapped = detail.lines.map((dl, idx) => ({
+          key: `edit-s-${Date.now()}-${idx}`,
+          product_id: dl.product_id,
+          packing_id: '',
+          quantity: dl.quantity || '1',
+          unit_price: dl.unit_price || '0',
+          line_discount: dl.line_discount || '0',
+          discount_mode: 'AMOUNT' as const,
+        }));
+        setLines([...mapped, makeEmptyLine()]);
+      }
+    } catch {
+      // ignore
+    }
+  }, []);
   const [lastAutosavedAt, setLastAutosavedAt] = useState<string | null>(null);
   const [pendingDraft, setPendingDraft] = useState<{ savedAt: string; data: Record<string, unknown> } | null>(null);
   const referenceKeyRef = useRef<string>(`INV-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`);
@@ -827,6 +864,14 @@ export const NewSalesInvoiceView: React.FC<NewSalesInvoiceViewProps> = ({
             amount: c.amount.trim(),
             account_id: c.account_id || null,
           }));
+
+        if (editingInvoiceId) {
+          await apiRequest(`/api/v1/sales/invoices/${editingInvoiceId}/`, {
+            method: 'DELETE',
+            body: { reason: 'تعديل الفاتورة (عكس القيد القديم وإصدار قيد جديد)' },
+          });
+          setEditingInvoiceId(null);
+        }
 
         const created = await apiRequest<SalesInvoiceItem>('/api/v1/sales/invoices/', {
           method: 'POST',

@@ -2,6 +2,7 @@ from django.urls import path
 from apps.inventory.views import (
     CategoryDetailView,
     CategoryListCreateView,
+    InventoryDocumentDetailView,
     LowStockAlertsView,
     OpeningStockView,
     ProductDetailView,
@@ -31,6 +32,7 @@ urlpatterns = [
     path("opening/", OpeningStockView.as_view(), name="inventory-opening"),
     path("transfers/", TransferView.as_view(), name="inventory-transfers"),
     path("adjustments/", StocktakeAdjustmentView.as_view(), name="inventory-adjustments"),
+    path("documents/<uuid:doc_id>/", InventoryDocumentDetailView.as_view(), name="inventory-document-detail"),
     path("movements/", StockMovementListView.as_view(), name="inventory-movements"),
     path("alerts/", LowStockAlertsView.as_view(), name="inventory-alerts"),
 ]

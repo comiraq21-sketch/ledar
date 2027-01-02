@@ -136,6 +136,29 @@ class CategoryDetailView(APIView):
 class WarehouseDetailView(APIView):
     permission_classes = [require_tenant_permission("inventory.manage")]
 
+    def patch(self, request, warehouse_id):
+        from apps.audit.services import AuditService
+        from apps.inventory.models import Warehouse
+
+        wh = Warehouse.objects.for_company(request.tenant_company).filter(id=warehouse_id).first()
+        if not wh:
+            raise ValidationServiceError(code="NOT_FOUND", message="المخزن غير موجود.")
+        body = request.data or {}
+        if "name" in body and str(body["name"]).strip():
+            wh.name = str(body["name"]).strip()
+        if "code" in body and str(body["code"]).strip():
+            wh.code = str(body["code"]).strip().upper()
+        wh.save(update_fields=["name", "code", "updated_at"])
+        AuditService.log(
+            company=request.tenant_company,
+            actor=request.user,
+            action="WAREHOUSE_UPDATED",
+            target=wh,
+            metadata={"code": wh.code, "name": wh.name},
+            request=request,
+        )
+        return Response({"id": str(wh.id), "code": wh.code, "name": wh.name, "branch_id": str(wh.branch_id)})
+
     def delete(self, request, warehouse_id):
         res = WarehouseService.delete_warehouse(
             company=request.tenant_company,
@@ -145,6 +168,60 @@ class WarehouseDetailView(APIView):
             request=request,
         )
         return Response(res)
+
+
+class InventoryDocumentDetailView(APIView):
+    permission_classes = [require_tenant_permission("inventory.manage")]
+
+    def delete(self, request, doc_id):
+        from django.db import transaction
+        from apps.accounting.services import JournalEntryService
+        from apps.audit.services import AuditService
+        from apps.inventory.models import InventoryDocument, StockMovement
+
+        doc = InventoryDocument.objects.for_company(request.tenant_company).filter(id=doc_id).first()
+        if not doc:
+            raise ValidationServiceError(code="NOT_FOUND", message="المستند المخزني غير موجود.")
+        reason = ((request.data or {}).get("reason") or request.query_params.get("reason") or "عكس مستند مخزني").strip()
+        with transaction.atomic():
+            if doc.journal_entry_id:
+                try:
+                    JournalEntryService.reverse_entry(
+                        company=request.tenant_company,
+                        membership=request.tenant_membership,
+                        entry_id=doc.journal_entry_id,
+                        description=f"عكس مستند {doc.document_number}: {reason}",
+                        actor=request.user,
+                        request=request,
+                    )
+                except Exception:
+                    pass
+            # Create offsetting stock movements to restore exact warehouse quantities
+            orig_moves = list(StockMovement.objects.for_company(request.tenant_company).filter(document=doc))
+            for mv in orig_moves:
+                StockMovement.objects.create(
+                    company=request.tenant_company,
+                    document=doc,
+                    warehouse=mv.warehouse,
+                    product=mv.product,
+                    movement_date=mv.movement_date,
+                    movement_type=mv.movement_type,
+                    quantity_in=mv.quantity_out,
+                    quantity_out=mv.quantity_in,
+                    unit_cost_iqd=mv.unit_cost_iqd,
+                    total_cost_iqd=mv.total_cost_iqd,
+                )
+            doc.notes = f"[ملغى/معكوس: {reason}] {doc.notes}".strip()
+            doc.save(update_fields=["notes", "updated_at"])
+            AuditService.log(
+                company=request.tenant_company,
+                actor=request.user,
+                action="INVENTORY_DOCUMENT_REVERSED",
+                target=doc,
+                metadata={"document_number": doc.document_number, "doc_type": doc.doc_type, "reason": reason},
+                request=request,
+            )
+        return Response({"status": "REVERSED", "document_number": doc.document_number})
 
 
 class WarehouseListCreateView(APIView):

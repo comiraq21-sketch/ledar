@@ -5,6 +5,7 @@ import {
   Copy,
   Eye,
   MessageCircle,
+  Pencil,
   Plus,
   Printer,
   Receipt,
@@ -12,7 +13,6 @@ import {
   Search,
   SlidersHorizontal,
   Trash2,
-  XCircle,
 } from 'lucide-react';
 import { ApiError, apiRequest } from '../../api/client';
 import type { SalesInvoiceItem } from '../../api/types';
@@ -191,6 +191,22 @@ export const SalesInvoicesListView: React.FC<SalesInvoicesListViewProps> = ({
       exportTableToExcel('ledar-sales-invoices.csv', headers, rows);
     } else {
       printTableReport(t('sales.invoices.title'), session?.active_company?.name ?? t('brand.name'), headers, rows, dir);
+    }
+  };
+
+  const handleEditInvoice = async (inv: SalesInvoiceItem) => {
+    setError(null);
+    try {
+      const detail = await apiRequest<SalesInvoiceItem>(`/api/v1/sales/invoices/${inv.id}/`);
+      try {
+        sessionStorage.setItem('ledar_edit_sales_invoice', JSON.stringify(detail));
+        sessionStorage.removeItem('ledar_resume_sales_draft');
+      } catch {
+        // ignore
+      }
+      onNewInvoice();
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : t('common.error'));
     }
   };
 
@@ -615,6 +631,15 @@ export const SalesInvoicesListView: React.FC<SalesInvoicesListViewProps> = ({
                               },
                             },
                             {
+                              key: 'edit',
+                              label: t('tableActions.edit'),
+                              icon: <Pencil size={14} />,
+                              tone: 'blue',
+                              hidden: !canManage || inv.status === 'CANCELLED',
+                              onClick: () => void handleEditInvoice(inv),
+                              testId: `edit-sales-inv-${inv.invoice_number}`,
+                            },
+                            {
                               key: 'duplicate',
                               label: t('tableActions.duplicate'),
                               icon: <Copy size={14} />,
@@ -623,25 +648,26 @@ export const SalesInvoicesListView: React.FC<SalesInvoicesListViewProps> = ({
                               onClick: () => void handleDuplicate(inv),
                             },
                             {
-                              key: 'cancel',
-                              label: t('tableActions.cancel'),
-                              icon: <XCircle size={14} />,
+                              key: 'delete',
+                              label: t('tableActions.delete'),
+                              icon: <Trash2 size={14} />,
                               tone: 'red',
-                              hidden: !canCancel || inv.status !== 'POSTED',
+                              hidden: !canManage || inv.status === 'CANCELLED',
                               onClick: () =>
                                 setConfirmCfg({
-                                  title: t('tableActions.confirmCancelTitle'),
+                                  title: t('tableActions.confirmDeleteTitle'),
                                   targetName: `${inv.invoice_number} — ${inv.customer_name}`,
-                                  impact: t('tableActions.impactCancelInvoice'),
-                                  confirmLabel: t('tableActions.cancel'),
+                                  impact: inv.status === 'DRAFT' ? t('tableActions.impactDeleteDraft') : t('tableActions.impactCancelInvoice'),
+                                  confirmLabel: t('tableActions.delete'),
                                   tone: 'danger',
-                                  requireReason: true,
+                                  requireReason: inv.status !== 'DRAFT',
+                                  showReason: true,
                                   onConfirm: async (reason) => {
                                     setError(null);
                                     try {
-                                      await apiRequest(`/api/v1/sales/invoices/${inv.id}/cancel/`, {
-                                        method: 'POST',
-                                        body: { reason },
+                                      await apiRequest(`/api/v1/sales/invoices/${inv.id}/`, {
+                                        method: 'DELETE',
+                                        body: { reason: reason || '' },
                                       });
                                       await loadInvoices();
                                     } catch (err) {
@@ -649,32 +675,7 @@ export const SalesInvoicesListView: React.FC<SalesInvoicesListViewProps> = ({
                                     }
                                   },
                                 }),
-                              testId: `cancel-sales-inv-${inv.invoice_number}`,
-                            },
-                            {
-                              key: 'delete',
-                              label: t('tableActions.delete'),
-                              icon: <Trash2 size={14} />,
-                              tone: 'red',
-                              hidden: !canManage || inv.status !== 'DRAFT',
-                              onClick: () =>
-                                setConfirmCfg({
-                                  title: t('tableActions.confirmDeleteTitle'),
-                                  targetName: inv.invoice_number,
-                                  impact: t('tableActions.impactDeleteDraft'),
-                                  confirmLabel: t('tableActions.delete'),
-                                  tone: 'danger',
-                                  showReason: true,
-                                  onConfirm: async () => {
-                                    setError(null);
-                                    try {
-                                      await apiRequest(`/api/v1/sales/invoices/${inv.id}/`, { method: 'DELETE' });
-                                      await loadInvoices();
-                                    } catch (err) {
-                                      setError(err instanceof ApiError ? err.message : t('common.error'));
-                                    }
-                                  },
-                                }),
+                              testId: `delete-sales-inv-${inv.invoice_number}`,
                             },
                           ]}
                         />

@@ -32,6 +32,23 @@ export const WarehousesSubView: React.FC = () => {
   const [branchId, setBranchId] = useState(() => session?.active_branch?.id ?? '');
   const [err, setErr] = useState<string | null>(null);
   const [confirmWh, setConfirmWh] = useState<WarehouseStatsItem | null>(null);
+  const [editingWhId, setEditingWhId] = useState<string | null>(null);
+  const [editWhCode, setEditWhCode] = useState('');
+  const [editWhName, setEditWhName] = useState('');
+
+  const handleSaveWhEdit = async (id: string) => {
+    setErr(null);
+    try {
+      await apiRequest(`/api/v1/inventory/warehouses/${id}/`, {
+        method: 'PATCH',
+        body: { code: editWhCode.trim(), name: editWhName.trim() },
+      });
+      setEditingWhId(null);
+      await load();
+    } catch (ex) {
+      setErr(ex instanceof ApiError ? ex.message : t('common.error'));
+    }
+  };
 
   const load = useCallback(async () => {
     try {
@@ -230,10 +247,24 @@ export const WarehousesSubView: React.FC = () => {
               </tr>
             </thead>
             <tbody>
-              {pagination.pagedItems.map((w) => (
+              {pagination.pagedItems.map((w) => {
+                const isEditing = editingWhId === w.id;
+                return (
                 <tr key={w.id}>
-                  <td><span className="pill-doc" dir="ltr">{w.code}</span></td>
-                  <td style={{ fontWeight: 700, color: '#0b2142' }}>{w.name}</td>
+                  <td>
+                    {isEditing ? (
+                      <input className="input" dir="ltr" style={{ width: 96 }} value={editWhCode} onChange={(e) => setEditWhCode(e.target.value)} />
+                    ) : (
+                      <span className="pill-doc" dir="ltr">{w.code}</span>
+                    )}
+                  </td>
+                  <td style={{ fontWeight: 700, color: '#0b2142' }}>
+                    {isEditing ? (
+                      <input className="input" value={editWhName} onChange={(e) => setEditWhName(e.target.value)} />
+                    ) : (
+                      w.name
+                    )}
+                  </td>
                   <td>{w.branch_name}</td>
                   <td dir="ltr" style={{ textAlign: 'center', fontWeight: 600 }}>{w.products_count}</td>
                   <td dir="ltr" style={{ textAlign: 'center', fontWeight: 600 }}>{formatDecimalString(w.total_quantity, true)}</td>
@@ -242,21 +273,50 @@ export const WarehousesSubView: React.FC = () => {
                   </td>
                   {canManage && (
                     <td>
-                      {!w.is_default && (
-                        <button
-                          type="button"
-                          className="icon-btn"
-                          title={t('common.delete')}
-                          onClick={() => setConfirmWh(w)}
-                          data-testid={`delete-warehouse-${w.code}`}
-                        >
-                          <Trash2 size={15} color="#dc2626" />
-                        </button>
-                      )}
+                      <div style={{ display: 'inline-flex', alignItems: 'center', gap: 5 }}>
+                        {isEditing ? (
+                          <>
+                            <button type="button" className="btn-ref-teal" style={{ padding: '4px 8px' }} onClick={() => void handleSaveWhEdit(w.id)}>
+                              <Check size={14} />
+                            </button>
+                            <button type="button" className="btn btn-secondary" style={{ padding: '4px 8px' }} onClick={() => setEditingWhId(null)}>
+                              <X size={14} />
+                            </button>
+                          </>
+                        ) : (
+                          <>
+                            <button
+                              type="button"
+                              className="icon-btn"
+                              title={t('tableActions.edit')}
+                              onClick={() => {
+                                setEditingWhId(w.id);
+                                setEditWhCode(w.code);
+                                setEditWhName(w.name);
+                              }}
+                              data-testid={`edit-warehouse-${w.code}`}
+                            >
+                              <Pencil size={14} color="#2563eb" />
+                            </button>
+                            {!w.is_default && (
+                              <button
+                                type="button"
+                                className="icon-btn"
+                                title={t('common.delete')}
+                                onClick={() => setConfirmWh(w)}
+                                data-testid={`delete-warehouse-${w.code}`}
+                              >
+                                <Trash2 size={15} color="#dc2626" />
+                              </button>
+                            )}
+                          </>
+                        )}
+                      </div>
                     </td>
                   )}
                 </tr>
-              ))}
+                );
+              })}
             </tbody>
           </table>
         </div>
@@ -294,6 +354,7 @@ export const WarehousesSubView: React.FC = () => {
             impact: `${t('inventory.warehouses.name')}: ${confirmWh.name} (${confirmWh.code})`,
             confirmLabel: t('common.delete'),
             tone: 'danger',
+            requireReason: true,
             onConfirm: () => handleDeleteWarehouse(confirmWh),
           }}
           onClose={() => setConfirmWh(null)}

@@ -302,7 +302,6 @@ export const ContactsListView: React.FC<ContactsListViewProps> = ({
                     </td>
                     <td>
                       <div style={{ fontWeight: 700, color: '#0b2142' }}>{c.name}</div>
-                      {c.phone && <div className="col-hide-md" style={{ fontSize: 11.5, color: '#64748b' }} dir="ltr">{c.phone}</div>}
                     </td>
                     <td dir="ltr" className="col-hide-sm">{c.phone || '—'}</td>
                     <td className="col-hide-md">{c.address || '—'}</td>

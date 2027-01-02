@@ -14,7 +14,6 @@ import {
   MapPin,
   Package,
   PieChart,
-  Plus,
   ShieldCheck,
   ShoppingBag,
   TrendingUp,
@@ -131,8 +130,6 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
   const { t, dir } = useI18n();
   const { session, hasPermission } = useAuth();
   const canViewAccounting = hasPermission('accounting.view');
-  const canManageSales = hasPermission('sales.manage');
-  const canManageAccounting = hasPermission('accounting.manage');
 
   const [summary, setSummary] = useState<DashboardSummary | null>(null);
   const [now, setNow] = useState<Date>(() => new Date());
@@ -260,30 +257,6 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
               </span>
             </div>
           </div>
-
-          {canManageSales ? (
-            <button
-              type="button"
-              className="btn-ref-teal dash-cta-btn"
-              onClick={() => goTab('sales.new_invoice', 'sales', 'nav.sub.sales_new_invoice')}
-              data-testid="dashboard-new-invoice-btn"
-            >
-              <Plus size={16} />
-              <span>{t('nav.sub.sales_new_invoice')}</span>
-            </button>
-          ) : (
-            canManageAccounting &&
-            onOpenAccounts && (
-              <button
-                type="button"
-                className="btn-ref-teal dash-cta-btn"
-                onClick={onOpenAccounts}
-              >
-                <Plus size={16} />
-                <span>{t('accounting.daily.newManualEntry')}</span>
-              </button>
-            )
-          )}
         </div>
       </div>
 

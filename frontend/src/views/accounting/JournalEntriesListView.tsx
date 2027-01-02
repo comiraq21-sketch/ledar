@@ -334,9 +334,7 @@ export const JournalEntriesListView: React.FC<JournalEntriesListViewProps> = ({
                               label: t('tableActions.edit'),
                               icon: <Pencil size={14} />,
                               tone: 'blue',
-                              hidden: !canManage,
-                              disabled: !isDraft,
-                              disabledReason: t('tableActions.postedImmutable'),
+                              hidden: !canManage || e.status === 'REVERSED',
                               onClick: () => onOpenEntry(e.id),
                             },
                             {
@@ -344,21 +342,27 @@ export const JournalEntriesListView: React.FC<JournalEntriesListViewProps> = ({
                               label: t('tableActions.delete'),
                               icon: <Trash2 size={14} />,
                               tone: 'red',
-                              hidden: !canManage,
-                              disabled: !isDraft,
-                              disabledReason: t('tableActions.postedImmutable'),
+                              hidden: !canManage || e.status === 'REVERSED',
                               onClick: () =>
                                 setConfirmCfg({
                                   title: t('tableActions.confirmDeleteTitle'),
                                   targetName: e.entry_number,
-                                  impact: t('tableActions.impactDeleteDraft'),
+                                  impact: isDraft ? t('tableActions.impactDeleteDraft') : t('tableActions.impactReverseEntry'),
                                   confirmLabel: t('tableActions.delete'),
                                   tone: 'danger',
+                                  requireReason: !isDraft,
                                   showReason: true,
-                                  onConfirm: async () => {
+                                  onConfirm: async (reason) => {
                                     setError(null);
                                     try {
-                                      await apiRequest(`/api/v1/accounting/entries/${e.id}/`, { method: 'DELETE' });
+                                      if (isDraft) {
+                                        await apiRequest(`/api/v1/accounting/entries/${e.id}/`, { method: 'DELETE' });
+                                      } else {
+                                        await apiRequest(`/api/v1/accounting/entries/${e.id}/reverse/`, {
+                                          method: 'POST',
+                                          body: { description: reason || 'حذف القيد مع عكس الأثر' },
+                                        });
+                                      }
                                       await loadEntries();
                                     } catch (err) {
                                       setError(err instanceof ApiError ? err.message : t('common.error'));

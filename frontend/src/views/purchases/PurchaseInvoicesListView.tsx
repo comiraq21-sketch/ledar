@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import { Banknote, BookOpen, CheckCircle2, Copy, Eye, FileText, Plus, Printer, RotateCcw, Search, ShoppingBag, SlidersHorizontal, Trash2, Wallet, XCircle } from 'lucide-react';
+import { Banknote, BookOpen, CheckCircle2, Copy, Eye, FileText, Pencil, Plus, Printer, RotateCcw, Search, ShoppingBag, SlidersHorizontal, Trash2, Wallet } from 'lucide-react';
 import { ApiError, apiRequest } from '../../api/client';
 import type { PurchaseInvoiceDetail, PurchaseInvoiceSummary } from '../../api/types';
 import { ConfirmActionDialog, type ConfirmActionConfig } from '../../components/ConfirmActionDialog';
@@ -46,7 +46,6 @@ export const PurchaseInvoicesListView: React.FC<PurchaseInvoicesListViewProps> =
   const { t, dir } = useI18n();
   const { session, hasPermission } = useAuth();
   const canManage = hasPermission('purchases.manage');
-  const canCancel = hasPermission('purchases.cancel');
   const canReturn = hasPermission('purchases.return');
   const [confirmCfg, setConfirmCfg] = useState<ConfirmActionConfig | null>(null);
 
@@ -134,6 +133,22 @@ export const PurchaseInvoicesListView: React.FC<PurchaseInvoicesListViewProps> =
       exportTableToExcel('ledar-purchase-invoices.csv', headers, rows);
     } else {
       printTableReport(t('purchases.invoices.title'), session?.active_company?.name ?? t('brand.name'), headers, rows, dir);
+    }
+  };
+
+  const handleEditInvoice = async (inv: PurchaseInvoiceSummary) => {
+    setError(null);
+    try {
+      const detail = await apiRequest<PurchaseInvoiceDetail>(`/api/v1/purchases/invoices/${inv.id}/`);
+      try {
+        sessionStorage.setItem('ledar_edit_purchase_invoice', JSON.stringify(detail));
+        sessionStorage.removeItem('ledar_resume_purchase_draft');
+      } catch {
+        // ignore
+      }
+      onNewInvoice();
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : t('common.error'));
     }
   };
 
@@ -544,6 +559,15 @@ export const PurchaseInvoicesListView: React.FC<PurchaseInvoicesListViewProps> =
                             onClick: () => onGoReturns?.(),
                           },
                           {
+                            key: 'edit',
+                            label: t('tableActions.edit'),
+                            icon: <Pencil size={14} />,
+                            tone: 'blue',
+                            hidden: !canManage || inv.status === 'CANCELLED',
+                            onClick: () => void handleEditInvoice(inv),
+                            testId: `edit-purchase-inv-${inv.invoice_number}`,
+                          },
+                          {
                             key: 'duplicate',
                             label: t('tableActions.duplicate'),
                             icon: <Copy size={14} />,
@@ -552,25 +576,26 @@ export const PurchaseInvoicesListView: React.FC<PurchaseInvoicesListViewProps> =
                             onClick: () => void handleDuplicate(inv),
                           },
                           {
-                            key: 'cancel',
-                            label: t('tableActions.cancel'),
-                            icon: <XCircle size={14} />,
+                            key: 'delete',
+                            label: t('tableActions.delete'),
+                            icon: <Trash2 size={14} />,
                             tone: 'red',
-                            hidden: !canCancel || inv.status !== 'POSTED',
+                            hidden: !canManage || inv.status === 'CANCELLED',
                             onClick: () =>
                               setConfirmCfg({
-                                title: t('tableActions.confirmCancelTitle'),
+                                title: t('tableActions.confirmDeleteTitle'),
                                 targetName: `${inv.invoice_number} — ${inv.supplier_name}`,
-                                impact: t('tableActions.impactCancelInvoice'),
-                                confirmLabel: t('tableActions.cancel'),
+                                impact: inv.status === 'DRAFT' ? t('tableActions.impactDeleteDraft') : t('tableActions.impactCancelInvoice'),
+                                confirmLabel: t('tableActions.delete'),
                                 tone: 'danger',
-                                requireReason: true,
+                                requireReason: inv.status !== 'DRAFT',
+                                showReason: true,
                                 onConfirm: async (reason) => {
                                   setError(null);
                                   try {
-                                    await apiRequest(`/api/v1/purchases/invoices/${inv.id}/cancel/`, {
-                                      method: 'POST',
-                                      body: { reason },
+                                    await apiRequest(`/api/v1/purchases/invoices/${inv.id}/`, {
+                                      method: 'DELETE',
+                                      body: { reason: reason || '' },
                                     });
                                     await loadInvoices();
                                   } catch (err) {
@@ -578,32 +603,7 @@ export const PurchaseInvoicesListView: React.FC<PurchaseInvoicesListViewProps> =
                                   }
                                 },
                               }),
-                            testId: `cancel-purchase-inv-${inv.invoice_number}`,
-                          },
-                          {
-                            key: 'delete',
-                            label: t('tableActions.delete'),
-                            icon: <Trash2 size={14} />,
-                            tone: 'red',
-                            hidden: !canManage || inv.status !== 'DRAFT',
-                            onClick: () =>
-                              setConfirmCfg({
-                                title: t('tableActions.confirmDeleteTitle'),
-                                targetName: inv.invoice_number,
-                                impact: t('tableActions.impactDeleteDraft'),
-                                confirmLabel: t('tableActions.delete'),
-                                tone: 'danger',
-                                showReason: true,
-                                onConfirm: async () => {
-                                  setError(null);
-                                  try {
-                                    await apiRequest(`/api/v1/purchases/invoices/${inv.id}/`, { method: 'DELETE' });
-                                    await loadInvoices();
-                                  } catch (err) {
-                                    setError(err instanceof ApiError ? err.message : t('common.error'));
-                                  }
-                                },
-                              }),
+                            testId: `delete-purchase-inv-${inv.invoice_number}`,
                           },
                         ]}
                       />

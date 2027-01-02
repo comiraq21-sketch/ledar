@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import { Banknote, BookOpen, CheckCircle2, FileText, MessageCircle, Printer, XCircle } from 'lucide-react';
+import { Banknote, BookOpen, CheckCircle2, FileText, MessageCircle, Pencil, Printer, Trash2, XCircle } from 'lucide-react';
 import { ApiError, apiRequest } from '../../api/client';
 import type {
   CashBankAccountItem,
@@ -73,6 +73,7 @@ export const TreasuryVouchersView: React.FC<TreasuryVouchersViewProps> = ({
   const [amount, setAmount] = useState('');
   const [voucherDate, setVoucherDate] = useState(() => new Date().toISOString().slice(0, 10));
   const [description, setDescription] = useState('');
+  const [editingVoucherId, setEditingVoucherId] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [lastPostedVoucher, setLastPostedVoucher] = useState<TreasuryVoucherItem | null>(null);
@@ -152,8 +153,10 @@ export const TreasuryVouchersView: React.FC<TreasuryVouchersViewProps> = ({
     setSubmitting(true);
     setError(null);
     try {
-      const created = await apiRequest<TreasuryVoucherItem>('/api/v1/treasury/vouchers/', {
-        method: 'POST',
+      const url = editingVoucherId ? `/api/v1/treasury/vouchers/${editingVoucherId}/` : '/api/v1/treasury/vouchers/';
+      const method = editingVoucherId ? 'PATCH' : 'POST';
+      const created = await apiRequest<TreasuryVoucherItem>(url, {
+        method,
         body: {
           voucher_type: mode,
           voucher_date: voucherDate,
@@ -167,6 +170,7 @@ export const TreasuryVouchersView: React.FC<TreasuryVouchersViewProps> = ({
         },
       });
       setLastPostedVoucher(created || null);
+      setEditingVoucherId(null);
       if (created) {
         emitToast({
           kind: 'success',
@@ -584,6 +588,23 @@ export const TreasuryVouchersView: React.FC<TreasuryVouchersViewProps> = ({
                             onClick: () => openVoucherPrint(v),
                           },
                           {
+                            key: 'edit',
+                            label: t('tableActions.edit'),
+                            icon: <Pencil size={14} />,
+                            tone: 'blue',
+                            hidden: !canCreate || v.status !== 'POSTED',
+                            onClick: () => {
+                              setEditingVoucherId(v.id);
+                              setCashAccountId(v.cash_account_id);
+                              setContactId(v.contact_id || '');
+                              setExpenseCategoryId(v.expense_category_id || '');
+                              setAmount(String(v.amount));
+                              setVoucherDate(v.voucher_date);
+                              setDescription(v.description || '');
+                              window.scrollTo({ top: 0, behavior: 'smooth' });
+                            },
+                          },
+                          {
                             key: 'whatsapp',
                             label: t('tableActions.whatsapp'),
                             icon: <MessageCircle size={14} />,
@@ -591,22 +612,22 @@ export const TreasuryVouchersView: React.FC<TreasuryVouchersViewProps> = ({
                             onClick: () => shareWhatsApp(v),
                           },
                           {
-                            key: 'cancel',
-                            label: t('tableActions.cancel'),
-                            icon: <XCircle size={14} />,
+                            key: 'delete',
+                            label: t('tableActions.delete'),
+                            icon: <Trash2 size={14} />,
                             tone: 'red',
                             hidden: !canCancel || v.status !== 'POSTED',
                             onClick: () =>
                               setConfirmCfg({
-                                title: t('tableActions.confirmCancelTitle'),
+                                title: t('tableActions.confirmDeleteTitle'),
                                 targetName: v.voucher_number,
                                 impact: t('tableActions.impactReverseEntry'),
-                                confirmLabel: t('tableActions.cancel'),
+                                confirmLabel: t('tableActions.delete'),
                                 tone: 'danger',
                                 requireReason: true,
                                 onConfirm: async (reason) => {
-                                  await apiRequest(`/api/v1/treasury/vouchers/${v.id}/cancel/`, {
-                                    method: 'POST',
+                                  await apiRequest(`/api/v1/treasury/vouchers/${v.id}/`, {
+                                    method: 'DELETE',
                                     body: { reason },
                                   });
                                   await loadAll();

@@ -10,6 +10,7 @@ from apps.sales.views import (
     SalesInvoiceDetailView,
     SalesInvoiceListCreateView,
     SalesInvoicePostView,
+    SalesReturnDetailView,
     SalesReturnListCreateView,
 )
 
@@ -28,6 +29,7 @@ urlpatterns = [
     path("invoices/<uuid:invoice_id>/post/", SalesInvoicePostView.as_view(), name="sales-invoice-post"),
     path("invoices/<uuid:invoice_id>/cancel/", SalesInvoiceCancelView.as_view(), name="sales-invoice-cancel"),
     path("returns/", SalesReturnListCreateView.as_view(), name="sales-returns"),
+    path("returns/<uuid:return_id>/", SalesReturnDetailView.as_view(), name="sales-return-detail"),
     path("quotations/", QuotationListCreateView.as_view(), name="sales-quotations"),
     path("quotations/<uuid:quotation_id>/convert/", QuotationConvertView.as_view(), name="sales-quotation-convert"),
     path("receipts/", CustomerReceiptListCreateView.as_view(), name="sales-receipts"),

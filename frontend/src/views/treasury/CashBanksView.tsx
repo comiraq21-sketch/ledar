@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { ArrowLeftRight, Building2, Coins, ExternalLink, Landmark, Plus, Printer, Vault, X } from 'lucide-react';
+import { ArrowLeftRight, Building2, Coins, ExternalLink, Landmark, Pencil, Plus, Printer, Trash2, Vault, X } from 'lucide-react';
+import { ConfirmActionDialog, type ConfirmActionConfig } from '../../components/ConfirmActionDialog';
 import { ApiError, apiRequest } from '../../api/client';
 import type { CashBankAccountItem, CashBankStatementResponse, TreasuryVoucherItem } from '../../api/types';
 import { DateField } from '../../components/DateField';
@@ -43,8 +44,10 @@ export const CashBanksView: React.FC<CashBanksViewProps> = ({ kind, initialActio
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
-  // Add Bank Modal
+  // Add / Edit Bank or Cashbox Modal
   const [addOpen, setAddOpen] = useState(false);
+  const [editingAccount, setEditingAccount] = useState<CashBankAccountItem | null>(null);
+  const [confirmCfg, setConfirmCfg] = useState<ConfirmActionConfig | null>(null);
   const [newName, setNewName] = useState('');
   const [newBankName, setNewBankName] = useState('');
   const [newAccNum, setNewAccNum] = useState('');
@@ -114,17 +117,29 @@ export const CashBanksView: React.FC<CashBanksViewProps> = ({ kind, initialActio
     setSaving(true);
     setModalError(null);
     try {
-      await apiRequest('/api/v1/treasury/accounts/', {
-        method: 'POST',
-        body: {
-          kind: 'BANK',
-          name: newName.trim(),
-          bank_name: newBankName.trim(),
-          account_number: newAccNum.trim(),
-          currency: newCurrency,
-        },
-      });
+      if (editingAccount) {
+        await apiRequest(`/api/v1/treasury/accounts/${editingAccount.id}/`, {
+          method: 'PATCH',
+          body: {
+            name: newName.trim(),
+            bank_name: newBankName.trim(),
+            account_number: newAccNum.trim(),
+          },
+        });
+      } else {
+        await apiRequest('/api/v1/treasury/accounts/', {
+          method: 'POST',
+          body: {
+            kind: 'BANK',
+            name: newName.trim(),
+            bank_name: newBankName.trim(),
+            account_number: newAccNum.trim(),
+            currency: newCurrency,
+          },
+        });
+      }
       setAddOpen(false);
+      setEditingAccount(null);
       setNewName('');
       setNewBankName('');
       setNewAccNum('');
@@ -374,8 +389,56 @@ export const CashBanksView: React.FC<CashBanksViewProps> = ({ kind, initialActio
                   <div className="kpi-value" dir="ltr" data-testid={`treasury-bal-${acc.code}`}>
                     {formatDecimalString(acc.balance, true)} {currencySymbol(acc.currency)}
                   </div>
-                  <div className="kpi-sub-pill" dir="ltr">
-                    {acc.code} {acc.account_number ? `• ${acc.account_number}` : ''}
+                  <div className="kpi-sub-pill" dir="ltr" style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+                    <span>{acc.code} {acc.account_number ? `• ${acc.account_number}` : ''}</span>
+                    {canManage && (
+                      <span onClick={(e) => e.stopPropagation()} style={{ display: 'inline-flex', gap: 4 }}>
+                        <button
+                          type="button"
+                          className="icon-btn"
+                          title={t('tableActions.edit')}
+                          style={{ padding: 3 }}
+                          onClick={() => {
+                            setEditingAccount(acc);
+                            setNewName(acc.name);
+                            setNewBankName(acc.bank_name || '');
+                            setNewAccNum(acc.account_number || '');
+                            setNewCurrency(acc.currency as 'IQD' | 'USD');
+                            setModalError(null);
+                            setAddOpen(true);
+                          }}
+                        >
+                          <Pencil size={13} color="#2563eb" />
+                        </button>
+                        {!acc.is_default && (
+                          <button
+                            type="button"
+                            className="icon-btn"
+                            title={t('tableActions.delete')}
+                            style={{ padding: 3 }}
+                            onClick={() =>
+                              setConfirmCfg({
+                                title: t('tableActions.confirmDeleteTitle'),
+                                targetName: acc.name,
+                                impact: `${acc.code} — ${acc.name}`,
+                                confirmLabel: t('tableActions.delete'),
+                                tone: 'danger',
+                                requireReason: true,
+                                onConfirm: async (reason) => {
+                                  await apiRequest(`/api/v1/treasury/accounts/${acc.id}/`, {
+                                    method: 'DELETE',
+                                    body: { reason },
+                                  });
+                                  await loadAccounts();
+                                },
+                              })
+                            }
+                          >
+                            <Trash2 size={13} color="#dc2626" />
+                          </button>
+                        )}
+                      </span>
+                    )}
                   </div>
                 </div>
                 <span className={`kpi-icon-box ${acc.currency === 'USD' ? 'kpi-icon-blue' : isBank ? 'kpi-icon-navy' : 'kpi-icon-green'}`}>
@@ -579,6 +642,30 @@ export const CashBanksView: React.FC<CashBanksViewProps> = ({ kind, initialActio
                             hidden: !tr.journal_entry_id,
                             onClick: () => tr.journal_entry_id && onOpenJournalEntry?.(tr.journal_entry_id, tr.journal_entry_number ?? undefined),
                           },
+                          {
+                            key: 'delete',
+                            label: t('tableActions.delete'),
+                            icon: <Trash2 size={14} />,
+                            tone: 'red',
+                            hidden: !canManage || tr.status === 'CANCELLED',
+                            onClick: () =>
+                              setConfirmCfg({
+                                title: t('tableActions.confirmDeleteTitle'),
+                                targetName: tr.voucher_number,
+                                impact: t('tableActions.impactReverseEntry'),
+                                confirmLabel: t('tableActions.delete'),
+                                tone: 'danger',
+                                requireReason: true,
+                                onConfirm: async (reason) => {
+                                  await apiRequest(`/api/v1/treasury/vouchers/${tr.id}/`, {
+                                    method: 'DELETE',
+                                    body: { reason },
+                                  });
+                                  await loadAccounts();
+                                  await loadStatement();
+                                },
+                              }),
+                          },
                         ]}
                       />
                     </td>
@@ -739,6 +826,7 @@ export const CashBanksView: React.FC<CashBanksViewProps> = ({ kind, initialActio
           onClose={() => setPrintModal(null)}
         />
       )}
+      <ConfirmActionDialog config={confirmCfg} onClose={() => setConfirmCfg(null)} />
     </div>
   );
 };

@@ -127,9 +127,7 @@ const NAV_SECTIONS: NavSection[] = [
       { id: 'sales.pos', labelKey: 'nav.sub.sales_pos', permission: 'sales.pos' },
       { id: 'sales.returns', labelKey: 'nav.sub.sales_returns', permission: 'sales.view' },
       { id: 'sales.quotes', labelKey: 'nav.sub.sales_quotes', permission: 'sales.view' },
-      { id: 'sales.receipts', labelKey: 'nav.sub.sales_receipts', permission: 'sales.view' },
       { id: 'sales.discount_vouchers', labelKey: 'nav.sub.sales_discount_vouchers', permission: 'sales.discount_voucher_view' },
-      { id: 'sales.reports', labelKey: 'nav.sub.sales_reports', permission: 'sales.view' },
     ],
   },
   {
@@ -141,9 +139,7 @@ const NAV_SECTIONS: NavSection[] = [
       { id: 'purchases.invoices', labelKey: 'nav.sub.purchases_invoices', permission: 'purchases.view' },
       { id: 'purchases.new_invoice', labelKey: 'nav.sub.purchases_new_invoice', permission: 'purchases.manage' },
       { id: 'purchases.returns', labelKey: 'nav.sub.purchases_returns', permission: 'purchases.view' },
-      { id: 'purchases.payments', labelKey: 'nav.sub.purchases_payments', permission: 'purchases.view' },
       { id: 'purchases.discount_vouchers', labelKey: 'nav.sub.purchases_discount_vouchers', permission: 'purchases.discount_voucher_view' },
-      { id: 'purchases.reports', labelKey: 'nav.sub.purchases_reports', permission: 'purchases.view' },
     ],
   },
   {
@@ -199,7 +195,6 @@ const NAV_SECTIONS: NavSection[] = [
       { id: 'accounts.chart', labelKey: 'accounting.subnav.chart' },
       { id: 'accounts.entries', labelKey: 'accounting.subnav.entries' },
       { id: 'accounts.new_entry', labelKey: 'accounting.subnav.newEntry', permission: 'accounting.manage' },
-      { id: 'accounts.daily_journal', labelKey: 'accounting.subnav.dailyJournal' },
     ],
   },
   {
