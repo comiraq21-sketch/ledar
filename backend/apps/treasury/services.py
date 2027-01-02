@@ -13,6 +13,7 @@ from apps.core.exceptions import (
     PermissionDeniedError,
     ValidationServiceError,
 )
+from apps.core.codes import next_short_code
 from apps.core.money import validate_positive_decimal
 from apps.core.permissions import membership_has_permission
 from apps.purchases.models import PurchaseInvoice
@@ -34,27 +35,20 @@ DEFAULT_EXPENSE_CATEGORIES = [
 
 
 def _next_voucher_number(*, company: Company, voucher_type: str, voucher_date: date) -> str:
+    _ = voucher_date
     prefix_map = {
         TreasuryVoucher.VoucherType.RECEIPT: "RV",
         TreasuryVoucher.VoucherType.PAYMENT: "PV",
-        TreasuryVoucher.VoucherType.EXPENSE: "EXP",
+        TreasuryVoucher.VoucherType.EXPENSE: "EX",
         TreasuryVoucher.VoucherType.TRANSFER: "TR",
     }
-    prefix = f"{prefix_map[voucher_type]}-{voucher_date.year}-"
-    last = (
-        TreasuryVoucher.objects.select_for_update()
-        .for_company(company)
-        .filter(voucher_number__startswith=prefix)
-        .order_by("-voucher_number")
-        .first()
+    return next_short_code(
+        model_cls=TreasuryVoucher,
+        company=company,
+        field_name="voucher_number",
+        prefix=prefix_map[voucher_type],
+        lock=True,
     )
-    seq = 1
-    if last:
-        try:
-            seq = int(last.voucher_number.split("-")[-1]) + 1
-        except ValueError:
-            seq = TreasuryVoucher.objects.for_company(company).filter(voucher_number__startswith=prefix).count() + 1
-    return f"{prefix}{seq:04d}"
 
 
 def _resolve_rate(*, company: Company, currency: str, raw_rate=None) -> Decimal:
@@ -83,19 +77,30 @@ class TreasurySetupService:
             )
         for br in Branch.objects.for_company(company).filter(is_active=True):
             for curr, curr_label in [(Currency.IQD, "دينار"), (Currency.USD, "دولار")]:
-                code = f"CSH-{br.code}-{curr}"[:40]
-                CashBankAccount.objects.get_or_create(
+                if CashBankAccount.objects.for_company(company).filter(
+                    branch=br,
+                    kind=CashBankAccount.AccountKind.CASHBOX,
+                    currency=curr,
+                    is_active=True,
+                ).exists():
+                    continue
+                code = next_short_code(
+                    model_cls=CashBankAccount,
+                    company=company,
+                    field_name="code",
+                    prefix="CB",
+                    lock=False,
+                )
+                CashBankAccount.objects.create(
                     company=company,
                     code=code,
-                    defaults={
-                        "branch": br,
-                        "name": f"صندوق {br.name} — {curr_label}",
-                        "kind": CashBankAccount.AccountKind.CASHBOX,
-                        "currency": curr,
-                        "gl_account": cash_gl,
-                        "is_default": True,
-                        "is_active": True,
-                    },
+                    branch=br,
+                    name=f"صندوق {br.name} — {curr_label}",
+                    kind=CashBankAccount.AccountKind.CASHBOX,
+                    currency=curr,
+                    gl_account=cash_gl,
+                    is_default=True,
+                    is_active=True,
                 )
 
 
@@ -331,14 +336,13 @@ class CashBankService:
 
         clean_code = (code or "").strip().upper()
         if not clean_code:
-            existing_codes = {
-                (c or "").strip()
-                for c in CashBankAccount.objects.for_company(company).values_list("code", flat=True)
-            }
-            nxt = 2001 if kind == CashBankAccount.AccountKind.BANK else 1001
-            while f"{nxt:04d}" in existing_codes:
-                nxt += 1
-            clean_code = f"{nxt:04d}"
+            clean_code = next_short_code(
+                model_cls=CashBankAccount,
+                company=company,
+                field_name="code",
+                prefix="BK" if kind == CashBankAccount.AccountKind.BANK else "CB",
+                lock=False,
+            )
 
         try:
             acc = CashBankAccount.objects.create(
@@ -1088,21 +1092,14 @@ class TreasuryVoucherService:
 
         amt_dst = validate_positive_decimal(destination_amount, "المبلغ المستلم") if destination_amount else calc_dst
 
-        # Generate unique FX voucher number
-        prefix = f"FX-{voucher_date.year}-"
-        last_fx = (
-            TreasuryVoucher.objects.for_company(company)
-            .filter(voucher_number__startswith=prefix)
-            .order_by("-voucher_number")
-            .first()
+        # Generate unique FX voucher number (2 letters + 4 digits)
+        v_num = next_short_code(
+            model_cls=TreasuryVoucher,
+            company=company,
+            field_name="voucher_number",
+            prefix="FX",
+            lock=True,
         )
-        seq = 1
-        if last_fx:
-            try:
-                seq = int(last_fx.voucher_number.rsplit("-", 1)[-1]) + 1
-            except ValueError:
-                seq = 1
-        v_num = f"{prefix}{seq:04d}"
 
         # Reference rate check for FX gain/loss
         ref_rate = _resolve_rate(company=company, currency=Currency.USD, raw_rate=None)

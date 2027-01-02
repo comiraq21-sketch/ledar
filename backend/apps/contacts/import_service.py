@@ -127,23 +127,16 @@ def _ensure_opening_balance_account(company: Company) -> Account:
 
 
 def _next_batch_number(company: Company, on_date: date) -> str:
+    from apps.core.codes import next_short_code
+
     _ = on_date
-    existing = {
-        (b or "").strip()
-        for b in ContactImportBatch.objects.select_for_update()
-        .for_company(company)
-        .values_list("batch_number", flat=True)
-    }
-    max_num = 1000
-    for b in existing:
-        if len(b) == 4 and b.isdigit():
-            n = int(b)
-            if n > max_num:
-                max_num = n
-    nxt = max_num + 1
-    while f"{nxt:04d}" in existing:
-        nxt += 1
-    return f"{nxt:04d}"
+    return next_short_code(
+        model_cls=ContactImportBatch,
+        company=company,
+        field_name="batch_number",
+        prefix="IM",
+        lock=True,
+    )
 
 
 class ContactImportService:

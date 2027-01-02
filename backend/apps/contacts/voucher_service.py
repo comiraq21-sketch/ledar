@@ -68,22 +68,16 @@ def _prefix_for(kind: str) -> str:
 
 
 def _next_voucher_number(company: Company, kind: str, v_date: date) -> str:
-    prefix = f"{_prefix_for(kind)}-{v_date.year}-"
-    existing = (
-        AdjustmentVoucher.objects.select_for_update()
-        .for_company(company)
-        .filter(voucher_number__startswith=prefix)
-        .order_by("-voucher_number")
-        .values_list("voucher_number", flat=True)
-        .first()
+    from apps.core.codes import next_short_code
+
+    _ = v_date
+    return next_short_code(
+        model_cls=AdjustmentVoucher,
+        company=company,
+        field_name="voucher_number",
+        prefix=_prefix_for(kind),
+        lock=True,
     )
-    seq = 1
-    if existing:
-        try:
-            seq = int(existing.split("-")[-1]) + 1
-        except (ValueError, IndexError):
-            seq = 1
-    return f"{prefix}{seq:04d}"
 
 
 def _ensure_allowance_account(company: Company, is_sales: bool) -> Account:

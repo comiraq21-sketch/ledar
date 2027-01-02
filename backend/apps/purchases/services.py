@@ -12,6 +12,7 @@ from apps.core.exceptions import (
     PermissionDeniedError,
     ValidationServiceError,
 )
+from apps.core.codes import next_short_code
 from apps.core.money import to_decimal, validate_positive_decimal
 from apps.core.permissions import membership_has_permission
 from apps.inventory.models import InventoryDocument, Product, ProductPacking, StockMovement, Warehouse
@@ -91,40 +92,25 @@ def _resolve_rate(*, company: Company, currency: str, raw_rate=None) -> Decimal:
 
 
 def _next_seq(*, model_cls, company: Company, field_name: str, prefix: str) -> str:
-    last = (
-        model_cls.objects.select_for_update(of=("self",))
-        .for_company(company)
-        .filter(**{f"{field_name}__startswith": prefix})
-        .order_by(f"-{field_name}")
-        .first()
+    return next_short_code(
+        model_cls=model_cls,
+        company=company,
+        field_name=field_name,
+        prefix=prefix,
+        lock=True,
     )
-    seq = 1
-    if last:
-        try:
-            seq = int(getattr(last, field_name).split("-")[-1]) + 1
-        except ValueError:
-            seq = model_cls.objects.for_company(company).filter(**{f"{field_name}__startswith": prefix}).count() + 1
-    return f"{prefix}{seq:04d}"
 
 
 class PurchaseCatalogService:
     @staticmethod
     def _preview_next_invoice_number(*, company: Company) -> str:
-        year = timezone.localdate().year
-        prefix = f"PINV-{year}-"
-        last = (
-            PurchaseInvoice.objects.for_company(company)
-            .filter(invoice_number__startswith=prefix)
-            .order_by("-invoice_number")
-            .first()
+        return next_short_code(
+            model_cls=PurchaseInvoice,
+            company=company,
+            field_name="invoice_number",
+            prefix="PI",
+            lock=False,
         )
-        seq = 1
-        if last:
-            try:
-                seq = int(last.invoice_number.split("-")[-1]) + 1
-            except ValueError:
-                seq = PurchaseInvoice.objects.for_company(company).filter(invoice_number__startswith=prefix).count() + 1
-        return f"{prefix}{seq:04d}"
 
     @staticmethod
     def get_catalog(
@@ -210,22 +196,28 @@ class PurchaseCatalogService:
         if not any(w.id == wh.id for w in allowed_whs):
             allowed_whs.insert(0, wh)
 
-        # Cash & Bank accounts allowed for payment card
+        # Cash & Bank accounts allowed for payment card (deduplicated by name + currency so each cashbox appears once)
         TreasurySetupService.ensure_defaults(company=company)
-        cash_accounts = [
-            {
-                "id": str(ca.id),
-                "code": ca.code,
-                "name": ca.name,
-                "kind": ca.kind,
-                "currency": ca.currency,
-                "branch_id": str(ca.branch_id),
-                "is_default": ca.is_default,
-            }
-            for ca in CashBankService.allowed_accounts_qs(company=company, membership=membership).order_by(
-                "-is_default", "kind", "name"
+        cash_accounts = []
+        seen_cash_keys: set[tuple[str, str]] = set()
+        for ca in CashBankService.allowed_accounts_qs(company=company, membership=membership).order_by(
+            "-is_default", "kind", "created_at", "name"
+        ):
+            dedup_key = ((ca.name or "").strip().lower(), ca.currency)
+            if dedup_key in seen_cash_keys:
+                continue
+            seen_cash_keys.add(dedup_key)
+            cash_accounts.append(
+                {
+                    "id": str(ca.id),
+                    "code": ca.code,
+                    "name": ca.name,
+                    "kind": ca.kind,
+                    "currency": ca.currency,
+                    "branch_id": str(ca.branch_id),
+                    "is_default": ca.is_default,
+                }
             )
-        ]
 
         # Postable accounts for Extra Purchase Charges lines (Expenses, Inventory/Cost, Assets)
         ChartOfAccountsService.ensure_default_chart(company=company)
@@ -912,7 +904,7 @@ class PurchaseInvoiceService:
             model_cls=PurchaseInvoice,
             company=company,
             field_name="invoice_number",
-            prefix=f"PINV-{invoice_date.year}-",
+            prefix="PI",
         )
         inv = PurchaseInvoice.objects.create(
             company=company,
@@ -1140,7 +1132,7 @@ class PurchaseInvoiceService:
                 model_cls=SupplierPayment,
                 company=company,
                 field_name="payment_number",
-                prefix=f"PAY-{inv.invoice_date.year}-",
+                prefix="PV",
             )
             SupplierPayment.objects.create(
                 company=company,
@@ -1428,7 +1420,7 @@ class PurchaseReturnService:
             model_cls=PurchaseReturn,
             company=company,
             field_name="return_number",
-            prefix=f"PRET-{return_date.year}-",
+            prefix="PR",
         )
         doc_num = InventoryMovementService._next_doc_number(
             company=company, doc_type=InventoryDocument.DocType.PURCHASE_RETURN, doc_date=return_date
@@ -1719,7 +1711,7 @@ class SupplierPaymentService:
             model_cls=SupplierPayment,
             company=company,
             field_name="payment_number",
-            prefix=f"PAY-{payment_date.year}-",
+            prefix="PV",
         )
         je = JournalEntryService.create_system_entry(
             company=company,

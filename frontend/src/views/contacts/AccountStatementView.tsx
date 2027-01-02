@@ -178,13 +178,13 @@ export const AccountStatementView: React.FC<AccountStatementViewProps> = ({
   const detectStatementVoucherKey = (l: ContactStatementLine): VoucherDesignKey | null => {
     const up = (l.doc_number || '').toUpperCase();
     const dt = (l.doc_type || '').toUpperCase();
-    if (up.startsWith('SA-') || up.startsWith('SC-') || up.startsWith('PA-') || up.startsWith('PC-') || dt.includes('ALLOWANCE') || dt.includes('CHARGE') || dt.includes('DISCOUNT')) {
+    if (/^(SA|SC|PA|PC)/.test(up) || dt.includes('ALLOWANCE') || dt.includes('CHARGE') || dt.includes('DISCOUNT')) {
       return 'discount_allowance';
     }
-    if (up.startsWith('RV-') || up.startsWith('RCV-') || dt.includes('RECEIPT')) return 'receipt';
-    if (up.startsWith('PV-') || up.startsWith('PAY-') || up.startsWith('EXP-') || dt.includes('PAYMENT')) return 'payment';
-    if (up.startsWith('TR-') || dt.includes('TRANSFER')) return 'cash_transfer';
-    if (up.startsWith('EX-') || dt.includes('EXCHANGE')) return 'currency_exchange';
+    if (/^(RV|RCV)/.test(up) || dt.includes('RECEIPT')) return 'receipt';
+    if (/^(PV|PAY|EX)/.test(up) || dt.includes('PAYMENT')) return 'payment';
+    if (/^(TR)/.test(up) || dt.includes('TRANSFER')) return 'cash_transfer';
+    if (/^(FX)/.test(up) || dt.includes('EXCHANGE')) return 'currency_exchange';
     return null;
   };
 

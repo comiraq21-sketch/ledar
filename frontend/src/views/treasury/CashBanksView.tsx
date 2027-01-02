@@ -216,13 +216,13 @@ export const CashBanksView: React.FC<CashBanksViewProps> = ({ kind, initialActio
   const detectStatementVoucherKey = (docType: string, docNumber: string): VoucherDesignKey | null => {
     const up = (docNumber || '').toUpperCase();
     const dt = (docType || '').toUpperCase();
-    if (up.startsWith('TR-') || dt.includes('TRANSFER')) return 'cash_transfer';
-    if (up.startsWith('EX-') || dt.includes('EXCHANGE')) return 'currency_exchange';
-    if (up.startsWith('SA-') || up.startsWith('SC-') || up.startsWith('PA-') || up.startsWith('PC-') || dt.includes('ALLOWANCE') || dt.includes('DISCOUNT_VOUCHER')) {
+    if (/^(TR)/.test(up) || dt.includes('TRANSFER')) return 'cash_transfer';
+    if (/^(FX)/.test(up) || dt.includes('EXCHANGE')) return 'currency_exchange';
+    if (/^(SA|SC|PA|PC)/.test(up) || dt.includes('ALLOWANCE') || dt.includes('DISCOUNT_VOUCHER')) {
       return 'discount_allowance';
     }
-    if (up.startsWith('RV-') || up.startsWith('RCV-') || dt.includes('RECEIPT')) return 'receipt';
-    if (up.startsWith('PV-') || up.startsWith('PAY-') || up.startsWith('EXP-') || dt.includes('PAYMENT') || dt.includes('EXPENSE')) return 'payment';
+    if (/^(RV|RCV)/.test(up) || dt.includes('RECEIPT')) return 'receipt';
+    if (/^(PV|PAY|EX)/.test(up) || dt.includes('PAYMENT') || dt.includes('EXPENSE')) return 'payment';
     return null;
   };
 

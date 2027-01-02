@@ -11,6 +11,7 @@ from apps.core.exceptions import (
     PermissionDeniedError,
     ValidationServiceError,
 )
+from apps.core.codes import next_short_code
 from apps.core.money import to_decimal, validate_positive_decimal
 from apps.core.permissions import membership_has_permission
 from apps.tenants.models import Branch, Company, CompanyMembership, Currency
@@ -362,21 +363,14 @@ class JournalEntryService:
 
     @staticmethod
     def _next_entry_number(*, company: Company, entry_date: date) -> str:
-        prefix = f"JE-{entry_date.year}-"
-        last = (
-            JournalEntry.objects.select_for_update()
-            .for_company(company)
-            .filter(entry_number__startswith=prefix)
-            .order_by("-entry_number")
-            .first()
+        _ = entry_date
+        return next_short_code(
+            model_cls=JournalEntry,
+            company=company,
+            field_name="entry_number",
+            prefix="JE",
+            lock=True,
         )
-        seq = 1
-        if last:
-            try:
-                seq = int(last.entry_number.split("-")[-1]) + 1
-            except ValueError:
-                seq = JournalEntry.objects.for_company(company).filter(entry_number__startswith=prefix).count() + 1
-        return f"{prefix}{seq:04d}"
 
     @staticmethod
     def _resolve_exchange_rate(*, company: Company, currency: str, raw_rate=None) -> Decimal:

@@ -176,17 +176,18 @@ class UnitService:
 class WarehouseService:
     @staticmethod
     def ensure_default_warehouse_for_branch(*, company: Company, branch: Branch) -> Warehouse:
+        from apps.core.codes import next_short_code
+
         existing = Warehouse.objects.for_company(company).filter(branch=branch, is_default=True).first()
         if existing:
             return existing
-        used_codes = {
-            (c or "").strip()
-            for c in Warehouse.objects.for_company(company).values_list("code", flat=True)
-        }
-        nxt = 1001
-        while f"{nxt:04d}" in used_codes:
-            nxt += 1
-        code = f"{nxt:04d}"
+        code = next_short_code(
+            model_cls=Warehouse,
+            company=company,
+            field_name="code",
+            prefix="WH",
+            lock=False,
+        )
         wh, _ = Warehouse.objects.get_or_create(
             company=company,
             code=code,
@@ -529,22 +530,15 @@ class ProductService:
 
     @staticmethod
     def generate_next_code(*, company: Company) -> str:
-        existing = {
-            (c or "").strip().upper()
-            for c in Product.objects.for_company(company).values_list("code", flat=True)
-        }
-        max_num = 1000
-        for c in existing:
-            if re.match(r"^\d{4}$", c):
-                n = int(c)
-                if n > max_num:
-                    max_num = n
-        nxt = max_num + 1
-        while True:
-            candidate = f"{nxt:04d}"
-            if candidate not in existing:
-                return candidate
-            nxt += 1
+        from apps.core.codes import next_short_code
+
+        return next_short_code(
+            model_cls=Product,
+            company=company,
+            field_name="code",
+            prefix="PD",
+            lock=False,
+        )
 
     @staticmethod
     def generate_unique_barcode(*, company: Company) -> str:
@@ -1212,32 +1206,27 @@ class ProductService:
 class InventoryMovementService:
     @staticmethod
     def _next_doc_number(*, company: Company, doc_type: str, doc_date: date) -> str:
+        from apps.core.codes import next_short_code
+
+        _ = doc_date
         prefix_map = {
-            InventoryDocument.DocType.OPENING: "OPN",
-            InventoryDocument.DocType.TRANSFER: "TRF",
-            InventoryDocument.DocType.ADJUSTMENT: "ADJ",
-            InventoryDocument.DocType.SALE: "SAL",
-            InventoryDocument.DocType.SALE_RETURN: "SRT",
-            InventoryDocument.DocType.SALE_CANCEL: "SCL",
-            InventoryDocument.DocType.PURCHASE: "PUR",
-            InventoryDocument.DocType.PURCHASE_RETURN: "PRT",
-            InventoryDocument.DocType.PURCHASE_CANCEL: "PCL",
+            InventoryDocument.DocType.OPENING: "OP",
+            InventoryDocument.DocType.TRANSFER: "ST",
+            InventoryDocument.DocType.ADJUSTMENT: "AD",
+            InventoryDocument.DocType.SALE: "SL",
+            InventoryDocument.DocType.SALE_RETURN: "SR",
+            InventoryDocument.DocType.SALE_CANCEL: "SC",
+            InventoryDocument.DocType.PURCHASE: "PU",
+            InventoryDocument.DocType.PURCHASE_RETURN: "PR",
+            InventoryDocument.DocType.PURCHASE_CANCEL: "PC",
         }
-        prefix = f"{prefix_map[doc_type]}-{doc_date.year}-"
-        last = (
-            InventoryDocument.objects.select_for_update()
-            .for_company(company)
-            .filter(document_number__startswith=prefix)
-            .order_by("-document_number")
-            .first()
+        return next_short_code(
+            model_cls=InventoryDocument,
+            company=company,
+            field_name="document_number",
+            prefix=prefix_map[doc_type],
+            lock=True,
         )
-        seq = 1
-        if last:
-            try:
-                seq = int(last.document_number.split("-")[-1]) + 1
-            except ValueError:
-                seq = InventoryDocument.objects.for_company(company).filter(document_number__startswith=prefix).count() + 1
-        return f"{prefix}{seq:04d}"
 
     @staticmethod
     def _get_allowed_warehouse(*, company: Company, membership: CompanyMembership, warehouse_id) -> Warehouse:

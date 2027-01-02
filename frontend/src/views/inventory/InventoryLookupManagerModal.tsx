@@ -49,9 +49,7 @@ export const InventoryLookupManagerModal: React.FC<InventoryLookupManagerModalPr
     try {
       const autoCode =
         newCode.trim() ||
-        (isCategory
-          ? String(1001 + (Date.now() % 8999))
-          : `UOM-${String(Date.now()).slice(-4)}`);
+        `${isCategory ? 'CT' : 'UN'}${String(Date.now()).slice(-4)}`;
       const created = await apiRequest<LookupItem>(baseUrl, {
         method: 'POST',
         body: { code: autoCode.toUpperCase(), name: newName.trim() },
@@ -232,7 +230,7 @@ export const InventoryLookupManagerModal: React.FC<InventoryLookupManagerModalPr
                 dir="ltr"
                 value={newCode}
                 onChange={(e) => setNewCode(e.target.value)}
-                placeholder={isCategory ? '1001' : 'BOX'}
+                placeholder={isCategory ? 'CT0001' : 'UN0001'}
               />
             </div>
             <div className="field" style={{ marginBottom: 0 }}>

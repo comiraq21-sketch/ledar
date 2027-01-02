@@ -12,6 +12,7 @@ from apps.core.exceptions import (
     PermissionDeniedError,
     ValidationServiceError,
 )
+from apps.core.codes import next_short_code
 from apps.core.money import to_decimal, validate_positive_decimal
 from apps.core.permissions import membership_has_permission
 from apps.inventory.models import InventoryDocument, Product, StockMovement, Warehouse
@@ -84,41 +85,26 @@ def _resolve_rate(*, company: Company, currency: str, raw_rate=None) -> Decimal:
 
 
 def _next_seq(*, model_cls, company: Company, field_name: str, prefix: str) -> str:
-    last = (
-        model_cls.objects.select_for_update()
-        .for_company(company)
-        .filter(**{f"{field_name}__startswith": prefix})
-        .order_by(f"-{field_name}")
-        .first()
+    return next_short_code(
+        model_cls=model_cls,
+        company=company,
+        field_name=field_name,
+        prefix=prefix,
+        lock=True,
     )
-    seq = 1
-    if last:
-        try:
-            seq = int(getattr(last, field_name).split("-")[-1]) + 1
-        except ValueError:
-            seq = model_cls.objects.for_company(company).filter(**{f"{field_name}__startswith": prefix}).count() + 1
-    return f"{prefix}{seq:04d}"
 
 
 class SalesCatalogService:
     @staticmethod
     def _preview_next_invoice_number(*, company: Company, on_date: date | None = None) -> str:
-        d = on_date or timezone.localdate()
-        prefix = f"INV-{d.year}-"
-        last = (
-            SalesInvoice.objects.for_company(company)
-            .filter(invoice_number__startswith=prefix)
-            .order_by("-invoice_number")
-            .values_list("invoice_number", flat=True)
-            .first()
+        _ = on_date
+        return next_short_code(
+            model_cls=SalesInvoice,
+            company=company,
+            field_name="invoice_number",
+            prefix="SI",
+            lock=False,
         )
-        seq = 1
-        if last:
-            try:
-                seq = int(last.split("-")[-1]) + 1
-            except (ValueError, IndexError):
-                seq = SalesInvoice.objects.for_company(company).filter(invoice_number__startswith=prefix).count() + 1
-        return f"{prefix}{seq:04d}"
 
     @staticmethod
     def get_sellable_catalog(
@@ -652,7 +638,7 @@ class SalesInvoiceService:
                     }
                 )
 
-        prefix = f"{'POS' if is_pos else 'INV'}-{invoice_date.year}-"
+        prefix = "PS" if is_pos else "SI"
         inv_number = _next_seq(model_cls=SalesInvoice, company=company, field_name="invoice_number", prefix=prefix)
 
         invoice = SalesInvoice.objects.create(
@@ -949,7 +935,7 @@ class SalesInvoiceService:
                 model_cls=CustomerReceipt,
                 company=company,
                 field_name="receipt_number",
-                prefix=f"RCV-{invoice.invoice_date.year}-",
+                prefix="RV",
             )
             CustomerReceipt.objects.create(
                 company=company,
@@ -1164,7 +1150,7 @@ class SalesReturnService:
                 message="AR credit settlement cannot exceed the remaining unpaid balance on this invoice.",
             )
 
-        ret_num = _next_seq(model_cls=SalesReturn, company=company, field_name="return_number", prefix=f"RET-{return_date.year}-")
+        ret_num = _next_seq(model_cls=SalesReturn, company=company, field_name="return_number", prefix="SR")
         doc_num = InventoryMovementService._next_doc_number(
             company=company, doc_type=InventoryDocument.DocType.SALE_RETURN, doc_date=return_date
         )
@@ -1422,7 +1408,7 @@ class QuotationService:
         if total <= ZERO:
             raise ValidationServiceError(code="INVALID_TOTAL", message="Quotation total must be positive.")
 
-        q_num = _next_seq(model_cls=Quotation, company=company, field_name="quotation_number", prefix=f"QUO-{quotation_date.year}-")
+        q_num = _next_seq(model_cls=Quotation, company=company, field_name="quotation_number", prefix="QT")
         q = Quotation.objects.create(
             company=company,
             branch=branch,
@@ -1572,7 +1558,7 @@ class CustomerReceiptService:
                 raise ValidationServiceError(code="CUSTOMER_REQUIRED", message="Customer name is required.")
 
         amount_iqd = (dec_amount * rate).quantize(TWO_PLACES, rounding=ROUND_HALF_UP)
-        rcv_num = _next_seq(model_cls=CustomerReceipt, company=company, field_name="receipt_number", prefix=f"RCV-{receipt_date.year}-")
+        rcv_num = _next_seq(model_cls=CustomerReceipt, company=company, field_name="receipt_number", prefix="RV")
 
         ChartOfAccountsService.ensure_default_chart(company=company, actor=actor)
         acc_map = {a.system_code: a for a in Account.objects.for_company(company).filter(system_code__isnull=False)}

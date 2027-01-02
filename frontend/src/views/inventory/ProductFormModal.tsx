@@ -166,7 +166,7 @@ export const ProductFormModal: React.FC<ProductFormModalProps> = ({
     } catch {
       // Fallback local valid EAN-13 if network temporarily fails
       if (target === 'both' || target === 'code') {
-        setCode(String(1001 + (Date.now() % 8999)));
+        setCode(`PD${String(Date.now()).slice(-4)}`);
       }
       if (target === 'both' || target === 'barcode') {
         const body = `200${Math.floor(100000000 + Math.random() * 899999999)}`;
