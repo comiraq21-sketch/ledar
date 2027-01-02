@@ -379,15 +379,22 @@ export const PrintStudioView: React.FC = () => {
       const effectiveAllow = allowSum > 0 ? allowSum : impliedAllow;
       const allowNums = adjList.map((v) => v.voucher_number).join('، ');
       return {
+        document_kind: 'SALES' as const,
         invoice_number: liveSampleInvoice.invoice_number,
         invoice_date: liveSampleInvoice.invoice_date,
         invoice_time: '14:35',
         cashier_name: liveSampleInvoice.created_by_name || session?.user?.full_name || 'TEST - مالك الشركة',
+        sales_rep_name: liveSampleInvoice.sales_rep_name || '',
+        payment_mode: liveSampleInvoice.payment_mode,
         payment_method: remNum <= 0 ? t('printStudio.payCash') : paidNum > 0 ? t('printStudio.payPartial') : t('printStudio.payCredit'),
         status_label: t(`sales.invoices.statuses.${liveSampleInvoice.status}`),
         customer_name: liveSampleInvoice.customer_name,
+        party_phone: liveSampleInvoice.customer_phone || liveSampleInvoice.delivery_phone || '',
+        party_address: liveSampleInvoice.customer_address || liveSampleInvoice.delivery_address || '',
         branch_name: liveSampleInvoice.branch_name,
+        warehouse_name: liveSampleInvoice.warehouse_name,
         currency: currLbl,
+        currency_code: liveSampleInvoice.currency,
         subtotal: formatDecimalString(liveSampleInvoice.subtotal, true),
         discount: formatDecimalString(liveSampleInvoice.discount_amount, true),
         total: formatDecimalString(liveSampleInvoice.total_amount, true),
@@ -395,12 +402,22 @@ export const PrintStudioView: React.FC = () => {
         allowances: effectiveAllow > 0 ? formatDecimalString(String(effectiveAllow), true) : undefined,
         allowances_label: allowNums ? `${t('reports.salesAllowances')} (${allowNums})` : t('reports.salesAllowances'),
         remaining: formatDecimalString(liveSampleInvoice.remaining_amount, true),
+        previous_balance:
+          liveSampleInvoice.customer_previous_balance !== undefined && liveSampleInvoice.customer_previous_balance !== null
+            ? formatDecimalString(liveSampleInvoice.customer_previous_balance, true)
+            : '0',
+        current_balance:
+          liveSampleInvoice.customer_current_balance !== undefined && liveSampleInvoice.customer_current_balance !== null
+            ? formatDecimalString(liveSampleInvoice.customer_current_balance, true)
+            : formatDecimalString(liveSampleInvoice.remaining_amount, true),
+        notes: liveSampleInvoice.notes || '',
         lines:
           liveSampleInvoice.lines && liveSampleInvoice.lines.length > 0
             ? liveSampleInvoice.lines.map((l) => ({
                 code: l.product_code || '—',
                 name: l.product_name,
                 qty: formatDecimalString(l.quantity, true),
+                unit: l.uom_name || '',
                 price: formatDecimalString(l.unit_price, true),
                 total: formatDecimalString(l.line_total, true),
               }))
@@ -408,15 +425,21 @@ export const PrintStudioView: React.FC = () => {
       };
     }
     return {
+      document_kind: 'SALES' as const,
       invoice_number: 'INV-2026-0001',
       invoice_date: '2026-12-22',
       invoice_time: '14:35',
       cashier_name: session?.user?.full_name || 'TEST - مالك الشركة',
+      sales_rep_name: '',
+      payment_mode: 'PARTIAL' as const,
       payment_method: t('printStudio.payPartial'),
       status_label: t('sales.invoices.statuses.PARTIALLY_RETURNED'),
       customer_name: 'TEST - أسواق الرافدين',
+      party_phone: '0770 123 4567',
+      party_address: 'بغداد - الكرادة',
       branch_name: 'TEST - فرع بغداد',
       currency: t('common.iqdShort'),
+      currency_code: 'IQD',
       subtotal: '1,200,000',
       discount: '0',
       total: '1,200,000',
@@ -424,6 +447,9 @@ export const PrintStudioView: React.FC = () => {
       allowances: '1,000',
       allowances_label: `${t('reports.salesAllowances')} (SA-2026-0001)`,
       remaining: '199,000',
+      previous_balance: '100,000',
+      current_balance: '299,000',
+      notes: '',
       lines: SAMPLE_LINES,
     };
   })();

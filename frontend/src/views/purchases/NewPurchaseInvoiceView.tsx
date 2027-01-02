@@ -33,6 +33,7 @@ import { ProductThumbnail } from '../../components/ProductThumbnail';
 import { SearchCombobox } from '../../components/SearchCombobox';
 import { useAuth } from '../../context/AuthContext';
 import { useI18n } from '../../i18n/I18nContext';
+import { printHtmlDocument } from '../../utils/printPageShell';
 import {
   getStoredCompanyProfile,
   getStoredPrintSettings,
@@ -640,13 +641,12 @@ export const NewPurchaseInvoiceView: React.FC<NewPurchaseInvoiceViewProps> = ({
   // Print A4 Purchase Invoice helper (titled 'فاتورة مشتريات')
   const printPurchaseDoc = useCallback(
     (invObj: PurchaseInvoiceDetail | null) => {
-      const win = window.open('', '_blank', 'width=980,height=760');
-      if (!win) return;
       const companyName = session?.active_company?.name ?? t('brand.name');
       const company = getStoredCompanyProfile(companyName);
       const invCfg = getStoredPrintSettings().invoice;
       const isPosted = invObj?.status === 'POSTED';
-      const currLabel = (invObj?.currency || currency) === 'USD' ? '$' : t('common.iqdShort');
+      const activeCurrCode = invObj?.currency || currency;
+      const currLabel = activeCurrCode === 'USD' ? '$' : t('common.iqdShort');
 
       const docLines = invObj
         ? invObj.lines.map((l) => {
@@ -654,7 +654,8 @@ export const NewPurchaseInvoiceView: React.FC<NewPurchaseInvoiceViewProps> = ({
             return {
               code: l.product_code,
               name: l.product_name,
-              qty: uom ? `${formatDecimalString(l.quantity, true)} ${uom}` : formatDecimalString(l.quantity, true),
+              qty: formatDecimalString(l.quantity, true),
+              unit: uom,
               price: formatDecimalString(l.unit_cost || '0', true),
               discount: formatDecimalString(l.line_discount || '0', true),
               total: formatDecimalString(l.line_total || '0', true),
@@ -671,23 +672,41 @@ export const NewPurchaseInvoiceView: React.FC<NewPurchaseInvoiceViewProps> = ({
               code: p?.code || '',
               barcode: p?.barcode || null,
               name: p?.name || '',
-              qty: uomLabel ? `${formatDecimalString(l.quantity, true)} ${uomLabel}` : formatDecimalString(l.quantity, true),
+              qty: formatDecimalString(l.quantity, true),
+              unit: uomLabel,
               price: formatDecimalString(l.unit_cost, true),
               discount: formatDecimalString(scaledBigIntToString(dS), true),
               total: formatDecimalString(scaledBigIntToString((qS * pS) / 100n - dS), true),
             };
           });
 
+      const fallbackPrevBal = Number(selectedSupplierObj?.balance_iqd || 0);
+      const fallbackRemNum = Number(String(invObj?.remaining_amount || calc.remainingStr || '0').replace(/,/g, '')) || 0;
+      const prevBalVal =
+        invObj?.supplier_previous_balance !== undefined && invObj?.supplier_previous_balance !== null
+          ? formatDecimalString(invObj.supplier_previous_balance, true)
+          : formatDecimalString(String(fallbackPrevBal), true);
+      const currBalVal =
+        invObj?.supplier_current_balance !== undefined && invObj?.supplier_current_balance !== null
+          ? formatDecimalString(invObj.supplier_current_balance, true)
+          : formatDecimalString(String(fallbackPrevBal + fallbackRemNum), true);
+
       const html = renderSalesInvoiceDocument(
         {
+          document_kind: 'PURCHASE',
           invoice_number: invObj?.invoice_number || catalog?.next_invoice_number || t('salesQuick.draftInvoiceNumber'),
           invoice_date: invObj?.invoice_date || invoiceDate,
+          cashier_name: invObj?.created_by_name || session?.user?.full_name || '',
           status_label: isPosted ? t('purchases.invoices.statuses.POSTED') : t('purchases.invoices.statuses.DRAFT'),
           customer_name: invObj?.supplier_name || supplierName.trim() || '—',
+          party_phone: invObj?.supplier_phone || selectedSupplierObj?.phone || '',
+          party_address: invObj?.supplier_address || '',
           branch_name: invObj?.branch_name || catalog?.branch.name || session?.active_branch?.name || '',
           warehouse_name: invObj?.warehouse_name || catalog?.warehouse.name || '',
-          payment_method: t(`sales.invoices.modes.${paymentMode}`),
+          payment_mode: invObj?.payment_mode || paymentMode,
+          payment_method: t(`sales.invoices.modes.${invObj?.payment_mode || paymentMode}`),
           currency: currLabel,
+          currency_code: activeCurrCode,
           subtotal: formatDecimalString(invObj?.subtotal || calc.subtotalStr, true),
           discount: formatDecimalString(invObj?.discount_amount || calc.invDiscStr, true),
           extra_charges:
@@ -698,6 +717,8 @@ export const NewPurchaseInvoiceView: React.FC<NewPurchaseInvoiceViewProps> = ({
           total: formatDecimalString(invObj?.total_amount || calc.totalStr, true),
           paid: formatDecimalString(invObj?.paid_amount || calc.paidStr, true),
           remaining: formatDecimalString(invObj?.remaining_amount || calc.remainingStr, true),
+          previous_balance: prevBalVal,
+          current_balance: currBalVal,
           notes: invObj?.notes ?? notes.trim(),
           lines: docLines,
         },
@@ -730,9 +751,7 @@ export const NewPurchaseInvoiceView: React.FC<NewPurchaseInvoiceViewProps> = ({
         },
         { modeOverride: 'A4', autoPrint: true }
       );
-      win.document.open();
-      win.document.write(html);
-      win.document.close();
+      printHtmlDocument(html, 'width=980,height=760');
     },
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [session, t, filledLines, catalog, invoiceDate, supplierName, paymentMode, currency, calc, notes]

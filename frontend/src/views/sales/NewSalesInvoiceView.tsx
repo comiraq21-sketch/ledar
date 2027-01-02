@@ -35,6 +35,7 @@ import { SearchCombobox } from '../../components/SearchCombobox';
 import { ProductThumbnail } from '../../components/ProductThumbnail';
 import { useAuth } from '../../context/AuthContext';
 import { useI18n } from '../../i18n/I18nContext';
+import { printHtmlDocument } from '../../utils/printPageShell';
 import {
   getStoredCompanyProfile,
   getStoredPrintSettings,
@@ -683,18 +684,18 @@ export const NewSalesInvoiceView: React.FC<NewSalesInvoiceViewProps> = ({
   // Print helper (uses active LEDAR print template!)
   const printInvoiceDoc = useCallback(
     (invObj: SalesInvoiceItem | null) => {
-      const win = window.open('', '_blank', 'width=960,height=760');
-      if (!win) return;
       const companyName = session?.active_company?.name ?? t('brand.name');
       const company = getStoredCompanyProfile(companyName);
       const invCfg = getStoredPrintSettings().invoice;
       const isPosted = invObj?.status === 'POSTED';
+      const activeCurrCode = invObj?.currency || currency;
 
       const docLines = invObj
         ? invObj.lines.map((l) => ({
             code: l.product_code,
             name: l.product_name,
-            qty: l.uom_name ? `${formatDecimalString(l.quantity, true)} ${l.uom_name}` : formatDecimalString(l.quantity, true),
+            qty: formatDecimalString(l.quantity, true),
+            unit: l.uom_name || '',
             price: l.unit_price || '0',
             discount: l.line_discount || '0',
             total: l.line_total || '0',
@@ -710,22 +711,42 @@ export const NewSalesInvoiceView: React.FC<NewSalesInvoiceViewProps> = ({
               code: p?.code || '',
               barcode: p?.barcode || null,
               name: p?.name || '',
-              qty: uomLabel ? `${formatDecimalString(l.quantity, true)} ${uomLabel}` : formatDecimalString(l.quantity, true),
+              qty: formatDecimalString(l.quantity, true),
+              unit: uomLabel,
               price: l.unit_price,
               discount: scaledBigIntToString(dS),
               total: scaledBigIntToString((qS * pS) / 100n - dS),
             };
           });
 
+      const fallbackPrevBal = Number(selectedCustomerObj?.balance_iqd || 0);
+      const fallbackRemNum = Number(String(invObj?.remaining_amount || calc.remainingStr || '0').replace(/,/g, '')) || 0;
+      const prevBalVal =
+        invObj?.customer_previous_balance !== undefined && invObj?.customer_previous_balance !== null
+          ? formatDecimalString(invObj.customer_previous_balance, true)
+          : formatDecimalString(String(fallbackPrevBal), true);
+      const currBalVal =
+        invObj?.customer_current_balance !== undefined && invObj?.customer_current_balance !== null
+          ? formatDecimalString(invObj.customer_current_balance, true)
+          : formatDecimalString(String(fallbackPrevBal + fallbackRemNum), true);
+
       const html = renderSalesInvoiceDocument(
         {
+          document_kind: 'SALES',
           invoice_number: invObj?.invoice_number || catalog?.next_invoice_number || t('salesQuick.draftInvoiceNumber'),
           invoice_date: invObj?.invoice_date || invoiceDate,
+          cashier_name: invObj?.created_by_name || session?.user?.full_name || '',
+          sales_rep_name: invObj?.sales_rep_name ?? salesRepName.trim(),
           status_label: isPosted ? t('sales.invoices.statuses.POSTED') : t('sales.invoices.statuses.DRAFT'),
           customer_name: invObj?.customer_name || customerName.trim() || t('sales.invoices.walkIn'),
+          party_phone: invObj?.customer_phone || invObj?.delivery_phone || deliveryPhone.trim() || selectedCustomerObj?.phone || '',
+          party_address: invObj?.customer_address || invObj?.delivery_address || deliveryAddress.trim() || selectedCustomerObj?.address || '',
           branch_name: invObj?.branch_name || catalog?.branch.name || session?.active_branch?.name || '',
-          payment_method: t(`sales.invoices.modes.${paymentMode}`),
-          currency: (invObj?.currency || currency) === 'USD' ? '$' : t('common.iqdShort'),
+          warehouse_name: invObj?.warehouse_name || catalog?.warehouse?.name || '',
+          payment_mode: invObj?.payment_mode || paymentMode,
+          payment_method: t(`sales.invoices.modes.${invObj?.payment_mode || paymentMode}`),
+          currency: activeCurrCode === 'USD' ? '$' : t('common.iqdShort'),
+          currency_code: activeCurrCode,
           subtotal: invObj?.subtotal || calc.subtotalStr,
           discount: invObj?.discount_amount || calc.invDiscStr,
           extra_charges: invObj?.extra_charges_total || calc.extraChargesStr,
@@ -733,6 +754,8 @@ export const NewSalesInvoiceView: React.FC<NewSalesInvoiceViewProps> = ({
           total: invObj?.total_amount || calc.totalStr,
           paid: invObj?.paid_amount || calc.paidStr,
           remaining: invObj?.remaining_amount || calc.remainingStr,
+          previous_balance: prevBalVal,
+          current_balance: currBalVal,
           notes: invObj?.notes ?? notes.trim(),
           lines: docLines,
         },
@@ -765,9 +788,7 @@ export const NewSalesInvoiceView: React.FC<NewSalesInvoiceViewProps> = ({
         },
         { autoPrint: true }
       );
-      win.document.open();
-      win.document.write(html);
-      win.document.close();
+      printHtmlDocument(html, 'width=960,height=760');
     },
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [session, t, filledLines, catalog, invoiceDate, customerName, paymentMode, currency, calc, notes]

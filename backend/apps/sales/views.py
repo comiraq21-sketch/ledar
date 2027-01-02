@@ -123,7 +123,7 @@ class SalesInvoiceListCreateView(APIView):
             request=request,
         )
         return Response(
-            SalesInvoiceOutputSerializer(inv, context=invoice_serializer_context(request)).data,
+            SalesInvoiceOutputSerializer(inv, context=invoice_serializer_context(request, include_party_info=True)).data,
             status=status.HTTP_201_CREATED,
         )
 
@@ -135,7 +135,9 @@ class SalesInvoiceDetailView(APIView):
         inv = SalesInvoiceService.get_invoice(
             company=request.tenant_company, membership=request.tenant_membership, invoice_id=invoice_id
         )
-        return Response(SalesInvoiceOutputSerializer(inv, context=invoice_serializer_context(request)).data)
+        return Response(
+            SalesInvoiceOutputSerializer(inv, context=invoice_serializer_context(request, include_party_info=True)).data
+        )
 
     def patch(self, request, invoice_id):
         # Posted invoices are strictly immutable
@@ -167,7 +169,9 @@ class SalesInvoicePostView(APIView):
             actor=request.user,
             request=request,
         )
-        return Response(SalesInvoiceOutputSerializer(inv, context=invoice_serializer_context(request)).data)
+        return Response(
+            SalesInvoiceOutputSerializer(inv, context=invoice_serializer_context(request, include_party_info=True)).data
+        )
 
 
 class SalesInvoiceCancelView(APIView):
@@ -182,7 +186,9 @@ class SalesInvoiceCancelView(APIView):
             actor=request.user,
             request=request,
         )
-        return Response(SalesInvoiceOutputSerializer(inv, context=invoice_serializer_context(request)).data)
+        return Response(
+            SalesInvoiceOutputSerializer(inv, context=invoice_serializer_context(request, include_party_info=True)).data
+        )
 
 
 class SalesReturnListCreateView(APIView):

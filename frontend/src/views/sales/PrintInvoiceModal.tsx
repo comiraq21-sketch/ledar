@@ -110,16 +110,22 @@ export const PrintInvoiceModal: React.FC<PrintInvoiceModalProps> = ({
     const allowanceNumbers = adjVouchers.map((v) => v.voucher_number).join('، ');
 
     const printableInvoice = {
+      document_kind: 'SALES' as const,
       invoice_number: liveInvoice.invoice_number,
       invoice_date: liveInvoice.invoice_date,
       invoice_time: new Date().toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' }),
       cashier_name: liveInvoice.created_by_name || session?.user?.full_name || '',
+      sales_rep_name: liveInvoice.sales_rep_name || '',
+      payment_mode: liveInvoice.payment_mode,
       payment_method: paymentMethodLabel,
       status_label: statusLabel,
       customer_name: liveInvoice.customer_name,
+      party_phone: liveInvoice.customer_phone || liveInvoice.delivery_phone || '',
+      party_address: liveInvoice.customer_address || liveInvoice.delivery_address || '',
       branch_name: liveInvoice.branch_name,
       warehouse_name: liveInvoice.warehouse_name,
       currency: liveInvoice.currency === 'USD' ? '$' : t('common.iqdShort'),
+      currency_code: liveInvoice.currency,
       subtotal: formatDecimalString(liveInvoice.subtotal, true),
       discount: formatDecimalString(liveInvoice.discount_amount, true),
       total: formatDecimalString(liveInvoice.total_amount, true),
@@ -129,11 +135,20 @@ export const PrintInvoiceModal: React.FC<PrintInvoiceModalProps> = ({
         ? `${t('reports.salesAllowances')} (${allowanceNumbers})`
         : t('reports.salesAllowances'),
       remaining: formatDecimalString(liveInvoice.remaining_amount, true),
+      previous_balance:
+        liveInvoice.customer_previous_balance !== undefined && liveInvoice.customer_previous_balance !== null
+          ? formatDecimalString(liveInvoice.customer_previous_balance, true)
+          : '0',
+      current_balance:
+        liveInvoice.customer_current_balance !== undefined && liveInvoice.customer_current_balance !== null
+          ? formatDecimalString(liveInvoice.customer_current_balance, true)
+          : formatDecimalString(liveInvoice.remaining_amount, true),
       notes: liveInvoice.notes,
       lines: liveInvoice.lines.map((l) => ({
         code: l.product_code || '—',
         name: l.product_name,
-        qty: l.uom_name ? `${formatDecimalString(l.quantity, true)} ${l.uom_name}` : formatDecimalString(l.quantity, true),
+        qty: formatDecimalString(l.quantity, true),
+        unit: l.uom_name || '',
         price: formatDecimalString(l.unit_price, true),
         discount: formatDecimalString(l.line_discount, true),
         total: formatDecimalString(l.line_total, true),

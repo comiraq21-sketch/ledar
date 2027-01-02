@@ -601,7 +601,29 @@ class PurchaseInvoiceService:
             ).select_related("journal_entry").order_by("voucher_date", "created_at")
         ]
 
+        from apps.contacts.models import Contact
+        from apps.contacts.services import ContactLedgerService
+
+        is_posted = inv.status in (
+            PurchaseInvoice.Status.POSTED,
+            PurchaseInvoice.Status.PARTIALLY_RETURNED,
+            PurchaseInvoice.Status.RETURNED,
+        )
+        party_snap = ContactLedgerService.get_invoice_party_snapshot(
+            company=company,
+            membership=membership,
+            contact_type=Contact.ContactType.SUPPLIER,
+            party_name=inv.supplier_name,
+            currency=inv.currency,
+            invoice_remaining_amount=inv.remaining_amount,
+            is_posted=is_posted,
+        )
+
         data = PurchaseInvoiceService._serialize_summary(inv)
+        data["supplier_phone"] = party_snap["phone"]
+        data["supplier_address"] = party_snap["address"]
+        data["supplier_previous_balance"] = party_snap["previous_balance"]
+        data["supplier_current_balance"] = party_snap["current_balance"]
         data["adjustment_vouchers"] = adj_vouchers_list
         data["cancellation_info"] = cancellation_info
         data["lines"] = lines_data

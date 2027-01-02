@@ -663,6 +663,46 @@ class ContactLedgerService:
         )
         return Decimal(st["closing_balance_iqd"]), Decimal(st["closing_balance_usd"])
 
+    @staticmethod
+    def get_invoice_party_snapshot(
+        *,
+        company: Company,
+        membership: CompanyMembership | None,
+        contact_type: str,
+        party_name: str,
+        currency: str,
+        invoice_remaining_amount,
+        is_posted: bool,
+        fallback_phone: str = "",
+        fallback_address: str = "",
+    ) -> dict:
+        clean_name = (party_name or "").strip()
+        rem = to_decimal(invoice_remaining_amount or "0.00")
+        contact = (
+            Contact.objects.for_company(company)
+            .filter(contact_type=contact_type, name__iexact=clean_name)
+            .first()
+            if clean_name
+            else None
+        )
+        phone = (contact.phone if contact and contact.phone else fallback_phone) or ""
+        address = (contact.address if contact and contact.address else fallback_address) or ""
+        if contact is not None and membership is not None:
+            bal_iqd, bal_usd = ContactLedgerService.get_contact_balance(
+                company=company, membership=membership, contact=contact
+            )
+            curr_bal = bal_usd if currency == Currency.USD else bal_iqd
+            prev_bal = (curr_bal - rem) if is_posted else curr_bal
+        else:
+            prev_bal = ZERO
+            curr_bal = rem if is_posted else ZERO
+        return {
+            "phone": phone,
+            "address": address,
+            "previous_balance": str(prev_bal.quantize(TWO_PLACES)),
+            "current_balance": str(curr_bal.quantize(TWO_PLACES)),
+        }
+
 
 class ContactService:
     @staticmethod

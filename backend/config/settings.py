@@ -7,7 +7,7 @@ BASE_DIR = Path(__file__).resolve().parent.parent
 load_dotenv(BASE_DIR / ".env")
 
 APP_NAME = "LEDAR | ليدار"
-APP_VERSION = "1.2.8-zero-margin-safe-print-pro"
+APP_VERSION = "1.2.9-ref-invoice-a4-mono-pro"
 BUILD_DATE = "2026-12-27"
 
 DEBUG = os.getenv("DJANGO_DEBUG", "False").lower() == "true"

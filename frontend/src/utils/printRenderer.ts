@@ -1,3 +1,4 @@
+import { amountToArabicWords } from './arabicAmountWords';
 import {
   buildDefaultLedarLogoDataUri,
   buildExternalPreviewDocument,
@@ -11,7 +12,6 @@ import {
   AUTO_PRINT_SCRIPT,
   buildMultiPageSafePrintCss,
   PRINT_GOOGLE_FONTS_LINK,
-  resolveSafeInternalMarginMm,
   wrapMultiPageSafeShell,
 } from './printPageShell';
 import {
@@ -103,6 +103,7 @@ export interface PrintSettingsBundle {
 export interface CompanyPrintProfile {
   name: string;
   phone?: string;
+  email?: string;
   address?: string;
   tax_number?: string;
   logo_url?: string | null;
@@ -117,22 +118,29 @@ export interface PrintableInvoiceLine {
   barcode?: string | null;
   name: string;
   qty: string;
+  unit?: string;
   price: string;
   discount?: string;
   total: string;
 }
 
 export interface PrintableInvoiceData {
+  document_kind?: 'SALES' | 'PURCHASE';
   invoice_number: string;
   invoice_date: string;
   invoice_time?: string;
   cashier_name?: string;
+  sales_rep_name?: string;
   payment_method?: string;
+  payment_mode?: 'CASH' | 'CREDIT' | 'PARTIAL' | string;
   status_label: string;
   customer_name: string;
+  party_phone?: string;
+  party_address?: string;
   branch_name: string;
   warehouse_name?: string;
   currency: string;
+  currency_code?: string;
   subtotal: string;
   discount: string;
   extra_charges?: string;
@@ -142,6 +150,8 @@ export interface PrintableInvoiceData {
   total: string;
   paid: string;
   remaining: string;
+  previous_balance?: string;
+  current_balance?: string;
   notes?: string;
   lines: PrintableInvoiceLine[];
 }
@@ -832,174 +842,731 @@ ${PRINT_GOOGLE_FONTS_LINK}
 <body>${thermalBody}${options.autoPrint ? AUTO_PRINT_SCRIPT : ''}</body></html>`;
   }
 
-  // Built-in LEDAR A4 layout — 100% IDENTICAL between Settings Preview and Actual Invoice Print/PDF!
-  const safeMarginMm = resolveSafeInternalMarginMm(cfg.margin_mm, 8, 6, 12);
-  const a4Px = px + 1;
-  const phoneHtml = buildLtrPhoneSpan(company.phone);
-  const addrHtml = company.address ? `<span>${escapeHtmlText(company.address)}</span>` : '';
-  const companyInfoHtml =
-    cfg.show_company_info && (phoneHtml || addrHtml)
-      ? `<div class="co-info">${[phoneHtml, addrHtml].filter(Boolean).join(' • ')}</div>`
-      : '';
-  const branchText = invoice.warehouse_name
-    ? `${invoice.branch_name} — ${invoice.warehouse_name}`
-    : invoice.branch_name;
+  // Built-in LEDAR A4 Invoice Layout — Exact Monochrome Reference Design (Sales & Purchase Invoices)
+  // Dynamic rows ONLY for actual items, ONLY selected payment type & currency shown,
+  // Sales Rep (المندوب) shown ONLY if present, zero browser margins + safe internal margins.
+  const isPurchaseDoc =
+    invoice.document_kind === 'PURCHASE' ||
+    /مشتري|شراء|purchase/i.test(labels.invoiceTitle || '');
+  const arMainTitle = isPurchaseDoc
+    ? 'فاتورة مشتريات'
+    : labels.invoiceTitle || 'فاتورة مبيعات';
+  const enSubTitle = isPurchaseDoc
+    ? 'PURCHASE INVOICE'
+    : /مرتجع|return/i.test(labels.invoiceTitle || '')
+    ? 'RETURN INVOICE'
+    : /عرض\s*سعر|quotation/i.test(labels.invoiceTitle || '')
+    ? 'QUOTATION'
+    : 'SALES INVOICE';
 
-  const invoiceSheetHtml = `<div class="sheet">
-    <div class="hdr">
-      <div class="co-block">
-        <div class="co-name">${escapeHtmlText(company.name || 'LEDAR | ليدار')}</div>
-        <div style="display:inline-block;margin-top:5px;padding:2px 11px;border-radius:7px;background:${cfg.primary_color};color:#ffffff;font-size:${a4Px - 1}px;font-weight:800">${escapeHtmlText(labels.invoiceTitle)}</div>
-        ${companyInfoHtml}
-        ${cfg.show_tax_number && company.tax_number ? `<div class="co-tax"><span dir="ltr" style="direction:ltr;unicode-bidi:bidi-override;display:inline-block">TAX: ${escapeHtmlText(company.tax_number)}</span></div>` : ''}
+  const partyNameLabel = isPurchaseDoc ? 'اسم المورد :' : 'اسم العميل :';
+  const prevBalLabel = isPurchaseDoc ? 'رصيد المورد السابق' : 'رصيد العميل السابق';
+  const currBalLabel = isPurchaseDoc ? 'رصيد المورد الحالي' : 'رصيد العميل الحالي';
+
+  const rawCurrUpper = String(invoice.currency_code || invoice.currency || 'IQD').trim().toUpperCase();
+  const isUsdDoc =
+    rawCurrUpper === 'USD' || rawCurrUpper === '$' || rawCurrUpper.includes('دولار') || rawCurrUpper.includes('DOLLAR');
+  const currencyFullAr = isUsdDoc ? 'دولار أمريكي' : 'دينار عراقي';
+  const currencyBoxShort = isUsdDoc ? '$' : 'د.ع.';
+
+  // Resolve ONLY the selected payment type (نقدي / آجل / دفع جزئي)
+  const resolveSelectedPaymentType = (): string => {
+    const pm = String(invoice.payment_mode || '').trim().toUpperCase();
+    if (pm === 'CASH') return 'نقدي';
+    if (pm === 'CREDIT') return 'آجل';
+    if (pm === 'PARTIAL') return 'دفع جزئي';
+    const rawMethod = (invoice.payment_method || '').trim();
+    if (rawMethod) {
+      if (/نقد|cash/i.test(rawMethod) && !/آجل|جزئ|partial|credit/i.test(rawMethod)) return 'نقدي';
+      if (/آجل|أجل|credit/i.test(rawMethod) && !/نقد|جزئ|partial|cash/i.test(rawMethod)) return 'آجل';
+      if (/جزئ|partial/i.test(rawMethod)) return 'دفع جزئي';
+      return rawMethod;
+    }
+    const remNum = Number(String(invoice.remaining || '0').replace(/,/g, ''));
+    const paidNum = Number(String(invoice.paid || '0').replace(/,/g, ''));
+    if (Number.isFinite(remNum) && remNum <= 0) return 'نقدي';
+    if (Number.isFinite(paidNum) && paidNum > 0) return 'دفع جزئي';
+    return 'آجل';
+  };
+  const selectedPaymentType = resolveSelectedPaymentType();
+
+  const formatDateSlashInv = (raw: string): string => {
+    const m = (raw || '').trim().match(/^(\d{4})-(\d{2})-(\d{2})/);
+    if (m) return `${m[3]} / ${m[2]} / ${m[1]}`;
+    return (raw || '').trim();
+  };
+
+  const splitQtyAndUnit = (qtyRaw: string, unitRaw?: string): { qty: string; unit: string } => {
+    const u = (unitRaw || '').trim();
+    const q = (qtyRaw || '').trim();
+    if (u) {
+      // Remove duplicate unit suffix if caller concatenated it into qty
+      const stripped = q.endsWith(u) ? q.slice(0, q.length - u.length).trim() : q;
+      return { qty: stripped || q, unit: u };
+    }
+    const m = q.match(/^([+-]?[\d,]+(?:\.\d+)?)\s+(.+)$/);
+    if (m) return { qty: m[1].trim(), unit: m[2].trim() };
+    return { qty: q || '0', unit: 'قطعة' };
+  };
+
+  const fmtInvAmount = (raw: string | number | null | undefined): string => {
+    const s = String(raw ?? '').trim();
+    if (!s) return '0';
+    const cleaned = s.replace(/,/g, '');
+    const n = Number(cleaned);
+    if (!Number.isFinite(n)) return s;
+    const hasDec = Math.abs(n - Math.trunc(n)) > 1e-6;
+    return n.toLocaleString('en-US', {
+      minimumFractionDigits: hasDec ? 2 : 0,
+      maximumFractionDigits: 2,
+    });
+  };
+
+  const rawLogoSrc = cfg.show_logo ? resolveAbsoluteLogoUrl(company.logo_data_url || company.logo_url) : null;
+  const monoInvLogoHtml = rawLogoSrc
+    ? `<img data-ledar-logo="1" src="${escapeHtmlText(rawLogoSrc)}" alt="" style="height:52px;max-height:52px;max-width:68px;width:auto;object-fit:contain;filter:grayscale(100%) contrast(1.25);display:block;flex-shrink:0;" />`
+    : cfg.show_logo
+    ? `<svg width="50" height="50" viewBox="0 0 64 64" fill="none" aria-hidden="true" style="flex-shrink:0;">
+        <path d="M32 6L54 19V45L32 58L10 45V19L32 6Z" stroke="#000000" stroke-width="3.6"/>
+        <path d="M22 42V22H28V36H42V42H22Z" fill="#000000"/>
+        <path d="M36 22H44V30H36V22Z" fill="#000000"/>
+      </svg>`
+    : '';
+
+  const phoneIconSvg = `<svg width="11" height="11" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M6.62 10.79a15.05 15.05 0 0 0 6.59 6.59l2.2-2.2a1 1 0 0 1 1.02-.24c1.12.37 2.33.57 3.57.57a1 1 0 0 1 1 1V20a1 1 0 0 1-1 1C10.61 21 3 13.39 3 4a1 1 0 0 1 1-1h3.5a1 1 0 0 1 1 1c0 1.24.2 2.45.57 3.57a1 1 0 0 1-.25 1.02l-2.2 2.2z"/></svg>`;
+  const pinIconSvg = `<svg width="11" height="11" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 2C8.13 2 5 5.13 5 9c0 5.25 7 13 7 13s7-7.75 7-13c0-3.87-3.13-7-7-7zm0 9.5a2.5 2.5 0 1 1 0-5 2.5 2.5 0 0 1 0 5z"/></svg>`;
+  const mailIconSvg = `<svg width="11" height="11" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M20 4H4a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V6a2 2 0 0 0-2-2zm0 4-8 5-8-5V6l8 5 8-5v2z"/></svg>`;
+  const calIconSvg = `<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="#111111" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="18" rx="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg>`;
+  const flourishSvg = `<svg width="34" height="12" viewBox="0 0 40 14" fill="none" stroke="#111111" stroke-width="1.2" stroke-linecap="round" aria-hidden="true"><path d="M2 7C8 7 10 3 16 3C21 3 23 11 29 11C33 11 35 7 38 7"/><path d="M12 7C16 7 19 9 24 7"/></svg>`;
+
+  const branchText =
+    invoice.warehouse_name && invoice.warehouse_name !== invoice.branch_name
+      ? `${invoice.branch_name} — ${invoice.warehouse_name}`
+      : invoice.branch_name || '';
+  const organizerName = (invoice.cashier_name || '').trim();
+  const salesRepName = (invoice.sales_rep_name || '').trim();
+  const hasSalesRep = Boolean(salesRepName && salesRepName !== '—' && salesRepName !== '-');
+
+  const partyPhone = (invoice.party_phone || '').trim();
+  const partyAddress = (invoice.party_address || '').trim();
+
+  const subtotalText = fmtInvAmount(invoice.subtotal);
+  const discountText = fmtInvAmount(invoice.discount);
+  const netTotalText = fmtInvAmount(invoice.total);
+  const paidText = fmtInvAmount(invoice.paid);
+  const prevBalText = fmtInvAmount(invoice.previous_balance ?? '0');
+  const currBalText = fmtInvAmount(invoice.current_balance ?? invoice.remaining ?? '0');
+  const amountWordsText = amountToArabicWords(invoice.total, isUsdDoc ? 'USD' : 'IQD');
+  const invoiceNotesText = (invoice.notes || '').trim();
+
+  // Dynamic rows ONLY matching actual invoice items (ZERO empty filler rows)
+  const dynamicRowsHtml = invoice.lines
+    .map((ln, idx) => {
+      const { qty, unit } = splitQtyAndUnit(ln.qty, ln.unit);
+      return `<tr>
+        <td class="col-idx" dir="ltr">${idx + 1}</td>
+        <td class="col-code" dir="ltr">${escapeHtmlText(ln.code || '—')}</td>
+        <td class="col-name">${escapeHtmlText(ln.name)}</td>
+        <td class="col-num" dir="ltr">${escapeHtmlText(qty)}</td>
+        <td class="col-unit">${escapeHtmlText(unit)}</td>
+        <td class="col-num" dir="ltr">${escapeHtmlText(fmtInvAmount(ln.price))}</td>
+        <td class="col-tot" dir="ltr">${escapeHtmlText(fmtInvAmount(ln.total))}</td>
+      </tr>`;
+    })
+    .join('');
+
+  const invoiceSheetHtml = `<div class="ref-sheet-frame">
+    <!-- 1. TOP 3-COLUMN MONOCHROME HEADER -->
+    <div class="ref-hdr">
+      <div class="ref-co">
+        <div class="ref-co-top">
+          <div class="ref-co-titles">
+            <div class="ref-co-name">${escapeHtmlText(company.name || 'LEDAR | ليدار')}</div>
+            ${cfg.show_tax_number && company.tax_number ? `<div class="ref-co-tax" dir="ltr">TAX: ${escapeHtmlText(company.tax_number)}</div>` : ''}
+          </div>
+          ${monoInvLogoHtml}
+        </div>
+        ${
+          cfg.show_company_info && (company.phone || company.address || company.email)
+            ? `<div class="ref-co-contacts">
+                ${company.phone ? `<div class="ref-co-contact-line">${phoneIconSvg}<span dir="ltr">${escapeHtmlText(company.phone)}</span></div>` : ''}
+                ${
+                  company.address || company.email
+                    ? `<div class="ref-co-contact-line">
+                        ${company.address ? `<span>${pinIconSvg} ${escapeHtmlText(company.address)}</span>` : ''}
+                        ${company.email ? `<span dir="ltr">${mailIconSvg} ${escapeHtmlText(company.email)}</span>` : ''}
+                      </div>`
+                    : ''
+                }
+              </div>`
+            : ''
+        }
       </div>
-      ${logoHtml ? `<div style="flex-shrink:0">${logoHtml}</div>` : ''}
+
+      <div class="ref-center">
+        <h1 class="ref-title-ar">${escapeHtmlText(arMainTitle)}</h1>
+        <div class="ref-title-en-row" dir="ltr">
+          <span class="ref-en-line"></span>
+          <span class="ref-title-en">${escapeHtmlText(enSubTitle)}</span>
+          <span class="ref-en-line"></span>
+        </div>
+      </div>
+
+      <div class="ref-num-box">
+        <div class="ref-num-row">
+          <span class="ref-num-lbl">رقم الفاتورة :</span>
+          <span class="ref-num-val" dir="ltr">${escapeHtmlText(invoice.invoice_number)}</span>
+        </div>
+        <div class="ref-num-row">
+          <span class="ref-num-lbl">التاريخ :</span>
+          <span class="ref-num-cal">${calIconSvg}</span>
+          <span class="ref-num-val" dir="ltr">${escapeHtmlText(formatDateSlashInv(invoice.invoice_date))}</span>
+        </div>
+      </div>
     </div>
 
-    ${
-      cfg.header_note
-        ? `<div style="text-align:center;font-weight:700;color:${cfg.accent_color};background:#f0fdfa;border:1px dashed ${cfg.accent_color};border-radius:8px;padding:7px 12px;margin-bottom:14px;font-size:${a4Px - 0.5}px">${escapeHtmlText(
-            cfg.header_note
-          )}</div>`
-        : ''
-    }
+    <div class="ref-hdr-divider"></div>
 
-    <div class="meta-bar">
-      <div><strong>${escapeHtmlText(labels.invoiceNumber)}:</strong> <span dir="ltr" style="direction:ltr;unicode-bidi:bidi-override;display:inline-block;font-weight:800;color:${cfg.primary_color}">${escapeHtmlText(invoice.invoice_number)}</span></div>
-      <div><strong>${escapeHtmlText(labels.date)}:</strong> <span dir="ltr" style="direction:ltr;unicode-bidi:bidi-override;display:inline-block">${escapeHtmlText(invoice.invoice_date)}</span></div>
-      <div><strong>${escapeHtmlText(labels.status)}:</strong> <span class="status-pill">${escapeHtmlText(invoice.status_label)}</span></div>
-      <div><strong>${escapeHtmlText(labels.customer)}:</strong> ${escapeHtmlText(invoice.customer_name)}</div>
-      <div><strong>${escapeHtmlText(labels.branch)}:</strong> ${escapeHtmlText(branchText)}</div>
-      <div><strong>${escapeHtmlText(labels.currency)}:</strong> <span dir="ltr" style="unicode-bidi:isolate">${escapeHtmlText(invoice.currency)}</span></div>
+    <!-- 2. PARTY & METADATA 3-ROW ROUNDED CARD -->
+    <div class="ref-meta-card">
+      <div class="ref-meta-row ref-meta-row1">
+        <div class="ref-field">
+          <span class="ref-lbl">${escapeHtmlText(partyNameLabel)}</span>
+          <span class="ref-val">${escapeHtmlText(invoice.customer_name)}</span>
+        </div>
+        <div class="ref-field">
+          <span class="ref-lbl">رقم الهاتف :</span>
+          <span class="ref-val" dir="ltr" style="text-align:center;">${escapeHtmlText(partyPhone)}</span>
+        </div>
+        <div class="ref-field">
+          <span class="ref-lbl">العنوان :</span>
+          <span class="ref-val">${escapeHtmlText(partyAddress)}</span>
+        </div>
+      </div>
+
+      <div class="ref-meta-row ref-meta-row2">
+        <div class="ref-field" style="width:100%;">
+          <span class="ref-lbl">الفرع :</span>
+          <span class="ref-val">${escapeHtmlText(branchText)}</span>
+        </div>
+      </div>
+
+      <div class="ref-meta-row ${hasSalesRep ? 'ref-meta-row3-split' : 'ref-meta-row2'}">
+        <div class="ref-field">
+          <span class="ref-lbl">منظم الوصل :</span>
+          <span class="ref-val">${escapeHtmlText(organizerName)}</span>
+        </div>
+        ${
+          hasSalesRep
+            ? `<div class="ref-field ref-split-end">
+                <span class="ref-lbl">المندوب :</span>
+                <span class="ref-val">${escapeHtmlText(salesRepName)}</span>
+              </div>`
+            : ''
+        }
+      </div>
     </div>
 
-    ${itemsTableHtml}
-
-    <div class="summary-grid">
-      <div><span class="sum-lbl">${escapeHtmlText(labels.subtotal)}</span><span class="sum-val"><bdi dir="ltr">${escapeHtmlText(invoice.subtotal)}</bdi> ${escapeHtmlText(invoice.currency)}</span></div>
-      <div><span class="sum-lbl">${escapeHtmlText(labels.discount)}</span><span class="sum-val"><bdi dir="ltr">${escapeHtmlText(invoice.discount)}</bdi> ${escapeHtmlText(invoice.currency)}</span></div>
-      ${Number(String(invoice.extra_charges || 0).replace(/,/g, '')) > 0 ? `<div><span class="sum-lbl">${escapeHtmlText(invoice.extra_charges_label || 'مصاريف إضافية')}</span><span class="sum-val"><bdi dir="ltr">${escapeHtmlText(invoice.extra_charges || '0')}</bdi> ${escapeHtmlText(invoice.currency)}</span></div>` : ''}
-      <div><span class="sum-lbl">${escapeHtmlText(labels.total)}</span><span class="sum-val" style="color:${cfg.primary_color}"><bdi dir="ltr">${escapeHtmlText(invoice.total)}</bdi> ${escapeHtmlText(invoice.currency)}</span></div>
-      <div><span class="sum-lbl">${escapeHtmlText(labels.paid)}</span><span class="sum-val" style="color:#059669"><bdi dir="ltr">${escapeHtmlText(invoice.paid)}</bdi> ${escapeHtmlText(invoice.currency)}</span></div>
-      ${invoice.allowances ? `<div><span class="sum-lbl">${escapeHtmlText(invoice.allowances_label || 'تخفيضات وسماحات')}</span><span class="sum-val" style="color:#d97706"><bdi dir="ltr">-${escapeHtmlText(invoice.allowances)}</bdi> ${escapeHtmlText(invoice.currency)}</span></div>` : ''}
-      <div><span class="sum-lbl">${escapeHtmlText(labels.remaining)}</span><span class="sum-val" style="color:#dc2626"><bdi dir="ltr">${escapeHtmlText(invoice.remaining)}</bdi> ${escapeHtmlText(invoice.currency)}</span></div>
+    <!-- 3. INVOICE TYPE & CURRENCY BAR (ONLY SELECTED VALUES SHOWN) -->
+    <div class="ref-type-bar">
+      <div class="ref-type-half">
+        <span class="ref-lbl">نوع الفاتورة :</span>
+        <span class="ref-chk-item">
+          <span class="ref-chk">✓</span>
+          <span class="ref-chk-txt">${escapeHtmlText(selectedPaymentType)}</span>
+        </span>
+      </div>
+      <div class="ref-type-half ref-type-end">
+        <span class="ref-lbl">العملة :</span>
+        <span class="ref-chk-item">
+          <span class="ref-chk">✓</span>
+          <span class="ref-chk-txt">${escapeHtmlText(currencyFullAr)}</span>
+        </span>
+      </div>
     </div>
 
-    ${
-      cfg.show_signature
-        ? `<div class="sigs">
-            <span>${escapeHtmlText(labels.sellerSig)}: ______________________</span>
-            <span>${escapeHtmlText(labels.receiverSig)}: ______________________</span>
-          </div>`
-        : ''
-    }
+    <!-- 4. DYNAMIC ITEMS TABLE (ONLY ACTUAL LINE ITEMS — ZERO EMPTY ROWS) -->
+    <table class="ref-inv-table">
+      <thead>
+        <tr>
+          <th style="width:5%;">ت</th>
+          <th style="width:13%;">رمز المنتج</th>
+          <th style="width:35%;">اسم المادة</th>
+          <th style="width:10%;">العدد</th>
+          <th style="width:11%;">الوحدة</th>
+          <th style="width:13%;">السعر</th>
+          <th style="width:13%;">الإجمالي</th>
+        </tr>
+      </thead>
+      <tbody>
+        ${dynamicRowsHtml}
+      </tbody>
+    </table>
 
-    ${cfg.footer_note ? `<div class="foot">${escapeHtmlText(cfg.footer_note)}</div>` : ''}
+    <!-- 5. 6 ROUNDED TOTALS & BALANCES BOXES (2 ROWS × 3 COLUMNS) -->
+    <div class="ref-totals-grid">
+      <div class="ref-tot-box">
+        <div class="ref-tot-lbl">الإجمالي</div>
+        <div class="ref-tot-val"><bdi dir="ltr">${escapeHtmlText(subtotalText)}</bdi> <span>${escapeHtmlText(currencyBoxShort)}</span></div>
+      </div>
+      <div class="ref-tot-box">
+        <div class="ref-tot-lbl">إجمالي الخصم</div>
+        <div class="ref-tot-val"><bdi dir="ltr">${escapeHtmlText(discountText)}</bdi> <span>${escapeHtmlText(currencyBoxShort)}</span></div>
+      </div>
+      <div class="ref-tot-box">
+        <div class="ref-tot-lbl">المبلغ الصافي</div>
+        <div class="ref-tot-val"><bdi dir="ltr">${escapeHtmlText(netTotalText)}</bdi> <span>${escapeHtmlText(currencyBoxShort)}</span></div>
+      </div>
+
+      <div class="ref-tot-box">
+        <div class="ref-tot-lbl">المبلغ الواصل</div>
+        <div class="ref-tot-val"><bdi dir="ltr">${escapeHtmlText(paidText)}</bdi> <span>${escapeHtmlText(currencyBoxShort)}</span></div>
+      </div>
+      <div class="ref-tot-box">
+        <div class="ref-tot-lbl">${escapeHtmlText(prevBalLabel)}</div>
+        <div class="ref-tot-val"><bdi dir="ltr">${escapeHtmlText(prevBalText)}</bdi> <span>${escapeHtmlText(currencyBoxShort)}</span></div>
+      </div>
+      <div class="ref-tot-box">
+        <div class="ref-tot-lbl">${escapeHtmlText(currBalLabel)}</div>
+        <div class="ref-tot-val"><bdi dir="ltr">${escapeHtmlText(currBalText)}</bdi> <span>${escapeHtmlText(currencyBoxShort)}</span></div>
+      </div>
+    </div>
+
+    <!-- 6. AMOUNT IN WORDS & NOTES BOXES -->
+    <div class="ref-bottom-boxes">
+      <div class="ref-note-box">
+        <span class="ref-lbl">المبلغ كتابة :</span>
+        <span class="ref-val">${escapeHtmlText(amountWordsText)}</span>
+      </div>
+      <div class="ref-note-box">
+        <span class="ref-lbl">ملاحظات :</span>
+        <span class="ref-val">${escapeHtmlText(invoiceNotesText)}</span>
+      </div>
+    </div>
+
+    <!-- 7. CLOSING CALLIGRAPHIC LINE -->
+    <div class="ref-closing-line">
+      <span class="ref-flourish">${flourishSvg}</span>
+      <span class="ref-closing-txt">الخطأ والسهو مرجوع للطرفين</span>
+      <span class="ref-flourish ref-flourish-flip">${flourishSvg}</span>
+    </div>
   </div>`;
 
   return `<!doctype html>
-<html dir="${dir}">
+<html dir="${dir}" lang="ar">
 <head>
 <meta charset="utf-8" />
-<title>${escapeHtmlText(labels.invoiceTitle)} ${escapeHtmlText(invoice.invoice_number)}</title>
+<title>${escapeHtmlText(arMainTitle)} — ${escapeHtmlText(invoice.invoice_number)}</title>
 ${PRINT_GOOGLE_FONTS_LINK}
 <style>
   ${buildMultiPageSafePrintCss({
     paperSize: resolvedPaper,
-    safeTopBottomMm: safeMarginMm,
-    safeLeftRightMm: safeMarginMm,
-    screenPadY: 18,
-    screenPadX: 20,
-    screenMaxWidth: '860px',
-    bgColor: resolvedBg,
+    safeTopBottomMm: 7,
+    safeLeftRightMm: 8,
+    screenPadY: 14,
+    screenPadX: 16,
+    screenMaxWidth: '830px',
+    bgColor: '#ffffff',
   })}
   html, body {
     font-family: ${resolvedFont};
-    color: #0b2142;
-    font-size: ${a4Px}px;
-    text-align: ${resolvedAlign};
-    line-height: 1.5;
+    color: #000000;
+    font-size: 13px;
+    line-height: 1.4;
+    font-variant-numeric: tabular-nums;
   }
-  .sheet {
+
+  /* OUTER ROUNDED PAGE BORDER */
+  .ref-sheet-frame {
     width: 100%;
-    background: ${resolvedBg};
+    border: 1.2px solid #333333;
+    border-radius: 14px;
+    padding: 13px 15px 14px;
+    background: #ffffff;
+    box-decoration-break: clone;
+    -webkit-box-decoration-break: clone;
+  }
+
+  /* 1. TOP 3-COLUMN HEADER */
+  .ref-hdr {
+    display: grid;
+    grid-template-columns: minmax(205px, 1.15fr) minmax(185px, 1fr) minmax(195px, 1fr);
+    align-items: center;
+    gap: 12px;
+  }
+  .ref-co {
     display: flex;
     flex-direction: column;
+    gap: 5px;
   }
-  .hdr {
+  .ref-co-top {
     display: flex;
-    justify-content: space-between;
     align-items: center;
-    gap: 16px;
-    border-bottom: 3px solid ${cfg.primary_color};
-    padding-bottom: 12px;
-    margin-bottom: 14px;
-    flex-wrap: nowrap;
+    justify-content: flex-start;
+    gap: 10px;
   }
-  .co-block { min-width: 0; flex: 1; }
-  .co-name { font-weight: 800; font-size: ${a4Px + 6}px; color: ${cfg.primary_color}; line-height: 1.3; }
-  .co-info { font-size: ${a4Px - 1}px; color: #475569; margin-top: 4px; }
-  .co-tax { font-size: ${a4Px - 1.5}px; color: #64748b; margin-top: 3px; }
-  .meta-bar {
-    display: grid;
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-    gap: 10px 14px;
-    background: #f8fafc;
-    border: 1px solid #cbd5e1;
-    border-radius: 10px;
-    padding: 11px 14px;
-    margin-bottom: 16px;
-    font-size: ${a4Px - 0.5}px;
+  .ref-co-titles {
+    min-width: 0;
   }
-  @media screen and (max-width: 520px) {
-    .meta-bar { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .ref-co-name {
+    font-size: 19px;
+    font-weight: 900;
+    color: #000000;
+    line-height: 1.22;
   }
-  .status-pill {
+  .ref-co-tax {
+    font-size: 10px;
+    font-weight: 700;
+    color: #333333;
+    margin-top: 2px;
+  }
+  .ref-co-contacts {
+    border-top: 0.9px solid #555555;
+    padding-top: 4px;
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    font-size: 10.5px;
+    font-weight: 600;
+    color: #111111;
+  }
+  .ref-co-contact-line {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 6px;
+  }
+  .ref-co-contact-line svg {
+    vertical-align: -1px;
+    flex-shrink: 0;
+  }
+
+  .ref-center {
+    text-align: center;
+  }
+  .ref-title-ar {
+    margin: 0;
+    font-size: 30px;
+    font-weight: 900;
+    color: #000000;
+    line-height: 1.15;
+    white-space: nowrap;
+  }
+  .ref-title-en-row {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 7px;
+    margin-top: 5px;
+  }
+  .ref-en-line {
+    width: 24px;
+    height: 1px;
+    background: #444444;
     display: inline-block;
-    padding: 2px 9px;
-    border-radius: 999px;
-    background: ${cfg.accent_color};
-    color: #ffffff;
-    font-size: ${a4Px - 2}px;
+  }
+  .ref-title-en {
+    font-size: 11px;
+    font-weight: 700;
+    letter-spacing: 1.8px;
+    color: #111111;
+    white-space: nowrap;
+  }
+
+  .ref-num-box {
+    border: 1.1px solid #222222;
+    border-radius: 10px;
+    padding: 8px 10px;
+    background: #ffffff;
+    display: flex;
+    flex-direction: column;
+    gap: 7px;
+  }
+  .ref-num-row {
+    display: flex;
+    align-items: baseline;
+    gap: 6px;
+    font-size: 12px;
+  }
+  .ref-num-lbl {
+    font-weight: 800;
+    color: #000000;
+    white-space: nowrap;
+  }
+  .ref-num-cal {
+    display: inline-flex;
+    align-items: center;
+    flex-shrink: 0;
+  }
+  .ref-num-val {
+    flex: 1;
+    border-bottom: 1px dotted #555555;
+    text-align: center;
+    font-weight: 800;
+    color: #000000;
+    padding-bottom: 1px;
+    font-size: 12px;
+  }
+
+  .ref-hdr-divider {
+    border-bottom: 1.4px solid #222222;
+    margin: 10px 0 10px;
+  }
+
+  /* 2. PARTY & METADATA ROUNDED CARD */
+  .ref-meta-card {
+    border: 1.1px solid #222222;
+    border-radius: 10px;
+    overflow: hidden;
+    background: #ffffff;
+    margin-bottom: 7px;
+  }
+  .ref-meta-row {
+    padding: 7px 12px;
+  }
+  .ref-meta-row + .ref-meta-row {
+    border-top: 0.9px solid #444444;
+  }
+  .ref-meta-row1 {
+    display: grid;
+    grid-template-columns: 1.35fr 0.95fr 1.1fr;
+    gap: 10px;
+    align-items: baseline;
+  }
+  .ref-meta-row2 {
+    display: flex;
+    align-items: baseline;
+  }
+  .ref-meta-row2 .ref-field {
+    width: 100%;
+  }
+  .ref-meta-row3-split {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    padding: 0;
+  }
+  .ref-meta-row3-split .ref-field {
+    padding: 7px 12px;
+  }
+  .ref-split-end {
+    border-inline-start: 0.9px solid #444444;
+  }
+  .ref-field {
+    display: flex;
+    align-items: baseline;
+    gap: 7px;
+    min-width: 0;
+  }
+  .ref-lbl {
+    font-size: 12.5px;
+    font-weight: 800;
+    color: #000000;
+    white-space: nowrap;
+  }
+  .ref-val {
+    flex: 1;
+    border-bottom: 1px dotted #777777;
+    padding: 0 5px 1px;
+    font-size: 12.5px;
+    font-weight: 700;
+    color: #000000;
+    min-height: 18px;
+    word-break: break-word;
+  }
+
+  /* 3. INVOICE TYPE & CURRENCY BAR */
+  .ref-type-bar {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    align-items: center;
+    padding: 6px 8px;
+    border-top: 0.9px solid #444444;
+    margin-bottom: 7px;
+  }
+  .ref-type-half {
+    display: flex;
+    align-items: center;
+    justify-content: flex-start;
+    gap: 22px;
+    padding: 0 10px;
+  }
+  .ref-type-end {
+    border-inline-start: 0.9px solid #666666;
+  }
+  .ref-chk-item {
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    font-size: 13.5px;
+    font-weight: 800;
+    color: #000000;
+  }
+  .ref-chk {
+    width: 15px;
+    height: 15px;
+    border: 1.3px solid #000000;
+    border-radius: 2px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 11.5px;
+    font-weight: 900;
+    line-height: 1;
+    background: #ffffff;
+    color: #000000;
+  }
+
+  /* 4. DYNAMIC 7-COLUMN TABLE WITH ROUNDED TOP CORNERS */
+  table.ref-inv-table {
+    width: 100%;
+    border-collapse: separate;
+    border-spacing: 0;
+    font-size: 12.5px;
+    margin-bottom: 13px;
+  }
+  table.ref-inv-table thead th {
+    background: #f2f2f2;
+    color: #000000;
+    font-weight: 900;
+    font-size: 13px;
+    text-align: center;
+    padding: 8px 6px;
+    border-top: 1.1px solid #222222;
+    border-bottom: 1.1px solid #222222;
+    border-inline-end: 0.85px solid #444444;
+    white-space: nowrap;
+  }
+  table.ref-inv-table thead th:first-child {
+    border-inline-start: 1.1px solid #222222;
+    border-start-start-radius: 9px;
+  }
+  table.ref-inv-table thead th:last-child {
+    border-inline-end: 1.1px solid #222222;
+    border-start-end-radius: 9px;
+  }
+  table.ref-inv-table tbody td {
+    padding: 7px 6px;
+    border-bottom: 0.85px solid #555555;
+    border-inline-end: 0.85px solid #555555;
+    background: #ffffff;
+    color: #000000;
+    vertical-align: middle;
+  }
+  table.ref-inv-table tbody td:first-child {
+    border-inline-start: 1.1px solid #222222;
+  }
+  table.ref-inv-table tbody td:last-child {
+    border-inline-end: 1.1px solid #222222;
+  }
+  table.ref-inv-table tbody tr:last-child td {
+    border-bottom: 1.1px solid #222222;
+  }
+  table.ref-inv-table tbody tr:last-child td:first-child {
+    border-end-start-radius: 9px;
+  }
+  table.ref-inv-table tbody tr:last-child td:last-child {
+    border-end-end-radius: 9px;
+  }
+  table.ref-inv-table td.col-idx {
+    text-align: center;
     font-weight: 700;
   }
-  table.inv-table { width: 100%; border-collapse: collapse; font-size: ${a4Px - 0.5}px; margin-bottom: 16px; border: 1px solid #cbd5e1; }
-  table.inv-table th, table.inv-table td { padding: 8px 10px !important; }
-  table.inv-table tbody tr:nth-child(even) td { background: #f8fafc; }
-  .summary-grid {
-    margin-top: 6px;
-    padding: 12px 14px;
-    border-radius: 10px;
-    background: #f8fafc;
-    border: 1px solid #cbd5e1;
-    border-inline-start: 5px solid ${cfg.accent_color};
-    display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(92px, 1fr));
-    gap: 8px;
-    font-size: ${a4Px}px;
+  table.ref-inv-table td.col-code {
+    text-align: center;
+    font-weight: 600;
+    font-size: 11.5px;
   }
-  @media screen and (max-width: 560px) {
-    .summary-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  table.ref-inv-table td.col-name {
+    text-align: start;
+    font-weight: 700;
+    padding-inline: 8px;
   }
-  .sum-lbl { color: #64748b; font-size: ${a4Px - 2}px; display: block; margin-bottom: 3px; }
-  .sum-val { font-weight: 800; font-variant-numeric: tabular-nums; unicode-bidi: isolate; display: inline-block; }
-  .sigs {
-    display: flex;
-    justify-content: space-between;
-    gap: 24px;
-    margin-top: 28px;
-    padding-top: 12px;
-    font-size: ${a4Px - 0.5}px;
-    color: #334155;
+  table.ref-inv-table td.col-unit {
+    text-align: center;
     font-weight: 600;
   }
-  .foot {
-    margin-top: 14px;
-    border-top: 1.5px dashed #cbd5e1;
-    padding-top: 9px;
+  table.ref-inv-table td.col-num {
     text-align: center;
-    font-size: ${a4Px - 1.5}px;
-    color: #475569;
+    font-weight: 700;
+  }
+  table.ref-inv-table td.col-tot {
+    text-align: center;
+    font-weight: 900;
+  }
+
+  /* 5. 6 ROUNDED TOTALS & BALANCES BOXES (2 × 3) */
+  .ref-totals-grid {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 9px 11px;
+    margin-bottom: 11px;
+    break-inside: avoid;
+    page-break-inside: avoid;
+  }
+  .ref-tot-box {
+    border: 1.15px solid #222222;
+    border-radius: 10px;
+    background: #ffffff;
+    padding: 7px 10px 8px;
+    text-align: center;
+  }
+  .ref-tot-lbl {
+    font-size: 13px;
+    font-weight: 800;
+    color: #000000;
+    margin-bottom: 3px;
+  }
+  .ref-tot-val {
+    font-size: 17.5px;
+    font-weight: 900;
+    color: #000000;
+    line-height: 1.25;
+  }
+
+  /* 6. AMOUNT IN WORDS & NOTES BOXES */
+  .ref-bottom-boxes {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 11px;
+    margin-bottom: 16px;
+    break-inside: avoid;
+    page-break-inside: avoid;
+  }
+  .ref-note-box {
+    border: 1.15px solid #222222;
+    border-radius: 9px;
+    background: #ffffff;
+    padding: 8px 12px;
+    display: flex;
+    align-items: baseline;
+    gap: 7px;
+    min-height: 38px;
+  }
+  .ref-note-box .ref-val {
+    font-size: 11.8px;
+  }
+
+  /* 7. CLOSING CALLIGRAPHIC LINE */
+  .ref-closing-line {
+    display: flex;
+    align-items: center;
+    justify-content: flex-end;
+    gap: 8px;
+    padding: 4px 18px 2px;
+    break-inside: avoid;
+    page-break-inside: avoid;
+  }
+  .ref-closing-txt {
+    font-size: 14px;
+    font-weight: 800;
+    color: #000000;
+  }
+  .ref-flourish {
+    display: inline-flex;
+    align-items: center;
+  }
+  .ref-flourish-flip {
+    transform: scaleX(-1);
   }
 </style>
 </head>

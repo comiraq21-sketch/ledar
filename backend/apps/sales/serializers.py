@@ -187,6 +187,57 @@ class SalesInvoiceOutputSerializer(serializers.ModelSerializer):
     adjustment_vouchers = serializers.SerializerMethodField()
     linked_receipts = serializers.SerializerMethodField()
     cancellation_info = serializers.SerializerMethodField()
+    customer_phone = serializers.SerializerMethodField()
+    customer_address = serializers.SerializerMethodField()
+    customer_previous_balance = serializers.SerializerMethodField()
+    customer_current_balance = serializers.SerializerMethodField()
+
+    def _get_party_snapshot(self, obj):
+        cache = getattr(obj, "_cached_party_snapshot", None)
+        if cache is not None:
+            return cache
+        if not self.context.get("include_party_info"):
+            snap = {
+                "phone": obj.delivery_phone or "",
+                "address": obj.delivery_address or "",
+                "previous_balance": None,
+                "current_balance": None,
+            }
+            obj._cached_party_snapshot = snap
+            return snap
+        from apps.contacts.models import Contact
+        from apps.contacts.services import ContactLedgerService
+
+        is_posted = obj.status in (
+            SalesInvoice.Status.POSTED,
+            SalesInvoice.Status.PARTIALLY_RETURNED,
+            SalesInvoice.Status.RETURNED,
+        )
+        snap = ContactLedgerService.get_invoice_party_snapshot(
+            company=obj.company,
+            membership=self.context.get("membership"),
+            contact_type=Contact.ContactType.CUSTOMER,
+            party_name=obj.customer_name,
+            currency=obj.currency,
+            invoice_remaining_amount=obj.remaining_amount,
+            is_posted=is_posted,
+            fallback_phone=obj.delivery_phone or "",
+            fallback_address=obj.delivery_address or "",
+        )
+        obj._cached_party_snapshot = snap
+        return snap
+
+    def get_customer_phone(self, obj):
+        return self._get_party_snapshot(obj)["phone"]
+
+    def get_customer_address(self, obj):
+        return self._get_party_snapshot(obj)["address"]
+
+    def get_customer_previous_balance(self, obj):
+        return self._get_party_snapshot(obj)["previous_balance"]
+
+    def get_customer_current_balance(self, obj):
+        return self._get_party_snapshot(obj)["current_balance"]
 
     def get_linked_receipts(self, obj):
         from apps.treasury.models import TreasuryVoucher
@@ -329,6 +380,10 @@ class SalesInvoiceOutputSerializer(serializers.ModelSerializer):
             "warehouse_id",
             "warehouse_name",
             "customer_name",
+            "customer_phone",
+            "customer_address",
+            "customer_previous_balance",
+            "customer_current_balance",
             "currency",
             "exchange_rate",
             "price_tier",
@@ -496,5 +551,9 @@ class CustomerReceiptOutputSerializer(serializers.ModelSerializer):
         ]
 
 
-def invoice_serializer_context(request) -> dict:
-    return {"can_view_prices": membership_has_permission(request.tenant_membership, "sales.view_prices")}
+def invoice_serializer_context(request, include_party_info: bool = False) -> dict:
+    return {
+        "can_view_prices": membership_has_permission(request.tenant_membership, "sales.view_prices"),
+        "include_party_info": include_party_info,
+        "membership": request.tenant_membership,
+    }

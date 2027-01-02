@@ -446,6 +446,10 @@ export interface SalesInvoiceItem {
   warehouse_id: string;
   warehouse_name: string;
   customer_name: string;
+  customer_phone?: string;
+  customer_address?: string;
+  customer_previous_balance?: string | null;
+  customer_current_balance?: string | null;
   currency: 'IQD' | 'USD';
   exchange_rate: string;
   price_tier: 'RETAIL' | 'WHOLESALE';
@@ -828,6 +832,10 @@ export interface PurchaseInvoiceSummary {
 }
 
 export interface PurchaseInvoiceDetail extends PurchaseInvoiceSummary {
+  supplier_phone?: string;
+  supplier_address?: string;
+  supplier_previous_balance?: string | null;
+  supplier_current_balance?: string | null;
   lines: PurchaseInvoiceLineItem[];
   movements: Array<{
     id: string;

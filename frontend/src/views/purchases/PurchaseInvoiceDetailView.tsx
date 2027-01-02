@@ -97,7 +97,9 @@ export const PurchaseInvoiceDetailView: React.FC<PurchaseInvoiceDetailViewProps>
       invoice_number: invoice.invoice_number,
       invoice_date: invoice.invoice_date,
       invoice_time: new Date().toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' }),
-      cashier_name: session?.user?.full_name || '',
+      document_kind: 'PURCHASE' as const,
+      cashier_name: invoice.created_by_name || session?.user?.full_name || '',
+      payment_mode: invoice.payment_mode,
       payment_method:
         Number(invoice.remaining_amount) <= 0
           ? t('printStudio.payCash')
@@ -106,9 +108,12 @@ export const PurchaseInvoiceDetailView: React.FC<PurchaseInvoiceDetailViewProps>
           : t('printStudio.payCredit'),
       status_label: t(`purchases.invoices.statuses.${invoice.status}`),
       customer_name: invoice.supplier_name,
+      party_phone: invoice.supplier_phone || '',
+      party_address: invoice.supplier_address || '',
       branch_name: invoice.branch_name,
       warehouse_name: invoice.warehouse_name,
       currency: currLabel,
+      currency_code: invoice.currency,
       subtotal: formatDecimalString(invoice.subtotal, true),
       discount: formatDecimalString(invoice.discount_amount, true),
       extra_charges:
@@ -121,13 +126,22 @@ export const PurchaseInvoiceDetailView: React.FC<PurchaseInvoiceDetailViewProps>
       allowances: allowSum > 0 ? formatDecimalString(String(allowSum), true) : undefined,
       allowances_label: allowNums ? `${t('vouchers.purchasesTitle')} (${allowNums})` : t('vouchers.purchasesTitle'),
       remaining: formatDecimalString(invoice.remaining_amount, true),
+      previous_balance:
+        invoice.supplier_previous_balance !== undefined && invoice.supplier_previous_balance !== null
+          ? formatDecimalString(invoice.supplier_previous_balance, true)
+          : '0',
+      current_balance:
+        invoice.supplier_current_balance !== undefined && invoice.supplier_current_balance !== null
+          ? formatDecimalString(invoice.supplier_current_balance, true)
+          : formatDecimalString(invoice.remaining_amount, true),
       notes: invoice.notes,
       lines: invoice.lines.map((l) => {
         const uom = (l as typeof l & { uom_name?: string }).uom_name || l.unit_name || '';
         return {
           code: l.product_code || '—',
           name: l.product_name,
-          qty: uom ? `${formatDecimalString(l.quantity, true)} ${uom}` : formatDecimalString(l.quantity, true),
+          qty: formatDecimalString(l.quantity, true),
+          unit: uom,
           price: formatDecimalString(l.unit_cost, true),
           discount: formatDecimalString(l.line_discount, true),
           total: formatDecimalString(l.line_total, true),
