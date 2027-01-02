@@ -421,7 +421,7 @@ export const SalesInvoicesListView: React.FC<SalesInvoicesListViewProps> = ({
       )}
 
       {canViewPrices && (
-        <div className="sales-pro-kpi-strip" data-testid="sales-invoices-kpi-strip">
+        <div className="sales-pro-kpi-strip sales-pro-kpi-strip-5" data-testid="sales-invoices-kpi-strip">
           <div className="sales-pro-kpi">
             <span className="sales-pro-kpi-icon" style={{ backgroundColor: '#0b2142' }}>
               <Receipt size={18} />

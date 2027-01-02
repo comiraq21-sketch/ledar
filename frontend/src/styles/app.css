@@ -4872,6 +4872,27 @@ body,
   gap: 14px;
 }
 
+.sales-pro-kpi-strip-5 {
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.sales-pro-kpi-strip-5 .sales-pro-kpi {
+  padding: 13px 14px;
+  gap: 10px;
+}
+
+.sales-pro-kpi-strip-5 .sales-pro-kpi-value {
+  font-size: 16.5px;
+  white-space: nowrap;
+}
+
+@media (max-width: 1180px) {
+  .sales-pro-kpi-strip-5 {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+
 .sales-pro-kpi {
   position: relative;
   overflow: hidden;

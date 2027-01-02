@@ -378,7 +378,7 @@ export const PurchaseInvoicesListView: React.FC<PurchaseInvoicesListViewProps> =
       )}
 
       {/* KPI Summary Cards (Unified with Returns & Allowances + Net Remaining) */}
-      <div className="sales-pro-kpi-strip desktop-table-only" style={{ marginBottom: 18 }} data-testid="purchase-invoices-kpi-strip">
+      <div className="sales-pro-kpi-strip sales-pro-kpi-strip-5 desktop-table-only" style={{ marginBottom: 18 }} data-testid="purchase-invoices-kpi-strip">
         <div className="sales-pro-kpi">
           <span className="sales-pro-kpi-icon" style={{ backgroundColor: '#0b2142' }}>
             <FileText size={18} />
