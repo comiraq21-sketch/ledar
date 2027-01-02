@@ -557,8 +557,10 @@ class TreasuryVoucherService:
                 term = search.strip()
                 rc_qs = rc_qs.filter(Q(receipt_number__icontains=term) | Q(customer_name__icontains=term) | Q(notes__icontains=term))
             existing_nums = {x.get("voucher_number") for x in serialized}
+            existing_jes = {x.get("journal_entry_id") for x in serialized if x.get("journal_entry_id")}
             for r in rc_qs[:200]:
-                if r.receipt_number in existing_nums:
+                r_je = str(r.journal_entry_id) if r.journal_entry_id else None
+                if r.receipt_number in existing_nums or (r_je and r_je in existing_jes):
                     continue
                 if r.currency == Currency.USD:
                     total_usd += r.amount
@@ -609,8 +611,10 @@ class TreasuryVoucherService:
                 term = search.strip()
                 sp_qs = sp_qs.filter(Q(payment_number__icontains=term) | Q(supplier_name__icontains=term) | Q(notes__icontains=term))
             existing_nums = {x.get("voucher_number") for x in serialized}
+            existing_jes = {x.get("journal_entry_id") for x in serialized if x.get("journal_entry_id")}
             for p in sp_qs[:200]:
-                if p.payment_number in existing_nums:
+                p_je = str(p.journal_entry_id) if p.journal_entry_id else None
+                if p.payment_number in existing_nums or (p_je and p_je in existing_jes):
                     continue
                 if p.currency == Currency.USD:
                     total_usd += p.amount

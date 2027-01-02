@@ -3,6 +3,7 @@ import { ArrowLeftRight, BookOpen, Coins, MessageCircle, Plus, Printer, X } from
 import { ApiError, apiRequest } from '../../api/client';
 import type { CashBankAccountItem } from '../../api/types';
 import { DateField } from '../../components/DateField';
+import { ListPagination, useListPagination } from '../../components/ListPagination';
 import { MoneyInput } from '../../components/MoneyInput';
 import { PrintDocumentModal } from '../../components/PrintDocumentModal';
 import { RowActions } from '../../components/RowActions';
@@ -45,6 +46,7 @@ export const CurrencyExchangeView: React.FC<CurrencyExchangeViewProps> = ({ onOp
 
   const [accounts, setAccounts] = useState<CashBankAccountItem[]>([]);
   const [vouchers, setVouchers] = useState<FxVoucherItem[]>([]);
+  const pagination = useListPagination(vouchers, 25);
   const [totalIqd, setTotalIqd] = useState('0.00');
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -250,7 +252,7 @@ export const CurrencyExchangeView: React.FC<CurrencyExchangeViewProps> = ({ onOp
                   </tr>
                 </thead>
                 <tbody>
-                  {vouchers.map((v) => (
+                  {pagination.pageItems.map((v) => (
                     <tr key={v.id}>
                       <td><span className="pill-doc" dir="ltr">{v.voucher_number}</span></td>
                       <td dir="ltr">{v.voucher_date}</td>
@@ -284,7 +286,7 @@ export const CurrencyExchangeView: React.FC<CurrencyExchangeViewProps> = ({ onOp
             </div>
 
             <div className="mobile-cards-list">
-              {vouchers.map((v) => (
+              {pagination.pageItems.map((v) => (
                 <div key={`m-${v.id}`} className="mobile-data-card">
                   <div className="mobile-card-top">
                     <span className="pill-doc" dir="ltr">{v.voucher_number}</span>
@@ -304,6 +306,17 @@ export const CurrencyExchangeView: React.FC<CurrencyExchangeViewProps> = ({ onOp
                 </div>
               ))}
             </div>
+            <ListPagination
+              page={pagination.page}
+              pageSize={pagination.pageSize}
+              totalItems={pagination.totalItems}
+              totalPages={pagination.totalPages}
+              startIndex={pagination.startIndex}
+              endIndex={pagination.endIndex}
+              onPageChange={pagination.setPage}
+              onPageSizeChange={pagination.setPageSize}
+              testId="currency-exchange-pagination"
+            />
           </>
         )}
       </div>

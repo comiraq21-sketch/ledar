@@ -15,6 +15,7 @@ import {
 import { apiRequest } from '../../api/client';
 import type { DailyJournalResponse, JournalEntryTypeCode } from '../../api/types';
 import { DateField } from '../../components/DateField';
+import { ListPagination, useListPagination } from '../../components/ListPagination';
 import { PrintDocumentModal } from '../../components/PrintDocumentModal';
 import { useAuth } from '../../context/AuthContext';
 import { useI18n } from '../../i18n/I18nContext';
@@ -143,6 +144,7 @@ export const DailyJournalView: React.FC<DailyJournalViewProps> = ({
   const availableBranches = session?.available_branches ?? [];
   const canFilterBranch = session?.branch_scope === 'ALL_BRANCHES' && availableBranches.length > 1;
   const totals = data?.totals;
+  const pagination = useListPagination(data?.movements ?? [], 25);
 
   return (
     <div data-testid="daily-journal-view">
@@ -366,7 +368,7 @@ export const DailyJournalView: React.FC<DailyJournalViewProps> = ({
                   </td>
                 </tr>
               ) : (
-                data.movements.map((m) => {
+                pagination.pagedItems.map((m) => {
                   const pillCls =
                     m.movement_type === 'RECEIPT'
                       ? 'pill-green'
@@ -422,6 +424,7 @@ export const DailyJournalView: React.FC<DailyJournalViewProps> = ({
             </tbody>
           </table>
         </div>
+        <ListPagination {...pagination.paginationProps} testIdPrefix="daily-journal" />
 
         {/* Bottom Separate IQD & USD Summary Footer matching Reference Image 2 */}
         <div className="daily-summary-footer">

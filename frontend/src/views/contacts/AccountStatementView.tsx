@@ -3,6 +3,7 @@ import { ExternalLink, MessageCircle, Printer, X } from 'lucide-react';
 import { ApiError, apiRequest } from '../../api/client';
 import type { ContactItem, ContactStatementLine, ContactStatementResponse, SalesReturnItem } from '../../api/types';
 import { DateField } from '../../components/DateField';
+import { ListPagination, useListPagination } from '../../components/ListPagination';
 import { PrintDocumentModal } from '../../components/PrintDocumentModal';
 import { RowActions } from '../../components/RowActions';
 import { SearchCombobox } from '../../components/SearchCombobox';
@@ -73,6 +74,7 @@ export const AccountStatementView: React.FC<AccountStatementViewProps> = ({
   }, [loadStatement, session?.active_branch?.id]);
 
   const selectedObj = contacts.find((c) => c.id === selectedId) ?? null;
+  const pagination = useListPagination(statement?.lines ?? [], 25);
 
   const handleExport = (mode: 'excel' | 'print') => {
     if (!statement) return;
@@ -377,7 +379,7 @@ export const AccountStatementView: React.FC<AccountStatementViewProps> = ({
               ) : !statement || statement.lines.length === 0 ? (
                 <tr><td colSpan={8} style={{ textAlign: 'center', padding: 24, color: '#64748b' }}>{t('common.noData')}</td></tr>
               ) : (
-                statement.lines.map((l, idx) => (
+                pagination.pagedItems.map((l, idx) => (
                   <tr
                     key={`${l.doc_number}-${idx}`}
                     className="clickable-row"
@@ -442,7 +444,7 @@ export const AccountStatementView: React.FC<AccountStatementViewProps> = ({
           ) : !statement || statement.lines.length === 0 ? (
             <div style={{ textAlign: 'center', padding: 20, color: '#64748b' }}>{t('common.noData')}</div>
           ) : (
-            statement.lines.map((l, idx) => (
+            pagination.pagedItems.map((l, idx) => (
               <div
                 key={`mob-${l.doc_number}-${idx}`}
                 className="mobile-data-card"
@@ -497,6 +499,7 @@ export const AccountStatementView: React.FC<AccountStatementViewProps> = ({
             ))
           )}
         </div>
+        <ListPagination {...pagination.paginationProps} testIdPrefix="contact-statement" />
       </div>
 
       {detailReturn && (

@@ -1345,7 +1345,8 @@
         "currency_exchange": "Currency Exchange Voucher",
         "cash_transfer": "Cash & Bank Transfer Voucher"
       }
-    }
+    },
+    "purchaseInvoiceTab": "Purchase Invoice Design"
   },
   "contactsImport": {
     "customersTitle": "Import Customers & Opening Balances",
@@ -2519,5 +2520,27 @@
         "FAILED_ADMIN_LOGIN": "Failed Admin Login (Security)"
       }
     }
+  },
+  "pagination": {
+    "showing": "Showing {from}–{to} of {total}",
+    "empty": "0 records",
+    "perPage": "Show:",
+    "all": "All",
+    "prev": "Previous",
+    "next": "Next",
+    "pageOf": "Page {page} of {pages}"
+  },
+  "kpiExtra": {
+    "netAfterReturns": "Net After Returns & Allowances",
+    "returnsAndAllowances": "Returns & Allowances",
+    "totalCount": "Total Records",
+    "totalAmount": "Total Amount",
+    "postedCount": "Posted",
+    "draftCount": "Drafts",
+    "recordsCount": "Records Count",
+    "cancelledCount": "Cancelled Vouchers",
+    "totalIqd": "Total IQD",
+    "totalUsd": "Total USD",
+    "vouchersCount": "Vouchers Count"
   }
 }

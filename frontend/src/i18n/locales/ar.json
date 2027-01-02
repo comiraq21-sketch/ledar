@@ -1345,7 +1345,8 @@
         "currency_exchange": "سند تصريف عملة",
         "cash_transfer": "سند تحويل بين الصناديق والبنوك"
       }
-    }
+    },
+    "purchaseInvoiceTab": "تصميم فاتورة المشتريات"
   },
   "contactsImport": {
     "customersTitle": "استيراد العملاء بأرصدتهم الافتتاحية",
@@ -2519,5 +2520,27 @@
         "FAILED_ADMIN_LOGIN": "محاولة دخول فاشلة (أمان)"
       }
     }
+  },
+  "pagination": {
+    "showing": "عرض {from}–{to} من {total}",
+    "empty": "0 سجلات",
+    "perPage": "عرض:",
+    "all": "الكل",
+    "prev": "السابق",
+    "next": "التالي",
+    "pageOf": "صفحة {page} من {pages}"
+  },
+  "kpiExtra": {
+    "netAfterReturns": "الصافي بعد المرتجعات والسماح",
+    "returnsAndAllowances": "المرتجعات والسماحات",
+    "totalCount": "إجمالي السجلات",
+    "totalAmount": "إجمالي المبلغ",
+    "postedCount": "المرحّلة",
+    "draftCount": "المسودات",
+    "recordsCount": "عدد السجلات",
+    "cancelledCount": "السندات الملغاة",
+    "totalIqd": "الإجمالي بالدينار",
+    "totalUsd": "الإجمالي بالدولار",
+    "vouchersCount": "عدد السندات"
   }
 }

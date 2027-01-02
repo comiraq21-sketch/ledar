@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { AlertTriangle, ExternalLink, FileText, Printer, TrendingDown, TrendingUp } from 'lucide-react';
 import { ApiError, apiRequest } from '../../api/client';
 import type { DebtsOverviewResponse } from '../../api/types';
+import { ListPagination, useListPagination } from '../../components/ListPagination';
 import { RowActions } from '../../components/RowActions';
 import { TableToolbarActions } from '../../components/TableToolbarActions';
 import { useAuth } from '../../context/AuthContext';
@@ -46,6 +47,7 @@ export const DebtsOverviewView: React.FC<DebtsOverviewViewProps> = ({
     if (partyFilter === 'ALL') return list;
     return list.filter((r) => r.contact_type === partyFilter);
   }, [data, partyFilter]);
+  const pagination = useListPagination(rows, 25);
 
   const handleExport = (mode: 'excel' | 'print') => {
     const headers = [
@@ -160,7 +162,7 @@ export const DebtsOverviewView: React.FC<DebtsOverviewViewProps> = ({
               ) : rows.length === 0 ? (
                 <tr><td colSpan={7} style={{ textAlign: 'center', padding: 24, color: '#64748b' }}>{t('common.noData')}</td></tr>
               ) : (
-                rows.map((r) => (
+                pagination.pagedItems.map((r) => (
                   <tr
                     key={r.contact_id}
                     className="clickable-row"
@@ -232,6 +234,7 @@ export const DebtsOverviewView: React.FC<DebtsOverviewViewProps> = ({
             </tbody>
           </table>
         </div>
+        <ListPagination {...pagination.paginationProps} testIdPrefix="contacts-debts" />
       </div>
     </div>
   );

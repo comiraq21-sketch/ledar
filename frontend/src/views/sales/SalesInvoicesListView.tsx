@@ -19,6 +19,7 @@ import type { SalesInvoiceItem } from '../../api/types';
 import { ConfirmActionDialog, type ConfirmActionConfig } from '../../components/ConfirmActionDialog';
 import { DateField } from '../../components/DateField';
 import { DocumentStatusFilter } from '../../components/DocumentStatusFilter';
+import { ListPagination, useListPagination } from '../../components/ListPagination';
 import { MoneyInput } from '../../components/MoneyInput';
 import { RowActions } from '../../components/RowActions';
 import { TableToolbarActions } from '../../components/TableToolbarActions';
@@ -140,6 +141,23 @@ export const SalesInvoicesListView: React.FC<SalesInvoicesListViewProps> = ({
       return true;
     });
   }, [invoices, statusFilter, currencyFilter, posFilter, paymentFilter, minAmount, maxAmount]);
+
+  const pagination = useListPagination(displayedInvoices, 25);
+
+  const salesKpi = useMemo(() => {
+    const activeIqd = displayedInvoices.filter(
+      (i) => i.currency === 'IQD' && i.status !== 'CANCELLED' && i.status !== 'DRAFT'
+    );
+    const gross = activeIqd.reduce((acc, i) => acc + (Number(i.total_amount) || 0), 0);
+    const retAndAllow = activeIqd.reduce(
+      (acc, i) => acc + (Number(i.returned_amount) || 0) + (Number(i.allowance_amount) || 0),
+      0
+    );
+    const net = Math.max(0, gross - retAndAllow);
+    const paid = activeIqd.reduce((acc, i) => acc + (Number(i.paid_amount) || 0), 0);
+    const remaining = Math.max(0, net - paid);
+    return { gross, retAndAllow, net, paid, remaining };
+  }, [displayedInvoices]);
 
   useEffect(() => {
     void loadInvoices();
@@ -418,17 +436,20 @@ export const SalesInvoicesListView: React.FC<SalesInvoicesListViewProps> = ({
               <BookOpen size={18} />
             </span>
             <div className="sales-pro-kpi-meta">
-              <span className="sales-pro-kpi-label">{t('sales.invoices.total')}</span>
+              <span className="sales-pro-kpi-label">{t('kpiExtra.netAfterReturns')}</span>
               <span className="sales-pro-kpi-value" dir="ltr">
-                {formatDecimalString(
-                  String(
-                    displayedInvoices
-                      .filter((i) => i.currency === 'IQD' && i.status !== 'CANCELLED' && i.status !== 'DRAFT')
-                      .reduce((acc, i) => acc + (Number(i.total_amount) || 0), 0)
-                  ),
-                  true
-                )}{' '}
-                {t('common.iqdShort')}
+                {formatDecimalString(String(salesKpi.net), true)} {t('common.iqdShort')}
+              </span>
+            </div>
+          </div>
+          <div className="sales-pro-kpi">
+            <span className="sales-pro-kpi-icon" style={{ backgroundColor: '#d97706' }}>
+              <RotateCcw size={18} />
+            </span>
+            <div className="sales-pro-kpi-meta">
+              <span className="sales-pro-kpi-label">{t('kpiExtra.returnsAndAllowances')}</span>
+              <span className="sales-pro-kpi-value" style={{ color: '#d97706' }} dir="ltr">
+                {formatDecimalString(String(salesKpi.retAndAllow), true)} {t('common.iqdShort')}
               </span>
             </div>
           </div>
@@ -439,15 +460,7 @@ export const SalesInvoicesListView: React.FC<SalesInvoicesListViewProps> = ({
             <div className="sales-pro-kpi-meta">
               <span className="sales-pro-kpi-label">{t('sales.invoices.paid')}</span>
               <span className="sales-pro-kpi-value" style={{ color: '#059669' }} dir="ltr">
-                {formatDecimalString(
-                  String(
-                    displayedInvoices
-                      .filter((i) => i.currency === 'IQD' && i.status !== 'CANCELLED' && i.status !== 'DRAFT')
-                      .reduce((acc, i) => acc + (Number(i.paid_amount) || 0), 0)
-                  ),
-                  true
-                )}{' '}
-                {t('common.iqdShort')}
+                {formatDecimalString(String(salesKpi.paid), true)} {t('common.iqdShort')}
               </span>
             </div>
           </div>
@@ -458,15 +471,7 @@ export const SalesInvoicesListView: React.FC<SalesInvoicesListViewProps> = ({
             <div className="sales-pro-kpi-meta">
               <span className="sales-pro-kpi-label">{t('sales.invoices.remaining')}</span>
               <span className="sales-pro-kpi-value" style={{ color: '#dc2626' }} dir="ltr">
-                {formatDecimalString(
-                  String(
-                    displayedInvoices
-                      .filter((i) => i.currency === 'IQD' && i.status !== 'CANCELLED' && i.status !== 'DRAFT')
-                      .reduce((acc, i) => acc + (Number(i.remaining_amount) || 0), 0)
-                  ),
-                  true
-                )}{' '}
-                {t('common.iqdShort')}
+                {formatDecimalString(String(salesKpi.remaining), true)} {t('common.iqdShort')}
               </span>
             </div>
           </div>
@@ -510,7 +515,7 @@ export const SalesInvoicesListView: React.FC<SalesInvoicesListViewProps> = ({
                   </td>
                 </tr>
               ) : (
-                displayedInvoices.map((inv) => {
+                pagination.pageItems.map((inv) => {
                   const cls =
                     inv.status === 'POSTED'
                       ? 'pill-green'
@@ -697,7 +702,7 @@ export const SalesInvoicesListView: React.FC<SalesInvoicesListViewProps> = ({
           ) : invoices.length === 0 ? (
             <div className="mobile-empty">{t('sales.invoices.empty')}</div>
           ) : (
-            invoices.map((inv) => {
+            pagination.pageItems.map((inv) => {
               const cls =
                 inv.status === 'POSTED'
                   ? 'pill-green'
@@ -742,6 +747,17 @@ export const SalesInvoicesListView: React.FC<SalesInvoicesListViewProps> = ({
             })
           )}
         </div>
+        <ListPagination
+          page={pagination.page}
+          pageSize={pagination.pageSize}
+          totalItems={pagination.totalItems}
+          totalPages={pagination.totalPages}
+          startIndex={pagination.startIndex}
+          endIndex={pagination.endIndex}
+          onPageChange={pagination.setPage}
+          onPageSizeChange={pagination.setPageSize}
+          testId="sales-invoices-pagination"
+        />
       </div>
 
       {printTarget && (

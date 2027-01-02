@@ -3,6 +3,7 @@ import { ArrowLeftRight, Building2, Coins, ExternalLink, Landmark, Plus, Printer
 import { ApiError, apiRequest } from '../../api/client';
 import type { CashBankAccountItem, CashBankStatementResponse, TreasuryVoucherItem } from '../../api/types';
 import { DateField } from '../../components/DateField';
+import { ListPagination, useListPagination } from '../../components/ListPagination';
 import { MoneyInput } from '../../components/MoneyInput';
 import { PrintDocumentModal } from '../../components/PrintDocumentModal';
 import { RowActions } from '../../components/RowActions';
@@ -266,6 +267,8 @@ export const CashBanksView: React.FC<CashBanksViewProps> = ({ kind, initialActio
 
   const accounts = data?.accounts ?? [];
   const title = isBank ? t('treasury.banksTitle') : t('treasury.cashboxesTitle');
+  const stmtPagination = useListPagination(statement?.lines ?? [], 25);
+  const transfersPagination = useListPagination(transfers, 25);
 
   const handleExportStatement = (mode: 'excel' | 'print') => {
     if (!statement) return;
@@ -436,7 +439,7 @@ export const CashBanksView: React.FC<CashBanksViewProps> = ({ kind, initialActio
                 {statement.lines.length === 0 ? (
                   <tr><td colSpan={7} style={{ textAlign: 'center', padding: 24, color: '#64748b' }}>{t('common.noData')}</td></tr>
                 ) : (
-                  statement.lines.map((l, idx) => (
+                  stmtPagination.pagedItems.map((l, idx) => (
                     <tr
                       key={`${l.doc_number}-${idx}`}
                       className="clickable-row"
@@ -493,7 +496,7 @@ export const CashBanksView: React.FC<CashBanksViewProps> = ({ kind, initialActio
             {statement.lines.length === 0 ? (
               <div style={{ textAlign: 'center', padding: 20, color: '#64748b' }}>{t('common.noData')}</div>
             ) : (
-              statement.lines.map((l, idx) => (
+              stmtPagination.pagedItems.map((l, idx) => (
                 <div
                   key={`mob-${l.doc_number}-${idx}`}
                   className="mobile-data-card"
@@ -522,6 +525,7 @@ export const CashBanksView: React.FC<CashBanksViewProps> = ({ kind, initialActio
               ))
             )}
           </div>
+          <ListPagination {...stmtPagination.paginationProps} testIdPrefix="treasury-statement" />
         </div>
       )}
 
@@ -546,7 +550,7 @@ export const CashBanksView: React.FC<CashBanksViewProps> = ({ kind, initialActio
                 </tr>
               </thead>
               <tbody>
-                {transfers.map((tr) => (
+                {transfersPagination.pagedItems.map((tr) => (
                   <tr key={tr.id}>
                     <td><span className="pill-doc" dir="ltr">{tr.voucher_number}</span></td>
                     <td dir="ltr">{tr.voucher_date}</td>
@@ -584,7 +588,7 @@ export const CashBanksView: React.FC<CashBanksViewProps> = ({ kind, initialActio
             </table>
           </div>
           <div className="mobile-cards-list">
-            {transfers.map((tr) => (
+            {transfersPagination.pagedItems.map((tr) => (
               <div key={`mob-tr-${tr.id}`} className="mobile-data-card">
                 <div className="mobile-card-top">
                   <span className="pill-doc" dir="ltr">{tr.voucher_number}</span>
@@ -607,6 +611,7 @@ export const CashBanksView: React.FC<CashBanksViewProps> = ({ kind, initialActio
               </div>
             ))}
           </div>
+          <ListPagination {...transfersPagination.paginationProps} testIdPrefix="treasury-transfers" />
         </div>
       )}
 

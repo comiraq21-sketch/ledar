@@ -17,6 +17,7 @@ import { ApiError, apiRequest } from '../../api/client';
 import type { ContactItem } from '../../api/types';
 import { ConfirmActionDialog, type ConfirmActionConfig } from '../../components/ConfirmActionDialog';
 import { DateField } from '../../components/DateField';
+import { ListPagination, useListPagination } from '../../components/ListPagination';
 import { MoneyInput } from '../../components/MoneyInput';
 import { RowActions } from '../../components/RowActions';
 import { TableToolbarActions } from '../../components/TableToolbarActions';
@@ -172,6 +173,7 @@ export const ContactsListView: React.FC<ContactsListViewProps> = ({
   };
 
   const contacts = data?.contacts ?? [];
+  const pagination = useListPagination(contacts, 25);
   const title = isCustomer ? t('contacts.customersTitle') : t('contacts.suppliersTitle');
 
   const handleExport = (mode: 'excel' | 'print') => {
@@ -426,7 +428,7 @@ export const ContactsListView: React.FC<ContactsListViewProps> = ({
           ) : contacts.length === 0 ? (
             <div style={{ textAlign: 'center', padding: 20, color: '#64748b' }}>{t('common.noData')}</div>
           ) : (
-            contacts.map((c) => (
+            pagination.pageItems.map((c) => (
               <div key={`mob-${c.id}`} className="mobile-data-card" onClick={() => onOpenCard(c.id, c.name)}>
                 <div className="mobile-card-top">
                   <span className="pill-doc" dir="ltr">{c.code}</span>
@@ -459,6 +461,17 @@ export const ContactsListView: React.FC<ContactsListViewProps> = ({
             ))
           )}
         </div>
+        <ListPagination
+          page={pagination.page}
+          pageSize={pagination.pageSize}
+          totalItems={pagination.totalItems}
+          totalPages={pagination.totalPages}
+          startIndex={pagination.startIndex}
+          endIndex={pagination.endIndex}
+          onPageChange={pagination.setPage}
+          onPageSizeChange={pagination.setPageSize}
+          testId={`contacts-${contactType.toLowerCase()}-pagination`}
+        />
       </div>
 
       {/* Add/Edit Modal */}

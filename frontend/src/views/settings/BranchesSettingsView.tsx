@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useState } from 'react';
 import { Building2, CheckCircle2, MapPin, Plus, X } from 'lucide-react';
 import { ApiError, apiRequest } from '../../api/client';
 import type { BranchSummary } from '../../api/types';
+import { ListPagination, useListPagination } from '../../components/ListPagination';
 import { useAuth } from '../../context/AuthContext';
 import { useI18n } from '../../i18n/I18nContext';
 
@@ -56,6 +57,7 @@ export const BranchesSettingsView: React.FC = () => {
   };
 
   const activeBranchesCount = branches.filter((b) => b.is_active).length;
+  const pagination = useListPagination(branches, 25);
 
   return (
     <div className="sales-pro-view settings-pro-view" data-testid="branches-settings-view">
@@ -171,7 +173,7 @@ export const BranchesSettingsView: React.FC = () => {
                   </tr>
                 </thead>
                 <tbody>
-                  {branches.map((b) => (
+                  {pagination.pagedItems.map((b) => (
                     <tr key={b.id}>
                       <td style={{ fontWeight: 700, color: '#0b2142' }}>{b.name}</td>
                       <td><span className="pill-doc" dir="ltr">{b.code}</span></td>
@@ -187,7 +189,7 @@ export const BranchesSettingsView: React.FC = () => {
             </div>
 
             <div className="mobile-cards-list">
-              {branches.map((b) => (
+              {pagination.pagedItems.map((b) => (
                 <div key={b.id} className="mobile-data-card">
                   <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
                     <strong style={{ color: '#0b2142' }}>{b.name}</strong>
@@ -199,6 +201,7 @@ export const BranchesSettingsView: React.FC = () => {
                 </div>
               ))}
             </div>
+            <ListPagination {...pagination.paginationProps} testIdPrefix="settings-branches" />
           </>
         )}
       </div>

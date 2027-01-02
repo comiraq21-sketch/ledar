@@ -13,6 +13,8 @@ import { PrintDocumentModal } from '../../components/PrintDocumentModal';
 import { RowActions } from '../../components/RowActions';
 import { SearchCombobox } from '../../components/SearchCombobox';
 import { DocumentStatusFilter, matchesDocumentStatusFilter } from '../../components/DocumentStatusFilter';
+import { ListPagination, useListPagination } from '../../components/ListPagination';
+import { UnifiedSummaryCards } from '../../components/UnifiedSummaryCards';
 import { TableToolbarActions } from '../../components/TableToolbarActions';
 import { useAuth } from '../../context/AuthContext';
 import { emitToast } from '../../context/ToastContext';
@@ -204,6 +206,16 @@ export const PurchaseReturnsView: React.FC<PurchasesSubViewProps> = ({
     else printTableReport(t('purchases.returns.title'), session?.active_company?.name ?? t('brand.name'), headers, rows, dir);
   };
 
+  const filteredReturns = useMemo(
+    () => returns.filter((r) => matchesDocumentStatusFilter((r as { status?: string }).status, returnStatusFilter)),
+    [returns, returnStatusFilter]
+  );
+  const returnsPag = useListPagination(filteredReturns, 25);
+  const returnsTotalIqd = useMemo(
+    () => filteredReturns.filter((r) => r.currency === 'IQD').reduce((s, r) => s + (Number(r.total_amount) || 0), 0),
+    [filteredReturns]
+  );
+
   return (
     <div className="sales-pro-view" data-testid="purchase-returns-view">
       <div className="sales-pro-hero">
@@ -231,6 +243,20 @@ export const PurchaseReturnsView: React.FC<PurchasesSubViewProps> = ({
           />
         </div>
       </div>
+
+      <UnifiedSummaryCards
+        testId="purchase-returns-kpi-strip"
+        cards={[
+          { label: t('kpiExtra.totalCount'), value: filteredReturns.length, icon: <RotateCcw size={18} />, tone: 'navy' },
+          {
+            label: t('kpiExtra.totalAmount'),
+            value: `${formatDecimalString(String(returnsTotalIqd), true)} ${t('common.iqdShort')}`,
+            icon: <CheckCircle2 size={18} />,
+            tone: 'amber',
+            valueColor: '#d97706',
+          },
+        ]}
+      />
 
       {error && <div className="alert alert-error" style={{ marginBottom: 14 }}>{error}</div>}
       {void success}
@@ -433,20 +459,14 @@ export const PurchaseReturnsView: React.FC<PurchasesSubViewProps> = ({
             <tbody>
               {loading ? (
                 <tr><td colSpan={8} style={{ textAlign: 'center', padding: 20 }}>{t('common.loading')}</td></tr>
-              ) : (() => {
-                const filtered = returns.filter((r) =>
-                  matchesDocumentStatusFilter((r as { status?: string }).status, returnStatusFilter)
-                );
-                if (filtered.length === 0) {
-                  return (
-                    <tr>
-                      <td colSpan={8} style={{ textAlign: 'center', padding: 20, color: 'var(--ledar-muted)' }}>
-                        {returnStatusFilter === 'CANCELLED' ? t('common.noCancelledDocs') : t('common.noData')}
-                      </td>
-                    </tr>
-                  );
-                }
-                return filtered.map((r) => (
+              ) : filteredReturns.length === 0 ? (
+                <tr>
+                  <td colSpan={8} style={{ textAlign: 'center', padding: 20, color: 'var(--ledar-muted)' }}>
+                    {returnStatusFilter === 'CANCELLED' ? t('common.noCancelledDocs') : t('common.noData')}
+                  </td>
+                </tr>
+              ) : (
+                returnsPag.pageItems.map((r) => (
                   <tr key={r.id}>
                     <td><span className="pill-doc" dir="ltr">{r.return_number}</span></td>
                     <td dir="ltr">{r.return_date}</td>
@@ -529,26 +549,20 @@ export const PurchaseReturnsView: React.FC<PurchasesSubViewProps> = ({
                       />
                     </td>
                   </tr>
-                ));
-              })()}
+                ))
+              )}
             </tbody>
           </table>
         </div>
         <div className="mobile-cards-list">
           {loading ? (
             <div style={{ textAlign: 'center', padding: 20, color: '#64748b' }}>{t('common.loading')}</div>
-          ) : (() => {
-            const filtered = returns.filter((r) =>
-              matchesDocumentStatusFilter((r as { status?: string }).status, returnStatusFilter)
-            );
-            if (filtered.length === 0) {
-              return (
-                <div style={{ textAlign: 'center', padding: 20, color: '#64748b' }}>
-                  {returnStatusFilter === 'CANCELLED' ? t('common.noCancelledDocs') : t('common.noData')}
-                </div>
-              );
-            }
-            return filtered.map((r) => (
+          ) : filteredReturns.length === 0 ? (
+            <div style={{ textAlign: 'center', padding: 20, color: '#64748b' }}>
+              {returnStatusFilter === 'CANCELLED' ? t('common.noCancelledDocs') : t('common.noData')}
+            </div>
+          ) : (
+            returnsPag.pageItems.map((r) => (
               <div key={r.id} className="mobile-data-card">
                 <div className="mobile-card-top">
                   <span className="pill-doc" dir="ltr">{r.return_number}</span>
@@ -574,9 +588,20 @@ export const PurchaseReturnsView: React.FC<PurchasesSubViewProps> = ({
                   />
                 </div>
               </div>
-            ));
-          })()}
+            ))
+          )}
         </div>
+        <ListPagination
+          page={returnsPag.page}
+          pageSize={returnsPag.pageSize}
+          totalItems={returnsPag.totalItems}
+          totalPages={returnsPag.totalPages}
+          startIndex={returnsPag.startIndex}
+          endIndex={returnsPag.endIndex}
+          onPageChange={returnsPag.setPage}
+          onPageSizeChange={returnsPag.setPageSize}
+          testId="purchase-returns-pagination"
+        />
       </div>
     </div>
   );
@@ -741,6 +766,21 @@ export const SupplierPaymentsView: React.FC<PurchasesSubViewProps> = ({
     else printTableReport(t('purchases.payments.title'), session?.active_company?.name ?? t('brand.name'), headers, rows, dir);
   };
 
+  const filteredPayments = useMemo(
+    () => payments.filter((p) => matchesDocumentStatusFilter((p as { status?: string }).status, paymentStatusFilter)),
+    [payments, paymentStatusFilter]
+  );
+  const paymentsPag = useListPagination(filteredPayments, 25);
+  const paymentsTotals = useMemo(() => {
+    let iqd = 0;
+    let usd = 0;
+    for (const p of filteredPayments) {
+      if (p.currency === 'USD') usd += Number(p.amount) || 0;
+      else iqd += Number(p.amount) || 0;
+    }
+    return { iqd, usd };
+  }, [filteredPayments]);
+
   return (
     <div className="sales-pro-view" data-testid="supplier-payments-view">
       <div className="sales-pro-hero">
@@ -771,6 +811,30 @@ export const SupplierPaymentsView: React.FC<PurchasesSubViewProps> = ({
       {error && <div className="alert alert-error" style={{ marginBottom: 14 }}>{error}</div>}
       {void success}
       {void lastPayment}
+
+      <UnifiedSummaryCards
+        testId="supplier-payments-kpi-strip"
+        cards={[
+          { label: t('kpiExtra.totalCount'), value: filteredPayments.length, icon: <BookOpen size={18} />, tone: 'navy' },
+          {
+            label: `${t('kpiExtra.totalAmount')} (${t('common.iqdShort')})`,
+            value: `${formatDecimalString(String(paymentsTotals.iqd), true)} ${t('common.iqdShort')}`,
+            icon: <CheckCircle2 size={18} />,
+            tone: 'emerald',
+            valueColor: '#059669',
+          },
+          ...(paymentsTotals.usd > 0
+            ? [
+                {
+                  label: `${t('kpiExtra.totalAmount')} ($)`,
+                  value: `${formatDecimalString(String(paymentsTotals.usd), true)} $`,
+                  icon: <CheckCircle2 size={18} />,
+                  tone: 'teal' as const,
+                },
+              ]
+            : []),
+        ]}
+      />
 
       {canPay && (
         <form className="ref-card ref-card-pad" style={{ marginBottom: 18 }} onSubmit={(e) => void handleSubmit(e)}>
@@ -874,20 +938,14 @@ export const SupplierPaymentsView: React.FC<PurchasesSubViewProps> = ({
             <tbody>
               {loading ? (
                 <tr><td colSpan={7} style={{ textAlign: 'center', padding: 20 }}>{t('common.loading')}</td></tr>
-              ) : (() => {
-                const filtered = payments.filter((p) =>
-                  matchesDocumentStatusFilter((p as { status?: string }).status, paymentStatusFilter)
-                );
-                if (filtered.length === 0) {
-                  return (
-                    <tr>
-                      <td colSpan={7} style={{ textAlign: 'center', padding: 20, color: 'var(--ledar-muted)' }}>
-                        {paymentStatusFilter === 'CANCELLED' ? t('common.noCancelledDocs') : t('common.noData')}
-                      </td>
-                    </tr>
-                  );
-                }
-                return filtered.map((p) => (
+              ) : filteredPayments.length === 0 ? (
+                <tr>
+                  <td colSpan={7} style={{ textAlign: 'center', padding: 20, color: 'var(--ledar-muted)' }}>
+                    {paymentStatusFilter === 'CANCELLED' ? t('common.noCancelledDocs') : t('common.noData')}
+                  </td>
+                </tr>
+              ) : (
+                paymentsPag.pageItems.map((p) => (
                   <tr key={p.id}>
                     <td><span className="pill-doc" dir="ltr">{p.payment_number}</span></td>
                     <td dir="ltr">{p.payment_date}</td>
@@ -957,26 +1015,20 @@ export const SupplierPaymentsView: React.FC<PurchasesSubViewProps> = ({
                       />
                     </td>
                   </tr>
-                ));
-              })()}
+                ))
+              )}
             </tbody>
           </table>
         </div>
         <div className="mobile-cards-list">
           {loading ? (
             <div style={{ textAlign: 'center', padding: 20, color: '#64748b' }}>{t('common.loading')}</div>
-          ) : (() => {
-            const filtered = payments.filter((p) =>
-              matchesDocumentStatusFilter((p as { status?: string }).status, paymentStatusFilter)
-            );
-            if (filtered.length === 0) {
-              return (
-                <div style={{ textAlign: 'center', padding: 20, color: '#64748b' }}>
-                  {paymentStatusFilter === 'CANCELLED' ? t('common.noCancelledDocs') : t('common.noData')}
-                </div>
-              );
-            }
-            return filtered.map((p) => (
+          ) : filteredPayments.length === 0 ? (
+            <div style={{ textAlign: 'center', padding: 20, color: '#64748b' }}>
+              {paymentStatusFilter === 'CANCELLED' ? t('common.noCancelledDocs') : t('common.noData')}
+            </div>
+          ) : (
+            paymentsPag.pageItems.map((p) => (
               <div key={p.id} className="mobile-data-card">
                 <div className="mobile-card-top">
                   <span className="pill-doc" dir="ltr">{p.payment_number}</span>
@@ -998,9 +1050,20 @@ export const SupplierPaymentsView: React.FC<PurchasesSubViewProps> = ({
                   />
                 </div>
               </div>
-            ));
-          })()}
+            ))
+          )}
         </div>
+        <ListPagination
+          page={paymentsPag.page}
+          pageSize={paymentsPag.pageSize}
+          totalItems={paymentsPag.totalItems}
+          totalPages={paymentsPag.totalPages}
+          startIndex={paymentsPag.startIndex}
+          endIndex={paymentsPag.endIndex}
+          onPageChange={paymentsPag.setPage}
+          onPageSizeChange={paymentsPag.setPageSize}
+          testId="supplier-payments-pagination"
+        />
       </div>
       {printModal && (
         <PrintDocumentModal

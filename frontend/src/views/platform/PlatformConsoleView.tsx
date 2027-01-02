@@ -43,6 +43,7 @@ import {
 import { ApiError, apiRequest } from '../../api/client';
 import { BrandLogo } from '../../components/BrandLogo';
 import { LanguageSwitcher } from '../../components/LanguageSwitcher';
+import { ListPagination, useListPagination } from '../../components/ListPagination';
 import { MoneyInput } from '../../components/MoneyInput';
 import { useAuth } from '../../context/AuthContext';
 import { emitToast } from '../../context/ToastContext';
@@ -616,9 +617,10 @@ export const PlatformConsoleView: React.FC = () => {
     });
   }, [allCompanies, deletedCompanies, custSearch, custStatus, custPlan]);
 
-  const PAGE_SIZE = 10;
-  const totalCustPages = Math.max(1, Math.ceil(filteredCustomers.length / PAGE_SIZE));
-  const pagedCustomers = filteredCustomers.slice((custPage - 1) * PAGE_SIZE, custPage * PAGE_SIZE);
+  const custPagination = useListPagination(filteredCustomers, 25);
+  const pagedCustomers = custPagination.pagedItems;
+  void custPage;
+  void setCustPage;
 
   // Filtered Subscriptions (completely independent search!)
   const filteredSubs = useMemo(() => {
@@ -633,6 +635,10 @@ export const PlatformConsoleView: React.FC = () => {
       return c.name.toLowerCase().includes(q) || c.code.toLowerCase().includes(q);
     });
   }, [allCompanies, subSearch, subStatus, subPlan, subExpiry]);
+  const subsPagination = useListPagination(filteredSubs, 25);
+  const reqPagination = useListPagination(requests, 25);
+  const contactsPagination = useListPagination(contactMessages, 25);
+  const auditPagination = useListPagination(auditEntries, 25);
 
   const getPlanPrice = (planCode: string, cycle: string) => {
     if (cycle === 'TRIAL') return '0';
@@ -1844,17 +1850,7 @@ export const PlatformConsoleView: React.FC = () => {
                 ))}
               </div>
 
-              {totalCustPages > 1 && (
-                <div className="ref-card-pad" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', borderTop: '1px solid var(--ledar-border)' }}>
-                  <span style={{ fontSize: 12.5, color: '#64748b' }}>
-                    {t('platform.common.page')} {custPage} {t('platform.common.of')} {totalCustPages}
-                  </span>
-                  <div style={{ display: 'flex', gap: 8 }}>
-                    <button type="button" className="btn-ref-outline" disabled={custPage <= 1} onClick={() => setCustPage((p) => Math.max(1, p - 1))}>{t('platform.common.prev')}</button>
-                    <button type="button" className="btn-ref-outline" disabled={custPage >= totalCustPages} onClick={() => setCustPage((p) => Math.min(totalCustPages, p + 1))}>{t('platform.common.next')}</button>
-                  </div>
-                </div>
-              )}
+              <ListPagination {...custPagination.paginationProps} testIdPrefix="platform-customers" />
             </div>
           )}
 
@@ -1914,7 +1910,7 @@ export const PlatformConsoleView: React.FC = () => {
                     </tr>
                   </thead>
                   <tbody>
-                    {filteredSubs.map((c) => (
+                    {subsPagination.pagedItems.map((c) => (
                       <tr key={c.id} data-testid={`platform-company-row-${c.code}`}>
                         <td>
                           <div style={{ fontWeight: 800, color: '#0b2142' }}>{c.name}</div>
@@ -1957,7 +1953,7 @@ export const PlatformConsoleView: React.FC = () => {
                 </table>
               </div>
               <div className="mobile-cards-list" style={{ padding: 12 }}>
-                {filteredSubs.map((c) => (
+                {subsPagination.pagedItems.map((c) => (
                   <div key={`msub-${c.id}`} className="mobile-data-card" style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
                     <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
                       <strong>{c.name}</strong>
@@ -1971,6 +1967,7 @@ export const PlatformConsoleView: React.FC = () => {
                   </div>
                 ))}
               </div>
+              <ListPagination {...subsPagination.paginationProps} testIdPrefix="platform-subs" />
             </div>
           )}
 
@@ -2030,7 +2027,7 @@ export const PlatformConsoleView: React.FC = () => {
                       {requests.length === 0 ? (
                         <tr><td colSpan={6} style={{ textAlign: 'center', padding: 28, color: '#64748b' }}>{t('platform.requests.empty')}</td></tr>
                       ) : (
-                        requests.map((r) => (
+                        reqPagination.pagedItems.map((r) => (
                           <tr key={r.id}>
                             <td dir="ltr" style={{ fontSize: 12 }}>{formatDateTimeShort(r.created_at)}</td>
                             <td>
@@ -2085,6 +2082,7 @@ export const PlatformConsoleView: React.FC = () => {
                     </tbody>
                   </table>
                 </div>
+                <ListPagination {...reqPagination.paginationProps} testIdPrefix="platform-requests" />
               </div>
               ) : (
               <div className="ref-card" data-testid="platform-contacts-card">
@@ -2115,7 +2113,7 @@ export const PlatformConsoleView: React.FC = () => {
                       {contactMessages.length === 0 ? (
                         <tr><td colSpan={6} style={{ textAlign: 'center', padding: 28, color: '#64748b' }}>{t('platform.contacts.empty')}</td></tr>
                       ) : (
-                        contactMessages.map((m) => (
+                        contactsPagination.pagedItems.map((m) => (
                           <tr key={m.id}>
                             <td dir="ltr" style={{ fontSize: 12 }}>{formatDateTimeShort(m.created_at)}</td>
                             <td>
@@ -2236,7 +2234,7 @@ export const PlatformConsoleView: React.FC = () => {
                   </table>
                 </div>
                 <div className="mobile-cards-list" style={{ padding: 12 }}>
-                  {contactMessages.map((m) => (
+                  {contactsPagination.pagedItems.map((m) => (
                     <div key={`mmsg-${m.id}`} className="mobile-data-card" style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
                       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
                         <strong>{m.name}</strong>
@@ -2274,6 +2272,7 @@ export const PlatformConsoleView: React.FC = () => {
                     </div>
                   ))}
                 </div>
+                <ListPagination {...contactsPagination.paginationProps} testIdPrefix="platform-contacts" />
               </div>
               )}
             </div>
@@ -2463,7 +2462,7 @@ export const PlatformConsoleView: React.FC = () => {
                     {auditEntries.length === 0 ? (
                       <tr><td colSpan={8} style={{ textAlign: 'center', padding: 28, color: '#64748b' }}>{t('platform.dash.noOps')}</td></tr>
                     ) : (
-                      auditEntries.map((a) => (
+                      auditPagination.pagedItems.map((a) => (
                         <tr key={a.id}>
                           <td dir="ltr" style={{ fontSize: 12 }}>{formatDateTimeShort(a.created_at)}</td>
                           <td><strong>{a.company_name}</strong></td>
@@ -2487,7 +2486,7 @@ export const PlatformConsoleView: React.FC = () => {
                 </table>
               </div>
               <div className="mobile-cards-list" style={{ padding: 12 }}>
-                {auditEntries.map((a) => (
+                {auditPagination.pagedItems.map((a) => (
                   <div key={`maud-${a.id}`} className="mobile-data-card" style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
                     <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
                       <strong>{a.company_name}</strong>
@@ -2500,6 +2499,7 @@ export const PlatformConsoleView: React.FC = () => {
                   </div>
                 ))}
               </div>
+              <ListPagination {...auditPagination.paginationProps} testIdPrefix="platform-audit" />
             </div>
           )}
 

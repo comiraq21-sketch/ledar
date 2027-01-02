@@ -412,29 +412,70 @@ class PurchaseInvoiceService:
             )
 
         invoices = list(qs.order_by("-invoice_date", "-created_at"))
+        inv_ids = [inv.id for inv in invoices]
+        ret_by_inv: dict = {}
+        if inv_ids:
+            for r in (
+                PurchaseReturn.objects.for_company(company)
+                .filter(invoice_id__in=inv_ids)
+                .values("invoice_id")
+                .annotate(s=Sum("total_amount"))
+            ):
+                ret_by_inv[r["invoice_id"]] = r["s"] or ZERO
+
+        from apps.contacts.models import AdjustmentVoucher
+        allow_by_inv: dict = {}
+        if inv_ids:
+            for a in (
+                AdjustmentVoucher.objects.for_company(company)
+                .filter(
+                    purchase_invoice_id__in=inv_ids,
+                    status=AdjustmentVoucher.Status.POSTED,
+                    voucher_kind=AdjustmentVoucher.VoucherKind.PURCHASE_ALLOWANCE,
+                )
+                .values("purchase_invoice_id")
+                .annotate(s=Sum("amount"))
+            ):
+                allow_by_inv[a["purchase_invoice_id"]] = a["s"] or ZERO
+
         total_iqd = ZERO
+        returns_iqd = ZERO
+        allowances_iqd = ZERO
         paid_iqd = ZERO
-        remaining_iqd = ZERO
         total_usd = ZERO
+        serialized_invoices = []
         for inv in invoices:
-            if inv.status == PurchaseInvoice.Status.CANCELLED:
+            ret_amt = ret_by_inv.get(inv.id, ZERO)
+            allow_amt = allow_by_inv.get(inv.id, ZERO)
+            row = PurchaseInvoiceService._serialize_summary(inv)
+            row["returned_amount"] = str(ret_amt.quantize(TWO_PLACES))
+            row["allowance_amount"] = str(allow_amt.quantize(TWO_PLACES))
+            serialized_invoices.append(row)
+            if inv.status in (PurchaseInvoice.Status.CANCELLED, PurchaseInvoice.Status.DRAFT):
                 continue
             if inv.currency == Currency.USD:
                 total_usd += inv.total_amount
             rate = inv.exchange_rate if inv.currency == Currency.USD else Decimal("1")
             total_iqd += (inv.total_amount * rate).quantize(TWO_PLACES, rounding=ROUND_HALF_UP)
+            returns_iqd += (ret_amt * rate).quantize(TWO_PLACES, rounding=ROUND_HALF_UP)
+            allowances_iqd += (allow_amt * rate).quantize(TWO_PLACES, rounding=ROUND_HALF_UP)
             paid_iqd += (inv.paid_amount * rate).quantize(TWO_PLACES, rounding=ROUND_HALF_UP)
-            remaining_iqd += (inv.remaining_amount * rate).quantize(TWO_PLACES, rounding=ROUND_HALF_UP)
+
+        net_iqd = total_iqd - returns_iqd - allowances_iqd
+        remaining_iqd = max(ZERO, net_iqd - paid_iqd)
 
         return {
             "summary": {
                 "count": len(invoices),
                 "total_iqd": str(total_iqd.quantize(TWO_PLACES)),
+                "returns_iqd": str(returns_iqd.quantize(TWO_PLACES)),
+                "allowances_iqd": str(allowances_iqd.quantize(TWO_PLACES)),
+                "net_iqd": str(net_iqd.quantize(TWO_PLACES)),
                 "paid_iqd": str(paid_iqd.quantize(TWO_PLACES)),
                 "remaining_iqd": str(remaining_iqd.quantize(TWO_PLACES)),
                 "total_usd": str(total_usd.quantize(TWO_PLACES)),
             },
-            "invoices": [PurchaseInvoiceService._serialize_summary(inv) for inv in invoices],
+            "invoices": serialized_invoices,
         }
 
     @staticmethod
@@ -1552,7 +1593,7 @@ class SupplierPaymentService:
             qs = qs.filter(branch_id__in=branch_ids)
         elif membership.branch_scope == CompanyMembership.BranchScope.SINGLE_BRANCH:
             qs = qs.filter(branch_id=membership.assigned_branch_id)
-        return [
+        rows = [
             {
                 "id": str(p.id),
                 "payment_number": p.payment_number,
@@ -1569,9 +1610,50 @@ class SupplierPaymentService:
                 "journal_entry_id": str(p.journal_entry_id) if p.journal_entry_id else None,
                 "journal_entry_number": p.journal_entry.entry_number if p.journal_entry else None,
                 "created_by_name": p.created_by.full_name,
+                "source_kind": "SUPPLIER_PAYMENT",
             }
             for p in qs.order_by("-payment_date", "-created_at")
         ]
+
+        # Unify totals with Treasury Payment Vouchers (deduplicated by number & journal_entry_id)
+        from apps.treasury.models import TreasuryVoucher
+        tv_qs = (
+            TreasuryVoucher.objects.for_company(company)
+            .filter(voucher_type=TreasuryVoucher.VoucherType.PAYMENT, status=TreasuryVoucher.Status.POSTED)
+            .select_related("branch", "contact", "purchase_invoice", "journal_entry", "created_by")
+        )
+        if branch_ids is not None:
+            tv_qs = tv_qs.filter(branch_id__in=branch_ids)
+        elif membership.branch_scope == CompanyMembership.BranchScope.SINGLE_BRANCH:
+            tv_qs = tv_qs.filter(branch_id=membership.assigned_branch_id)
+        seen_nums = {r["payment_number"] for r in rows}
+        seen_jes = {r["journal_entry_id"] for r in rows if r["journal_entry_id"]}
+        for tv in tv_qs.order_by("-voucher_date", "-created_at"):
+            je_id = str(tv.journal_entry_id) if tv.journal_entry_id else None
+            if tv.voucher_number in seen_nums or (je_id and je_id in seen_jes):
+                continue
+            rows.append(
+                {
+                    "id": str(tv.id),
+                    "payment_number": tv.voucher_number,
+                    "payment_date": tv.voucher_date.isoformat(),
+                    "branch_name": tv.branch.name,
+                    "invoice_id": str(tv.purchase_invoice_id) if tv.purchase_invoice_id else None,
+                    "invoice_number": tv.purchase_invoice.invoice_number if tv.purchase_invoice_id else None,
+                    "supplier_name": tv.contact.name if tv.contact_id else (tv.description or "سند صرف"),
+                    "currency": tv.currency,
+                    "exchange_rate": str(tv.exchange_rate),
+                    "amount": str(tv.amount.quantize(TWO_PLACES)),
+                    "amount_iqd": str(tv.amount_iqd.quantize(TWO_PLACES)),
+                    "notes": tv.description or "",
+                    "journal_entry_id": je_id,
+                    "journal_entry_number": tv.journal_entry.entry_number if tv.journal_entry_id else None,
+                    "created_by_name": tv.created_by.full_name if tv.created_by_id else "",
+                    "source_kind": "TREASURY_PAYMENT",
+                }
+            )
+        rows.sort(key=lambda x: (x["payment_date"], x["payment_number"]), reverse=True)
+        return rows
 
     @staticmethod
     @transaction.atomic

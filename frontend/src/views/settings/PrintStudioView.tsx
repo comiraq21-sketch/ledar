@@ -17,15 +17,17 @@ import {
   RefreshCw,
   RotateCcw,
   ShieldCheck,
+  ShoppingBag,
   Upload,
 } from 'lucide-react';
 import { ApiError, apiRequest, apiUpload } from '../../api/client';
-import type { SalesInvoiceItem } from '../../api/types';
+import type { PurchaseInvoiceDetail, SalesInvoiceItem } from '../../api/types';
 import { ConfirmActionDialog } from '../../components/ConfirmActionDialog';
 import { emitToast } from '../../context/ToastContext';
 import { formatDecimalString } from '../accounting/formatters';
 import { useAuth } from '../../context/AuthContext';
 import { useI18n } from '../../i18n/I18nContext';
+import { printHtmlDocument } from '../../utils/printPageShell';
 import {
   downloadSampleTemplate,
   INVOICE_TEMPLATE_VARS,
@@ -97,11 +99,15 @@ export const PrintStudioView: React.FC = () => {
   const { session, hasPermission, refreshSession } = useAuth();
   const canManage = hasPermission('company.manage');
 
-  const [activeTab, setActiveTab] = useState<'invoice' | 'thermal' | 'report' | 'vouchers'>('invoice');
+  const [activeTab, setActiveTab] = useState<'invoice' | 'purchase_invoice' | 'thermal' | 'report' | 'vouchers'>('invoice');
   const [selectedVoucher, setSelectedVoucher] = useState<VoucherDesignKey>('discount_allowance');
   const [company, setCompany] = useState<CompanyApiResp | null>(null);
   const [liveSampleInvoice, setLiveSampleInvoice] = useState<SalesInvoiceItem | null>(null);
+  const [liveSamplePurchase, setLiveSamplePurchase] = useState<PurchaseInvoiceDetail | null>(null);
   const [invCfg, setInvCfg] = useState<InvoicePrintConfig>(DEFAULT_PRINT_SETTINGS.invoice);
+  const [purchaseInvCfg, setPurchaseInvCfg] = useState<InvoicePrintConfig>(
+    DEFAULT_PRINT_SETTINGS.purchase_invoice || DEFAULT_PRINT_SETTINGS.invoice
+  );
   const [thermalCfg, setThermalCfg] = useState<ThermalPrintConfig>(UNIFIED_DEFAULTS.thermal);
   const [repCfg, setRepCfg] = useState<ReportPrintConfig>(DEFAULT_PRINT_SETTINGS.report);
   const [vouchersCfg, setVouchersCfg] = useState<VoucherPrintSettingsMap>(DEFAULT_VOUCHER_PRINT_SETTINGS);
@@ -120,11 +126,12 @@ export const PrintStudioView: React.FC = () => {
       setCompany(res);
       const merged = mergePrintSettings(res);
       setInvCfg(merged.invoice);
+      setPurchaseInvCfg(merged.purchase_invoice || merged.invoice);
       setThermalCfg(merged.thermal);
       setRepCfg(merged.report);
       if (merged.vouchers) setVouchersCfg(merged.vouchers);
       syncCompanyPrintCache({ ...res, print_settings: merged });
-      // Also fetch real latest posted invoice (e.g. INV-2026-0001) so preview matches live screen amounts 100%
+      // Fetch real latest posted Sales Invoice for live preview
       apiRequest<SalesInvoiceItem[]>('/api/v1/sales/invoices/')
         .then((list) => {
           const picked =
@@ -134,6 +141,24 @@ export const PrintStudioView: React.FC = () => {
           if (picked?.id) {
             return apiRequest<SalesInvoiceItem>(`/api/v1/sales/invoices/${picked.id}/`).then((detail) => {
               if (detail) setLiveSampleInvoice(detail);
+            });
+          }
+          return undefined;
+        })
+        .catch(() => {
+          // keep fallback sample
+        });
+      // Fetch real latest posted Purchase Invoice for live preview
+      apiRequest<{ invoices: Array<{ id: string; invoice_number: string; status: string }> }>('/api/v1/purchases/invoices/')
+        .then((resP) => {
+          const listP = resP?.invoices ?? [];
+          const pickedP =
+            listP.find((i) => i.status !== 'DRAFT' && i.status !== 'CANCELLED') ||
+            listP[0] ||
+            null;
+          if (pickedP?.id) {
+            return apiRequest<PurchaseInvoiceDetail>(`/api/v1/purchases/invoices/${pickedP.id}/`).then((detail) => {
+              if (detail) setLiveSamplePurchase(detail);
             });
           }
           return undefined;
@@ -159,10 +184,14 @@ export const PrintStudioView: React.FC = () => {
     logo_data_url: session?.active_company?.logo_data_url ?? company?.logo_data_url ?? null,
   };
 
-  const switchTab = (nextTab: 'invoice' | 'thermal' | 'report' | 'vouchers') => {
+  const switchTab = (nextTab: 'invoice' | 'purchase_invoice' | 'thermal' | 'report' | 'vouchers') => {
     setActiveTab(nextTab);
     setExtWarnings([]);
   };
+
+  const isPurchaseInvTab = activeTab === 'purchase_invoice';
+  const activeInvCfg = isPurchaseInvTab ? purchaseInvCfg : invCfg;
+  const setActiveInvCfg = isPurchaseInvTab ? setPurchaseInvCfg : setInvCfg;
 
   const activeVoucherCfg = vouchersCfg[selectedVoucher] ?? DEFAULT_VOUCHER_PRINT_SETTINGS[selectedVoucher];
 
@@ -190,6 +219,7 @@ export const PrintStudioView: React.FC = () => {
     setMsg(null);
     const bundle: PrintSettingsBundle = {
       invoice: invCfg,
+      purchase_invoice: purchaseInvCfg,
       thermal: thermalCfg,
       report: repCfg,
       vouchers: vouchersCfg,
@@ -223,7 +253,7 @@ export const PrintStudioView: React.FC = () => {
   const handleCopyDesign = async () => {
     try {
       await navigator.clipboard.writeText(
-        JSON.stringify({ invoice: invCfg, thermal: thermalCfg, report: repCfg, vouchers: vouchersCfg }, null, 2)
+        JSON.stringify({ invoice: invCfg, purchase_invoice: purchaseInvCfg, thermal: thermalCfg, report: repCfg, vouchers: vouchersCfg }, null, 2)
       );
       setMsg({ type: 'success', text: t('printStudio.copied') });
       emitToast({ kind: 'success', message: t('printStudio.copied') });
@@ -238,6 +268,13 @@ export const PrintStudioView: React.FC = () => {
     if (activeTab === 'invoice') {
       setInvCfg({
         ...DEFAULT_PRINT_SETTINGS.invoice,
+        external_template_enabled: false,
+        external_template_name: '',
+        external_template_html: '',
+      });
+    } else if (activeTab === 'purchase_invoice') {
+      setPurchaseInvCfg({
+        ...(DEFAULT_PRINT_SETTINGS.purchase_invoice || DEFAULT_PRINT_SETTINGS.invoice),
         external_template_enabled: false,
         external_template_name: '',
         external_template_html: '',
@@ -279,7 +316,12 @@ export const PrintStudioView: React.FC = () => {
     try {
       const form = new FormData();
       form.append('file', file);
-      const targetKey = activeTab === 'vouchers' ? `voucher_${selectedVoucher}` : activeTab;
+      const targetKey =
+        activeTab === 'vouchers'
+          ? `voucher_${selectedVoucher}`
+          : activeTab === 'purchase_invoice'
+          ? 'invoice'
+          : activeTab;
       form.append('target', targetKey);
       const res = await apiUpload<{
         valid: boolean;
@@ -296,6 +338,14 @@ export const PrintStudioView: React.FC = () => {
 
       if (activeTab === 'invoice') {
         setInvCfg((prev) => ({
+          ...prev,
+          ...(res.config_patch && typeof res.config_patch === 'object' ? (res.config_patch as Partial<InvoicePrintConfig>) : {}),
+          external_template_enabled: Boolean(res.html),
+          external_template_name: res.name,
+          external_template_html: res.html || '',
+        }));
+      } else if (activeTab === 'purchase_invoice') {
+        setPurchaseInvCfg((prev) => ({
           ...prev,
           ...(res.config_patch && typeof res.config_patch === 'object' ? (res.config_patch as Partial<InvoicePrintConfig>) : {}),
           external_template_enabled: Boolean(res.html),
@@ -348,11 +398,11 @@ export const PrintStudioView: React.FC = () => {
   };
 
   const moveColumn = (index: number, delta: -1 | 1) => {
-    const next = [...invCfg.columns_order];
+    const next = [...activeInvCfg.columns_order];
     const target = index + delta;
     if (target < 0 || target >= next.length) return;
     [next[index], next[target]] = [next[target], next[index]];
-    setInvCfg({ ...invCfg, columns_order: next });
+    setActiveInvCfg({ ...activeInvCfg, columns_order: next });
   };
 
   const colLabels: Record<string, string> = {
@@ -454,46 +504,120 @@ export const PrintStudioView: React.FC = () => {
     };
   })();
 
+  const samplePurchaseInvoiceData = (() => {
+    if (liveSamplePurchase) {
+      const currLbl = liveSamplePurchase.currency === 'USD' ? '$' : t('common.iqdShort');
+      const paidNum = Number(liveSamplePurchase.paid_amount || 0);
+      const remNum = Number(liveSamplePurchase.remaining_amount || 0);
+      return {
+        document_kind: 'PURCHASE' as const,
+        invoice_number: liveSamplePurchase.invoice_number,
+        invoice_date: liveSamplePurchase.invoice_date,
+        invoice_time: '15:10',
+        cashier_name: liveSamplePurchase.created_by_name || session?.user?.full_name || 'TEST - مالك الشركة',
+        payment_mode: liveSamplePurchase.payment_mode,
+        payment_method: remNum <= 0 ? t('printStudio.payCash') : paidNum > 0 ? t('printStudio.payPartial') : t('printStudio.payCredit'),
+        status_label: t(`purchases.invoices.statuses.${liveSamplePurchase.status}`),
+        customer_name: liveSamplePurchase.supplier_name,
+        party_phone: liveSamplePurchase.supplier_phone || '',
+        party_address: liveSamplePurchase.supplier_address || '',
+        branch_name: liveSamplePurchase.branch_name,
+        warehouse_name: liveSamplePurchase.warehouse_name,
+        currency: currLbl,
+        currency_code: liveSamplePurchase.currency,
+        subtotal: formatDecimalString(liveSamplePurchase.subtotal, true),
+        discount: formatDecimalString(liveSamplePurchase.discount_amount, true),
+        total: formatDecimalString(liveSamplePurchase.total_amount, true),
+        paid: formatDecimalString(liveSamplePurchase.paid_amount, true),
+        remaining: formatDecimalString(liveSamplePurchase.remaining_amount, true),
+        previous_balance:
+          liveSamplePurchase.supplier_previous_balance !== undefined && liveSamplePurchase.supplier_previous_balance !== null
+            ? formatDecimalString(liveSamplePurchase.supplier_previous_balance, true)
+            : '0',
+        current_balance:
+          liveSamplePurchase.supplier_current_balance !== undefined && liveSamplePurchase.supplier_current_balance !== null
+            ? formatDecimalString(liveSamplePurchase.supplier_current_balance, true)
+            : formatDecimalString(liveSamplePurchase.remaining_amount, true),
+        notes: liveSamplePurchase.notes || '',
+        lines:
+          liveSamplePurchase.lines && liveSamplePurchase.lines.length > 0
+            ? liveSamplePurchase.lines.map((l) => ({
+                code: l.product_code || '—',
+                name: l.product_name,
+                qty: formatDecimalString(l.quantity, true),
+                unit: (l as typeof l & { uom_name?: string }).uom_name || l.unit_name || '',
+                price: formatDecimalString(l.unit_cost, true),
+                total: formatDecimalString(l.line_total, true),
+              }))
+            : SAMPLE_LINES,
+      };
+    }
+    return {
+      document_kind: 'PURCHASE' as const,
+      invoice_number: 'PINV-2026-0001',
+      invoice_date: '2026-12-22',
+      invoice_time: '15:10',
+      cashier_name: session?.user?.full_name || 'TEST - مالك الشركة',
+      payment_mode: 'PARTIAL' as const,
+      payment_method: t('printStudio.payPartial'),
+      status_label: t('purchases.invoices.statuses.POSTED'),
+      customer_name: 'شركة دجلة للتوريدات والاستيراد',
+      party_phone: '0770 555 3322',
+      party_address: 'بغداد - الشورجة التجارية',
+      branch_name: 'TEST - فرع بغداد',
+      currency: t('common.iqdShort'),
+      currency_code: 'IQD',
+      subtotal: '3,000,000',
+      discount: '50,000',
+      total: '2,950,000',
+      paid: '1,000,000',
+      remaining: '1,950,000',
+      previous_balance: '0',
+      current_balance: '1,950,000',
+      notes: 'توريد بضاعة للمخزن الرئيسي',
+      lines: SAMPLE_LINES,
+    };
+  })();
+
+  const activeInvSampleData = isPurchaseInvTab ? samplePurchaseInvoiceData : sampleInvoiceData;
+  const activeInvLabels = {
+    invoiceTitle: isPurchaseInvTab ? t('purchases.print.invoiceTitle') : t('sales.print.invoiceTitle'),
+    invoiceNumber: isPurchaseInvTab ? t('purchases.invoices.number') : t('reports.col.invoiceNumber'),
+    date: t('accounting.entry.date'),
+    cashier: t('printStudio.cashierLabel'),
+    paymentMethod: t('printStudio.paymentMethodLabel'),
+    status: t('printStudio.statusLabel'),
+    customer: isPurchaseInvTab ? t('purchases.invoices.supplier') : t('sales.invoices.customer'),
+    branch: t('printStudio.branchLabel'),
+    currency: t('accounting.entry.currency'),
+    subtotal: t('sales.invoices.subtotal'),
+    discount: t('sales.invoices.discount'),
+    total: t('sales.invoices.total'),
+    paid: t('sales.invoices.paid'),
+    remaining: t('sales.invoices.remaining'),
+    sellerSig: t('printStudio.sellerSig'),
+    receiverSig: t('printStudio.receiverSig'),
+    cols: {
+      code: colLabels.code,
+      product: colLabels.product,
+      qty: colLabels.qty,
+      price: isPurchaseInvTab ? t('purchases.invoices.unitCost') : colLabels.price,
+      total: colLabels.total,
+    },
+  };
+
   const handleTestPrintInvoice = () => {
-    const win = window.open('', '_blank', invCfg.template === 'THERMAL_80' ? 'width=420,height=680' : 'width=940,height=760');
-    if (!win) return;
     const html = renderSalesInvoiceDocument(
-      sampleInvoiceData,
+      activeInvSampleData,
       effectiveCompanyProfile,
-      invCfg,
-      {
-        invoiceTitle: t('sales.print.invoiceTitle'),
-        invoiceNumber: t('reports.col.invoiceNumber'),
-        date: t('accounting.entry.date'),
-        status: t('printStudio.statusLabel'),
-        customer: t('sales.invoices.customer'),
-        branch: t('printStudio.branchLabel'),
-        currency: t('accounting.entry.currency'),
-        subtotal: t('sales.invoices.subtotal'),
-        discount: t('sales.invoices.discount'),
-        total: t('sales.invoices.total'),
-        paid: t('sales.invoices.paid'),
-        remaining: t('sales.invoices.remaining'),
-        sellerSig: t('printStudio.sellerSig'),
-        receiverSig: t('printStudio.receiverSig'),
-        cols: {
-          code: colLabels.code,
-          product: colLabels.product,
-          qty: colLabels.qty,
-          price: colLabels.price,
-          total: colLabels.total,
-        },
-      },
+      activeInvCfg,
+      activeInvLabels,
       { autoPrint: true }
     );
-    win.document.open();
-    win.document.write(html);
-    win.document.close();
+    printHtmlDocument(html, activeInvCfg.template === 'THERMAL_80' ? 'width=420,height=680' : 'width=940,height=760');
   };
 
   const handleTestPrintReport = () => {
-    const win = window.open('', '_blank', 'width=1160,height=780');
-    if (!win) return;
     const html = renderReportDocument(
       {
         title: t('reports.pnlTitle'),
@@ -526,44 +650,40 @@ export const PrintStudioView: React.FC = () => {
       repCfg,
       { dir, autoPrint: true }
     );
-    win.document.open();
-    win.document.write(html);
-    win.document.close();
+    printHtmlDocument(html, 'width=1160,height=780');
   };
 
   const activeExtEnabled =
-    activeTab === 'invoice'
-      ? Boolean(invCfg.external_template_enabled && invCfg.external_template_html?.trim())
+    activeTab === 'invoice' || activeTab === 'purchase_invoice'
+      ? Boolean(activeInvCfg.external_template_enabled && activeInvCfg.external_template_html?.trim())
       : activeTab === 'thermal'
       ? Boolean(thermalCfg.external_template_enabled && thermalCfg.external_template_html?.trim())
       : activeTab === 'vouchers'
       ? Boolean(activeVoucherCfg.external_template_enabled && activeVoucherCfg.external_template_html?.trim())
       : Boolean(repCfg.external_template_enabled && repCfg.external_template_html?.trim());
   const activeExtName =
-    activeTab === 'invoice'
-      ? invCfg.external_template_name
+    activeTab === 'invoice' || activeTab === 'purchase_invoice'
+      ? activeInvCfg.external_template_name
       : activeTab === 'thermal'
       ? thermalCfg.external_template_name
       : activeTab === 'vouchers'
       ? activeVoucherCfg.external_template_name
       : repCfg.external_template_name;
   const activeVars =
-    activeTab === 'invoice'
+    activeTab === 'invoice' || activeTab === 'purchase_invoice'
       ? INVOICE_TEMPLATE_VARS
       : activeTab === 'thermal'
       ? THERMAL_TEMPLATE_VARS
       : activeTab === 'vouchers'
       ? VOUCHER_TEMPLATE_VARS
       : REPORT_TEMPLATE_VARS;
-  const invoiceExternalRendered = Boolean(invCfg.external_template_enabled && invCfg.external_template_html?.trim());
+  const invoiceExternalRendered = Boolean(activeInvCfg.external_template_enabled && activeInvCfg.external_template_html?.trim());
   const reportExternalRendered = Boolean(repCfg.external_template_enabled && repCfg.external_template_html?.trim());
   const voucherExternalRendered = Boolean(
     activeVoucherCfg.external_template_enabled && activeVoucherCfg.external_template_html?.trim()
   );
 
   const handleTestPrintVoucher = () => {
-    const win = window.open('', '_blank', 'width=940,height=640');
-    if (!win) return;
     const html = renderVoucherDocument(
       selectedVoucher,
       buildSampleVoucherData(selectedVoucher),
@@ -571,9 +691,7 @@ export const PrintStudioView: React.FC = () => {
       activeVoucherCfg,
       { dir, autoPrint: true }
     );
-    win.document.open();
-    win.document.write(html);
-    win.document.close();
+    printHtmlDocument(html, 'width=940,height=640');
   };
 
   const voucherMetaList: Array<{ key: VoucherDesignKey; label: string; icon: React.ReactNode }> = [
@@ -618,11 +736,7 @@ export const PrintStudioView: React.FC = () => {
     );
 
   const handleTestPrintThermal = () => {
-    const win = window.open('', '_blank', 'width=400,height=660');
-    if (!win) return;
-    win.document.open();
-    win.document.write(buildThermalSampleDoc(true));
-    win.document.close();
+    printHtmlDocument(buildThermalSampleDoc(true), 'width=420,height=680');
   };
 
   return (
@@ -672,6 +786,18 @@ export const PrintStudioView: React.FC = () => {
           >
             <Receipt size={15} />
             <span>{t('printStudio.invoiceTab')}</span>
+          </button>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={activeTab === 'purchase_invoice'}
+            aria-controls="print-panel-purchase-invoice"
+            className={activeTab === 'purchase_invoice' ? 'btn-ref-teal' : 'btn-ref-outline'}
+            onClick={() => switchTab('purchase_invoice')}
+            data-testid="print-tab-purchase-invoice"
+          >
+            <ShoppingBag size={15} />
+            <span>{t('printStudio.purchaseInvoiceTab')}</span>
           </button>
           <button
             type="button"
@@ -763,7 +889,7 @@ export const PrintStudioView: React.FC = () => {
               onClick={() =>
                 activeTab === 'vouchers'
                   ? downloadSampleVoucherTemplate(selectedVoucher)
-                  : downloadSampleTemplate(activeTab)
+                  : downloadSampleTemplate(activeTab === 'purchase_invoice' ? 'invoice' : activeTab)
               }
               data-testid="download-sample-template-btn"
             >
@@ -916,6 +1042,7 @@ export const PrintStudioView: React.FC = () => {
             className="btn-ref-outline"
             onClick={() => {
               if (activeTab === 'invoice') setInvCfg((p) => ({ ...p, external_template_enabled: false }));
+              else if (activeTab === 'purchase_invoice') setPurchaseInvCfg((p) => ({ ...p, external_template_enabled: false }));
               else if (activeTab === 'thermal') setThermalCfg((p) => ({ ...p, external_template_enabled: false }));
               else if (activeTab === 'vouchers') updateActiveVoucher({ external_template_enabled: false });
               else setRepCfg((p) => ({ ...p, external_template_enabled: false }));
@@ -927,22 +1054,22 @@ export const PrintStudioView: React.FC = () => {
         </div>
       )}
 
-      {/* TAB 1: SALES INVOICE PRINT DESIGN */}
-      {activeTab === 'invoice' && (
-        <div key="panel-invoice" role="tabpanel" data-testid="print-panel-invoice" style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 300px), 1fr))', gap: 18, alignItems: 'start', maxWidth: '100%' }}>
+      {/* TAB 1 & 2: SALES & PURCHASE INVOICE PRINT DESIGN (LIVE BOUND) */}
+      {(activeTab === 'invoice' || activeTab === 'purchase_invoice') && (
+        <div key={`panel-${activeTab}`} id={`print-panel-${activeTab}`} role="tabpanel" data-testid={`print-panel-${activeTab}`} style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 300px), 1fr))', gap: 18, alignItems: 'start', maxWidth: '100%' }}>
           {/* Controls Panel */}
           <div className="ref-card ref-card-pad" style={{ display: 'flex', flexDirection: 'column', gap: 14, minWidth: 0, maxWidth: '100%' }}>
             <div className="form-grid" style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(140px, 1fr))', gap: 10 }}>
               <div className="field" style={{ marginBottom: 0 }}>
                 <label className="field-label">{t('settingsP9.printTemplate')}</label>
-                <select className="select" value={invCfg.template} onChange={(e) => setInvCfg({ ...invCfg, template: e.target.value as 'A4' | 'THERMAL_80' })} data-testid="inv-template-select">
+                <select className="select" value={activeInvCfg.template} onChange={(e) => setActiveInvCfg({ ...activeInvCfg, template: e.target.value as 'A4' | 'THERMAL_80' })} data-testid="inv-template-select">
                   <option value="A4">{t('settingsP9.templateA4')}</option>
                   <option value="THERMAL_80">{t('settingsP9.templateThermal')}</option>
                 </select>
               </div>
               <div className="field" style={{ marginBottom: 0 }}>
                 <label className="field-label">{t('printStudio.invoiceLanguage')}</label>
-                <select className="select" value={invCfg.language} onChange={(e) => setInvCfg({ ...invCfg, language: e.target.value as 'ar' | 'en' | 'ckb' })}>
+                <select className="select" value={activeInvCfg.language} onChange={(e) => setActiveInvCfg({ ...activeInvCfg, language: e.target.value as 'ar' | 'en' | 'ckb' })}>
                   <option value="ar">العربية (RTL)</option>
                   <option value="en">English (LTR)</option>
                   <option value="ckb">کوردی (RTL)</option>
@@ -950,7 +1077,7 @@ export const PrintStudioView: React.FC = () => {
               </div>
               <div className="field" style={{ marginBottom: 0 }}>
                 <label className="field-label">{t('printStudio.fontSize')}</label>
-                <select className="select" value={invCfg.font_size} onChange={(e) => setInvCfg({ ...invCfg, font_size: e.target.value as 'sm' | 'md' | 'lg' })}>
+                <select className="select" value={activeInvCfg.font_size} onChange={(e) => setActiveInvCfg({ ...activeInvCfg, font_size: e.target.value as 'sm' | 'md' | 'lg' })}>
                   <option value="sm">{t('printStudio.sizeSm')}</option>
                   <option value="md">{t('printStudio.sizeMd')}</option>
                   <option value="lg">{t('printStudio.sizeLg')}</option>
@@ -958,11 +1085,11 @@ export const PrintStudioView: React.FC = () => {
               </div>
               <div className="field" style={{ marginBottom: 0 }}>
                 <label className="field-label">{t('printStudio.marginMm')}</label>
-                <input type="number" className="input" dir="ltr" min={6} max={28} value={invCfg.margin_mm} onChange={(e) => setInvCfg({ ...invCfg, margin_mm: Number(e.target.value) || 12 })} data-testid="inv-margin-input" />
+                <input type="number" className="input" dir="ltr" min={5} max={24} value={activeInvCfg.margin_mm} onChange={(e) => setActiveInvCfg({ ...activeInvCfg, margin_mm: Number(e.target.value) || 7 })} data-testid="inv-margin-input" />
               </div>
               <div className="field" style={{ marginBottom: 0 }}>
                 <label className="field-label">{t('printStudio.paperSize')}</label>
-                <select className="select" value={invCfg.paper_size || 'A4'} onChange={(e) => setInvCfg({ ...invCfg, paper_size: e.target.value as PrintPaperSize })} data-testid="inv-paper-size-select">
+                <select className="select" value={activeInvCfg.paper_size || 'A4'} onChange={(e) => setActiveInvCfg({ ...activeInvCfg, paper_size: e.target.value as PrintPaperSize })} data-testid="inv-paper-size-select">
                   <option value="A4">A4</option>
                   <option value="A5">A5</option>
                   <option value="Letter">Letter</option>
@@ -970,7 +1097,7 @@ export const PrintStudioView: React.FC = () => {
               </div>
               <div className="field" style={{ marginBottom: 0 }}>
                 <label className="field-label">{t('printStudio.fontFamily')}</label>
-                <select className="select" value={invCfg.font_family || 'arabic'} onChange={(e) => setInvCfg({ ...invCfg, font_family: e.target.value as PrintFontFamily })} data-testid="inv-font-family-select">
+                <select className="select" value={activeInvCfg.font_family || 'arabic'} onChange={(e) => setActiveInvCfg({ ...activeInvCfg, font_family: e.target.value as PrintFontFamily })} data-testid="inv-font-family-select">
                   <option value="arabic">IBM Plex Arabic</option>
                   <option value="cairo">Cairo</option>
                   <option value="system">System UI</option>
@@ -979,7 +1106,7 @@ export const PrintStudioView: React.FC = () => {
               </div>
               <div className="field" style={{ marginBottom: 0 }}>
                 <label className="field-label">{t('printStudio.textAlign')}</label>
-                <select className="select" value={invCfg.text_align || 'start'} onChange={(e) => setInvCfg({ ...invCfg, text_align: e.target.value as PrintTextAlign })} data-testid="inv-text-align-select">
+                <select className="select" value={activeInvCfg.text_align || 'start'} onChange={(e) => setActiveInvCfg({ ...activeInvCfg, text_align: e.target.value as PrintTextAlign })} data-testid="inv-text-align-select">
                   <option value="start">{t('printStudio.alignStart')}</option>
                   <option value="center">{t('printStudio.alignCenter')}</option>
                   <option value="end">{t('printStudio.alignEnd')}</option>
@@ -997,18 +1124,18 @@ export const PrintStudioView: React.FC = () => {
                     type="button"
                     className="btn-ref-outline"
                     style={{ padding: '4px 9px', fontSize: 11.5 }}
-                    onClick={() => setInvCfg({ ...invCfg, primary_color: p.primary, accent_color: p.accent })}
+                    onClick={() => setActiveInvCfg({ ...activeInvCfg, primary_color: p.primary, accent_color: p.accent })}
                   >
                     <span style={{ width: 10, height: 10, borderRadius: '50%', background: p.primary, display: 'inline-block' }} />
                     <span style={{ width: 10, height: 10, borderRadius: '50%', background: p.accent, display: 'inline-block' }} />
                     <span>{p.name}</span>
                   </button>
                 ))}
-                <input type="color" value={invCfg.primary_color} onChange={(e) => setInvCfg({ ...invCfg, primary_color: e.target.value })} title="Primary" />
-                <input type="color" value={invCfg.accent_color} onChange={(e) => setInvCfg({ ...invCfg, accent_color: e.target.value })} title="Accent" />
+                <input type="color" value={activeInvCfg.primary_color} onChange={(e) => setActiveInvCfg({ ...activeInvCfg, primary_color: e.target.value })} title="Primary" />
+                <input type="color" value={activeInvCfg.accent_color} onChange={(e) => setActiveInvCfg({ ...activeInvCfg, accent_color: e.target.value })} title="Accent" />
                 <label style={{ display: 'inline-flex', alignItems: 'center', gap: 4, fontSize: 11.5, color: '#475569' }}>
                   <span>{t('printStudio.bgColor')}</span>
-                  <input type="color" value={invCfg.background_color || '#ffffff'} onChange={(e) => setInvCfg({ ...invCfg, background_color: e.target.value })} data-testid="inv-bg-color-input" />
+                  <input type="color" value={activeInvCfg.background_color || '#ffffff'} onChange={(e) => setActiveInvCfg({ ...activeInvCfg, background_color: e.target.value })} data-testid="inv-bg-color-input" />
                 </label>
               </div>
             </div>
@@ -1026,8 +1153,8 @@ export const PrintStudioView: React.FC = () => {
                 <label key={key} style={{ display: 'inline-flex', alignItems: 'center', gap: 6, cursor: 'pointer', fontWeight: 600 }}>
                   <input
                     type="checkbox"
-                    checked={Boolean(invCfg[key])}
-                    onChange={(e) => setInvCfg({ ...invCfg, [key]: e.target.checked })}
+                    checked={Boolean(activeInvCfg[key])}
+                    onChange={(e) => setActiveInvCfg({ ...activeInvCfg, [key]: e.target.checked })}
                   />
                   <span>{lbl}</span>
                 </label>
@@ -1038,7 +1165,7 @@ export const PrintStudioView: React.FC = () => {
             <div>
               <label className="field-label">{t('printStudio.columnsOrder')}</label>
               <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
-                {invCfg.columns_order.map((col, idx) => (
+                {activeInvCfg.columns_order.map((col, idx) => (
                   <div key={col} style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, padding: '5px 10px', borderRadius: 8, background: '#f8fafc', border: '1px solid #e2e8f0', fontSize: 12.5, fontWeight: 700 }}>
                     <span>{idx + 1}. {colLabels[col]}</span>
                     <div style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
@@ -1050,18 +1177,18 @@ export const PrintStudioView: React.FC = () => {
                         max={60}
                         placeholder="%"
                         style={{ width: 56, padding: '2px 6px', fontSize: 11.5 }}
-                        value={invCfg.column_widths?.[col] ?? ''}
+                        value={activeInvCfg.column_widths?.[col] ?? ''}
                         onChange={(e) => {
                           const num = Number(e.target.value);
-                          setInvCfg({
-                            ...invCfg,
-                            column_widths: { ...(invCfg.column_widths || {}), [col]: num > 0 ? num : undefined },
+                          setActiveInvCfg({
+                            ...activeInvCfg,
+                            column_widths: { ...(activeInvCfg.column_widths || {}), [col]: num > 0 ? num : undefined },
                           });
                         }}
                         title={t('printStudio.columnWidthPct')}
                       />
                       <button type="button" className="topbar-mini-btn" disabled={idx === 0} onClick={() => moveColumn(idx, -1)}><ArrowUp size={12} /></button>
-                      <button type="button" className="topbar-mini-btn" disabled={idx === invCfg.columns_order.length - 1} onClick={() => moveColumn(idx, 1)}><ArrowDown size={12} /></button>
+                      <button type="button" className="topbar-mini-btn" disabled={idx === activeInvCfg.columns_order.length - 1} onClick={() => moveColumn(idx, 1)}><ArrowDown size={12} /></button>
                     </div>
                   </div>
                 ))}
@@ -1070,12 +1197,12 @@ export const PrintStudioView: React.FC = () => {
 
             <div className="field" style={{ marginBottom: 0 }}>
               <label className="field-label">{t('printStudio.headerNote')}</label>
-              <input className="input" value={invCfg.header_note || ''} onChange={(e) => setInvCfg({ ...invCfg, header_note: e.target.value })} data-testid="inv-header-note-input" />
+              <input className="input" value={activeInvCfg.header_note || ''} onChange={(e) => setActiveInvCfg({ ...activeInvCfg, header_note: e.target.value })} data-testid="inv-header-note-input" />
             </div>
 
             <div className="field" style={{ marginBottom: 0 }}>
               <label className="field-label">{t('settingsP9.footerNote')}</label>
-              <textarea className="input" rows={2} value={invCfg.footer_note} onChange={(e) => setInvCfg({ ...invCfg, footer_note: e.target.value })} data-testid="inv-footer-note-input" />
+              <textarea className="input" rows={2} value={activeInvCfg.footer_note} onChange={(e) => setActiveInvCfg({ ...activeInvCfg, footer_note: e.target.value })} data-testid="inv-footer-note-input" />
             </div>
 
             <button type="button" className="btn-ref-outline" onClick={handleTestPrintInvoice} data-testid="test-print-invoice-btn">
@@ -1083,51 +1210,29 @@ export const PrintStudioView: React.FC = () => {
             </button>
           </div>
 
-          {/* LIVE INVOICE PREVIEW (Correctly Proportioned, Never Clipped!) */}
+          {/* LIVE INVOICE PREVIEW (Sales or Purchase Invoice — Instant Live Binding) */}
           <div className="ref-card ref-card-pad" style={{ background: '#f1f5f9' }} data-testid="invoice-live-preview">
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12, flexWrap: 'wrap', gap: 8 }}>
-              <strong style={{ color: '#0b2142', fontSize: 13.5 }}>{t('settingsP9.printPreview')} ({invCfg.template === 'A4' ? 'A4' : '80mm'})</strong>
+              <strong style={{ color: '#0b2142', fontSize: 13.5 }}>
+                {t('settingsP9.printPreview')} — {isPurchaseInvTab ? t('purchases.print.invoiceTitle') : t('sales.print.invoiceTitle')} ({activeInvCfg.template === 'A4' ? 'A4' : '80mm'})
+              </strong>
               <div style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
                 {invoiceExternalRendered && <span className="pill-badge pill-gold">{t('printStudio.externalActiveBadge')}</span>}
-                <span className="pill-badge pill-teal">{(invCfg.language || 'ar').toUpperCase()}</span>
+                <span className="pill-badge pill-teal">{(activeInvCfg.language || 'ar').toUpperCase()}</span>
               </div>
             </div>
 
-            {invCfg.template === 'THERMAL_80' ? (
+            {activeInvCfg.template === 'THERMAL_80' ? (
               <div style={{ display: 'flex', justifyContent: 'center' }}>
                 <iframe
-                  key="iframe-invoice-thermal"
+                  key={`iframe-${activeTab}-thermal`}
                   title="Thermal 80mm Live Preview"
                   sandbox=""
                   srcDoc={renderSalesInvoiceDocument(
-                    sampleInvoiceData,
+                    activeInvSampleData,
                     effectiveCompanyProfile,
-                    invCfg,
-                    {
-                      invoiceTitle: t('sales.print.invoiceTitle'),
-                      invoiceNumber: t('reports.col.invoiceNumber'),
-                      date: t('accounting.entry.date'),
-                      cashier: t('printStudio.cashierLabel'),
-                      paymentMethod: t('printStudio.paymentMethodLabel'),
-                      status: t('printStudio.statusLabel'),
-                      customer: t('sales.invoices.customer'),
-                      branch: t('printStudio.branchLabel'),
-                      currency: t('accounting.entry.currency'),
-                      subtotal: t('sales.invoices.subtotal'),
-                      discount: t('sales.invoices.discount'),
-                      total: t('sales.invoices.total'),
-                      paid: t('sales.invoices.paid'),
-                      remaining: t('sales.invoices.remaining'),
-                      sellerSig: t('printStudio.sellerSig'),
-                      receiverSig: t('printStudio.receiverSig'),
-                      cols: {
-                        code: colLabels.code,
-                        product: colLabels.product,
-                        qty: colLabels.qty,
-                        price: colLabels.price,
-                        total: colLabels.total,
-                      },
-                    },
+                    activeInvCfg,
+                    activeInvLabels,
                     { modeOverride: 'THERMAL_80', autoPrint: false }
                   )}
                   style={{
@@ -1143,41 +1248,19 @@ export const PrintStudioView: React.FC = () => {
               </div>
             ) : (
               <iframe
-                key="iframe-invoice-a4"
+                key={`iframe-${activeTab}-a4`}
                 title="A4 Invoice Live Preview"
                 sandbox=""
                 srcDoc={renderSalesInvoiceDocument(
-                  sampleInvoiceData,
+                  activeInvSampleData,
                   effectiveCompanyProfile,
-                  invCfg,
-                  {
-                    invoiceTitle: t('sales.print.invoiceTitle'),
-                    invoiceNumber: t('reports.col.invoiceNumber'),
-                    date: t('accounting.entry.date'),
-                    status: t('printStudio.statusLabel'),
-                    customer: t('sales.invoices.customer'),
-                    branch: t('printStudio.branchLabel'),
-                    currency: t('accounting.entry.currency'),
-                    subtotal: t('sales.invoices.subtotal'),
-                    discount: t('sales.invoices.discount'),
-                    total: t('sales.invoices.total'),
-                    paid: t('sales.invoices.paid'),
-                    remaining: t('sales.invoices.remaining'),
-                    sellerSig: t('printStudio.sellerSig'),
-                    receiverSig: t('printStudio.receiverSig'),
-                    cols: {
-                      code: colLabels.code,
-                      product: colLabels.product,
-                      qty: colLabels.qty,
-                      price: colLabels.price,
-                      total: colLabels.total,
-                    },
-                  },
+                  activeInvCfg,
+                  activeInvLabels,
                   { modeOverride: 'A4', autoPrint: false }
                 )}
                 style={{
                   width: '100%',
-                  minHeight: 560,
+                  minHeight: 580,
                   border: '1px solid #cbd5e1',
                   borderRadius: 10,
                   background: '#ffffff',
@@ -1869,6 +1952,8 @@ export const PrintStudioView: React.FC = () => {
             targetName:
               activeTab === 'invoice'
                 ? t('printStudio.invoiceTab')
+                : activeTab === 'purchase_invoice'
+                ? t('printStudio.purchaseInvoiceTab')
                 : activeTab === 'thermal'
                 ? t('printStudio.thermalTab')
                 : activeTab === 'vouchers'

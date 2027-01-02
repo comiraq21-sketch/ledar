@@ -26,6 +26,7 @@ import type {
   WarehouseStatsItem,
 } from '../../api/types';
 import { ConfirmActionDialog, type ConfirmActionConfig } from '../../components/ConfirmActionDialog';
+import { ListPagination, useListPagination } from '../../components/ListPagination';
 import { MoneyInput } from '../../components/MoneyInput';
 import { ProductThumbnail } from '../../components/ProductThumbnail';
 import { RowActions } from '../../components/RowActions';
@@ -236,6 +237,7 @@ export const ProductsMainView: React.FC<ProductsMainViewProps> = ({
       return true;
     });
   }, [products, stockStatusFilter, activeFilter, minPrice, maxPrice]);
+  const pagination = useListPagination(displayedProducts, 25);
 
   return (
     <div className="sales-pro-view" data-testid="inventory-products-view">
@@ -450,7 +452,7 @@ export const ProductsMainView: React.FC<ProductsMainViewProps> = ({
                   </td>
                 </tr>
               ) : (
-                displayedProducts.map((p) => {
+                pagination.pagedItems.map((p) => {
                   const statusCls =
                     p.stock_status === 'IN_STOCK'
                       ? 'pill-green'
@@ -603,7 +605,7 @@ export const ProductsMainView: React.FC<ProductsMainViewProps> = ({
           ) : displayedProducts.length === 0 ? (
             <div className="mobile-empty">{t('inventory.movements.empty')}</div>
           ) : (
-            displayedProducts.map((p) => {
+            pagination.pagedItems.map((p) => {
               const statusCls =
                 p.stock_status === 'IN_STOCK'
                   ? 'pill-green'
@@ -651,6 +653,7 @@ export const ProductsMainView: React.FC<ProductsMainViewProps> = ({
             })
           )}
         </div>
+        <ListPagination {...pagination.paginationProps} testIdPrefix="inventory-products" />
       </div>
 
       {modalOpen && (

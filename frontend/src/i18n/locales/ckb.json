@@ -1345,7 +1345,8 @@
         "currency_exchange": "سەنەدی گۆڕینەوەی دراو",
         "cash_transfer": "سەنەدی گواستنەوە لە نێوان سندوق و بانکەکان"
       }
-    }
+    },
+    "purchaseInvoiceTab": "دیزاینی پسوولەی کڕین"
   },
   "contactsImport": {
     "customersTitle": "هاوردەکردنی کڕیارەکان و باڵانسی سەرەتایی",
@@ -2519,5 +2520,27 @@
         "FAILED_ADMIN_LOGIN": "هەوڵی چوونەژوورەوەی سەرنەکەوتوو"
       }
     }
+  },
+  "pagination": {
+    "showing": "پیشاندانی {from}–{to} لە {total}",
+    "empty": "0 تۆمار",
+    "perPage": "پیشاندان:",
+    "all": "هەمووی",
+    "prev": "پێشوو",
+    "next": "دواتر",
+    "pageOf": "پەڕەی {page} لە {pages}"
+  },
+  "kpiExtra": {
+    "netAfterReturns": "پوخت دوای گەڕاوە و داشکاندن",
+    "returnsAndAllowances": "گەڕاوە و داشکاندنەکان",
+    "totalCount": "کۆی تۆمارەکان",
+    "totalAmount": "کۆی بڕ",
+    "postedCount": "تۆمارکراو",
+    "draftCount": "ڕەشنووس",
+    "recordsCount": "ژمارەی تۆمارەکان",
+    "cancelledCount": "بەڵگەنامە هەڵوەشاوەکان",
+    "totalIqd": "کۆی گشتی بە دینار",
+    "totalUsd": "کۆی گشتی بە دۆلار",
+    "vouchersCount": "ژمارەی بەڵگەنامەکان"
   }
 }

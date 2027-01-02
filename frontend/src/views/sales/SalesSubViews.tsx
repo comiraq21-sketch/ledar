@@ -15,6 +15,8 @@ import { PrintDocumentModal } from '../../components/PrintDocumentModal';
 import { RowActions } from '../../components/RowActions';
 import { SearchCombobox } from '../../components/SearchCombobox';
 import { DocumentStatusFilter, matchesDocumentStatusFilter } from '../../components/DocumentStatusFilter';
+import { ListPagination, useListPagination } from '../../components/ListPagination';
+import { UnifiedSummaryCards } from '../../components/UnifiedSummaryCards';
 import { TableToolbarActions } from '../../components/TableToolbarActions';
 import { useAuth } from '../../context/AuthContext';
 import { emitToast } from '../../context/ToastContext';
@@ -141,6 +143,23 @@ export const SalesReturnsView: React.FC<SalesSubViewNavProps> = ({
     }
   };
 
+  const filteredReturns = useMemo(() => {
+    const q = returnSearch.trim().toLowerCase();
+    return returns.filter((r) => {
+      if (!matchesDocumentStatusFilter((r as { status?: string }).status, returnStatusFilter)) return false;
+      if (q) {
+        const hay = `${r.return_number} ${r.invoice_number} ${r.customer_name}`.toLowerCase();
+        if (!hay.includes(q)) return false;
+      }
+      return true;
+    });
+  }, [returns, returnSearch, returnStatusFilter]);
+  const returnsPag = useListPagination(filteredReturns, 25);
+  const returnsTotalIqd = useMemo(
+    () => filteredReturns.reduce((s, r) => s + (Number(r.total_amount) || 0), 0),
+    [filteredReturns]
+  );
+
   return (
     <div className="sales-pro-view" data-testid="sales-returns-view">
       <div className="sales-pro-hero">
@@ -154,6 +173,20 @@ export const SalesReturnsView: React.FC<SalesSubViewNavProps> = ({
         </div>
         <span className="pill-badge pill-amber" dir="ltr">{returns.length}</span>
       </div>
+
+      <UnifiedSummaryCards
+        testId="sales-returns-kpi-strip"
+        cards={[
+          { label: t('kpiExtra.totalCount'), value: filteredReturns.length, icon: <ArrowRightLeft size={18} />, tone: 'navy' },
+          {
+            label: t('kpiExtra.totalAmount'),
+            value: `${formatDecimalString(String(returnsTotalIqd), true)} ${t('common.iqdShort')}`,
+            icon: <CheckCircle2 size={18} />,
+            tone: 'amber',
+            valueColor: '#d97706',
+          },
+        ]}
+      />
 
       {msg && msg.type === 'error' && (
         <div className="alert alert-error" style={{ marginBottom: 14 }}>
@@ -321,26 +354,14 @@ export const SalesReturnsView: React.FC<SalesSubViewNavProps> = ({
                     {t('common.loading')}
                   </td>
                 </tr>
-              ) : (() => {
-                const q = returnSearch.trim().toLowerCase();
-                const filtered = returns.filter((r) => {
-                  if (!matchesDocumentStatusFilter((r as { status?: string }).status, returnStatusFilter)) return false;
-                  if (q) {
-                    const hay = `${r.return_number} ${r.invoice_number} ${r.customer_name}`.toLowerCase();
-                    if (!hay.includes(q)) return false;
-                  }
-                  return true;
-                });
-                if (filtered.length === 0) {
-                  return (
-                    <tr>
-                      <td colSpan={8} style={{ textAlign: 'center', padding: 20, color: 'var(--ledar-muted)' }}>
-                        {returnStatusFilter === 'CANCELLED' ? t('common.noCancelledDocs') : t('common.noData')}
-                      </td>
-                    </tr>
-                  );
-                }
-                return filtered.map((r) => (
+              ) : filteredReturns.length === 0 ? (
+                <tr>
+                  <td colSpan={8} style={{ textAlign: 'center', padding: 20, color: 'var(--ledar-muted)' }}>
+                    {returnStatusFilter === 'CANCELLED' ? t('common.noCancelledDocs') : t('common.noData')}
+                  </td>
+                </tr>
+              ) : (
+                returnsPag.pageItems.map((r) => (
                 <tr key={r.id}>
                   <td><span className="pill-doc" dir="ltr">{r.return_number}</span></td>
                   <td dir="ltr">{r.return_date}</td>
@@ -414,26 +435,20 @@ export const SalesReturnsView: React.FC<SalesSubViewNavProps> = ({
                     />
                   </td>
                 </tr>
-              ));
-              })()}
+              ))
+              )}
             </tbody>
           </table>
         </div>
         <div className="mobile-cards-list">
           {loading ? (
             <div style={{ textAlign: 'center', padding: 20, color: '#64748b' }}>{t('common.loading')}</div>
-          ) : (() => {
-            const filtered = returns.filter((r) =>
-              matchesDocumentStatusFilter((r as { status?: string }).status, returnStatusFilter)
-            );
-            if (filtered.length === 0) {
-              return (
-                <div style={{ textAlign: 'center', padding: 20, color: '#64748b' }}>
-                  {returnStatusFilter === 'CANCELLED' ? t('common.noCancelledDocs') : t('common.noData')}
-                </div>
-              );
-            }
-            return filtered.map((r) => (
+          ) : filteredReturns.length === 0 ? (
+            <div style={{ textAlign: 'center', padding: 20, color: '#64748b' }}>
+              {returnStatusFilter === 'CANCELLED' ? t('common.noCancelledDocs') : t('common.noData')}
+            </div>
+          ) : (
+            returnsPag.pageItems.map((r) => (
               <div key={r.id} className="mobile-data-card">
                 <div className="mobile-card-top">
                   <span className="pill-doc" dir="ltr">{r.return_number}</span>
@@ -457,9 +472,20 @@ export const SalesReturnsView: React.FC<SalesSubViewNavProps> = ({
                   />
                 </div>
               </div>
-            ));
-          })()}
+            ))
+          )}
         </div>
+        <ListPagination
+          page={returnsPag.page}
+          pageSize={returnsPag.pageSize}
+          totalItems={returnsPag.totalItems}
+          totalPages={returnsPag.totalPages}
+          startIndex={returnsPag.startIndex}
+          endIndex={returnsPag.endIndex}
+          onPageChange={returnsPag.setPage}
+          onPageSizeChange={returnsPag.setPageSize}
+          testId="sales-returns-pagination"
+        />
       </div>
 
       {/* Dedicated Return Document Detail Modal (opens the return itself + link to original invoice) */}
@@ -658,6 +684,20 @@ export const QuotationsView: React.FC<{
     }
   };
 
+  const filteredQuotations = useMemo(
+    () => quotations.filter((q) => matchesDocumentStatusFilter(q.status, statusFilter)),
+    [quotations, statusFilter]
+  );
+  const quotationsPag = useListPagination(filteredQuotations, 25);
+  const quotationsTotalIqd = useMemo(
+    () => filteredQuotations.filter((q) => q.currency === 'IQD').reduce((s, q) => s + (Number(q.total_amount) || 0), 0),
+    [filteredQuotations]
+  );
+  const quotationsConverted = useMemo(
+    () => filteredQuotations.filter((q) => q.status === 'CONVERTED').length,
+    [filteredQuotations]
+  );
+
   return (
     <div className="sales-pro-view" data-testid="sales-quotations-view">
       <div className="sales-pro-hero">
@@ -671,6 +711,26 @@ export const QuotationsView: React.FC<{
         </div>
         <span className="pill-badge pill-blue" dir="ltr">{quotations.length}</span>
       </div>
+
+      <UnifiedSummaryCards
+        testId="sales-quotations-kpi-strip"
+        cards={[
+          { label: t('kpiExtra.totalCount'), value: filteredQuotations.length, icon: <Plus size={18} />, tone: 'navy' },
+          {
+            label: t('kpiExtra.totalAmount'),
+            value: `${formatDecimalString(String(quotationsTotalIqd), true)} ${t('common.iqdShort')}`,
+            icon: <BookOpen size={18} />,
+            tone: 'teal',
+          },
+          {
+            label: t('sales.quotations.statuses.CONVERTED'),
+            value: quotationsConverted,
+            icon: <CheckCircle2 size={18} />,
+            tone: 'emerald',
+            valueColor: '#059669',
+          },
+        ]}
+      />
 
       {err && <div className="alert alert-error" style={{ marginBottom: 14 }}>{err}</div>}
 
@@ -977,18 +1037,14 @@ export const QuotationsView: React.FC<{
               </tr>
             </thead>
             <tbody>
-              {(() => {
-                const filtered = quotations.filter((q) => matchesDocumentStatusFilter(q.status, statusFilter));
-                if (filtered.length === 0) {
-                  return (
-                    <tr>
-                      <td colSpan={6} style={{ textAlign: 'center', padding: 20, color: 'var(--ledar-muted)' }}>
-                        {statusFilter === 'CANCELLED' ? t('common.noCancelledDocs') : t('common.noData')}
-                      </td>
-                    </tr>
-                  );
-                }
-                return filtered.map((q) => (
+              {filteredQuotations.length === 0 ? (
+                <tr>
+                  <td colSpan={6} style={{ textAlign: 'center', padding: 20, color: 'var(--ledar-muted)' }}>
+                    {statusFilter === 'CANCELLED' ? t('common.noCancelledDocs') : t('common.noData')}
+                  </td>
+                </tr>
+              ) : (
+                quotationsPag.pageItems.map((q) => (
                 <tr key={q.id}>
                   <td><span className="pill-doc" dir="ltr">{q.quotation_number}</span></td>
                   <td dir="ltr">{q.quotation_date}</td>
@@ -1035,22 +1091,18 @@ export const QuotationsView: React.FC<{
                     />
                   </td>
                 </tr>
-              ));
-              })()}
+              ))
+              )}
             </tbody>
           </table>
         </div>
         <div className="mobile-cards-list">
-          {(() => {
-            const filtered = quotations.filter((q) => matchesDocumentStatusFilter(q.status, statusFilter));
-            if (filtered.length === 0) {
-              return (
-                <div style={{ textAlign: 'center', padding: 20, color: '#64748b' }}>
-                  {statusFilter === 'CANCELLED' ? t('common.noCancelledDocs') : t('common.noData')}
-                </div>
-              );
-            }
-            return filtered.map((q) => (
+          {filteredQuotations.length === 0 ? (
+            <div style={{ textAlign: 'center', padding: 20, color: '#64748b' }}>
+              {statusFilter === 'CANCELLED' ? t('common.noCancelledDocs') : t('common.noData')}
+            </div>
+          ) : (
+            quotationsPag.pageItems.map((q) => (
               <div key={q.id} className="mobile-data-card">
                 <div className="mobile-card-top">
                   <span className="pill-doc" dir="ltr">{q.quotation_number}</span>
@@ -1072,9 +1124,20 @@ export const QuotationsView: React.FC<{
                   />
                 </div>
               </div>
-            ));
-          })()}
+            ))
+          )}
         </div>
+        <ListPagination
+          page={quotationsPag.page}
+          pageSize={quotationsPag.pageSize}
+          totalItems={quotationsPag.totalItems}
+          totalPages={quotationsPag.totalPages}
+          startIndex={quotationsPag.startIndex}
+          endIndex={quotationsPag.endIndex}
+          onPageChange={quotationsPag.setPage}
+          onPageSizeChange={quotationsPag.setPageSize}
+          testId="sales-quotations-pagination"
+        />
       </div>
     </div>
   );
@@ -1199,6 +1262,21 @@ export const CustomerReceiptsView: React.FC<SalesSubViewNavProps> = ({
     }
   };
 
+  const filteredReceipts = useMemo(
+    () => receipts.filter((r) => matchesDocumentStatusFilter((r as { status?: string }).status, receiptStatusFilter)),
+    [receipts, receiptStatusFilter]
+  );
+  const receiptsPag = useListPagination(filteredReceipts, 25);
+  const receiptsTotals = useMemo(() => {
+    let iqd = 0;
+    let usd = 0;
+    for (const r of filteredReceipts) {
+      if (r.currency === 'USD') usd += Number(r.amount) || 0;
+      else iqd += Number(r.amount) || 0;
+    }
+    return { iqd, usd };
+  }, [filteredReceipts]);
+
   return (
     <div className="sales-pro-view" data-testid="sales-receipts-view">
       <div className="sales-pro-hero">
@@ -1210,8 +1288,32 @@ export const CustomerReceiptsView: React.FC<SalesSubViewNavProps> = ({
             <h1 className="ref-page-title">{t('sales.receipts.title')}</h1>
           </div>
         </div>
-        <span className="pill-badge pill-green" dir="ltr">{receipts.length}</span>
+        <span className="pill-badge pill-green" dir="ltr">{filteredReceipts.length}</span>
       </div>
+
+      <UnifiedSummaryCards
+        testId="sales-receipts-kpi-strip"
+        cards={[
+          { label: t('kpiExtra.totalCount'), value: filteredReceipts.length, icon: <BookOpen size={18} />, tone: 'navy' },
+          {
+            label: `${t('kpiExtra.totalAmount')} (${t('common.iqdShort')})`,
+            value: `${formatDecimalString(String(receiptsTotals.iqd), true)} ${t('common.iqdShort')}`,
+            icon: <CheckCircle2 size={18} />,
+            tone: 'emerald',
+            valueColor: '#059669',
+          },
+          ...(receiptsTotals.usd > 0
+            ? [
+                {
+                  label: `${t('kpiExtra.totalAmount')} ($)`,
+                  value: `${formatDecimalString(String(receiptsTotals.usd), true)} $`,
+                  icon: <CheckCircle2 size={18} />,
+                  tone: 'teal' as const,
+                },
+              ]
+            : []),
+        ]}
+      />
 
       {msg && msg.type === 'error' && (
         <div className="alert alert-error" style={{ marginBottom: 14 }}>
@@ -1350,20 +1452,14 @@ export const CustomerReceiptsView: React.FC<SalesSubViewNavProps> = ({
               </tr>
             </thead>
             <tbody>
-              {(() => {
-                const filtered = receipts.filter((r) =>
-                  matchesDocumentStatusFilter((r as { status?: string }).status, receiptStatusFilter)
-                );
-                if (filtered.length === 0) {
-                  return (
-                    <tr>
-                      <td colSpan={7} style={{ textAlign: 'center', padding: 20, color: 'var(--ledar-muted)' }}>
-                        {receiptStatusFilter === 'CANCELLED' ? t('common.noCancelledDocs') : t('common.noData')}
-                      </td>
-                    </tr>
-                  );
-                }
-                return filtered.map((r) => (
+              {filteredReceipts.length === 0 ? (
+                <tr>
+                  <td colSpan={7} style={{ textAlign: 'center', padding: 20, color: 'var(--ledar-muted)' }}>
+                    {receiptStatusFilter === 'CANCELLED' ? t('common.noCancelledDocs') : t('common.noData')}
+                  </td>
+                </tr>
+              ) : (
+                receiptsPag.pageItems.map((r) => (
                 <tr key={r.id}>
                   <td><span className="pill-doc" dir="ltr">{r.receipt_number}</span></td>
                   <td dir="ltr">{r.receipt_date}</td>
@@ -1432,24 +1528,18 @@ export const CustomerReceiptsView: React.FC<SalesSubViewNavProps> = ({
                     />
                   </td>
                 </tr>
-              ));
-              })()}
+              ))
+              )}
             </tbody>
           </table>
         </div>
         <div className="mobile-cards-list">
-          {(() => {
-            const filtered = receipts.filter((r) =>
-              matchesDocumentStatusFilter((r as { status?: string }).status, receiptStatusFilter)
-            );
-            if (filtered.length === 0) {
-              return (
-                <div style={{ textAlign: 'center', padding: 20, color: '#64748b' }}>
-                  {receiptStatusFilter === 'CANCELLED' ? t('common.noCancelledDocs') : t('common.noData')}
-                </div>
-              );
-            }
-            return filtered.map((r) => (
+          {filteredReceipts.length === 0 ? (
+            <div style={{ textAlign: 'center', padding: 20, color: '#64748b' }}>
+              {receiptStatusFilter === 'CANCELLED' ? t('common.noCancelledDocs') : t('common.noData')}
+            </div>
+          ) : (
+            receiptsPag.pageItems.map((r) => (
               <div key={r.id} className="mobile-data-card">
                 <div className="mobile-card-top">
                   <span className="pill-doc" dir="ltr">{r.receipt_number}</span>
@@ -1471,9 +1561,20 @@ export const CustomerReceiptsView: React.FC<SalesSubViewNavProps> = ({
                   />
                 </div>
               </div>
-            ));
-          })()}
+            ))
+          )}
         </div>
+        <ListPagination
+          page={receiptsPag.page}
+          pageSize={receiptsPag.pageSize}
+          totalItems={receiptsPag.totalItems}
+          totalPages={receiptsPag.totalPages}
+          startIndex={receiptsPag.startIndex}
+          endIndex={receiptsPag.endIndex}
+          onPageChange={receiptsPag.setPage}
+          onPageSizeChange={receiptsPag.setPageSize}
+          testId="sales-receipts-pagination"
+        />
       </div>
       {detailReceipt && (
         <div className="modal-backdrop" role="dialog" aria-modal="true" onClick={() => setDetailReceipt(null)}>

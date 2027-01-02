@@ -3,8 +3,10 @@ import { BookOpen, ChevronDown, ChevronLeft, Edit3, FolderTree, Plus, Power, Rot
 import { ApiError, apiRequest } from '../../api/client';
 import type { AccountItem, AccountTypeCode, NormalBalanceCode } from '../../api/types';
 import { ConfirmActionDialog, type ConfirmActionConfig } from '../../components/ConfirmActionDialog';
+import { ListPagination, useListPagination } from '../../components/ListPagination';
 import { RowActions } from '../../components/RowActions';
 import { TableToolbarActions } from '../../components/TableToolbarActions';
+import { UnifiedSummaryCards } from '../../components/UnifiedSummaryCards';
 import { useAuth } from '../../context/AuthContext';
 import { useI18n } from '../../i18n/I18nContext';
 import { exportTableToExcel, printTableReport } from '../../utils/tableExport';
@@ -129,6 +131,9 @@ export const ChartOfAccountsView: React.FC<ChartOfAccountsViewProps> = ({ onOpen
   };
 
   const groupAccounts = useMemo(() => accounts.filter((a) => !a.is_postable), [accounts]);
+  const coaPagination = useListPagination(treeRows, 50);
+  const coaActiveCount = useMemo(() => accounts.filter((a) => a.is_active).length, [accounts]);
+  const coaPostableCount = useMemo(() => accounts.filter((a) => a.is_postable).length, [accounts]);
 
   const openCreateModal = () => {
     setEditing(null);
@@ -285,6 +290,16 @@ export const ChartOfAccountsView: React.FC<ChartOfAccountsViewProps> = ({ onOpen
 
       {error && <div className="alert alert-error" style={{ marginBottom: 14 }}>{error}</div>}
 
+      <UnifiedSummaryCards
+        testIdPrefix="coa"
+        items={[
+          { label: t('accounting.chart.title'), value: String(accounts.length), tone: 'navy', icon: <FolderTree size={20} /> },
+          { label: t('settings.branchesSection.active'), value: String(coaActiveCount), tone: 'green', icon: <BookOpen size={20} /> },
+          { label: t('accounting.chart.group'), value: String(groupAccounts.length), tone: 'blue', icon: <FolderTree size={20} /> },
+          { label: t('accounting.chart.postable'), value: String(coaPostableCount), tone: 'amber', icon: <Shield size={20} /> },
+        ]}
+      />
+
       {/* Instant Search, Filters & Tree Controls Bar */}
       <div className="ref-card ref-card-pad" style={{ marginBottom: 14 }} data-testid="coa-filters-bar">
         <div style={{ display: 'flex', flexWrap: 'wrap', gap: 10, alignItems: 'center', justifyContent: 'space-between' }}>
@@ -396,7 +411,7 @@ export const ChartOfAccountsView: React.FC<ChartOfAccountsViewProps> = ({ onOpen
                   </td>
                 </tr>
               ) : (
-                treeRows.map(({ account, depth, hasChildren }) => {
+                coaPagination.pagedItems.map(({ account, depth, hasChildren }) => {
                   const isCollapsed = collapsedIds.has(account.id);
                   return (
                   <tr key={account.id} data-testid={`account-row-${account.code}`}>
@@ -519,7 +534,7 @@ export const ChartOfAccountsView: React.FC<ChartOfAccountsViewProps> = ({ onOpen
           {loading ? (
             <div style={{ textAlign: 'center', padding: 20, color: '#64748b' }}>{t('common.loading')}</div>
           ) : (
-            treeRows.map(({ account }) => (
+            coaPagination.pagedItems.map(({ account }) => (
               <div key={`mob-${account.id}`} className="mobile-data-card">
                 <div className="mobile-card-top">
                   <span className="pill-doc" dir="ltr">{account.code}</span>
@@ -550,6 +565,7 @@ export const ChartOfAccountsView: React.FC<ChartOfAccountsViewProps> = ({ onOpen
             ))
           )}
         </div>
+        <ListPagination {...coaPagination.paginationProps} testIdPrefix="coa" />
       </div>
 
       {modalOpen && (

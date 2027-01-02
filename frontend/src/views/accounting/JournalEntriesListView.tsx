@@ -1,10 +1,12 @@
-import React, { useCallback, useEffect, useState } from 'react';
-import { Copy, Eye, Pencil, Plus, Printer, RotateCcw, Search, Trash2 } from 'lucide-react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import { BookOpen, CheckCircle2, Copy, Eye, FileText, Pencil, Plus, Printer, RotateCcw, Search, Trash2 } from 'lucide-react';
 import { ApiError, apiRequest } from '../../api/client';
 import type { JournalEntryItem, JournalEntryStatusCode, JournalEntryTypeCode } from '../../api/types';
 import { ConfirmActionDialog, type ConfirmActionConfig } from '../../components/ConfirmActionDialog';
+import { ListPagination, useListPagination } from '../../components/ListPagination';
 import { RowActions } from '../../components/RowActions';
 import { TableToolbarActions } from '../../components/TableToolbarActions';
+import { UnifiedSummaryCards } from '../../components/UnifiedSummaryCards';
 import { useAuth } from '../../context/AuthContext';
 import { useI18n } from '../../i18n/I18nContext';
 import { exportTableToExcel, printTableReport } from '../../utils/tableExport';
@@ -25,6 +27,15 @@ export const JournalEntriesListView: React.FC<JournalEntriesListViewProps> = ({
   const canManage = hasPermission('accounting.manage');
 
   const [entries, setEntries] = useState<JournalEntryItem[]>([]);
+  const pagination = useListPagination(entries, 25);
+  const jeSummary = useMemo(() => {
+    const posted = entries.filter((e) => e.status === 'POSTED').length;
+    const drafts = entries.filter((e) => e.status === 'DRAFT').length;
+    const totalDebitIqd = entries
+      .filter((e) => e.status === 'POSTED' && e.currency === 'IQD')
+      .reduce((s, e) => s + (Number(e.total_debit) || 0), 0);
+    return { posted, drafts, totalDebitIqd };
+  }, [entries]);
   const [loading, setLoading] = useState(true);
   const [statusFilter, setStatusFilter] = useState<'' | JournalEntryStatusCode>('');
   const [typeFilter, setTypeFilter] = useState<'' | JournalEntryTypeCode>('');
@@ -177,6 +188,21 @@ export const JournalEntriesListView: React.FC<JournalEntriesListViewProps> = ({
 
       {error && <div className="alert alert-error" style={{ marginBottom: 14 }}>{error}</div>}
 
+      <UnifiedSummaryCards
+        testId="journal-entries-kpi-strip"
+        cards={[
+          { label: t('kpiExtra.totalCount'), value: entries.length, icon: <BookOpen size={18} />, tone: 'navy' },
+          { label: t('kpiExtra.postedCount'), value: jeSummary.posted, icon: <CheckCircle2 size={18} />, tone: 'emerald', valueColor: '#059669' },
+          { label: t('kpiExtra.draftCount'), value: jeSummary.drafts, icon: <FileText size={18} />, tone: 'amber', valueColor: '#d97706' },
+          {
+            label: t('accounting.entry.totals'),
+            value: `${formatDecimalString(String(jeSummary.totalDebitIqd), true)} ${t('common.iqdShort')}`,
+            icon: <Printer size={18} />,
+            tone: 'teal',
+          },
+        ]}
+      />
+
       <div className="ref-card">
         <div className="table-wrap" style={{ marginTop: 0 }}>
           <table className="navy-table">
@@ -207,7 +233,7 @@ export const JournalEntriesListView: React.FC<JournalEntriesListViewProps> = ({
                   </td>
                 </tr>
               ) : (
-                entries.map((e) => {
+                pagination.pageItems.map((e) => {
                   const statusCls =
                     e.status === 'POSTED'
                       ? 'pill-green'
@@ -350,6 +376,17 @@ export const JournalEntriesListView: React.FC<JournalEntriesListViewProps> = ({
             </tbody>
           </table>
         </div>
+        <ListPagination
+          page={pagination.page}
+          pageSize={pagination.pageSize}
+          totalItems={pagination.totalItems}
+          totalPages={pagination.totalPages}
+          startIndex={pagination.startIndex}
+          endIndex={pagination.endIndex}
+          onPageChange={pagination.setPage}
+          onPageSizeChange={pagination.setPageSize}
+          testId="journal-entries-pagination"
+        />
       </div>
 
       <ConfirmActionDialog config={confirmCfg} onClose={() => setConfirmCfg(null)} />

@@ -276,12 +276,55 @@ class CustomerReceiptListCreateView(APIView):
     permission_classes = [require_tenant_permission("sales.view")]
 
     def get(self, request):
+        branch_ids = resolve_request_branch_ids(request)
         rcvs = CustomerReceiptService.list_receipts(
             company=request.tenant_company,
             membership=request.tenant_membership,
-            branch_ids=resolve_request_branch_ids(request),
+            branch_ids=branch_ids,
         )
-        return Response(CustomerReceiptOutputSerializer(rcvs, many=True).data)
+        rows = list(CustomerReceiptOutputSerializer(rcvs, many=True).data)
+        # Unify totals with Treasury Receipt Vouchers (deduplicated by number & journal_entry_id)
+        from decimal import Decimal
+        from apps.tenants.models import CompanyMembership
+        from apps.treasury.models import TreasuryVoucher
+
+        tv_qs = (
+            TreasuryVoucher.objects.for_company(request.tenant_company)
+            .filter(voucher_type=TreasuryVoucher.VoucherType.RECEIPT, status=TreasuryVoucher.Status.POSTED)
+            .select_related("branch", "contact", "sales_invoice", "journal_entry", "created_by")
+        )
+        if branch_ids is not None:
+            tv_qs = tv_qs.filter(branch_id__in=branch_ids)
+        elif request.tenant_membership.branch_scope == CompanyMembership.BranchScope.SINGLE_BRANCH:
+            tv_qs = tv_qs.filter(branch_id=request.tenant_membership.assigned_branch_id)
+        seen_nums = {r["receipt_number"] for r in rows}
+        seen_jes = {str(r["journal_entry_id"]) for r in rows if r.get("journal_entry_id")}
+        for tv in tv_qs.order_by("-voucher_date", "-created_at"):
+            je_id = str(tv.journal_entry_id) if tv.journal_entry_id else None
+            if tv.voucher_number in seen_nums or (je_id and je_id in seen_jes):
+                continue
+            rows.append(
+                {
+                    "id": str(tv.id),
+                    "receipt_number": tv.voucher_number,
+                    "receipt_date": tv.voucher_date.isoformat(),
+                    "branch_name": tv.branch.name,
+                    "invoice_id": str(tv.sales_invoice_id) if tv.sales_invoice_id else None,
+                    "invoice_number": tv.sales_invoice.invoice_number if tv.sales_invoice_id else None,
+                    "customer_name": tv.contact.name if tv.contact_id else (tv.description or "سند قبض"),
+                    "currency": tv.currency,
+                    "exchange_rate": str(tv.exchange_rate),
+                    "amount": str(tv.amount.quantize(Decimal("0.01"))),
+                    "amount_iqd": str(tv.amount_iqd.quantize(Decimal("0.01"))),
+                    "notes": tv.description or "",
+                    "journal_entry_id": je_id,
+                    "journal_entry_number": tv.journal_entry.entry_number if tv.journal_entry_id else None,
+                    "created_by_name": tv.created_by.full_name if tv.created_by_id else "",
+                    "source_kind": "TREASURY_RECEIPT",
+                }
+            )
+        rows.sort(key=lambda x: (x["receipt_date"], x["receipt_number"]), reverse=True)
+        return Response(rows)
 
     def post(self, request):
         s = CustomerReceiptCreateSerializer(data=request.data)

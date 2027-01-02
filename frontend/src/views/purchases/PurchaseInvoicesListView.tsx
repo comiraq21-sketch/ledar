@@ -7,6 +7,7 @@ import { DateField } from '../../components/DateField';
 import { MoneyInput } from '../../components/MoneyInput';
 import { RowActions } from '../../components/RowActions';
 import { DocumentStatusFilter } from '../../components/DocumentStatusFilter';
+import { ListPagination, useListPagination } from '../../components/ListPagination';
 import { TableToolbarActions } from '../../components/TableToolbarActions';
 import { useAuth } from '../../context/AuthContext';
 import { useI18n } from '../../i18n/I18nContext';
@@ -25,6 +26,9 @@ interface PurchaseInvoicesListResponse {
   summary: {
     count: number;
     total_iqd: string;
+    returns_iqd?: string;
+    allowances_iqd?: string;
+    net_iqd?: string;
     paid_iqd: string;
     remaining_iqd: string;
     total_usd: string;
@@ -174,6 +178,8 @@ export const PurchaseInvoicesListView: React.FC<PurchaseInvoicesListViewProps> =
       return true;
     });
   }, [data, statusFilter, currencyFilter, paymentFilter, minAmount, maxAmount]);
+
+  const pagination = useListPagination(displayedInvoices, 25);
 
   const applyDatePreset = (preset: 'today' | 'week' | 'month' | 'year') => {
     const today = new Date();
@@ -370,56 +376,63 @@ export const PurchaseInvoicesListView: React.FC<PurchaseInvoicesListViewProps> =
         </div>
       )}
 
-      {/* KPI Summary Cards (Desktop only so mobile stays compact like Sales Invoices) */}
-      <div className="kpi-grid-4 desktop-table-only" style={{ marginBottom: 18 }}>
-        <div className="kpi-card">
-          <div className="kpi-top">
-            <div>
-              <div className="kpi-label">{t('purchases.invoices.kpiCount')}</div>
-              <div className="kpi-value" dir="ltr">{data?.summary.count ?? 0}</div>
-            </div>
-            <div className="kpi-icon-box" style={{ background: '#0b2142', color: '#ffffff' }}>
-              <FileText size={20} />
-            </div>
+      {/* KPI Summary Cards (Unified with Returns & Allowances + Net Remaining) */}
+      <div className="sales-pro-kpi-strip desktop-table-only" style={{ marginBottom: 18 }} data-testid="purchase-invoices-kpi-strip">
+        <div className="sales-pro-kpi">
+          <span className="sales-pro-kpi-icon" style={{ backgroundColor: '#0b2142' }}>
+            <FileText size={18} />
+          </span>
+          <div className="sales-pro-kpi-meta">
+            <span className="sales-pro-kpi-label">{t('purchases.invoices.kpiCount')}</span>
+            <span className="sales-pro-kpi-value" dir="ltr">{displayedInvoices.length}</span>
           </div>
         </div>
-        <div className="kpi-card">
-          <div className="kpi-top">
-            <div>
-              <div className="kpi-label">{t('purchases.invoices.kpiTotal')}</div>
-              <div className="kpi-value" dir="ltr">
-                {formatDecimalString(data?.summary.total_iqd ?? '0', true)} {t('purchases.common.iqd')}
-              </div>
-            </div>
-            <div className="kpi-icon-box" style={{ background: '#d97706', color: '#ffffff' }}>
-              <ShoppingBag size={20} />
-            </div>
+        <div className="sales-pro-kpi">
+          <span className="sales-pro-kpi-icon" style={{ backgroundColor: '#0d9488' }}>
+            <ShoppingBag size={18} />
+          </span>
+          <div className="sales-pro-kpi-meta">
+            <span className="sales-pro-kpi-label">{t('kpiExtra.netAfterReturns')}</span>
+            <span className="sales-pro-kpi-value" dir="ltr">
+              {formatDecimalString(data?.summary.net_iqd ?? data?.summary.total_iqd ?? '0', true)} {t('purchases.common.iqd')}
+            </span>
           </div>
         </div>
-        <div className="kpi-card">
-          <div className="kpi-top">
-            <div>
-              <div className="kpi-label">{t('purchases.invoices.kpiPaid')}</div>
-              <div className="kpi-value" dir="ltr">
-                {formatDecimalString(data?.summary.paid_iqd ?? '0', true)} {t('purchases.common.iqd')}
-              </div>
-            </div>
-            <div className="kpi-icon-box" style={{ background: '#059669', color: '#ffffff' }}>
-              <Banknote size={20} />
-            </div>
+        <div className="sales-pro-kpi">
+          <span className="sales-pro-kpi-icon" style={{ backgroundColor: '#d97706' }}>
+            <RotateCcw size={18} />
+          </span>
+          <div className="sales-pro-kpi-meta">
+            <span className="sales-pro-kpi-label">{t('kpiExtra.returnsAndAllowances')}</span>
+            <span className="sales-pro-kpi-value" dir="ltr" style={{ color: '#d97706' }}>
+              {formatDecimalString(
+                String((Number(data?.summary.returns_iqd ?? 0) || 0) + (Number(data?.summary.allowances_iqd ?? 0) || 0)),
+                true
+              )}{' '}
+              {t('purchases.common.iqd')}
+            </span>
           </div>
         </div>
-        <div className="kpi-card">
-          <div className="kpi-top">
-            <div>
-              <div className="kpi-label">{t('purchases.invoices.kpiRemaining')}</div>
-              <div className="kpi-value" dir="ltr" style={{ color: '#dc2626' }}>
-                {formatDecimalString(data?.summary.remaining_iqd ?? '0', true)} {t('purchases.common.iqd')}
-              </div>
-            </div>
-            <div className="kpi-icon-box" style={{ background: '#dc2626', color: '#ffffff' }}>
-              <Wallet size={20} />
-            </div>
+        <div className="sales-pro-kpi">
+          <span className="sales-pro-kpi-icon" style={{ backgroundColor: '#059669' }}>
+            <Banknote size={18} />
+          </span>
+          <div className="sales-pro-kpi-meta">
+            <span className="sales-pro-kpi-label">{t('purchases.invoices.kpiPaid')}</span>
+            <span className="sales-pro-kpi-value" dir="ltr" style={{ color: '#059669' }}>
+              {formatDecimalString(data?.summary.paid_iqd ?? '0', true)} {t('purchases.common.iqd')}
+            </span>
+          </div>
+        </div>
+        <div className="sales-pro-kpi">
+          <span className="sales-pro-kpi-icon" style={{ backgroundColor: '#dc2626' }}>
+            <Wallet size={18} />
+          </span>
+          <div className="sales-pro-kpi-meta">
+            <span className="sales-pro-kpi-label">{t('purchases.invoices.kpiRemaining')}</span>
+            <span className="sales-pro-kpi-value" dir="ltr" style={{ color: '#dc2626' }}>
+              {formatDecimalString(data?.summary.remaining_iqd ?? '0', true)} {t('purchases.common.iqd')}
+            </span>
           </div>
         </div>
       </div>
@@ -455,7 +468,7 @@ export const PurchaseInvoicesListView: React.FC<PurchaseInvoicesListViewProps> =
                   </td>
                 </tr>
               ) : (
-                displayedInvoices.map((inv) => (
+                pagination.pageItems.map((inv) => (
                   <tr
                     key={inv.id}
                     onClick={() => onOpenInvoice(inv.id, inv.invoice_number)}
@@ -688,6 +701,17 @@ export const PurchaseInvoicesListView: React.FC<PurchaseInvoicesListViewProps> =
             })
           )}
         </div>
+        <ListPagination
+          page={pagination.page}
+          pageSize={pagination.pageSize}
+          totalItems={pagination.totalItems}
+          totalPages={pagination.totalPages}
+          startIndex={pagination.startIndex}
+          endIndex={pagination.endIndex}
+          onPageChange={pagination.setPage}
+          onPageSizeChange={pagination.setPageSize}
+          testId="purchase-invoices-pagination"
+        />
       </div>
       <ConfirmActionDialog config={confirmCfg} onClose={() => setConfirmCfg(null)} />
     </div>

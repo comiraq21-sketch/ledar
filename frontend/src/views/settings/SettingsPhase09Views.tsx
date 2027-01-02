@@ -17,7 +17,9 @@ import { ApiError, apiRequest, apiUpload } from '../../api/client';
 import type { AuditLogItem } from '../../api/types';
 import { BrandLogo } from '../../components/BrandLogo';
 import { DateField } from '../../components/DateField';
+import { ListPagination, useListPagination } from '../../components/ListPagination';
 import { TableToolbarActions } from '../../components/TableToolbarActions';
+import { UnifiedSummaryCards } from '../../components/UnifiedSummaryCards';
 import { usePwaInstall } from '../../components/InstallAppButton';
 import { useAuth } from '../../context/AuthContext';
 import { useI18n } from '../../i18n/I18nContext';
@@ -1089,6 +1091,9 @@ export const AuditLogEnhancedView: React.FC = () => {
   const [actionFilter, setActionFilter] = useState('');
   const [dateFrom, setDateFrom] = useState('');
   const [dateTo, setDateTo] = useState('');
+  const pagination = useListPagination(logs, 25);
+  const distinctActors = new Set(logs.map((l) => l.actor_email).filter(Boolean)).size;
+  const distinctActions = new Set(logs.map((l) => l.action).filter(Boolean)).size;
 
   const translateAction = useCallback(
     (action: string) => {
@@ -1190,6 +1195,15 @@ export const AuditLogEnhancedView: React.FC = () => {
         </div>
       </div>
 
+      <UnifiedSummaryCards
+        testIdPrefix="audit-log"
+        items={[
+          { label: t('kpiExtra.recordsCount'), value: String(logs.length), tone: 'navy', icon: <FileText size={20} /> },
+          { label: t('settingsP9.auditActor'), value: String(distinctActors), tone: 'blue', icon: <ShieldCheck size={20} /> },
+          { label: t('settingsP9.auditAction'), value: String(distinctActions), tone: 'green', icon: <CheckCircle2 size={20} /> },
+        ]}
+      />
+
       <div className="ref-card">
         <div className="table-wrap desktop-table-only" style={{ marginTop: 0 }}>
           <table className="navy-table">
@@ -1202,7 +1216,7 @@ export const AuditLogEnhancedView: React.FC = () => {
               </tr>
             </thead>
             <tbody>
-              {logs.map((l) => (
+              {pagination.pagedItems.map((l) => (
                 <tr key={l.id}>
                   <td dir="ltr">{l.created_at.slice(0, 19).replace('T', ' ')}</td>
                   <td><span className="pill-badge pill-teal">{translateAction(l.action)}</span></td>
@@ -1219,7 +1233,7 @@ export const AuditLogEnhancedView: React.FC = () => {
           </table>
         </div>
         <div className="mobile-cards-list">
-          {logs.slice(0, 30).map((l) => (
+          {pagination.pagedItems.map((l) => (
             <div key={l.id} className="mobile-data-card">
               <div className="mobile-card-top">
                 <span className="pill-badge pill-teal">{translateAction(l.action)}</span>
@@ -1230,6 +1244,7 @@ export const AuditLogEnhancedView: React.FC = () => {
             </div>
           ))}
         </div>
+        <ListPagination {...pagination.paginationProps} testIdPrefix="audit-log" />
       </div>
     </div>
   );

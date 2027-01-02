@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { Pencil, Plus, Power, RotateCcw, ShieldCheck, Sliders, Users, X } from 'lucide-react';
 import { ApiError, apiRequest } from '../../api/client';
 import type { BranchScopeCode, BranchSummary, CompanyUserItem } from '../../api/types';
+import { ListPagination, useListPagination } from '../../components/ListPagination';
 import { RowActions } from '../../components/RowActions';
 import { useAuth } from '../../context/AuthContext';
 import { useI18n } from '../../i18n/I18nContext';
@@ -213,6 +214,7 @@ export const UsersSettingsView: React.FC = () => {
 
   const activeUsersCount = users.filter((u) => u.is_active).length;
   const customizedUsersCount = users.filter((u) => u.is_customized).length;
+  const pagination = useListPagination(users, 25);
 
   return (
     <div className="sales-pro-view settings-pro-view" data-testid="users-settings-view">
@@ -291,7 +293,7 @@ export const UsersSettingsView: React.FC = () => {
                 <tbody>
                   {(() => {
                     const activeOwnersCount = users.filter((x) => x.role === 'OWNER' && x.is_active).length;
-                    return users.map((u) => {
+                    return pagination.pagedItems.map((u) => {
                       const isLastOwner = u.role === 'OWNER' && u.is_active && activeOwnersCount <= 1;
                       const isSelf = Boolean(session?.user?.email && u.email.toLowerCase() === session.user.email.toLowerCase());
                       const disableToggle = u.is_active && (isLastOwner || isSelf);
@@ -369,7 +371,7 @@ export const UsersSettingsView: React.FC = () => {
 
             {/* Mobile Cards */}
             <div className="mobile-cards-list">
-              {users.map((u) => (
+              {pagination.pagedItems.map((u) => (
                 <div key={u.id} className="mobile-data-card">
                   <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
                     <strong>{u.full_name}</strong>
@@ -399,6 +401,7 @@ export const UsersSettingsView: React.FC = () => {
                 </div>
               ))}
             </div>
+            <ListPagination {...pagination.paginationProps} testIdPrefix="settings-users" />
           </>
         )}
       </div>

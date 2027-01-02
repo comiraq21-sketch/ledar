@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import { BookOpen, CheckCircle2, MessageCircle, Printer, XCircle } from 'lucide-react';
+import { Banknote, BookOpen, CheckCircle2, FileText, MessageCircle, Printer, XCircle } from 'lucide-react';
 import { ApiError, apiRequest } from '../../api/client';
 import type {
   CashBankAccountItem,
@@ -12,6 +12,8 @@ import type {
 import { ConfirmActionDialog, type ConfirmActionConfig } from '../../components/ConfirmActionDialog';
 import { DateField } from '../../components/DateField';
 import { DocumentStatusFilter } from '../../components/DocumentStatusFilter';
+import { ListPagination, useListPagination } from '../../components/ListPagination';
+import { UnifiedSummaryCards } from '../../components/UnifiedSummaryCards';
 import { MoneyInput } from '../../components/MoneyInput';
 import { PrintDocumentModal } from '../../components/PrintDocumentModal';
 import { RowActions } from '../../components/RowActions';
@@ -204,6 +206,7 @@ export const TreasuryVouchersView: React.FC<TreasuryVouchersViewProps> = ({
     if (statusFilter === 'ALL') return allVouchers;
     return allVouchers.filter((v) => v.status === statusFilter);
   }, [allVouchers, statusFilter]);
+  const pagination = useListPagination(vouchers, 25);
 
   const handleExport = (out: 'excel' | 'print') => {
     const headers = [
@@ -348,6 +351,35 @@ export const TreasuryVouchersView: React.FC<TreasuryVouchersViewProps> = ({
 
       {error && <div className="alert alert-error" style={{ marginBottom: 14 }}>{error}</div>}
       {void lastPostedVoucher}
+      <UnifiedSummaryCards
+        testIdPrefix={`treasury-${mode.toLowerCase()}`}
+        items={[
+          {
+            label: t('kpiExtra.vouchersCount'),
+            value: String(vouchers.length),
+            tone: 'navy',
+            icon: <FileText size={20} />,
+          },
+          {
+            label: t('kpiExtra.totalIqd'),
+            value: `${formatDecimalString(data?.summary.total_iqd ?? '0', true)} ${t('common.iqdShort')}`,
+            tone: mode === 'RECEIPT' ? 'green' : mode === 'EXPENSE' ? 'amber' : 'red',
+            icon: <Banknote size={20} />,
+          },
+          {
+            label: t('kpiExtra.totalUsd'),
+            value: `$${formatDecimalString(data?.summary.total_usd ?? '0', true)}`,
+            tone: 'blue',
+            icon: <Banknote size={20} />,
+          },
+          {
+            label: t('kpiExtra.cancelledCount'),
+            value: String(cancelledCount),
+            tone: cancelledCount > 0 ? 'red' : 'navy',
+            icon: <XCircle size={20} />,
+          },
+        ]}
+      />
       {balanceGuardError && (
         <div className="alert alert-error" style={{ marginBottom: 14 }} data-testid="treasury-balance-error">
           {balanceGuardError}
@@ -517,7 +549,7 @@ export const TreasuryVouchersView: React.FC<TreasuryVouchersViewProps> = ({
               {vouchers.length === 0 ? (
                 <tr><td colSpan={8} style={{ textAlign: 'center', padding: 24, color: '#64748b' }}>{t('common.noData')}</td></tr>
               ) : (
-                vouchers.map((v) => (
+                pagination.pageItems.map((v) => (
                   <tr key={v.id} data-testid={`voucher-row-${v.voucher_number}`}>
                     <td><span className="pill-doc" dir="ltr">{v.voucher_number}</span></td>
                     <td dir="ltr" className="col-hide-sm">{v.voucher_date}</td>
@@ -605,7 +637,7 @@ export const TreasuryVouchersView: React.FC<TreasuryVouchersViewProps> = ({
           {vouchers.length === 0 ? (
             <div className="mobile-empty">{t('common.noData')}</div>
           ) : (
-            vouchers.map((v) => (
+            pagination.pageItems.map((v) => (
               <div key={v.id} className="mobile-data-card">
                 <div className="mobile-card-top">
                   <span className="pill-doc" dir="ltr">{v.voucher_number}</span>
@@ -644,6 +676,17 @@ export const TreasuryVouchersView: React.FC<TreasuryVouchersViewProps> = ({
             ))
           )}
         </div>
+        <ListPagination
+          page={pagination.page}
+          pageSize={pagination.pageSize}
+          totalItems={pagination.totalItems}
+          totalPages={pagination.totalPages}
+          startIndex={pagination.startIndex}
+          endIndex={pagination.endIndex}
+          onPageChange={pagination.setPage}
+          onPageSizeChange={pagination.setPageSize}
+          testId={`treasury-${mode.toLowerCase()}-pagination`}
+        />
       </div>
 
       <ConfirmActionDialog config={confirmCfg} onClose={() => setConfirmCfg(null)} />

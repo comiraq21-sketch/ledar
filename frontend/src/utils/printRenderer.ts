@@ -12,6 +12,7 @@ import {
   AUTO_PRINT_SCRIPT,
   buildMultiPageSafePrintCss,
   PRINT_GOOGLE_FONTS_LINK,
+  resolveSafeInternalMarginMm,
   wrapMultiPageSafeShell,
 } from './printPageShell';
 import {
@@ -95,6 +96,7 @@ export interface ThermalPrintConfig {
 
 export interface PrintSettingsBundle {
   invoice: InvoicePrintConfig;
+  purchase_invoice?: InvoicePrintConfig;
   thermal: ThermalPrintConfig;
   report: ReportPrintConfig;
   vouchers?: VoucherPrintSettingsMap;
@@ -235,25 +237,59 @@ export interface PrintableReportData {
 export const DEFAULT_PRINT_SETTINGS: PrintSettingsBundle = {
   invoice: {
     template: 'A4',
-    primary_color: '#0b2142',
-    accent_color: '#0d9488',
+    paper_size: 'A4',
+    primary_color: '#111111',
+    accent_color: '#222222',
+    background_color: '#ffffff',
+    font_family: 'arabic',
+    text_align: 'start',
+    header_note: '',
     show_logo: true,
     show_company_info: true,
-    show_tax_number: true,
-    show_product_image: true,
-    show_barcode: true,
-    show_signature: true,
+    show_tax_number: false,
+    show_product_image: false,
+    show_barcode: false,
+    show_signature: false,
     font_size: 'md',
-    margin_mm: 14,
+    margin_mm: 7,
     columns_order: ['code', 'product', 'qty', 'price', 'total'],
-    footer_note: 'شكراً لتعاملكم معنا — البضاعة المباعة لا ترد إلا خلال 7 أيام وفق الفاتورة الأصلية.',
+    footer_note: 'الخطأ والسهو مرجوع للطرفين',
+    language: 'ar',
+    external_template_enabled: false,
+    external_template_name: '',
+    external_template_html: '',
+  },
+  purchase_invoice: {
+    template: 'A4',
+    paper_size: 'A4',
+    primary_color: '#111111',
+    accent_color: '#222222',
+    background_color: '#ffffff',
+    font_family: 'arabic',
+    text_align: 'start',
+    header_note: '',
+    show_logo: true,
+    show_company_info: true,
+    show_tax_number: false,
+    show_product_image: false,
+    show_barcode: false,
+    show_signature: false,
+    font_size: 'md',
+    margin_mm: 7,
+    columns_order: ['code', 'product', 'qty', 'price', 'total'],
+    footer_note: 'الخطأ والسهو مرجوع للطرفين',
     language: 'ar',
     external_template_enabled: false,
     external_template_name: '',
     external_template_html: '',
   },
   thermal: {
-    primary_color: '#0b2142',
+    primary_color: '#111111',
+    accent_color: '#0d9488',
+    background_color: '#ffffff',
+    font_family: 'arabic',
+    text_align: 'start',
+    header_note: '',
     show_logo: true,
     show_company_info: true,
     show_tax_number: true,
@@ -269,17 +305,21 @@ export const DEFAULT_PRINT_SETTINGS: PrintSettingsBundle = {
     external_template_html: '',
   },
   report: {
-    primary_color: '#0b2142',
-    accent_color: '#0d9488',
+    paper_size: 'A4',
+    primary_color: '#000000',
+    accent_color: '#222222',
+    background_color: '#ffffff',
+    font_family: 'arabic',
+    text_align: 'start',
     show_logo: true,
     show_header: true,
     show_footer: true,
     show_page_numbers: true,
     show_print_date: true,
     font_size: 'md',
-    margin_mm: 12,
+    margin_mm: 8,
     header_note: '',
-    footer_note: 'LEDAR | ليدار — نظام المحاسبة السحابي',
+    footer_note: '',
     external_template_enabled: false,
     external_template_name: '',
     external_template_html: '',
@@ -323,6 +363,22 @@ export function mergePrintSettings(
   if (!inv.primary_color) inv.primary_color = DEFAULT_PRINT_SETTINGS.invoice.primary_color;
   if (!inv.accent_color) inv.accent_color = DEFAULT_PRINT_SETTINGS.invoice.accent_color;
 
+  const rawPurInv = stripNullish<InvoicePrintConfig>(companyPs.purchase_invoice);
+  const rawOvPurInv = stripNullish<InvoicePrintConfig>(override?.purchase_invoice);
+  const purInv: InvoicePrintConfig = {
+    ...(DEFAULT_PRINT_SETTINGS.purchase_invoice || DEFAULT_PRINT_SETTINGS.invoice),
+    ...rawPurInv,
+    ...rawOvPurInv,
+  };
+  const candidatePurCols = Array.isArray(purInv.columns_order)
+    ? purInv.columns_order.filter((c) => VALID_INVOICE_COLS.has(c))
+    : [];
+  purInv.columns_order =
+    candidatePurCols.length > 0 ? candidatePurCols : [...DEFAULT_PRINT_SETTINGS.invoice.columns_order];
+  if (!purInv.language) purInv.language = 'ar';
+  if (!purInv.primary_color) purInv.primary_color = DEFAULT_PRINT_SETTINGS.invoice.primary_color;
+  if (!purInv.accent_color) purInv.accent_color = DEFAULT_PRINT_SETTINGS.invoice.accent_color;
+
   const thermal: ThermalPrintConfig = {
     ...DEFAULT_PRINT_SETTINGS.thermal,
     ...stripNullish<ThermalPrintConfig>(companyPs.thermal),
@@ -341,7 +397,7 @@ export function mergePrintSettings(
 
   const vouchers = mergeVoucherPrintSettings(companyPs.vouchers, override?.vouchers);
 
-  return { invoice: inv, thermal, report: rep, vouchers };
+  return { invoice: inv, purchase_invoice: purInv, thermal, report: rep, vouchers };
 }
 
 export function syncCompanyPrintCache(company?: CompanyPrintProfile | null): void {
@@ -959,19 +1015,77 @@ ${PRINT_GOOGLE_FONTS_LINK}
   const amountWordsText = amountToArabicWords(invoice.total, isUsdDoc ? 'USD' : 'IQD');
   const invoiceNotesText = (invoice.notes || '').trim();
 
+  const invPrimary = (cfg.primary_color || '#111111').trim();
+  const invAccent = (cfg.accent_color || '#222222').trim();
+  const invBg = (cfg.background_color || '#ffffff').trim();
+  const invSafeMm = resolveSafeInternalMarginMm(cfg.margin_mm, 7, 5, 16);
+  const invBasePx = cfg.font_size === 'lg' ? 14.5 : cfg.font_size === 'sm' ? 11.5 : 13;
+  const invScale = cfg.font_size === 'lg' ? 2 : cfg.font_size === 'sm' ? -1.5 : 0;
+  const invClosingText = (cfg.footer_note || '').trim() || 'الخطأ والسهو مرجوع للطرفين';
+  const invHeaderNoteHtml = (cfg.header_note || '').trim()
+    ? `<div style="text-align:${resolvedAlign === 'start' ? 'center' : resolvedAlign};font-weight:700;color:${invAccent};border:1px dashed ${invAccent};border-radius:8px;padding:6px 10px;margin-bottom:8px;font-size:${invBasePx - 0.5}px;">${escapeHtmlText(cfg.header_note!.trim())}</div>`
+    : '';
+  const invSignatureHtml = cfg.show_signature
+    ? `<div style="display:flex;justify-content:space-between;gap:24px;margin:10px 4px 10px;padding-top:8px;border-top:0.8px dashed ${invPrimary};font-size:${invBasePx - 0.5}px;font-weight:700;color:${invPrimary};break-inside:avoid;">
+        <span>${escapeHtmlText(labels.sellerSig || 'توقيع البائع / المحاسب')}: ______________________</span>
+        <span>${escapeHtmlText(labels.receiverSig || 'توقيع المستلم')}: ______________________</span>
+      </div>`
+    : '';
+  const invBarcodeHtml = cfg.show_barcode
+    ? `<div style="margin:6px 0 8px;">${buildThermalBarcodeSvg(invoice.invoice_number)}</div>`
+    : '';
+
+  // Dynamic column order (respects Print Studio columns_order & column_widths while preserving # + Unit)
+  const colOrderList: Array<'code' | 'product' | 'qty' | 'price' | 'total'> =
+    Array.isArray(cfg.columns_order) && cfg.columns_order.length > 0
+      ? cfg.columns_order
+      : ['code', 'product', 'qty', 'price', 'total'];
+  const defaultWidths: Record<string, number> = {
+    code: 13,
+    product: 35,
+    qty: 10,
+    unit: 11,
+    price: 13,
+    total: 13,
+  };
+  const headerTitles: Record<string, string> = {
+    code: cfg.language === 'en' ? 'Code' : 'رمز المنتج',
+    product: cfg.language === 'en' ? 'Item' : 'اسم المادة',
+    qty: cfg.language === 'en' ? 'Qty' : 'العدد',
+    unit: cfg.language === 'en' ? 'Unit' : 'الوحدة',
+    price: cfg.language === 'en' ? 'Price' : 'السعر',
+    total: cfg.language === 'en' ? 'Total' : 'الإجمالي',
+  };
+  const orderedTableCols: Array<'code' | 'product' | 'qty' | 'unit' | 'price' | 'total'> = [];
+  for (const c of colOrderList) {
+    orderedTableCols.push(c);
+    if (c === 'qty') orderedTableCols.push('unit');
+  }
+  if (!orderedTableCols.includes('unit')) orderedTableCols.push('unit');
+
+  const tableHeadHtml = `<th style="width:5%;">${cfg.language === 'en' ? '#' : 'ت'}</th>${orderedTableCols
+    .map((c) => {
+      const customW = c !== 'unit' ? cfg.column_widths?.[c] : undefined;
+      const w = customW && customW > 0 ? customW : defaultWidths[c];
+      return `<th style="width:${w}%;">${escapeHtmlText(headerTitles[c])}</th>`;
+    })
+    .join('')}`;
+
   // Dynamic rows ONLY matching actual invoice items (ZERO empty filler rows)
   const dynamicRowsHtml = invoice.lines
     .map((ln, idx) => {
       const { qty, unit } = splitQtyAndUnit(ln.qty, ln.unit);
-      return `<tr>
-        <td class="col-idx" dir="ltr">${idx + 1}</td>
-        <td class="col-code" dir="ltr">${escapeHtmlText(ln.code || '—')}</td>
-        <td class="col-name">${escapeHtmlText(ln.name)}</td>
-        <td class="col-num" dir="ltr">${escapeHtmlText(qty)}</td>
-        <td class="col-unit">${escapeHtmlText(unit)}</td>
-        <td class="col-num" dir="ltr">${escapeHtmlText(fmtInvAmount(ln.price))}</td>
-        <td class="col-tot" dir="ltr">${escapeHtmlText(fmtInvAmount(ln.total))}</td>
-      </tr>`;
+      const cells = orderedTableCols
+        .map((c) => {
+          if (c === 'code') return `<td class="col-code" dir="ltr">${escapeHtmlText(ln.code || '—')}</td>`;
+          if (c === 'product') return `<td class="col-name">${escapeHtmlText(ln.name)}</td>`;
+          if (c === 'qty') return `<td class="col-num" dir="ltr">${escapeHtmlText(qty)}</td>`;
+          if (c === 'unit') return `<td class="col-unit">${escapeHtmlText(unit)}</td>`;
+          if (c === 'price') return `<td class="col-num" dir="ltr">${escapeHtmlText(fmtInvAmount(ln.price))}</td>`;
+          return `<td class="col-tot" dir="ltr">${escapeHtmlText(fmtInvAmount(ln.total))}</td>`;
+        })
+        .join('');
+      return `<tr><td class="col-idx" dir="ltr">${idx + 1}</td>${cells}</tr>`;
     })
     .join('');
 
@@ -1026,6 +1140,7 @@ ${PRINT_GOOGLE_FONTS_LINK}
     </div>
 
     <div class="ref-hdr-divider"></div>
+    ${invHeaderNoteHtml}
 
     <!-- 2. PARTY & METADATA 3-ROW ROUNDED CARD -->
     <div class="ref-meta-card">
@@ -1089,13 +1204,7 @@ ${PRINT_GOOGLE_FONTS_LINK}
     <table class="ref-inv-table">
       <thead>
         <tr>
-          <th style="width:5%;">ت</th>
-          <th style="width:13%;">رمز المنتج</th>
-          <th style="width:35%;">اسم المادة</th>
-          <th style="width:10%;">العدد</th>
-          <th style="width:11%;">الوحدة</th>
-          <th style="width:13%;">السعر</th>
-          <th style="width:13%;">الإجمالي</th>
+          ${tableHeadHtml}
         </tr>
       </thead>
       <tbody>
@@ -1144,16 +1253,19 @@ ${PRINT_GOOGLE_FONTS_LINK}
       </div>
     </div>
 
+    ${invSignatureHtml}
+    ${invBarcodeHtml}
+
     <!-- 7. CLOSING CALLIGRAPHIC LINE -->
     <div class="ref-closing-line">
       <span class="ref-flourish">${flourishSvg}</span>
-      <span class="ref-closing-txt">الخطأ والسهو مرجوع للطرفين</span>
+      <span class="ref-closing-txt">${escapeHtmlText(invClosingText)}</span>
       <span class="ref-flourish ref-flourish-flip">${flourishSvg}</span>
     </div>
   </div>`;
 
   return `<!doctype html>
-<html dir="${dir}" lang="ar">
+<html dir="${dir}" lang="${cfg.language || 'ar'}">
 <head>
 <meta charset="utf-8" />
 <title>${escapeHtmlText(arMainTitle)} — ${escapeHtmlText(invoice.invoice_number)}</title>
@@ -1161,17 +1273,17 @@ ${PRINT_GOOGLE_FONTS_LINK}
 <style>
   ${buildMultiPageSafePrintCss({
     paperSize: resolvedPaper,
-    safeTopBottomMm: 7,
-    safeLeftRightMm: 8,
-    screenPadY: 14,
-    screenPadX: 16,
+    safeTopBottomMm: invSafeMm,
+    safeLeftRightMm: invSafeMm + 1,
+    screenPadY: Math.max(10, Math.round(invSafeMm * 1.8)),
+    screenPadX: Math.max(12, Math.round((invSafeMm + 1) * 1.9)),
     screenMaxWidth: '830px',
-    bgColor: '#ffffff',
+    bgColor: invBg,
   })}
   html, body {
     font-family: ${resolvedFont};
     color: #000000;
-    font-size: 13px;
+    font-size: ${invBasePx}px;
     line-height: 1.4;
     font-variant-numeric: tabular-nums;
   }
@@ -1179,10 +1291,10 @@ ${PRINT_GOOGLE_FONTS_LINK}
   /* OUTER ROUNDED PAGE BORDER */
   .ref-sheet-frame {
     width: 100%;
-    border: 1.2px solid #333333;
+    border: 1.25px solid ${invPrimary};
     border-radius: 14px;
     padding: 13px 15px 14px;
-    background: #ffffff;
+    background: ${invBg};
     box-decoration-break: clone;
     -webkit-box-decoration-break: clone;
   }
@@ -1209,9 +1321,9 @@ ${PRINT_GOOGLE_FONTS_LINK}
     min-width: 0;
   }
   .ref-co-name {
-    font-size: 19px;
+    font-size: ${19 + invScale}px;
     font-weight: 900;
-    color: #000000;
+    color: ${invPrimary};
     line-height: 1.22;
   }
   .ref-co-tax {
@@ -1246,9 +1358,9 @@ ${PRINT_GOOGLE_FONTS_LINK}
   }
   .ref-title-ar {
     margin: 0;
-    font-size: 30px;
+    font-size: ${30 + invScale * 1.5}px;
     font-weight: 900;
-    color: #000000;
+    color: ${invPrimary};
     line-height: 1.15;
     white-space: nowrap;
   }
@@ -1309,7 +1421,7 @@ ${PRINT_GOOGLE_FONTS_LINK}
   }
 
   .ref-hdr-divider {
-    border-bottom: 1.4px solid #222222;
+    border-bottom: 1.5px solid ${invPrimary};
     margin: 10px 0 10px;
   }
 
@@ -1404,7 +1516,7 @@ ${PRINT_GOOGLE_FONTS_LINK}
   .ref-chk {
     width: 15px;
     height: 15px;
-    border: 1.3px solid #000000;
+    border: 1.3px solid ${invAccent};
     border-radius: 2px;
     display: inline-flex;
     align-items: center;
@@ -1412,8 +1524,8 @@ ${PRINT_GOOGLE_FONTS_LINK}
     font-size: 11.5px;
     font-weight: 900;
     line-height: 1;
-    background: #ffffff;
-    color: #000000;
+    background: ${invBg};
+    color: ${invAccent};
   }
 
   /* 4. DYNAMIC 7-COLUMN TABLE WITH ROUNDED TOP CORNERS */
@@ -1477,7 +1589,7 @@ ${PRINT_GOOGLE_FONTS_LINK}
     font-size: 11.5px;
   }
   table.ref-inv-table td.col-name {
-    text-align: start;
+    text-align: ${resolvedAlign};
     font-weight: 700;
     padding-inline: 8px;
   }
@@ -1504,20 +1616,20 @@ ${PRINT_GOOGLE_FONTS_LINK}
     page-break-inside: avoid;
   }
   .ref-tot-box {
-    border: 1.15px solid #222222;
+    border: 1.15px solid ${invPrimary};
     border-radius: 10px;
-    background: #ffffff;
+    background: ${invBg};
     padding: 7px 10px 8px;
     text-align: center;
   }
   .ref-tot-lbl {
-    font-size: 13px;
+    font-size: ${13 + invScale * 0.5}px;
     font-weight: 800;
-    color: #000000;
+    color: ${invPrimary};
     margin-bottom: 3px;
   }
   .ref-tot-val {
-    font-size: 17.5px;
+    font-size: ${17.5 + invScale}px;
     font-weight: 900;
     color: #000000;
     line-height: 1.25;
@@ -1726,11 +1838,20 @@ export function renderReportDocument(
     })
     .join('');
 
+  const repPrimary = (cfg.primary_color || '#000000').trim();
+  const repAccent = (cfg.accent_color || '#222222').trim();
+  const repBg = (cfg.background_color || '#ffffff').trim();
+  const repAlign: PrintTextAlign = cfg.text_align || 'start';
+  const repPaper = `${cfg.paper_size || 'A4'} landscape`;
+  const repSafeMm = resolveSafeInternalMarginMm(cfg.margin_mm, 8, 5, 16);
+  const repBasePx = cfg.font_size === 'lg' ? 14 : cfg.font_size === 'sm' ? 11 : 12.5;
+  const repScale = cfg.font_size === 'lg' ? 2 : cfg.font_size === 'sm' ? -1.5 : 0;
   const repFont = resolveFontFamilyCss(cfg.font_family);
-  const reportSheetHtml = `<div class="sheet">
-    <div class="hdr-grid">
+  const repHeaderHtml = cfg.show_header === false
+    ? ''
+    : `<div class="hdr-grid">
       <div class="hdr-company">
-        ${logoHtml}
+        ${cfg.show_logo !== false ? logoHtml : ''}
         <div class="hdr-company-name">${escapeHtmlText(companyDisplayName)}</div>
       </div>
 
@@ -1754,10 +1875,14 @@ export function renderReportDocument(
             <td class="meta-k">${isRtl ? 'الفترة المالية:' : 'Period:'}</td>
             <td class="meta-v">${escapeHtmlText(periodDisplay)}</td>
           </tr>
-          <tr>
-            <td class="meta-k">${isRtl ? 'تاريخ الإصدار:' : 'Issue Date:'}</td>
-            <td class="meta-v" dir="ltr">${escapeHtmlText(printDateDisplay)}</td>
-          </tr>
+          ${
+            cfg.show_print_date !== false
+              ? `<tr>
+                  <td class="meta-k">${isRtl ? 'تاريخ الإصدار:' : 'Issue Date:'}</td>
+                  <td class="meta-v" dir="ltr">${escapeHtmlText(printDateDisplay)}</td>
+                </tr>`
+              : ''
+          }
           <tr>
             <td class="meta-k">${isRtl ? 'العملة:' : 'Currency:'}</td>
             <td class="meta-v">
@@ -1768,8 +1893,15 @@ export function renderReportDocument(
         </table>
       </div>
     </div>
-    <div class="hdr-subline"></div>
+    <div class="hdr-subline"></div>`;
 
+  const repHeaderNoteHtml = (cfg.header_note || '').trim()
+    ? `<div style="text-align:${repAlign === 'start' ? 'center' : repAlign};font-weight:700;color:${repAccent};border:1px dashed ${repAccent};border-radius:8px;padding:6px 12px;margin-bottom:10px;font-size:${repBasePx}px;">${escapeHtmlText(cfg.header_note.trim())}</div>`
+    : '';
+
+  const reportSheetHtml = `<div class="sheet">
+    ${repHeaderHtml}
+    ${repHeaderNoteHtml}
     ${summaryGridHtml}
 
     <table class="rep-table">
@@ -1784,10 +1916,14 @@ export function renderReportDocument(
     </table>
   </div>`;
 
-  const reportFooterHtml = `<div class="foot">
-      <span>${isRtl ? 'نموذج رقم:' : 'Form:'} ${escapeHtmlText(formCode)}</span>
-      <span>${isRtl ? 'تقرير مالي — نموذج موحد' : 'Financial Report — Unified Template'}</span>
-      <span dir="ltr">${escapeHtmlText(printDateDisplay)}</span>
+  const repFooterCenter = (cfg.footer_note || '').trim() || (isRtl ? 'تقرير مالي — نموذج موحد' : 'Financial Report — Unified Template');
+  const reportFooterHtml =
+    cfg.show_footer === false
+      ? undefined
+      : `<div class="foot">
+      <span>${cfg.show_page_numbers !== false ? `${isRtl ? 'نموذج رقم:' : 'Form:'} ${escapeHtmlText(formCode)}` : ''}</span>
+      <span>${escapeHtmlText(repFooterCenter)}</span>
+      <span dir="ltr">${cfg.show_print_date !== false ? escapeHtmlText(printDateDisplay) : ''}</span>
     </div>`;
 
   return `<!doctype html>
@@ -1798,23 +1934,23 @@ export function renderReportDocument(
 ${PRINT_GOOGLE_FONTS_LINK}
 <style>
   ${buildMultiPageSafePrintCss({
-    paperSize: 'A4 landscape',
-    safeTopBottomMm: 8,
-    safeLeftRightMm: 9,
-    screenPadY: 16,
-    screenPadX: 20,
+    paperSize: repPaper,
+    safeTopBottomMm: repSafeMm,
+    safeLeftRightMm: repSafeMm + 1,
+    screenPadY: Math.max(12, Math.round(repSafeMm * 1.9)),
+    screenPadX: Math.max(14, Math.round((repSafeMm + 1) * 2.0)),
     screenMaxWidth: '1120px',
-    bgColor: '#ffffff',
+    bgColor: repBg,
   })}
   html, body {
     color: #000000;
     font-family: ${repFont};
-    font-size: 12.5px;
+    font-size: ${repBasePx}px;
     line-height: 1.45;
   }
   .sheet {
     width: 100%;
-    background: #ffffff;
+    background: ${repBg};
     display: flex;
     flex-direction: column;
   }
@@ -1826,7 +1962,7 @@ ${PRINT_GOOGLE_FONTS_LINK}
     align-items: center;
     gap: 16px;
     padding-bottom: 11px;
-    border-bottom: 2.5px solid #000000;
+    border-bottom: 2.5px solid ${repPrimary};
   }
   .hdr-subline {
     height: 3px;
@@ -1839,9 +1975,9 @@ ${PRINT_GOOGLE_FONTS_LINK}
     gap: 12px;
   }
   .hdr-company-name {
-    font-size: 19px;
+    font-size: ${19 + repScale}px;
     font-weight: 900;
-    color: #000000;
+    color: ${repPrimary};
     line-height: 1.25;
   }
   .hdr-center {
@@ -1849,9 +1985,9 @@ ${PRINT_GOOGLE_FONTS_LINK}
   }
   .hdr-title {
     margin: 0;
-    font-size: 26px;
+    font-size: ${26 + repScale * 1.5}px;
     font-weight: 900;
-    color: #000000;
+    color: ${repPrimary};
     line-height: 1.2;
   }
   .hdr-ornament {
@@ -1865,12 +2001,12 @@ ${PRINT_GOOGLE_FONTS_LINK}
   .hdr-ornament-line {
     flex: 1;
     height: 1.5px;
-    background: #000000;
+    background: ${repAccent};
   }
   .hdr-ornament-diamond {
     width: 7px;
     height: 7px;
-    background: #000000;
+    background: ${repAccent};
     transform: rotate(45deg);
     display: inline-block;
   }
@@ -1927,9 +2063,9 @@ ${PRINT_GOOGLE_FONTS_LINK}
     gap: 6px;
   }
   .kpi-card.kpi-dark {
-    background: #000000;
+    background: ${repPrimary};
     color: #ffffff;
-    border-color: #000000;
+    border-color: ${repPrimary};
   }
   .kpi-top {
     display: flex;
@@ -1982,16 +2118,16 @@ ${PRINT_GOOGLE_FONTS_LINK}
   table.rep-table {
     width: 100%;
     border-collapse: collapse;
-    border: 1.5px solid #000000;
-    font-size: 12px;
+    border: 1.5px solid ${repPrimary};
+    font-size: ${Math.max(10.5, repBasePx - 0.5)}px;
   }
   table.rep-table thead th {
-    background: #000000;
+    background: ${repPrimary};
     color: #ffffff;
     padding: 8px 10px;
     font-weight: 800;
     text-align: center;
-    border: 1px solid #222222;
+    border: 1px solid ${repPrimary};
   }
   table.rep-table tbody td {
     padding: 6.5px 10px;
@@ -2005,17 +2141,17 @@ ${PRINT_GOOGLE_FONTS_LINK}
     white-space: nowrap;
   }
   table.rep-table td.txt-td {
-    text-align: start;
+    text-align: ${repAlign};
   }
   table.rep-table tr.row-section td {
     background: #f3f4f6;
     font-weight: 900;
-    font-size: 12.5px;
+    font-size: ${repBasePx}px;
     color: #000000;
     border-top: 1.2px solid #888888;
   }
   table.rep-table tr.row-section td.sec-accent {
-    border-inline-start: 4px solid #000000;
+    border-inline-start: 4px solid ${repAccent};
   }
   table.rep-table tr.row-subtotal td {
     background: #eaeaea;
@@ -2025,11 +2161,11 @@ ${PRINT_GOOGLE_FONTS_LINK}
     border-bottom: 1.3px solid #222222;
   }
   table.rep-table tr.row-total td {
-    background: #000000;
+    background: ${repPrimary};
     color: #ffffff;
     font-weight: 900;
-    font-size: 13px;
-    border-color: #000000;
+    font-size: ${repBasePx + 0.5}px;
+    border-color: ${repPrimary};
     padding: 8px 10px;
   }
 

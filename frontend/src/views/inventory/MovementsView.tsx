@@ -12,6 +12,7 @@ import {
 } from 'lucide-react';
 import { apiRequest } from '../../api/client';
 import type { StockMovementItem, WarehouseStatsItem } from '../../api/types';
+import { ListPagination, useListPagination } from '../../components/ListPagination';
 import { RowActions } from '../../components/RowActions';
 import { TableToolbarActions } from '../../components/TableToolbarActions';
 import { useAuth } from '../../context/AuthContext';
@@ -138,6 +139,7 @@ export const MovementsView: React.FC<MovementsViewProps> = ({ onOpenJournalEntry
     }
     return { count: displayedMovements.length, totalIn, totalOut, totalCost };
   }, [displayedMovements]);
+  const pagination = useListPagination(displayedMovements, 25);
 
   const getTypeLabel = (code: string) => {
     const key = `inventory.movements.types.${code}`;
@@ -355,7 +357,7 @@ export const MovementsView: React.FC<MovementsViewProps> = ({ onOpenJournalEntry
                   </td>
                 </tr>
               ) : (
-                displayedMovements.map((m) => {
+                pagination.pagedItems.map((m) => {
                   const isIn = Number(m.quantity_in) > 0;
                   const badgeCls = isIn
                     ? 'pill-green'
@@ -479,7 +481,7 @@ export const MovementsView: React.FC<MovementsViewProps> = ({ onOpenJournalEntry
           ) : displayedMovements.length === 0 ? (
             <div className="mobile-empty">{t('inventory.movements.empty')}</div>
           ) : (
-            displayedMovements.map((m) => {
+            pagination.pagedItems.map((m) => {
               const isIn = Number(m.quantity_in) > 0;
               const badgeCls = isIn
                 ? 'pill-green'
@@ -519,6 +521,7 @@ export const MovementsView: React.FC<MovementsViewProps> = ({ onOpenJournalEntry
             })
           )}
         </div>
+        <ListPagination {...pagination.paginationProps} testIdPrefix="inventory-movements" />
       </div>
     </div>
   );

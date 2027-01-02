@@ -643,7 +643,8 @@ export const NewPurchaseInvoiceView: React.FC<NewPurchaseInvoiceViewProps> = ({
     (invObj: PurchaseInvoiceDetail | null) => {
       const companyName = session?.active_company?.name ?? t('brand.name');
       const company = getStoredCompanyProfile(companyName);
-      const invCfg = getStoredPrintSettings().invoice;
+      const ps = getStoredPrintSettings();
+      const invCfg = ps.purchase_invoice ?? ps.invoice;
       const isPosted = invObj?.status === 'POSTED';
       const activeCurrCode = invObj?.currency || currency;
       const currLabel = activeCurrCode === 'USD' ? '$' : t('common.iqdShort');

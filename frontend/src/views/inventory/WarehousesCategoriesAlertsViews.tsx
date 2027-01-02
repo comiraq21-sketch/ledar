@@ -13,7 +13,9 @@ import {
 import { ApiError, apiRequest } from '../../api/client';
 import type { CategoryItem, LowStockAlertItem, WarehouseStatsItem } from '../../api/types';
 import { ConfirmActionDialog, type ConfirmActionConfig } from '../../components/ConfirmActionDialog';
+import { ListPagination, useListPagination } from '../../components/ListPagination';
 import { TableToolbarActions } from '../../components/TableToolbarActions';
+import { UnifiedSummaryCards } from '../../components/UnifiedSummaryCards';
 import { useAuth } from '../../context/AuthContext';
 import { useI18n } from '../../i18n/I18nContext';
 import { useDataSync } from '../../utils/dataSync';
@@ -70,6 +72,7 @@ export const WarehousesSubView: React.FC = () => {
     }
     return { count: warehouses.length, skus, qty, val };
   }, [warehouses]);
+  const pagination = useListPagination(warehouses, 25);
 
   const handleAdd = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -227,7 +230,7 @@ export const WarehousesSubView: React.FC = () => {
               </tr>
             </thead>
             <tbody>
-              {warehouses.map((w) => (
+              {pagination.pagedItems.map((w) => (
                 <tr key={w.id}>
                   <td><span className="pill-doc" dir="ltr">{w.code}</span></td>
                   <td style={{ fontWeight: 700, color: '#0b2142' }}>{w.name}</td>
@@ -259,7 +262,7 @@ export const WarehousesSubView: React.FC = () => {
         </div>
 
         <div className="mobile-cards-list">
-          {warehouses.map((w) => (
+          {pagination.pagedItems.map((w) => (
             <div key={w.id} className="mobile-data-card">
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 }}>
                 <strong style={{ color: '#0b2142', fontSize: 14.5 }}>{w.name}</strong>
@@ -280,6 +283,7 @@ export const WarehousesSubView: React.FC = () => {
             </div>
           ))}
         </div>
+        <ListPagination {...pagination.paginationProps} testIdPrefix="inventory-warehouses" />
       </div>
 
       {confirmWh && (
@@ -312,6 +316,8 @@ export const CategoriesSubView: React.FC = () => {
   const [confirmCfg, setConfirmCfg] = useState<ConfirmActionConfig | null>(null);
   const [saving, setSaving] = useState(false);
   const [err, setErr] = useState<string | null>(null);
+  const pagination = useListPagination(cats, 25);
+  const activeCatsCount = useMemo(() => cats.filter((c) => c.is_active).length, [cats]);
 
   const load = useCallback(async () => {
     try {
@@ -420,6 +426,15 @@ export const CategoriesSubView: React.FC = () => {
 
       {err && <div className="alert alert-error" style={{ marginBottom: 14 }}>{err}</div>}
 
+      <UnifiedSummaryCards
+        testIdPrefix="inventory-categories"
+        items={[
+          { label: t('inventory.categories.title'), value: String(cats.length), tone: 'navy', icon: <Tag size={20} /> },
+          { label: t('settings.branchesSection.active'), value: String(activeCatsCount), tone: 'green', icon: <Check size={20} /> },
+          { label: t('settings.branchesSection.inactive'), value: String(cats.length - activeCatsCount), tone: 'amber', icon: <X size={20} /> },
+        ]}
+      />
+
       {canManage && (
         <form onSubmit={handleAdd} className="ref-card ref-card-pad" style={{ marginBottom: 18 }}>
           <div className="form-grid" style={{ alignItems: 'end' }}>
@@ -453,7 +468,7 @@ export const CategoriesSubView: React.FC = () => {
               </tr>
             </thead>
             <tbody>
-              {cats.map((c) => {
+              {pagination.pagedItems.map((c) => {
                 const isEditing = editingId === c.id;
                 return (
                   <tr key={c.id} data-testid={`category-row-${c.code}`}>
@@ -526,7 +541,7 @@ export const CategoriesSubView: React.FC = () => {
         </div>
 
         <div className="mobile-cards-list">
-          {cats.map((c) => (
+          {pagination.pagedItems.map((c) => (
             <div key={`mob-${c.id}`} className="mobile-data-card">
               <div className="mobile-card-top">
                 <span className="pill-doc" dir="ltr">{c.code}</span>
@@ -562,6 +577,7 @@ export const CategoriesSubView: React.FC = () => {
             </div>
           ))}
         </div>
+        <ListPagination {...pagination.paginationProps} testIdPrefix="inventory-categories" />
       </div>
       <ConfirmActionDialog config={confirmCfg} onClose={() => setConfirmCfg(null)} />
     </div>
@@ -581,6 +597,7 @@ export const LowStockAlertsSubView: React.FC = () => {
 
   const outCount = useMemo(() => alerts.filter((a) => a.severity === 'OUT_OF_STOCK').length, [alerts]);
   const lowCount = useMemo(() => alerts.filter((a) => a.severity !== 'OUT_OF_STOCK').length, [alerts]);
+  const pagination = useListPagination(alerts, 25);
 
   return (
     <div className="sales-pro-view" data-testid="inventory-alerts-view">
@@ -671,7 +688,7 @@ export const LowStockAlertsSubView: React.FC = () => {
                   </td>
                 </tr>
               ) : (
-                alerts.map((a) => (
+                pagination.pagedItems.map((a) => (
                   <tr key={`${a.product_id}-${a.warehouse_id}`}>
                     <td><span className="pill-doc" dir="ltr">{a.product_code}</span></td>
                     <td style={{ fontWeight: 700, color: '#0b2142' }}>{a.product_name}</td>
@@ -699,7 +716,7 @@ export const LowStockAlertsSubView: React.FC = () => {
           {alerts.length === 0 ? (
             <div className="mobile-empty">{t('inventory.alerts.empty')}</div>
           ) : (
-            alerts.map((a) => (
+            pagination.pagedItems.map((a) => (
               <div key={`${a.product_id}-${a.warehouse_id}`} className="mobile-data-card">
                 <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, marginBottom: 8 }}>
                   <strong style={{ color: '#0b2142', fontSize: 14 }}>{a.product_name}</strong>
@@ -716,6 +733,7 @@ export const LowStockAlertsSubView: React.FC = () => {
             ))
           )}
         </div>
+        <ListPagination {...pagination.paginationProps} testIdPrefix="inventory-alerts" />
       </div>
     </div>
   );

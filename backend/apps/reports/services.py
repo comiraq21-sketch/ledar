@@ -691,6 +691,7 @@ class ReportsService:
 
         for c in ("IQD", "USD"):
             totals[c]["net"] = totals[c]["gross"] - totals[c]["returns"] - allowances_by_c[c] + charges_by_c[c]
+            totals[c]["remaining"] = max(ZERO, totals[c]["net"] - totals[c]["collected"])
 
         return {
             "date_from": date_from.isoformat() if date_from else None,
@@ -832,6 +833,7 @@ class ReportsService:
 
         for c in ("IQD", "USD"):
             totals[c]["net"] = totals[c]["gross"] - totals[c]["returns"] - allowances_by_c[c] + charges_by_c[c]
+            totals[c]["remaining"] = max(ZERO, totals[c]["net"] - totals[c]["paid"])
 
         return {
             "date_from": date_from.isoformat() if date_from else None,

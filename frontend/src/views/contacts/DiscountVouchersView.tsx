@@ -18,6 +18,7 @@ import { MoneyInput } from '../../components/MoneyInput';
 import { PrintDocumentModal } from '../../components/PrintDocumentModal';
 import { RowActions } from '../../components/RowActions';
 import { DocumentStatusFilter, matchesDocumentStatusFilter } from '../../components/DocumentStatusFilter';
+import { ListPagination, useListPagination } from '../../components/ListPagination';
 import { SearchCombobox } from '../../components/SearchCombobox';
 import { TableToolbarActions } from '../../components/TableToolbarActions';
 import { useAuth } from '../../context/AuthContext';
@@ -409,6 +410,7 @@ export const DiscountVouchersView: React.FC<DiscountVouchersViewProps> = ({
       return true;
     });
   }, [vouchers, kindFilter, currencyFilter, dateFrom, dateTo, minAmount, maxAmount]);
+  const pagination = useListPagination(displayedVouchers, 25);
 
   const resetAdvanced = () => {
     setKindFilter('');
@@ -671,7 +673,7 @@ export const DiscountVouchersView: React.FC<DiscountVouchersViewProps> = ({
                   </tr>
                 </thead>
                 <tbody>
-                  {displayedVouchers.map((v) => (
+                  {pagination.pageItems.map((v) => (
                     <tr key={v.id}>
                       <td><span className="pill-doc" dir="ltr">{v.voucher_number}</span></td>
                       <td>{t(`vouchers.kinds.${v.voucher_kind}`)}</td>
@@ -770,7 +772,7 @@ export const DiscountVouchersView: React.FC<DiscountVouchersViewProps> = ({
 
             {/* Mobile Cards */}
             <div className="mobile-cards-list">
-              {displayedVouchers.map((v) => (
+              {pagination.pageItems.map((v) => (
                 <div key={v.id} className="mobile-data-card">
                   <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
                     <span className="pill-doc" dir="ltr">{v.voucher_number}</span>
@@ -808,6 +810,17 @@ export const DiscountVouchersView: React.FC<DiscountVouchersViewProps> = ({
                 </div>
               ))}
             </div>
+            <ListPagination
+              page={pagination.page}
+              pageSize={pagination.pageSize}
+              totalItems={pagination.totalItems}
+              totalPages={pagination.totalPages}
+              startIndex={pagination.startIndex}
+              endIndex={pagination.endIndex}
+              onPageChange={pagination.setPage}
+              onPageSizeChange={pagination.setPageSize}
+              testId="discount-vouchers-pagination"
+            />
           </>
         )}
       </div>

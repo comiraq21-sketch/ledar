@@ -179,9 +179,10 @@ export const PurchaseInvoiceDetailView: React.FC<PurchaseInvoiceDetailViewProps>
         print: renderThermalSalesReceiptDocument(printable, company, bundle.thermal, labels, { autoPrint: true }),
       };
     }
+    const purCfg = bundle.purchase_invoice ?? bundle.invoice;
     return {
-      preview: renderSalesInvoiceDocument(printable, company, bundle.invoice, labels, { modeOverride: 'A4', autoPrint: false }),
-      print: renderSalesInvoiceDocument(printable, company, bundle.invoice, labels, { modeOverride: 'A4', autoPrint: true }),
+      preview: renderSalesInvoiceDocument(printable, company, purCfg, labels, { modeOverride: 'A4', autoPrint: false }),
+      print: renderSalesInvoiceDocument(printable, company, purCfg, labels, { modeOverride: 'A4', autoPrint: true }),
     };
   }, [invoice, printMode, session?.active_company?.name, session?.user?.full_name, t]);
 

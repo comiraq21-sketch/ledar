@@ -529,6 +529,16 @@ ${PRINT_GOOGLE_FONTS_LINK}
   const formattedDate = formatDateWithSlashes(data.voucher_date);
   const companyCity = (company.address || '').trim();
 
+  const isBoldPreset = cfg.preset === 'bordered_gold';
+  const isMinimalPreset = cfg.preset === 'minimal_gold';
+  const vAccent = (cfg.accent_color || '#222222').trim();
+  const vText = (cfg.text_color || '#000000').trim();
+  const vBg = (cfg.background_color || '#ffffff').trim();
+  const vSafeMm = resolveSafeInternalMarginMm(cfg.margin_mm, 6.5, 4, 14);
+  const vBasePx = fontSizePx(cfg.font_size || 'md');
+  const vTitleScale = cfg.font_size === 'lg' ? 2 : cfg.font_size === 'sm' ? -2 : 0;
+  const vFooterNote = (values.footer_note || '').trim();
+
   return `<!doctype html>
 <html dir="${dir}" lang="ar">
 <head>
@@ -543,10 +553,10 @@ ${PRINT_GOOGLE_FONTS_LINK}
     margin: 0 !important;
     padding: 0 !important;
     width: 100%;
-    background: #ffffff;
-    color: #000000;
+    background: ${vBg};
+    color: ${vText};
     font-family: ${fontCss};
-    font-size: ${basePx}px;
+    font-size: ${vBasePx}px;
     line-height: 1.4;
     font-variant-numeric: tabular-nums;
     -webkit-print-color-adjust: exact !important;
@@ -556,17 +566,17 @@ ${PRINT_GOOGLE_FONTS_LINK}
     width: 100%;
     max-width: 820px;
     margin: 0 auto;
-    padding: 12px 14px;
-    background: #ffffff;
+    padding: ${Math.max(8, Math.round(vSafeMm * 1.8))}px ${Math.max(10, Math.round(vSafeMm * 2.1))}px;
+    background: ${vBg};
   }
   .v-outer {
-    border: 1.3px solid #222222;
+    border: ${isBoldPreset ? '2.4px' : isMinimalPreset ? '1px' : '1.3px'} solid ${vAccent};
     border-radius: 10px;
-    padding: 3px;
-    background: #ffffff;
+    padding: ${isMinimalPreset ? '0' : '3px'};
+    background: ${vBg};
   }
   .v-inner {
-    border: 0.75px solid #999999;
+    border: ${isMinimalPreset ? 'none' : `0.75px solid ${vAccent}`};
     border-radius: 7px;
     padding: 11px 15px 9px;
     min-height: 468px;
@@ -574,7 +584,7 @@ ${PRINT_GOOGLE_FONTS_LINK}
     flex-direction: column;
     justify-content: space-between;
     gap: 7px;
-    background: #ffffff;
+    background: ${vBg};
   }
 
   /* HEADER (3 COLUMNS) */
@@ -628,18 +638,18 @@ ${PRINT_GOOGLE_FONTS_LINK}
   }
   .v-title-pill {
     position: relative;
-    border: 1.1px solid #333333;
+    border: 1.2px solid ${vAccent};
     border-radius: 13px;
     padding: 6px 20px 12px;
     text-align: center;
-    background: #ffffff;
+    background: ${vBg};
     min-width: 195px;
     max-width: 100%;
   }
   .v-title-ar {
-    font-size: ${titleFontPx}px;
+    font-size: ${titleFontPx + vTitleScale}px;
     font-weight: 900;
-    color: #000000;
+    color: ${vText};
     line-height: 1.25;
     white-space: nowrap;
   }
@@ -648,21 +658,21 @@ ${PRINT_GOOGLE_FONTS_LINK}
     bottom: -7px;
     left: 50%;
     transform: translateX(-50%);
-    background: #ffffff;
+    background: ${vBg};
     padding: 0 8px;
     font-size: 9px;
     font-weight: 700;
     letter-spacing: 1.3px;
-    color: #333333;
+    color: ${vAccent};
     white-space: nowrap;
   }
 
   /* NUMBER & DATE BOX */
   .v-num-box {
-    border: 1.1px solid #333333;
+    border: 1.1px solid ${vAccent};
     border-radius: 9px;
     overflow: hidden;
-    background: #ffffff;
+    background: ${vBg};
     width: 100%;
     border-collapse: separate;
     border-spacing: 0;
@@ -871,15 +881,15 @@ ${PRINT_GOOGLE_FONTS_LINK}
       margin: 0 !important;
       padding: 0 !important;
       overflow: hidden !important;
-      background: #ffffff !important;
+      background: ${vBg} !important;
     }
     .v-page {
       width: 210mm !important;
       height: 148mm !important;
       max-width: none !important;
       margin: 0 !important;
-      padding: 6.5mm 8mm !important;
-      background: #ffffff !important;
+      padding: ${vSafeMm}mm ${vSafeMm + 1.5}mm !important;
+      background: ${vBg} !important;
     }
     .v-outer {
       width: 100%;
@@ -1024,6 +1034,7 @@ ${PRINT_GOOGLE_FONTS_LINK}
             <span class="v-sig-lbl">${escapeHtmlText(sig3)}</span>
           </div>
         </div>
+        ${vFooterNote ? `<div style="text-align:center;font-size:${Math.max(10, vBasePx - 2)}px;color:${vText};opacity:0.85;border-top:0.8px solid ${vAccent};padding-top:4px;margin-top:2px;">${escapeHtmlText(vFooterNote)}</div>` : ''}
       </div>
     </div>
   </div>
