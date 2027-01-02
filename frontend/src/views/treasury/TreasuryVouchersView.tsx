@@ -232,6 +232,7 @@ export const TreasuryVouchersView: React.FC<TreasuryVouchersViewProps> = ({
   };
 
   const openVoucherPrint = (v: TreasuryVoucherItem) => {
+    void printVoucherThermal;
     const voucherKey = mode === 'RECEIPT' ? 'receipt' : 'payment';
     const accObj = accounts.find((a) => a.id === v.cash_account_id);
     const payMethod = accObj?.kind === 'BANK' ? t('printStudio.vouchers.bankMethod') : t('printStudio.payCash');
@@ -574,13 +575,6 @@ export const TreasuryVouchersView: React.FC<TreasuryVouchersViewProps> = ({
                             tone: 'teal',
                             hidden: !v.journal_entry_id,
                             onClick: () => v.journal_entry_id && onOpenJournalEntry?.(v.journal_entry_id, v.journal_entry_number ?? undefined),
-                          },
-                          {
-                            key: 'print-thermal',
-                            label: t('sales.invoices.printThermal'),
-                            icon: <Printer size={14} />,
-                            tone: 'teal',
-                            onClick: () => printVoucherThermal(v),
                           },
                           {
                             key: 'print',

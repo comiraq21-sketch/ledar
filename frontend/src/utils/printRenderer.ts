@@ -1072,20 +1072,21 @@ ${PRINT_GOOGLE_FONTS_LINK}
     .join('')}`;
 
   // Dynamic rows ONLY matching actual invoice items (ZERO empty filler rows)
+  // NOTE: Never place dir="ltr" directly on <td> inside RTL tables so cell borders never flip!
   const dynamicRowsHtml = invoice.lines
     .map((ln, idx) => {
       const { qty, unit } = splitQtyAndUnit(ln.qty, ln.unit);
       const cells = orderedTableCols
         .map((c) => {
-          if (c === 'code') return `<td class="col-code" dir="ltr">${escapeHtmlText(ln.code || '—')}</td>`;
+          if (c === 'code') return `<td class="col-code"><bdi dir="ltr">${escapeHtmlText(ln.code || '—')}</bdi></td>`;
           if (c === 'product') return `<td class="col-name">${escapeHtmlText(ln.name)}</td>`;
-          if (c === 'qty') return `<td class="col-num" dir="ltr">${escapeHtmlText(qty)}</td>`;
+          if (c === 'qty') return `<td class="col-num"><bdi dir="ltr">${escapeHtmlText(qty)}</bdi></td>`;
           if (c === 'unit') return `<td class="col-unit">${escapeHtmlText(unit)}</td>`;
-          if (c === 'price') return `<td class="col-num" dir="ltr">${escapeHtmlText(fmtInvAmount(ln.price))}</td>`;
-          return `<td class="col-tot" dir="ltr">${escapeHtmlText(fmtInvAmount(ln.total))}</td>`;
+          if (c === 'price') return `<td class="col-num"><bdi dir="ltr">${escapeHtmlText(fmtInvAmount(ln.price))}</bdi></td>`;
+          return `<td class="col-tot"><bdi dir="ltr">${escapeHtmlText(fmtInvAmount(ln.total))}</bdi></td>`;
         })
         .join('');
-      return `<tr><td class="col-idx" dir="ltr">${idx + 1}</td>${cells}</tr>`;
+      return `<tr><td class="col-idx"><bdi dir="ltr">${idx + 1}</bdi></td>${cells}</tr>`;
     })
     .join('');
 
@@ -1200,17 +1201,19 @@ ${PRINT_GOOGLE_FONTS_LINK}
       </div>
     </div>
 
-    <!-- 4. DYNAMIC ITEMS TABLE (ONLY ACTUAL LINE ITEMS — ZERO EMPTY ROWS) -->
-    <table class="ref-inv-table">
-      <thead>
-        <tr>
-          ${tableHeadHtml}
-        </tr>
-      </thead>
-      <tbody>
-        ${dynamicRowsHtml}
-      </tbody>
-    </table>
+    <!-- 4. DYNAMIC ITEMS TABLE (ONLY ACTUAL LINE ITEMS — FULL GRID BORDERS) -->
+    <div class="ref-inv-table-wrap">
+      <table class="ref-inv-table">
+        <thead>
+          <tr>
+            ${tableHeadHtml}
+          </tr>
+        </thead>
+        <tbody>
+          ${dynamicRowsHtml}
+        </tbody>
+      </table>
+    </div>
 
     <!-- 5. 6 ROUNDED TOTALS & BALANCES BOXES (2 ROWS × 3 COLUMNS) -->
     <div class="ref-totals-grid">
@@ -1528,13 +1531,20 @@ ${PRINT_GOOGLE_FONTS_LINK}
     color: ${invAccent};
   }
 
-  /* 4. DYNAMIC 7-COLUMN TABLE WITH ROUNDED TOP CORNERS */
+  /* 4. DYNAMIC 7-COLUMN TABLE WITH COMPLETE VERTICAL & HORIZONTAL GRID BORDERS */
+  .ref-inv-table-wrap {
+    border: 1.2px solid #222222;
+    border-radius: 9px;
+    overflow: hidden;
+    margin-bottom: 13px;
+    background: #ffffff;
+  }
   table.ref-inv-table {
     width: 100%;
-    border-collapse: separate;
+    border-collapse: collapse;
     border-spacing: 0;
     font-size: 12.5px;
-    margin-bottom: 13px;
+    margin: 0;
   }
   table.ref-inv-table thead th {
     background: #f2f2f2;
@@ -1543,41 +1553,39 @@ ${PRINT_GOOGLE_FONTS_LINK}
     font-size: 13px;
     text-align: center;
     padding: 8px 6px;
-    border-top: 1.1px solid #222222;
-    border-bottom: 1.1px solid #222222;
-    border-inline-end: 0.85px solid #444444;
+    border-top: none;
+    border-bottom: 1.2px solid #222222;
+    border-left: 1px solid #333333;
+    border-right: 1px solid #333333;
     white-space: nowrap;
   }
   table.ref-inv-table thead th:first-child {
-    border-inline-start: 1.1px solid #222222;
-    border-start-start-radius: 9px;
+    border-right: ${dir === 'rtl' ? 'none' : '1px solid #333333'};
+    border-left: ${dir === 'rtl' ? '1px solid #333333' : 'none'};
   }
   table.ref-inv-table thead th:last-child {
-    border-inline-end: 1.1px solid #222222;
-    border-start-end-radius: 9px;
+    border-left: ${dir === 'rtl' ? 'none' : '1px solid #333333'};
+    border-right: ${dir === 'rtl' ? '1px solid #333333' : 'none'};
   }
   table.ref-inv-table tbody td {
     padding: 7px 6px;
-    border-bottom: 0.85px solid #555555;
-    border-inline-end: 0.85px solid #555555;
+    border-bottom: 1px solid #444444;
+    border-left: 1px solid #444444;
+    border-right: 1px solid #444444;
     background: #ffffff;
     color: #000000;
     vertical-align: middle;
   }
   table.ref-inv-table tbody td:first-child {
-    border-inline-start: 1.1px solid #222222;
+    border-right: ${dir === 'rtl' ? 'none' : '1px solid #444444'};
+    border-left: ${dir === 'rtl' ? '1px solid #444444' : 'none'};
   }
   table.ref-inv-table tbody td:last-child {
-    border-inline-end: 1.1px solid #222222;
+    border-left: ${dir === 'rtl' ? 'none' : '1px solid #444444'};
+    border-right: ${dir === 'rtl' ? '1px solid #444444' : 'none'};
   }
   table.ref-inv-table tbody tr:last-child td {
-    border-bottom: 1.1px solid #222222;
-  }
-  table.ref-inv-table tbody tr:last-child td:first-child {
-    border-end-start-radius: 9px;
-  }
-  table.ref-inv-table tbody tr:last-child td:last-child {
-    border-end-end-radius: 9px;
+    border-bottom: none;
   }
   table.ref-inv-table td.col-idx {
     text-align: center;

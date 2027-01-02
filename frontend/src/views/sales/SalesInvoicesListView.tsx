@@ -575,19 +575,11 @@ export const SalesInvoicesListView: React.FC<SalesInvoicesListViewProps> = ({
                             },
                             {
                               key: 'printA4',
-                              label: t('tableActions.printA4'),
+                              label: t('common.print'),
                               icon: <Printer size={14} />,
                               tone: 'blue',
                               hidden: !canViewPrices,
                               onClick: () => void openPrint(inv, 'A4'),
-                            },
-                            {
-                              key: 'thermal',
-                              label: t('tableActions.printThermal'),
-                              icon: <Receipt size={14} />,
-                              tone: 'purple',
-                              hidden: !canViewPrices,
-                              onClick: () => void openPrint(inv, 'THERMAL'),
                             },
                             {
                               key: 'whatsapp',

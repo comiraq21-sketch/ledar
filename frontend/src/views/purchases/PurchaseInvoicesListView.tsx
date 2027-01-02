@@ -13,6 +13,7 @@ import { useAuth } from '../../context/AuthContext';
 import { useI18n } from '../../i18n/I18nContext';
 import { exportTableToExcel, printTableReport } from '../../utils/tableExport';
 import { formatDecimalString } from '../accounting/formatters';
+import { PrintPurchaseInvoiceModal } from './PrintPurchaseInvoiceModal';
 
 import { currencySymbol } from '../../utils/currency';
 interface PurchaseInvoicesListViewProps {
@@ -61,6 +62,17 @@ export const PurchaseInvoicesListView: React.FC<PurchaseInvoicesListViewProps> =
   const [maxAmount, setMaxAmount] = useState('');
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [printInvoice, setPrintInvoice] = useState<PurchaseInvoiceDetail | null>(null);
+
+  const openRealPurchasePrint = async (inv: PurchaseInvoiceSummary) => {
+    setError(null);
+    try {
+      const detail = await apiRequest<PurchaseInvoiceDetail>(`/api/v1/purchases/invoices/${inv.id}/`);
+      setPrintInvoice(detail);
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : t('common.error'));
+    }
+  };
 
   const loadInvoices = useCallback(async () => {
     setLoading(true);
@@ -508,18 +520,10 @@ export const PurchaseInvoicesListView: React.FC<PurchaseInvoicesListViewProps> =
                           },
                           {
                             key: 'print',
-                            label: t('tableActions.printA4'),
+                            label: t('common.print'),
                             icon: <Printer size={14} />,
                             tone: 'blue',
-                            onClick: () =>
-                              printTableReport(
-                                `${t('purchases.print.invoiceTitle')} ${inv.invoice_number}`,
-                                session?.active_company?.name ?? t('brand.name'),
-                                [t('purchases.invoices.supplier'), t('purchases.invoices.date'), t('purchases.invoices.total'), t('purchases.invoices.paid'), t('purchases.invoices.remaining')],
-                                [[inv.supplier_name, inv.invoice_date, `${formatDecimalString(inv.total_amount, true)} ${currencySymbol(inv.currency)}`, `${formatDecimalString(inv.paid_amount, true)} ${currencySymbol(inv.currency)}`, `${formatDecimalString(inv.remaining_amount, true)} ${currencySymbol(inv.currency)}`]],
-                                dir,
-                                { statusBadge: t(`purchases.invoices.statuses.${inv.status}`) }
-                              ),
+                            onClick: () => void openRealPurchasePrint(inv),
                           },
                           {
                             key: 'je',
@@ -667,6 +671,7 @@ export const PurchaseInvoicesListView: React.FC<PurchaseInvoicesListViewProps> =
                         buttonVariant="pill"
                         actions={[
                           { key: 'view', label: t('tableActions.view'), icon: <Eye size={14} />, tone: 'navy', onClick: () => onOpenInvoice(inv.id, inv.invoice_number) },
+                          { key: 'print', label: t('common.print'), icon: <Printer size={14} />, tone: 'blue', onClick: () => void openRealPurchasePrint(inv) },
                           {
                             key: 'postDraft',
                             label: t('purchases.invoices.postInvoice'),
@@ -703,6 +708,13 @@ export const PurchaseInvoicesListView: React.FC<PurchaseInvoicesListViewProps> =
         />
       </div>
       <ConfirmActionDialog config={confirmCfg} onClose={() => setConfirmCfg(null)} />
+      {printInvoice && (
+        <PrintPurchaseInvoiceModal
+          invoice={printInvoice}
+          initialMode="A4"
+          onClose={() => setPrintInvoice(null)}
+        />
+      )}
     </div>
   );
 };

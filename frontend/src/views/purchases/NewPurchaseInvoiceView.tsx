@@ -1028,14 +1028,11 @@ export const NewPurchaseInvoiceView: React.FC<NewPurchaseInvoiceViewProps> = ({
                 <span>{statusIsPosted ? t('purchases.invoices.statuses.POSTED') : t('purchases.invoices.statuses.DRAFT')}</span>
               </span>
             </div>
-            <div style={{ fontSize: 12, color: '#cbd5e1', marginTop: 4, display: 'flex', gap: 12, flexWrap: 'wrap' }}>
-              <span>{catalog ? `${catalog.branch.name} — ${catalog.warehouse.name}` : ''}</span>
-              {lastAutosavedAt && !savedInvoice && (
-                <span data-testid="npi-autosave-indicator">
-                  • {t('salesDetail.autosavedAt', { time: lastAutosavedAt })}
-                </span>
-              )}
-            </div>
+            {lastAutosavedAt && !savedInvoice && (
+              <div style={{ fontSize: 12, color: '#cbd5e1', marginTop: 4 }} data-testid="npi-autosave-indicator">
+                {t('salesDetail.autosavedAt', { time: lastAutosavedAt })}
+              </div>
+            )}
           </div>
         </div>
 

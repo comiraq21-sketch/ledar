@@ -876,6 +876,8 @@ export const PrintStudioView: React.FC = () => {
                 {t('printStudio.importPanelTitle')} —{' '}
                 {activeTab === 'invoice'
                   ? t('printStudio.invoiceTab')
+                  : activeTab === 'purchase_invoice'
+                  ? t('printStudio.purchaseInvoiceTab')
                   : activeTab === 'thermal'
                   ? t('printStudio.thermalTab')
                   : activeTab === 'vouchers'
