@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import { ArrowLeft, Calendar, CheckCircle2, Coins, FileText, MapPin, MessageCircle, Printer, Receipt, RotateCcw, Truck } from 'lucide-react';
+import { ArrowLeft, Calendar, CheckCircle2, Coins, FileText, MapPin, MessageCircle, Printer, RotateCcw, Truck } from 'lucide-react';
 import { ApiError, apiRequest } from '../../api/client';
 import type { PurchaseInvoiceDetail } from '../../api/types';
 import { PrintDocumentModal } from '../../components/PrintDocumentModal';
@@ -227,16 +227,7 @@ export const PurchaseInvoiceDetailView: React.FC<PurchaseInvoiceDetailViewProps>
                 data-testid="purchase-print-a4-btn"
               >
                 <Printer size={15} />
-                <span>{t('sales.invoices.printA4')}</span>
-              </button>
-              <button
-                type="button"
-                className="btn-ref-outline"
-                onClick={() => setPrintMode('THERMAL')}
-                data-testid="purchase-print-thermal-btn"
-              >
-                <Receipt size={15} />
-                <span>{t('sales.invoices.printThermal')}</span>
+                <span>{t('common.print')}</span>
               </button>
               <a
                 href={`https://wa.me/?text=${encodeURIComponent(
@@ -788,6 +779,7 @@ export const PurchaseInvoiceDetailView: React.FC<PurchaseInvoiceDetailViewProps>
           previewHtml={printDocs.preview}
           printHtml={printDocs.print}
           mode={printMode}
+          onModeChange={(next) => setPrintMode(next)}
           onClose={() => setPrintMode(null)}
         />
       )}

@@ -4,7 +4,6 @@ import {
   ArrowUpRight,
   FileSpreadsheet,
   Landmark,
-  MapPin,
   Plus,
   Printer,
   RotateCcw,
@@ -38,9 +37,9 @@ export const DailyJournalView: React.FC<DailyJournalViewProps> = ({
   // Empty initially so backend auto-resolves the latest date that has journal entries
   const [selectedDate, setSelectedDate] = useState('');
   const [allDates, setAllDates] = useState(false);
-  const [branchFilter, setBranchFilter] = useState(() =>
-    session?.branch_view_mode === 'ALL' ? 'ALL' : (session?.active_branch?.id ?? '')
-  );
+  // Sync branch filter directly with the single Topbar branch switcher
+  const branchFilter =
+    session?.branch_view_mode === 'ALL' ? 'ALL' : (session?.active_branch?.id ?? '');
   const [entryTypeFilter, setEntryTypeFilter] = useState<'' | JournalEntryTypeCode>('');
   const [search, setSearch] = useState('');
   const [printHtml, setPrintHtml] = useState<string | null>(null);
@@ -141,39 +140,16 @@ export const DailyJournalView: React.FC<DailyJournalViewProps> = ({
     void loadDaily();
   }, [loadDaily, session?.active_company?.id, session?.active_branch?.id]);
 
-  const availableBranches = session?.available_branches ?? [];
-  const canFilterBranch = session?.branch_scope === 'ALL_BRANCHES' && availableBranches.length > 1;
   const totals = data?.totals;
   const pagination = useListPagination(data?.movements ?? [], 25);
 
   return (
     <div data-testid="daily-journal-view">
-      {/* Header Row matching Reference Image 2 */}
+      {/* Header Row */}
       <div className="ref-page-header">
         <div>
           <h1 className="ref-page-title">{t('accounting.daily.title')}</h1>
           <div style={{ display: 'flex', alignItems: 'center', gap: 12, marginTop: 8, flexWrap: 'wrap' }}>
-            <span className="pill-badge" style={{ backgroundColor: '#ffffff', color: '#0b2142', border: '1px solid #cbd5e1' }}>
-              <MapPin size={14} color="#0d9488" />
-              {canFilterBranch ? (
-                <select
-                  className="branch-select"
-                  value={branchFilter}
-                  onChange={(e) => setBranchFilter(e.target.value)}
-                  style={{ color: '#0b2142', fontWeight: 700 }}
-                >
-                  <option value="ALL">{t('common.allBranches')}</option>
-                  {availableBranches.map((b) => (
-                    <option key={b.id} value={b.id}>
-                      {b.name}
-                    </option>
-                  ))}
-                </select>
-              ) : (
-                <span>{session?.active_branch?.name}</span>
-              )}
-            </span>
-
             <DateField
               value={selectedDate}
               onChange={(val) => {

@@ -171,7 +171,6 @@ export const SalesReturnsView: React.FC<SalesSubViewNavProps> = ({
             <h1 className="ref-page-title">{t('sales.returns.title')}</h1>
           </div>
         </div>
-        <span className="pill-badge pill-amber" dir="ltr">{returns.length}</span>
       </div>
 
       <UnifiedSummaryCards

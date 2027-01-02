@@ -8,6 +8,7 @@ interface PrintDocumentModalProps {
   previewHtml: string;
   printHtml?: string;
   mode?: 'A4' | 'A5_LANDSCAPE' | 'THERMAL';
+  onModeChange?: (next: 'A4' | 'THERMAL') => void;
   onClose: () => void;
 }
 
@@ -20,6 +21,7 @@ export const PrintDocumentModal: React.FC<PrintDocumentModalProps> = ({
   previewHtml,
   printHtml,
   mode = 'A4',
+  onModeChange,
   onClose,
 }) => {
   const { t } = useI18n();
@@ -79,6 +81,26 @@ export const PrintDocumentModal: React.FC<PrintDocumentModalProps> = ({
             </div>
           </div>
           <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+            {onModeChange && (mode === 'A4' || mode === 'THERMAL') && (
+              <div style={{ display: 'inline-flex', border: '1px solid #cbd5e1', borderRadius: 8, overflow: 'hidden' }}>
+                <button
+                  type="button"
+                  className={mode === 'A4' ? 'btn-ref-teal' : 'btn-ref-outline'}
+                  style={{ border: 'none', borderRadius: 0, padding: '6px 12px', fontSize: 12.5 }}
+                  onClick={() => onModeChange('A4')}
+                >
+                  A4
+                </button>
+                <button
+                  type="button"
+                  className={mode === 'THERMAL' ? 'btn-ref-teal' : 'btn-ref-outline'}
+                  style={{ border: 'none', borderRadius: 0, padding: '6px 12px', fontSize: 12.5 }}
+                  onClick={() => onModeChange('THERMAL')}
+                >
+                  80mm
+                </button>
+              </div>
+            )}
             <button
               type="button"
               className="btn-ref-teal"

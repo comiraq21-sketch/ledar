@@ -313,9 +313,6 @@ export const TreasuryVouchersView: React.FC<TreasuryVouchersViewProps> = ({
       <div className="ref-page-header">
         <div>
           <h1 className="ref-page-title">{title}</h1>
-          <p className="card-subtitle" style={{ marginTop: 4 }} dir="ltr">
-            {formatDecimalString(data?.summary.total_iqd ?? '0', true)} {t('common.iqdShort')} • ${formatDecimalString(data?.summary.total_usd ?? '0', true)} USD
-          </p>
         </div>
         <div className="ref-toolbar">
           <DateField value={dateFrom} onChange={setDateFrom} placeholder={t('ai.dateFrom')} />

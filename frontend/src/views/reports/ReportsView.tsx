@@ -81,14 +81,11 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
 }) => {
   const { t, dir } = useI18n();
   const { session } = useAuth();
-  const branches = session?.available_branches ?? [];
-  const isSingleBranch = session?.branch_scope === 'SINGLE_BRANCH';
+  const branchId =
+    session?.branch_view_mode === 'ALL' ? 'ALL' : (session?.active_branch?.id ?? '');
 
   const [dateFrom, setDateFrom] = useState('');
   const [dateTo, setDateTo] = useState('');
-  const [branchId, setBranchId] = useState(() =>
-    session?.branch_view_mode === 'ALL' ? 'ALL' : (session?.active_branch?.id ?? '')
-  );
   const [currency, setCurrency] = useState<'ALL' | 'IQD' | 'USD'>('ALL');
   const [partyFilter, setPartyFilter] = useState('');
   const [lowStockOnly, setLowStockOnly] = useState(false);
@@ -733,14 +730,6 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
               ))}
             </select>
           )}
-          {!isSingleBranch && (
-            <select className="select" style={{ width: 'auto', minWidth: 130 }} value={branchId} onChange={(e) => setBranchId(e.target.value)} data-testid="report-branch-filter">
-              <option value="ALL">{t('reports.allBranches')}</option>
-              {branches.map((b) => (
-                <option key={b.id} value={b.id}>{b.name}</option>
-              ))}
-            </select>
-          )}
           {kind !== 'inventory' && (
             <select className="select" style={{ width: 'auto', minWidth: 120 }} value={currency} onChange={(e) => setCurrency(e.target.value as 'ALL' | 'IQD' | 'USD')} data-testid="report-currency-filter">
               <option value="ALL">{t('reports.allCurrencies')}</option>
@@ -803,15 +792,6 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
             onPrintPdf={() => handleExport('print')}
             testIdPrefix={`report-${kind}`}
           />
-          <button
-            type="button"
-            className="btn-ref-outline"
-            style={{ padding: '7px 11px', fontSize: 12.5 }}
-            onClick={() => handleExport('pdf')}
-            data-testid={`report-${kind}-download-pdf`}
-          >
-            PDF
-          </button>
         </div>
       </div>
 
@@ -845,25 +825,6 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
               <SlidersHorizontal size={16} /> {t('advSearch.title')}
             </span>
             <div className="adv-presets-row">
-              {(['today', 'week', 'month', 'year'] as const).map((preset) => (
-                <button
-                  key={preset}
-                  type="button"
-                  className="adv-preset-chip"
-                  onClick={() => {
-                    const today = new Date();
-                    const toStr = today.toISOString().slice(0, 10);
-                    const from = new Date(today);
-                    if (preset === 'week') from.setDate(today.getDate() - 7);
-                    else if (preset === 'month') from.setDate(1);
-                    else if (preset === 'year') { from.setMonth(0); from.setDate(1); }
-                    setDateFrom(from.toISOString().slice(0, 10));
-                    setDateTo(toStr);
-                  }}
-                >
-                  {t(`advSearch.${preset === 'week' ? 'thisWeek' : preset === 'month' ? 'thisMonth' : preset === 'year' ? 'thisYear' : 'today'}`)}
-                </button>
-              ))}
               <button
                 type="button"
                 className="btn btn-secondary"
@@ -871,7 +832,6 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
                 onClick={() => {
                   setDateFrom('');
                   setDateTo('');
-                  setBranchId('');
                   setCurrency('ALL');
                   setPartyFilter('');
                   setSalesPosFilter('ALL');

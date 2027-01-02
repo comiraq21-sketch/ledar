@@ -72,7 +72,6 @@ export const BranchesSettingsView: React.FC = () => {
           </div>
         </div>
         <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
-          <span className="pill-badge pill-teal" dir="ltr">{branches.length}</span>
           {canManage && (
             <button
               type="button"

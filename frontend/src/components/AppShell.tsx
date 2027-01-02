@@ -11,7 +11,6 @@ import {
   LayoutDashboard,
   Menu,
   Package,
-  Search,
   Settings,
   ShoppingBag,
   ShoppingCart,
@@ -1074,17 +1073,6 @@ export const AppShell: React.FC = () => {
             >
               {session?.active_company?.name}
             </div>
-            <div
-              style={{
-                fontSize: 11.5,
-                color: '#cbd5e1',
-                overflow: 'hidden',
-                textOverflow: 'ellipsis',
-                whiteSpace: 'nowrap',
-              }}
-            >
-              {branchViewMode === 'ALL' ? t('reports.allBranches') : session?.active_branch?.name}
-            </div>
           </div>
         </div>
 
@@ -1192,13 +1180,7 @@ export const AppShell: React.FC = () => {
             </button>
 
             <div className="breadcrumb-bar" style={{ whiteSpace: 'nowrap' }}>
-              <span>{t(`nav.${activeTabObj.parentModule}`)}</span>
-              {activeTabObj.id !== activeTabObj.parentModule && (
-                <>
-                  <span>/</span>
-                  <strong>{getTabLabel(activeTabObj)}</strong>
-                </>
-              )}
+              <strong>{t(`nav.${activeTabObj.parentModule}`)}</strong>
             </div>
 
             {canSwitchCompany && (
@@ -1253,16 +1235,6 @@ export const AppShell: React.FC = () => {
           </div>
 
           <div className="topbar-end">
-            <div className="topbar-search">
-              <Search size={14} className="topbar-search-icon" />
-              <input
-                type="text"
-                placeholder={t('common.quickSearch')}
-                aria-label={t('common.quickSearch')}
-                style={{ width: 148 }}
-              />
-            </div>
-
             <InstallAppButton />
 
             <LanguageSwitcher compact mobileShort={isMobile} />

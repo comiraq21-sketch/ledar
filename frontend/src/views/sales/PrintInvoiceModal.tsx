@@ -24,11 +24,12 @@ interface PrintInvoiceModalProps {
 
 export const PrintInvoiceModal: React.FC<PrintInvoiceModalProps> = ({
   invoice,
-  mode,
+  mode: initialMode,
   onClose,
 }) => {
   const { t } = useI18n();
   const { session } = useAuth();
+  const [mode, setMode] = useState<'A4' | 'THERMAL'>(initialMode);
   const [liveInvoice, setLiveInvoice] = useState<SalesInvoiceItem>(invoice);
   const [liveCompany, setLiveCompany] = useState<CompanyPrintProfile | null>(null);
 
@@ -235,7 +236,27 @@ export const PrintInvoiceModal: React.FC<PrintInvoiceModalProps> = ({
             {mode === 'A4' ? t('sales.invoices.printA4') : t('sales.invoices.printThermal')} —{' '}
             <span dir="ltr">{invoice.invoice_number}</span>
           </strong>
-          <div style={{ display: 'flex', gap: 8 }}>
+          <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
+            <div style={{ display: 'inline-flex', border: '1px solid #cbd5e1', borderRadius: 8, overflow: 'hidden' }}>
+              <button
+                type="button"
+                className={mode === 'A4' ? 'btn-ref-teal' : 'btn-ref-outline'}
+                style={{ border: 'none', borderRadius: 0, padding: '6px 12px', fontSize: 12.5 }}
+                onClick={() => setMode('A4')}
+                data-testid="print-mode-a4"
+              >
+                A4
+              </button>
+              <button
+                type="button"
+                className={mode === 'THERMAL' ? 'btn-ref-teal' : 'btn-ref-outline'}
+                style={{ border: 'none', borderRadius: 0, padding: '6px 12px', fontSize: 12.5 }}
+                onClick={() => setMode('THERMAL')}
+                data-testid="print-mode-thermal"
+              >
+                80mm
+              </button>
+            </div>
             <button type="button" className="btn-ref-teal" onClick={handlePrintNow} data-testid="invoice-print-now-btn">
               <Printer size={15} />
               <span>{t('sales.print.printNow')}</span>

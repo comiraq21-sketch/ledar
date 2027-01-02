@@ -8,7 +8,6 @@ import {
   MapPin,
   MessageCircle,
   Printer,
-  Receipt,
   RotateCcw,
   User,
   X,
@@ -193,16 +192,7 @@ export const SalesInvoiceDetailView: React.FC<SalesInvoiceDetailViewProps> = ({
                 data-testid="print-a4-btn"
               >
                 <Printer size={15} />
-                <span>{t('sales.invoices.printA4')}</span>
-              </button>
-              <button
-                type="button"
-                className="btn-ref-outline"
-                onClick={() => setPrintMode('THERMAL')}
-                data-testid="print-thermal-btn"
-              >
-                <Receipt size={15} />
-                <span>{t('sales.invoices.printThermal')}</span>
+                <span>{t('common.print')}</span>
               </button>
               <a
                 href={whatsappUrl}
@@ -331,28 +321,7 @@ export const SalesInvoiceDetailView: React.FC<SalesInvoiceDetailViewProps> = ({
                 <th>{t('inventory.name')}</th>
                 <th>{t('sales.invoices.unit')}</th>
                 <th>{t('sales.invoices.qty')}</th>
-                {canCancel && (invoice.status === 'POSTED' || invoice.status === 'PARTIALLY_RETURNED') && (
-            <button
-              type="button"
-              className="btn-ref-outline"
-              style={{ color: '#d97706', borderColor: '#f59e0b' }}
-              onClick={() => {
-                const initQty: Record<string, string> = {};
-                for (const l of invoice.lines) {
-                  initQty[l.id] = formatDecimalString(l.quantity, true).replace(/,/g, '');
-                }
-                setReturnQtyMap(initQty);
-                setReturnSettlement(Number(invoice.remaining_amount || 0) > 0 ? 'AR_CREDIT' : 'CASH');
-                setReturnOpen(true);
-              }}
-              data-testid="detail-create-return-btn"
-            >
-              <ArrowRightLeft size={15} />
-              <span>{t('tableActions.createReturn')}</span>
-            </button>
-          )}
-
-          {canViewPrices && (
+                {canViewPrices && (
                   <>
                     <th>{t('sales.invoices.unitPrice')}</th>
                     <th>{t('sales.invoices.lineDiscount')}</th>
@@ -369,28 +338,7 @@ export const SalesInvoiceDetailView: React.FC<SalesInvoiceDetailViewProps> = ({
                   <td style={{ fontWeight: 700, color: '#0b2142' }}>{l.product_name}</td>
                   <td>{l.uom_name || '—'}</td>
                   <td dir="ltr" className="num-cell">{formatDecimalString(l.quantity, true)}</td>
-                  {canCancel && (invoice.status === 'POSTED' || invoice.status === 'PARTIALLY_RETURNED') && (
-            <button
-              type="button"
-              className="btn-ref-outline"
-              style={{ color: '#d97706', borderColor: '#f59e0b' }}
-              onClick={() => {
-                const initQty: Record<string, string> = {};
-                for (const l of invoice.lines) {
-                  initQty[l.id] = formatDecimalString(l.quantity, true).replace(/,/g, '');
-                }
-                setReturnQtyMap(initQty);
-                setReturnSettlement(Number(invoice.remaining_amount || 0) > 0 ? 'AR_CREDIT' : 'CASH');
-                setReturnOpen(true);
-              }}
-              data-testid="detail-create-return-btn"
-            >
-              <ArrowRightLeft size={15} />
-              <span>{t('tableActions.createReturn')}</span>
-            </button>
-          )}
-
-          {canViewPrices && (
+                  {canViewPrices && (
                     <>
                       <td dir="ltr" className="num-cell">{formatDecimalString(l.unit_price, true)}</td>
                       <td dir="ltr" className="num-cell">{formatDecimalString(l.line_discount, true)}</td>

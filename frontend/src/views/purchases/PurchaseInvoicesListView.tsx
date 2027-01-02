@@ -330,17 +330,6 @@ export const PurchaseInvoicesListView: React.FC<PurchaseInvoicesListViewProps> =
           </div>
           <div className="adv-search-grid">
             <div className="field">
-              <label className="field-label">{t('purchases.invoices.status')}</label>
-              <select className="select" value={statusFilter} onChange={(e) => setStatusFilter(e.target.value)}>
-                <option value="">{t('common.all')}</option>
-                <option value="POSTED">{t('purchases.invoices.statuses.POSTED')}</option>
-                <option value="DRAFT">{t('purchases.invoices.statuses.DRAFT')}</option>
-                <option value="PARTIALLY_RETURNED">{t('purchases.invoices.statuses.PARTIALLY_RETURNED')}</option>
-                <option value="RETURNED">{t('purchases.invoices.statuses.RETURNED')}</option>
-                <option value="CANCELLED">{t('purchases.invoices.statuses.CANCELLED')}</option>
-              </select>
-            </div>
-            <div className="field">
               <label className="field-label">{t('purchases.common.dateFrom')}</label>
               <DateField value={dateFrom} onChange={setDateFrom} placeholder={t('purchases.common.dateFrom')} />
             </div>
